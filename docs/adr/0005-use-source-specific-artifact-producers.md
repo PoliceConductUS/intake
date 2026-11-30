@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted
+Superseded in form
+
+> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
+> takes effect when that ADR is accepted. Producers are in-repo source modules, not CLI tools ([ADR 0044](0044-the-source-module-contract.md)). The responsibilities described here still hold.
 
 ## Context
 

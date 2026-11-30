@@ -2,7 +2,10 @@
 
 ## Status
 
-Proposed
+Proposed, not built
+
+> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
+> takes effect when that ADR is accepted. Frozen with other new sources (2026-11-29). Officer linking follows ADR 0041.
 
 > Models directly on the YouTube coverage source (`sources/youtube.policeactivity`,
 > ADR 0022/0023): both link an external publisher's item to a specific officer at a

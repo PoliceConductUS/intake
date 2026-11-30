@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed
+Accepted
+
+> **Status corrected 2026-11-30:** Built: `sources/org/policeconduct/manual`. The file name says location aliases; the decision covers the general manual curation source.
 
 ## Context
 

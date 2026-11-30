@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted
+Superseded
+
+> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
+> takes effect when that ADR is accepted. Superseded by [ADR 0045](0045-workspace-layout.md). Only the records-request commands use the `intake/state` folders described here; everything else uses `command/` and `state/`.
 
 ## Context
 

@@ -1,0 +1,83 @@
+# ADR 0041: Every Record Resolves to an Officer at an Agency
+
+## Status
+
+Proposed (2026-11-30). Owner's rulings of 2026-11-30: "officer or nothing will
+always be the case", and a state, agency and officer-name match is enough to
+link without a person checking it.
+
+## Context
+
+The rule "every record points to a specific officer at an agency, or it is not
+added" was cited by ADRs 0029, 0030 and 0037 as the project rule, but no ADR
+recorded it. Without a written rule, work kept adding records with no officer:
+
+- `AgencyArrestProfile` (ADR 0032 as amended) counts bookings that match no
+  officer.
+- The Fatal Force branch (`feat/ins-81-wapo-fatal-force-source`, PR #82) adds
+  fatal-shooting records with no officer link and a null `agency_id`
+  (`transform.ts:95` on that branch). The Post's data names no officers.
+
+Officer links are made two ways today:
+
+- `resolvePersonnel`, a method of the transform data context
+  (`src/cli/transform/personnel-resolver.ts`), scopes by the agency's source ID
+  and scores the name. It links only at a confidence of 0.85 or more, and not
+  when a second candidate at 0.85 or more is within 0.03 and the fuller-name
+  rule cannot separate them. CourtListener, Clearinghouse, submissions, PSV,
+  YouTube and Irving arrests use it. `resolveAgency`, in the same file, matches
+  the agency name alone, with no state, and returns null when more than one
+  agency shares the name.
+- `com/serpapi/landing-page-search` matches names in article text with its own
+  matcher: `bodyNameMatcher` in `sources/lib/news.ts`, used through
+  `sources/lib/personnel-names.ts`.
+
+## Decision
+
+**1. Officer or nothing.** Intake keeps a record only when it resolves to one
+`agency_personnel` row (officer@agency). The only records not attached to an
+officer are the roster itself (agencies, federal agencies, licensing
+authorities, license types, agency phone numbers, personnel, assignments,
+licenses), the place hierarchy (location paths, their aliases and geometry),
+and annotations. These exist so officer records have somewhere to attach; an
+agency is never the subject of a record of its own.
+
+**2. A record that does not resolve is left out with a reason.** It is
+accounted for under ADR 0042 and is never stored at agency level instead.
+
+**3. One matching rule.** A name in a source becomes an officer link when the
+state, the agency and the officer's name match exactly one officer. Every
+source resolves officers through `resolvePersonnel`, and agencies through
+`resolveAgency` scoped by state. No source has its own matcher. No person
+checks a link.
+
+**4. A tie is not a match.** When the name matches more than one officer at the
+agency, or the agency name matches more than one agency in the state, nothing
+is linked and the row is left out with that reason.
+
+**5. The officer link is the only fact.** Article, video and submitter text
+stays an attributed claim. The website shows the passage that names the
+officer.
+
+## Consequences
+
+- The part of `AgencyArrestProfile` that counts unmatched bookings is removed.
+  Per-officer `ArrestProfile` records stay. This changes published data and
+  needs an OpenSpec change.
+- PR #82 (Fatal Force) has no records to keep and should be closed.
+- A report whose named officer does not resolve is not published. ADR 0029 §5
+  already holds it.
+- `resolveAgency` takes the state. Today a name shared by agencies in two states
+  resolves to nothing.
+- `com/serpapi/landing-page-search` uses `resolvePersonnel` in place of
+  `bodyNameMatcher`.
+- `emit` for a kind that names an officer takes the agency personnel reference
+  that only `resolvePersonnel` returns (ADR 0044).
+
+## Alternatives Considered
+
+- **Agency-level records when no officer is named.** Rejected by the owner: a
+  record that does not name an officer does not tell a resident anything about
+  that officer.
+- **A person approves machine-made links.** Rejected: intake runs with no staff.
+  The matching rule is the approval.

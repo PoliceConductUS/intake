@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted
+Accepted, amended
+
+> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
+> takes effect when that ADR is accepted. §5 is amended by [ADR 0046](0046-one-write-path-to-the-website-on-plain-postgres.md): reset applies the migrations itself, with no Supabase CLI. The manual-source step that §5 adds to reset names one namespace,
+> against the `AGENTS.md` rule on special cases; it is not yet decided. `data exclude` and `data restore-identity` exist without an ADR.
 
 > Implements the generate/apply split proposed in ADR 0033 and the workspace-coupled
 > chain of ADR 0034, but **supersedes the command surface** they and earlier ADRs

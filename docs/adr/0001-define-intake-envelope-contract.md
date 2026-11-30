@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted, amended
+
+> **Status corrected 2026-11-30:** Record-level `metadata` is no longer banned: [ADR 0034](0034-manual-updates-by-selector-and-workspace-coupled-chain.md) adds `action` and `selector`, and [ADR 0040](0040-sources-and-resolvers-report-findings-that-become-annotations.md) adds `defects`. `DatabaseMutationResults` was never built; [ADR 0033](0033-data-mutations-as-a-replayable-chain.md) replaced it with the applied-mutation table.
 
 ## Context
 
