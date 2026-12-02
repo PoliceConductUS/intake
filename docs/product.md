@@ -37,17 +37,17 @@ database.
 
 ## What intake produces
 
-| Record                                                | Ties to an officer through                                                                                     |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Agency, location path                                 | The roster and the place hierarchy that every officer record hangs from.                                       |
-| Personnel, agency personnel (officer@agency), license | The roster itself.                                                                                             |
-| Discipline                                            | `discipline_agency_personnel`: the officer@agency disciplined.                                                 |
-| License action                                        | The license of the officer.                                                                                    |
-| Civil case                                            | `civil_case_personnel`: each defendant officer resolved to agency personnel.                                   |
-| Report                                                | `review_personnel`: the officer the submitter named, resolved to agency personnel.                             |
-| Coverage link                                         | `coverage_link_agency_personnel`: the officer the article or video names.                                      |
-| Arrest profile                                        | The arresting officer. `AgencyArrestProfile` also counts bookings with no officer; ADR 0041 removes that part. |
-| Annotation                                            | The record it describes, or the licensing authority for a source row that could not be built.                  |
+| Record                                                | Ties to an officer through                                                                                             |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Agency, location path                                 | The roster and the place hierarchy that every officer record hangs from.                                               |
+| Personnel, agency personnel (officer@agency), license | The roster itself.                                                                                                     |
+| Discipline                                            | `discipline_agency_personnel`: the officer@agency disciplined.                                                         |
+| License action                                        | The license of the officer.                                                                                            |
+| Civil case                                            | `civil_case_personnel`: each defendant officer resolved to agency personnel.                                           |
+| Report                                                | `review_personnel`: the officer the submitter named, resolved to agency personnel.                                     |
+| Coverage link                                         | `coverage_link_agency_personnel`: the officer the article or video names.                                              |
+| Arrest profile                                        | The arresting officer. Irving's arrest totals for each agency include bookings with no officer; ADR 0041 removes them. |
+| Annotation                                            | The record it describes, or the licensing authority for a source row that could not be built.                          |
 
 Supporting records (roster details such as phone numbers and license types,
 place aliases and geometry, coverage homepage placements, case and report
@@ -71,13 +71,14 @@ the working rules for agents.
    a record that cannot be built is left out, and its annotation goes on the
    licensing authority. (ADR 0042)
 6. Fail loudly. No fallbacks, no guessing, no backward compatibility. (ADR 0042)
-7. Every ID is a cuid2, minted once through the resolver chain and never
-   changed, after a one-time move off today's natural-key IDs. No natural or
-   meaningful keys. (ADR 0043)
+7. Every ID is a cuid2 that only root intake assigns, and it never changes
+   after a one-time move off today's natural-key IDs. An ID that arrives with a
+   source record is a source ID, never the record's ID. (ADR 0043)
 8. One write path: every record reaches the database as an envelope in the
    mutation chain, and the website gets data only from the published database.
    (ADR 0046)
-9. Migrations are plain Postgres. Nothing depends on Supabase. (ADR 0046)
+9. Migrations and intake code use only plain PostgreSQL, with no
+   Supabase-specific schema, role, function or extension. (ADR 0046)
 10. A source is a module that follows one contract; it gets no special case.
     (ADR 0044)
 11. Submitter prose is stored verbatim. The AI gate decides publish or hold and

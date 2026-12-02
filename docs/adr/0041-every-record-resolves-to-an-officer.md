@@ -12,8 +12,8 @@ The rule "every record points to a specific officer at an agency, or it is not
 added" was cited by ADRs 0029, 0030 and 0037 as the project rule, but no ADR
 recorded it. Without a written rule, work kept adding records with no officer:
 
-- `AgencyArrestProfile` (ADR 0032 as amended) counts bookings that match no
-  officer.
+- The `agency_arrest_profile` table (migration `20261006000000`) holds Irving
+  arrest totals for each agency, including bookings that match no officer.
 - The Fatal Force branch (`feat/ins-81-wapo-fatal-force-source`, PR #82) adds
   fatal-shooting records with no officer link and a null `agency_id`
   (`transform.ts:95` on that branch). The Post's data names no officers.
@@ -61,8 +61,8 @@ officer.
 
 ## Consequences
 
-- The part of `AgencyArrestProfile` that counts unmatched bookings is removed.
-  Per-officer `ArrestProfile` records stay. This changes published data and
+- The `agency_arrest_profile` table and the code that fills it are removed. The
+  arrest records for each officer (ADR 0032) stay. This changes published data and
   needs an OpenSpec change.
 - PR #82 (Fatal Force) has no records to keep and should be closed.
 - A report whose named officer does not resolve is not published. ADR 0029 §5

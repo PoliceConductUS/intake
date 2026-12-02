@@ -2,10 +2,9 @@
 
 ## Status
 
-Superseded
+Accepted, not built
 
-> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
-> takes effect when that ADR is accepted. Never built. [ADR 0046](0046-one-write-path-to-the-website-on-plain-postgres.md) removes the dependency on Supabase environments.
+> **Status corrected 2026-11-30:** Never built.
 
 ## Context
 
