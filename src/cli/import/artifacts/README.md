@@ -132,8 +132,7 @@ slug allocator, and text helpers.
   parent comes before its children.
 - `mutation-plan.ts:isCheckOnlyUpdateItem` - `(item)` is true for an update
   whose operations are all `check`.
-- `current-row-reader.ts:CurrentRowReader` - `getById`, `getByColumns`,
-  `getRowsByColumns`.
+- `current-row-reader.ts:CurrentRowReader` - `getById`, `getRowsByColumns`.
 - `batch-loader.ts:BatchLoader` - `load(input)`; gathers pending loads into
   one `batchLoad` call.
 - `slug.ts:SlugAllocator` - `register(kind, slug, canonicalId)`,
@@ -337,9 +336,8 @@ slug allocator, and text helpers.
   thrown. Not exported.
 - `current-row-reader.ts:CurrentRowReader.readBatch` - database `select`
   across the tables in `TABLE_BY_KIND`.
-- `current-row-reader.ts:CurrentRowReader.getByColumns`,
-  `current-row-reader.ts:CurrentRowReader.getRowsByColumns` - one database
-  read per call; they are not batched.
+- `current-row-reader.ts:CurrentRowReader.getRowsByColumns` - one database
+  read per call; it is not batched.
 
 ## Verification
 

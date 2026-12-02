@@ -347,7 +347,6 @@ export class DataContext {
       findCanonicalId: (input) => this.findCanonicalId(input),
       findOrCreateCanonicalId: (input) => this.findOrCreateCanonicalId(input),
       businessKeyId: (key, resolve) => this.businessKeyId(kind, key, resolve),
-      findIdByBusinessKey: (values) => this.findIdByBusinessKey(kind, values),
       mintId: () => createId(),
       existingRow: (id) => {
         const emitted = this.emittedRows.get(DataContext.emittedKey(kind, id));
@@ -514,18 +513,6 @@ export class DataContext {
           );
     this.businessKeyIds.set(key, pending);
     return pending;
-  }
-
-  // Db tier: the existing row's id whose business-key columns hold these values.
-  private async findIdByBusinessKey(
-    kind: string,
-    values: Record<string, string>,
-  ): Promise<string | undefined> {
-    if (this.client === undefined) {
-      return undefined;
-    }
-    const row = await this.rows.getByColumns(kind, values);
-    return row === undefined ? undefined : String(row.id);
   }
 
   // Find a seeded/existing id before minting, so ids stay stable (ADR 0016 #4).

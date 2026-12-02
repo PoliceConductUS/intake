@@ -21,7 +21,6 @@ function backend(
       findCanonicalId: async () => undefined,
       findOrCreateCanonicalId: async ({ sourceId }) => `canon:${sourceId}`,
       businessKeyId: (_key, resolve) => resolve(),
-      findIdByBusinessKey: async () => undefined,
       mintId: () => "minted-id",
       existingRow: async (id) => current?.[id],
       findForeignKeyTarget: ({ kind, sourceId }) => ({

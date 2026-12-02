@@ -16,7 +16,6 @@ function setup(kind: string, currentSlug?: string, cachedSlug?: string) {
     findCanonicalId: async () => "canonical-id",
     findOrCreateCanonicalId: async () => "canonical-id",
     businessKeyId: (_key, resolve) => resolve(),
-    findIdByBusinessKey: async () => undefined,
     mintId: () => "canonical-id",
     existingRow: async () =>
       currentSlug === undefined
