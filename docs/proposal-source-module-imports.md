@@ -1,5 +1,8 @@
 # Proposal: Source Module Imports
 
+> **Obsolete (2026-11-30).** Sources are in-repo modules. Do not follow this
+> document; the contract is [ADR 0044](adr/0044-the-source-module-contract.md).
+
 ## Why
 
 The intake CLI needs to orchestrate source-specific import modules without

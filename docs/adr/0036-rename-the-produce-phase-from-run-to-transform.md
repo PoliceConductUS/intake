@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted
+Partly superseded
+
+> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
+> takes effect when that ADR is accepted. The marker file of a source is `intake.source.ts`, not `transform.ts` ([ADR 0044](0044-the-source-module-contract.md)). The rename itself holds.
 
 > Completes the command-surface change of ADR 0035 by renaming the produce phase
 > end to end. Supersedes the "run phase" / "produce phase" terminology used

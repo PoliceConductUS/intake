@@ -27,7 +27,6 @@ function testBackend() {
     findOrCreateCanonicalId: async () => "canonical-id",
     businessKeyId: async (_key: string, resolve: () => Promise<string>) =>
       resolve(),
-    findIdByBusinessKey: async () => undefined,
     mintId: () => "canonical-id",
     existingRow: async () => undefined,
     findForeignKeyTarget: () => undefined,

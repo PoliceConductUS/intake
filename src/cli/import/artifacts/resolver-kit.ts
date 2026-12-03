@@ -200,10 +200,6 @@ export type CanonicalIdBackend = {
 export type BusinessKeyIdBackend = {
   /** Same-run memoization over durable identity lookup/persistence. */
   businessKeyId(key: string, resolve: () => Promise<string>): Promise<string>;
-  /** Db: the existing row's id whose columns hold these values, or undefined. */
-  findIdByBusinessKey(
-    values: Record<string, string>,
-  ): Promise<string | undefined>;
   /** Mint terminal: a fresh canonical id. */
   mintId(): string;
 };
@@ -211,7 +207,6 @@ export type BusinessKeyIdBackend = {
 type BusinessKeyContext = {
   backend: BusinessKeyIdBackend;
   key: string;
-  values: Record<string, string>;
 };
 
 /** One link in the identity chain of responsibility: resolve the id or defer to `next`. */
@@ -220,18 +215,14 @@ type BusinessKeyIdLink = (
   next: () => Promise<string>,
 ) => Promise<string>;
 
-// The standard identity chain, in order. cache/same-run wraps the rest (memoize via
-// `next`) and durable mappings so same-key facades converge across resets;
-// db handles-or-defers; mint is the terminal that always resolves.
+// The standard identity chain, in order (ADR 0043): same run and the source-name
+// mapping, then mint. ID assignment never queries the database.
 const CACHE_LINK: BusinessKeyIdLink = (context, next) =>
   context.backend.businessKeyId(context.key, next);
-const DB_LINK: BusinessKeyIdLink = async (context, next) =>
-  (await context.backend.findIdByBusinessKey(context.values)) ?? next();
 const MINT_LINK: BusinessKeyIdLink = (context) =>
   Promise.resolve(context.backend.mintId());
 const BUSINESS_KEY_ID_CHAIN: readonly BusinessKeyIdLink[] = [
   CACHE_LINK,
-  DB_LINK,
   MINT_LINK,
 ];
 
@@ -248,8 +239,8 @@ function runBusinessKeyIdChain(
 
 /**
  * An entity's own id, keyed by its business key (its unique columns from the
- * model): resolve the key columns, then walk the identity chain (cache/same-run →
- * durable mapping → db → mint) so records with the same business key converge
+ * model): resolve the key columns, then walk the identity chain (same run →
+ * durable mapping → mint) so records with the same business key converge
  * on one persisted id across commands and resets.
  */
 export function facadeBusinessKeyIdResolver<Row>(
@@ -271,7 +262,7 @@ export function facadeBusinessKeyIdResolver<Row>(
       kind,
       ...columns.map((column) => `${column}=${values[column]}`),
     ].join("\n");
-    return runBusinessKeyIdChain({ backend, key, values });
+    return runBusinessKeyIdChain({ backend, key });
   });
 }
 

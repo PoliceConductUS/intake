@@ -3,7 +3,6 @@ import { TABLE_BY_KIND } from "../../../shared/io/generated/entity-specs.js";
 import type { DatabaseClient } from "../../database/index.js";
 import {
   databaseRecordProjection,
-  readDatabaseRecordByColumns,
   readDatabaseRecordsByColumns,
   readDatabaseRecordsByColumn,
 } from "../../database/entities.js";
@@ -54,19 +53,6 @@ export class CurrentRowReader {
     identityColumn = "id",
   ): Promise<Record<string, unknown> | undefined> {
     return this.rowByColumn(tableForKind(kind), id, identityColumn);
-  }
-
-  // The row whose business-key columns hold these values (an entity's unique
-  // constraint). Not batched — a business-key lookup is per new record.
-  getByColumns(
-    kind: string,
-    values: Record<string, string>,
-  ): Promise<Record<string, unknown> | undefined> {
-    return readDatabaseRecordByColumns(
-      this.requireClient(),
-      tableForKind(kind),
-      values,
-    );
   }
 
   // Every row of `kind` satisfying the given column constraints (equality, or set

@@ -211,8 +211,7 @@ effect goes through an adapter passed in.
   write; `backend.existingRow`, `backend.ensureUniqueSlug` and
   `backend.registerSlug` through `SlugBackend`.
 - `coverage-resolvers.ts:coverageLinkIdResolver` -
-  `backend.findOrCreateCanonicalId`, `backend.findIdByBusinessKey` and
-  `backend.mintId`.
+  `backend.findOrCreateCanonicalId` and `backend.mintId`.
 - `complaint-summary-resolvers.ts:complaintSummaryResolvers` - calls
   CourtListener, the file download, the PDF text programs and the Anthropic
   API through `backend.serviceClients()`, which reads and writes the cache

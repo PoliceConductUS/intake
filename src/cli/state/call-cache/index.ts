@@ -15,7 +15,7 @@ import {
 } from "../../../shared/io/CallResult.js";
 import { yamlResourceFileName } from "../../../shared/io/resource.js";
 import type { CallCache } from "../../../shared/services/client-base.js";
-import { assertValidSourceId } from "../../../shared/source-namespace.js";
+import { intakeStatePath } from "../../../shared/workspace-layout.js";
 
 export type CallCacheLocation = { rootDir: string; namespace: string };
 
@@ -23,15 +23,7 @@ function kindDirectory(
   location: CallCacheLocation,
   kind: "CallResult" | "BinaryFile",
 ): string {
-  assertValidSourceId(location.namespace);
-  return path.join(
-    location.rootDir,
-    "state",
-    "intake",
-    "namespaces",
-    location.namespace,
-    kind,
-  );
+  return intakeStatePath(location.rootDir, location.namespace, kind);
 }
 
 async function isFile(filePath: string): Promise<boolean> {

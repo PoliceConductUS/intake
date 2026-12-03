@@ -166,7 +166,8 @@ Anthropic.
 - `lifecycle.ts:RequestStore.list` - creates the `RecordsRequest` directory
   when it is absent.
 - `lifecycle.ts:RequestStore.save` - writes a `RecordsRequest` envelope under
-  `$INTAKE_WORKSPACE/intake/state/namespaces/<source>/RecordsRequest/`.
+  `RecordsRequest/` in the source's state folder, `$INTAKE_WORKSPACE/state/<source>/`,
+  which the command passes in.
 - `lifecycle.ts:RequestStore.lock` - creates and removes the `.lock`
   directory there.
 - `lifecycle.ts:submit` - mints the request ID with cuid2 `createId()`.
@@ -178,10 +179,11 @@ Anthropic.
 - `resend.ts:Resend.download` (private) - HTTP GET of the attachment download URLs
   Resend returns.
 - `responses.ts:createAnalyzer` - Anthropic `messages.create` call.
-- `responses.ts:syncMessages` - writes `message.json`, `message.eml` and the
-  attachments under
-  `$INTAKE_WORKSPACE/intake/state/records-request-inbox/<email id>/`; updates
-  `RecordsRequest` envelopes.
+- `responses.ts:syncMessages` - for an email matched to a request, writes
+  `message.json`, `message.eml` and the attachments under
+  `$INTAKE_WORKSPACE/state/<source>/RecordsRequest/responses/<email id>/` and
+  updates the `RecordsRequest` envelope. An unmatched email is reported and not
+  saved; it stays in the Resend inbox for the next sync.
 
 ## Verification
 

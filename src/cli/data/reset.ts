@@ -25,6 +25,7 @@ import {
   type CommandLogger,
   type TerminalStream,
 } from "../../logging.js";
+import { sourceStatePath } from "../../shared/workspace-layout.js";
 
 type ResetOptions = { acquire: boolean };
 type ResetDependencies = {
@@ -134,7 +135,7 @@ export async function resetData(
 
     for (const source of sources) {
       phase = `inventory acquisitions ${source}`;
-      const state = path.join(workspace, "state", source);
+      const state = sourceStatePath(workspace, source);
       const pointer = await readCommandPointer(state, "acquire");
       if (options.acquire && pointer.latest === undefined) continue;
       const inputs = await acquiredInputs(source);
@@ -170,7 +171,7 @@ export async function resetData(
     const rebuildSource = async (source: string) => {
       phase = `inventory acquisitions ${source}`;
       const inputs = await acquiredInputs(source);
-      const state = path.join(workspace, "state", source);
+      const state = sourceStatePath(workspace, source);
       const pointer =
         inputs === null ? null : await readCommandPointer(state, "acquire");
       try {

@@ -3,17 +3,14 @@ import path from "node:path";
 import type { ArtifactsEnvelope } from "../../../shared/io/Artifacts.js";
 import { DatabaseMutations } from "./io/DatabaseMutations.js";
 import { intakeWorkspace } from "../../command-directory.js";
+import { commandRoot } from "../../../shared/workspace-layout.js";
 
 export async function assertNoExistingImport(
   artifacts: ArtifactsEnvelope,
   options: { env?: Record<string, string | undefined> } = {},
 ): Promise<void> {
-  const commandRoot = path.join(
-    intakeWorkspace(options.env ?? process.env),
-    "command",
-  );
   const existingImport = await findExistingImportPath(
-    commandRoot,
+    commandRoot(intakeWorkspace(options.env ?? process.env)),
     artifacts.metadata.namespace,
     artifacts.metadata.name,
   );

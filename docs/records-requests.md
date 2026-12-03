@@ -82,10 +82,11 @@ configuration was changed by this implementation.
 
 ## Evidence and fulfillment
 
-Canonical `RecordsRequest` envelopes live under
-`$INTAKE_WORKSPACE/intake/state/namespaces/<source>/RecordsRequest/`.
-Received JSON, raw MIME, and attachment bytes are retained under
-`$INTAKE_WORKSPACE/intake/state/records-request-inbox/`. Preserve the workspace
+Canonical `RecordsRequest` envelopes live in the requesting source's state,
+`$INTAKE_WORKSPACE/state/<source>/RecordsRequest/`. Received JSON, raw MIME,
+and attachment bytes for a matched email are retained under
+`$INTAKE_WORKSPACE/state/<source>/RecordsRequest/responses/<email id>/`. An
+email that matches no request is reported and stays in the Resend inbox. Preserve the workspace
 between executions; it contains identity, cooldown, and response evidence.
 
 Replies correlate using the internal request ID or an agency reference already
