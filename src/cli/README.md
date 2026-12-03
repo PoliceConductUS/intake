@@ -75,8 +75,6 @@ Parameter Store.
   `INTAKE_WORKSPACE`, an absolute path to an existing folder.
 - `command-directory.ts:createCommandDirectory` - `(env, options?)` returns
   `{ commandDirectory, commandName, commandPath, outputDirectory }`.
-- `command-directory.ts:commandOutputDir` - `(commandDirectory, namespace)`
-  returns `<commandDirectory>/<namespace>/output`.
 - `parameter-store-env.ts:withParameterStoreSecrets` - `(env, read?)` returns
   `env` with the API keys read from Parameter Store on first use.
 - `parameter-store-env.ts:Environment` - `Record<string, string | undefined>`.
@@ -135,8 +133,6 @@ Parameter Store.
   It checks the workspace with `intakeWorkspace` and `LOG_LEVEL` with
   `logging.ts:assertLogLevel` before it creates anything. The namespace
   defaults to `intake`.
-- `command-directory.ts:commandOutputDir` - calls `assertValidSourceId` on
-  the namespace.
 - `source-discovery.ts:loadIntakeSource` - calls `assertValidSourceId` on the
   source ID first. It throws
   `Unknown source id: missing intake.source.ts at <file>` when the marker file

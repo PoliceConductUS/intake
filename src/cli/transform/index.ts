@@ -47,6 +47,7 @@ import {
   type CommandLogger,
   type TerminalStream,
 } from "../../logging.js";
+import { sourceStatePath } from "../../shared/workspace-layout.js";
 
 type TransformSourceDeps = {
   sourcesRoot: string;
@@ -111,7 +112,7 @@ export async function sourceInputDir(
   // running its module (`intake data acquire <source-id>`) or from local files
   // (`intake data acquire <source-id> --from-local <path>`).
   const { latest } = await readCommandPointer(
-    path.join(workspace, "state", sourceId),
+    sourceStatePath(workspace, sourceId),
     "acquire",
   );
   if (latest === undefined) {

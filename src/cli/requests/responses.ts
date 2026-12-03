@@ -115,20 +115,6 @@ export async function syncMessages(
       )
     )
       continue;
-    const folder = path.join(
-      store.workspace,
-      "intake/state/records-request-inbox",
-      id,
-    );
-    await mkdir(folder, { recursive: true });
-    await writeFile(path.join(folder, "message.json"), received.json);
-    await writeFile(path.join(folder, "message.eml"), received.raw);
-    const attachments: { path: string; sha256: string }[] = [];
-    for (const file of received.files) {
-      const target = path.join(folder, file.id);
-      await writeFile(target, file.bytes);
-      attachments.push({ path: target, sha256: digest(file.bytes) });
-    }
     const text = [
       received.message.subject,
       received.message.text ?? "",
@@ -149,10 +135,20 @@ export async function syncMessages(
         })),
       );
     if (!requestId) {
-      report.push({ id, status: "unmatched-or-ambiguous", evidence: folder });
+      report.push({ id, status: "unmatched-or-ambiguous" });
       continue;
     }
     const row = rows.find((row) => row.metadata.name === requestId)!;
+    const folder = store.responseDirectory(row.metadata.namespace, id);
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, "message.json"), received.json);
+    await writeFile(path.join(folder, "message.eml"), received.raw);
+    const attachments: { path: string; sha256: string }[] = [];
+    for (const file of received.files) {
+      const target = path.join(folder, file.id);
+      await writeFile(target, file.bytes);
+      attachments.push({ path: target, sha256: digest(file.bytes) });
+    }
     const priorProduction = row.spec.responses
       .filter(
         (response) =>

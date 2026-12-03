@@ -247,9 +247,8 @@ internal cache adapters.
   a shared kind; a `Command` YAML file inside a command folder goes through
   shared `Command` IO.
 - **State.** The workspace has one layout (`docs/adr/0045`): command folders in
-  `command/`, a source's state in `state/<namespace>/`, root intake state in
-  `state/intake/namespaces/<namespace>/<Kind>/`, records-request email in
-  `state/intake/records-request-inbox/`, and the mutation chain in
+  `command/`, a source's state in `state/<namespace>/` (including its records requests), root intake state in
+  `state/intake/namespaces/<namespace>/<Kind>/`, and the mutation chain in
   `data/mutations/`. Nothing is written under `intake/`. Command-local manual envelopes such as `ArtifactMutation`
   stay in the command folder they affect.
 

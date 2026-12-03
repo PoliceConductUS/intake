@@ -128,7 +128,7 @@ Loaders and state helpers:
 
 - `initial-agency-roots.ts:initialAgencyRootsDirectory(root, namespace)`
   (index) returns
-  `<root>/intake/state/namespaces/<namespace>/InitialAgencyRoots`.
+  `<root>/state/intake/namespaces/<namespace>/InitialAgencyRoots`.
 - `initial-agency-roots.ts:loadInitialAgencyRoots(root, namespace)` (index)
   returns that folder's `initial` envelope, or `undefined` when the file does
   not exist.
@@ -400,7 +400,7 @@ Subdirectories:
     inline artifact item into `directory`, then the Artifacts file.
   - `integrityDigest` and `digest` read files only.
 - `initial-agency-roots.ts:loadInitialAgencyRoots` stats and reads
-  `<root>/intake/state/namespaces/<namespace>/InitialAgencyRoots/initial.InitialAgencyRoots.yaml`.
+  `<root>/state/intake/namespaces/<namespace>/InitialAgencyRoots/initial.InitialAgencyRoots.yaml`.
 - `property-corrections.ts:loadPropertyCorrections` lists and reads
   `<root>/state/intake/namespaces/<namespace>/PropertyCorrection/*.PropertyCorrection.yaml`.
   The load does not call `log`. The function it returns calls the supplied
