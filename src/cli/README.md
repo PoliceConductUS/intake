@@ -16,6 +16,7 @@ Top-level commands and the subdirectory each comes from:
 | ----------- | ------------ | -------------------------------------------------------------------------------------------------------------- |
 | `cache`     | `cache`      | `alias`, `get`, `set`, `unset`                                                                                 |
 | `data`      | `data`       | `acquire`, `transform`, `generate`, `up`, `status`, `verify`, `update`, `reset`, `exclude`, `restore-identity` |
+| `graph`     | `graph`      | `approve`                                                                                                      |
 | `photo`     | `photo`      | `import`                                                                                                       |
 | `replay`    | `replay`     | `database-mutations`                                                                                           |
 | `requests`  | `requests`   | `submit`, `status`, `sync`                                                                                     |
@@ -101,6 +102,17 @@ Parameter Store.
 - [database](./database/README.md) - the database client and queries.
 - [import](./import/README.md) - compares `Artifacts` with the database and
   writes `DatabaseMutations`.
+- `graph/approve.ts:approveGraph` - `({ migrationsDir, now })` returns
+  `{ migrationPath, nonEdges }`. `graph approve` calls it with
+  `supabase/migrations` and prints the result. It builds a throwaway database
+  from `migrationsDir` with `database/migrated-postgres.ts:startMigratedDatabase`,
+  never the database in `DATABASE_URL`, and compares `meta.check_graph()`
+  with `meta.approved_edge`. When they differ it writes
+  `<YYYYMMDDHHMMSS>_approve_graph.sql` (UTC `now`) into `migrationsDir` with
+  only the `delete` and `insert` statements that make them equal; otherwise
+  `migrationPath` is `null` and it prints `No change`. `nonEdges` names the
+  foreign keys between `public` tables that `meta.check_graph()` does not
+  return. CI runs `graph approve` and fails when it writes a migration.
 - [photo](./photo/README.md) - `photo import`: stores a personnel portrait.
 - [replay](./replay/README.md) - `replay database-mutations`: runs a
   `DatabaseMutations` file against the database.

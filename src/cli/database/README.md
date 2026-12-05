@@ -28,6 +28,11 @@ It registers no CLI command.
 - `entities.ts:updateDatabaseRecordFields` -
   `(client, tableName, keyColumnName, keyValue, values)`. An empty `values`
   returns without a query.
+- `migrated-postgres.ts:startMigratedDatabase` - `(migrationsDir)` returns
+  `{ connectionString, stop() }` for a throwaway PostGIS container with
+  every migration in `migrationsDir` applied in filename order and recorded
+  in `supabase_migrations.schema_migrations`. It throws
+  `Failed to apply migration <name>: <error>` when a migration fails.
 - `schema.ts:loadDatabaseSchemaMetadata` - `(client)` returns
   `DatabaseSchemaMetadata`: `{ importSchema: { appliedMigrations } }`.
 - `schema.ts:DatabaseSchemaMetadata` - `{ importSchema }`.
@@ -93,6 +98,9 @@ It registers no CLI command.
 
 - `index.ts:defaultDatabaseClientFactory` - opens a PostgreSQL connection
   when `connect` is called. The module sets `pg` type parsers when it loads.
+- `migrated-postgres.ts:startMigratedDatabase` - starts a
+  `postgis/postgis:17-3.5` container through Testcontainers; `stop()` stops
+  it. It never connects to the database in `DATABASE_URL`.
 - `entities.ts:createDatabaseRecords` - `insert` into the given table.
 - `entities.ts:updateDatabaseRecordFields` - `update` of the given table.
 - `entities.ts:createDatabaseRecords`,
