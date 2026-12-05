@@ -42,7 +42,10 @@ five years and is updated nightly.
   return and no new start between them is the end of that employment: the
   AgencyPersonnel record ends on the separation date, not the leave date. No
   field of AgencyPersonnel holds the reason for the end. Promotions and rank
-  changes do not invent new start dates. An agency or an employment that cannot be
+  changes do not invent new start dates. An employment with no separation is
+  emitted with no end date and `reported_employment` `employed` when the
+  officer's search row at that agency is Active, `not_employed` when it is
+  Inactive. An agency or an employment that cannot be
   built is reported as a finding on the DPSST licensing authority and remains
   inspectable in the raw pages.
 - Certificate type and level identify a license type. Source status dates produce
@@ -66,16 +69,15 @@ A row that cannot be built is left out and reported as one finding on the
 `dpsst` `LicensingAuthorities` record (`metadata.defects`), which is emitted on
 every run:
 
-| Finding code                    | Left out                                                                                       | Source record ID                          |
-| ------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `agency-not-in-agency-list`     | An agency whose agency page says "No Data Found"                                               | The agency code                           |
-| `agency-not-buildable`          | An agency whose row fails `AgencySpec` (the page gives no address, city, state or ZIP code)    | The agency code                           |
-| `employment-agency-unknown`     | An employment row whose agency name is in no search row                                        | `officer-<DPSST number>-employment#<row>` |
-| `employment-without-start`      | A separation, leave or change with no earlier start at that agency                             | `officer-<DPSST number>-employment#<row>` |
-| `employment-position-ambiguous` | A separation, leave or change that does not match exactly one employment at that agency        | `officer-<DPSST number>-employment#<row>` |
-| `employment-unclear`            | An employment that an ambiguous row could belong to (reported at its start row)                | `officer-<DPSST number>-employment#<row>` |
-| `employment-without-position`   | An employment with no rank in any of its rows (reported at its start row)                      | `officer-<DPSST number>-employment#<row>` |
-| `employment-without-end`        | An employment with no end, for an officer the search rows do not show as active at that agency | `officer-<DPSST number>-employment#<row>` |
+| Finding code                    | Left out                                                                                    | Source record ID                          |
+| ------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `agency-not-in-agency-list`     | An agency whose agency page says "No Data Found"                                            | The agency code                           |
+| `agency-not-buildable`          | An agency whose row fails `AgencySpec` (the page gives no address, city, state or ZIP code) | The agency code                           |
+| `employment-agency-unknown`     | An employment row whose agency name is in no search row                                     | `officer-<DPSST number>-employment#<row>` |
+| `employment-without-start`      | A separation, leave or change with no earlier start at that agency                          | `officer-<DPSST number>-employment#<row>` |
+| `employment-position-ambiguous` | A separation, leave or change that does not match exactly one employment at that agency     | `officer-<DPSST number>-employment#<row>` |
+| `employment-unclear`            | An employment that an ambiguous row could belong to (reported at its start row)             | `officer-<DPSST number>-employment#<row>` |
+| `employment-without-position`   | An employment with no rank in any of its rows (reported at its start row)                   | `officer-<DPSST number>-employment#<row>` |
 
 `<row>` is the number of the row in the officer's employment table counted
 from the oldest event. The table lists the newest event first, so the last
@@ -94,8 +96,6 @@ gets no finding of its own.
 A row the selection rule does not take is counted under a reason and gets no
 finding:
 
-- `no AgencyPersonnel` - an agency with no `AgencyPersonnel` record in the
-  output (see Publication scope).
 - `certification action` - an employment row whose action is `CertDenied`,
   `Cert Riens`, `CertRevoke`, `CertSuspnd` or `InstrApp`. These are not
   employment events.
@@ -119,8 +119,9 @@ All roster personnel are retained regardless of certificate presence, type,
 level or status. Available employment relationships and actual supplied
 credentials are retained. Empty certificate data produces no licenses. Strict
 parsing and required-field validation still apply. No code in this folder reads
-or applies a correction or an exclusion. Agencies without retained personnel assignments and
-their phone records are omitted.
+or applies a correction or an exclusion. Every valid agency and its phone
+record is emitted, whether or not an `AgencyPersonnel` record references it.
+Employments with no end date are emitted with `reported_employment`.
 
 ## Interface
 
@@ -294,9 +295,9 @@ their phone records are omitted.
   emitted, reported or not selected, as the section "Rows left out" states. The
   `dpsst` `LicensingAuthorities` record always carries `metadata.defects`,
   empty when no row was left out.
-- `transform.ts:transform` - an agency with no `AgencyPersonnel` record in the
-  output is deleted with its `AgencyPhoneNumbers` record and counted as not
-  selected.
+- `transform.ts:transform` - every valid agency is emitted with its
+  `AgencyPhoneNumbers` record, and `reported_employment` is `null` on an
+  employment with an end date.
 
 ## Side Effects
 

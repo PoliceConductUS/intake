@@ -17,6 +17,7 @@ export type EmploymentEpisode = {
   startDate: string;
   endDate: string | null;
   title: string;
+  active: boolean;
 };
 export type EmploymentRowOutcome =
   | "assigned"
@@ -29,7 +30,6 @@ export type EmploymentRowOutcome =
   | "ambiguous-position"
   | "ambiguous-period"
   | "untitled-period"
-  | "open-period"
   | "left-out-period";
 type OpenPeriod = {
   episode: EmploymentEpisode;
@@ -70,9 +70,7 @@ export function reconstructEmployment(
     const [start, ...rest] = period.rows;
     outcomes[start!] = period.ambiguous
       ? "ambiguous-period"
-      : period.episode.title
-        ? "open-period"
-        : "untitled-period";
+      : "untitled-period";
     for (const index of rest) outcomes[index] = "left-out-period";
   };
   for (const [name, rows] of groups) {
@@ -115,6 +113,7 @@ export function reconstructEmployment(
             startDate: row.eventDate,
             endDate: null,
             title: row.rank,
+            active: matches.some((affiliation) => affiliation.active),
           },
           ambiguous: false,
           rows: [row.index],
@@ -179,12 +178,7 @@ export function reconstructEmployment(
     }
     for (const period of onLeave) close(period);
     for (const period of open) {
-      if (
-        !period.ambiguous &&
-        period.episode.title &&
-        matches.some((affiliation) => affiliation.active)
-      )
-        complete(period);
+      if (!period.ambiguous && period.episode.title) complete(period);
       else
         leaveOut(
           period,

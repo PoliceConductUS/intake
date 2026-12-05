@@ -91,7 +91,8 @@ transform access to personnel and agencies in the database.
   end to its own date.
 - `employment.ts:EmploymentEventInput`, `EmploymentAffiliation`,
   `EmploymentEpisode`, `EmploymentRowOutcome` - the input and result types of
-  `reconstructEmployment`.
+  `reconstructEmployment`. An `EmploymentEpisode` carries `active`, true when an
+  affiliation of the agency is active.
 - `state.ts:sourceStateDir` - `(env, sourceId)` returns
   `<workspace>/state/<sourceId>` and creates it.
 - [parse](./parse/README.md) - readers for shapefiles, GeoJSON and ZIP

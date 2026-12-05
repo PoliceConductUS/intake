@@ -45,6 +45,7 @@ describe("Oregon AgencyPersonnel", () => {
             startDate: "2020-01-01",
             endDate: "2020-02-01",
             title: "Officer",
+            active: true,
           },
         ],
         issues: [],
@@ -91,18 +92,21 @@ describe("Oregon AgencyPersonnel", () => {
             startDate: "2010-01-01",
             endDate: "2017-08-21",
             title: "Lieutenant",
+            active: false,
           },
           {
             agencyId: "7",
             startDate: "2017-08-22",
             endDate: "2019-10-29",
             title: "Lieutenant",
+            active: false,
           },
           {
             agencyId: "7",
             startDate: "2020-05-18",
             endDate: "2026-01-30",
             title: "Lieutenant",
+            active: false,
           },
         ],
         issues: [],
@@ -148,6 +152,7 @@ describe("Oregon AgencyPersonnel", () => {
           startDate: "2020-01-01",
           endDate: "2020-03-01",
           title: "Officer",
+          active: false,
         },
       ],
       issues: [],
@@ -172,12 +177,14 @@ describe("Oregon AgencyPersonnel", () => {
           startDate: "2020-01-01",
           endDate: "2020-02-01",
           title: "Officer",
+          active: false,
         },
         {
           agencyId: "7",
           startDate: "2020-03-01",
           endDate: "2020-04-01",
           title: "Officer",
+          active: false,
         },
       ],
       issues: [],
@@ -201,6 +208,7 @@ describe("Oregon AgencyPersonnel", () => {
           startDate: "2020-01-01",
           endDate: "2020-02-01",
           title: "Officer",
+          active: false,
         },
       ],
       issues: [],
@@ -227,6 +235,7 @@ describe("Oregon AgencyPersonnel", () => {
           startDate: "2020-01-01",
           endDate: "2020-04-01",
           title: "Sergeant",
+          active: false,
         },
       ],
       issues: [],
@@ -257,12 +266,14 @@ describe("Oregon AgencyPersonnel", () => {
           startDate: "2015-01-12",
           endDate: "2017-06-30",
           title: "Police Off",
+          active: false,
         },
         {
           agencyId: "7",
           startDate: "2017-06-19",
           endDate: "2018-10-31",
           title: "Dpty Shrf",
+          active: false,
         },
       ],
       issues: [],
@@ -304,12 +315,14 @@ describe("Oregon AgencyPersonnel", () => {
         startDate: "2020-01-01",
         endDate: null,
         title: "Officer",
+        active: true,
       },
       {
         agencyId: "8",
         startDate: "2020-02-01",
         endDate: null,
         title: "Officer",
+        active: true,
       },
     ]);
   });
@@ -340,12 +353,14 @@ describe("Oregon AgencyPersonnel", () => {
         startDate: "2020-01-01",
         endDate: "2020-02-01",
         title: "Officer",
+        active: true,
       },
       {
         agencyId: "7",
         startDate: "2020-03-01",
         endDate: null,
         title: "Sergeant",
+        active: true,
       },
     ]);
   });
@@ -365,12 +380,14 @@ describe("Oregon AgencyPersonnel", () => {
         startDate: "2020-01-01",
         endDate: "2020-02-01",
         title: "Officer",
+        active: true,
       },
       {
         agencyId: "7",
         startDate: "2020-03-01",
         endDate: null,
         title: "Sergeant",
+        active: true,
       },
     ]);
   });
@@ -386,6 +403,7 @@ describe("Oregon AgencyPersonnel", () => {
         startDate: "2020-03-01",
         endDate: null,
         title: "Officer",
+        active: true,
       },
     ]);
   });
@@ -412,6 +430,7 @@ describe("Oregon AgencyPersonnel", () => {
         startDate: "2020-01-01",
         endDate: null,
         title: "Officer",
+        active: true,
       },
     ]);
   });
@@ -441,6 +460,7 @@ describe("Oregon AgencyPersonnel", () => {
         startDate: "2020-01-01",
         endDate: null,
         title: "Sergeant",
+        active: true,
       },
     ]);
   });
@@ -463,6 +483,7 @@ describe("Oregon AgencyPersonnel", () => {
         startDate: "2020-01-01",
         endDate: "2020-02-01",
         title: "Officer",
+        active: false,
       },
     ]);
   });
@@ -480,6 +501,7 @@ describe("Oregon AgencyPersonnel", () => {
           startDate: "2020-01-01",
           endDate: null,
           title: "Sergeant",
+          active: true,
         },
       ]);
       const withoutStart = buildEmploymentEpisodes(
@@ -509,12 +531,14 @@ describe("Oregon AgencyPersonnel", () => {
         startDate: "2020-01-01",
         endDate: "2020-03-01",
         title: "Officer",
+        active: true,
       },
       {
         agencyId: "7",
         startDate: "2020-04-01",
         endDate: null,
         title: "Officer",
+        active: true,
       },
     ]);
   });
@@ -528,17 +552,45 @@ describe("Oregon AgencyPersonnel", () => {
       expect(r.issues.length).toBeGreaterThan(0);
     }
   });
-  it("omits incomplete inactive and ambiguous duplicate hires", () => {
-    for (const events of [
+  it("keeps an open hire with an Inactive affiliation and marks it inactive", () => {
+    const r = buildEmploymentEpisodes(
       [event("1/1/2020", "Hired")],
-      [event("1/1/2020", "Hired"), event("2/1/2020", "Hired")],
-    ]) {
-      const r = buildEmploymentEpisodes(events, [
-        { ...affiliation, status: "Inactive" },
-      ]);
-      expect(r.assignments).toEqual([]);
-      expect(r.issues.length).toBeGreaterThan(0);
-    }
+      [{ ...affiliation, status: "Inactive" }],
+    );
+    expect(r.assignments).toEqual([
+      {
+        agencyId: "7",
+        startDate: "2020-01-01",
+        endDate: null,
+        title: "Officer",
+        active: false,
+      },
+    ]);
+    expect(r.issues).toEqual([]);
+    expect(r.rows).toEqual(["assigned"]);
+  });
+  it("keeps an open hire with an Active affiliation and marks it active", () => {
+    const r = buildEmploymentEpisodes(
+      [event("1/1/2020", "Hired")],
+      [affiliation],
+    );
+    expect(r.assignments).toEqual([
+      {
+        agencyId: "7",
+        startDate: "2020-01-01",
+        endDate: null,
+        title: "Officer",
+        active: true,
+      },
+    ]);
+  });
+  it("still reports a period with no title and does not emit it", () => {
+    const r = buildEmploymentEpisodes(
+      [event("1/1/2020", "Hired", "")],
+      [affiliation],
+    );
+    expect(r.assignments).toEqual([]);
+    expect(r.rows).toEqual(["untitled-period"]);
   });
   it("deduplicates repeated evidence and preserves latest dated rank", () => {
     const hired = event("1/1/2020", "Hired");
@@ -557,6 +609,7 @@ describe("Oregon AgencyPersonnel", () => {
         startDate: "2020-01-01",
         endDate: "2020-03-01",
         title: "Sergeant",
+        active: true,
       },
     ]);
   });
@@ -587,7 +640,7 @@ describe("Oregon AgencyPersonnel", () => {
     expect(() => sourceDate("junk")).toThrow();
     expect(sourceDate("2/29/2020")).toBe("2020-02-29");
   });
-  it("does not use another officer's active affiliation to open this officer's AgencyPersonnel record", () => {
+  it("does not use another officer's active affiliation to mark this officer's open AgencyPersonnel record active", () => {
     const own = { ...affiliation, status: "Inactive" };
     const other = { ...affiliation, officerId: "99", status: "Active" };
     const r = buildEmploymentEpisodes(
@@ -595,10 +648,15 @@ describe("Oregon AgencyPersonnel", () => {
       [own],
       [own, other],
     );
-    expect(r.assignments).toEqual([]);
-    expect(r.issues.join(" ")).toContain(
-      "unresolved AgencyPersonnel without an end date",
-    );
+    expect(r.assignments).toEqual([
+      {
+        agencyId: "7",
+        startDate: "2020-01-01",
+        endDate: null,
+        title: "Officer",
+        active: false,
+      },
+    ]);
   });
   it("uses DOC-Transf departure and Transfered arrival as separate agency dates", () => {
     const departing = {
@@ -634,12 +692,14 @@ describe("Oregon AgencyPersonnel", () => {
         startDate: "2016-05-29",
         endDate: "2016-08-06",
         title: "Officer",
+        active: false,
       },
       {
         agencyId: "8",
         startDate: "2016-08-07",
         endDate: "2022-08-31",
         title: "Officer",
+        active: false,
       },
     ]);
   });
@@ -655,6 +715,7 @@ describe("Oregon AgencyPersonnel", () => {
         startDate: "2016-08-07",
         endDate: null,
         title: "Officer",
+        active: true,
       },
     ]);
   });
@@ -686,6 +747,7 @@ describe("Oregon AgencyPersonnel", () => {
           startDate: "2020-01-01",
           endDate: "2020-01-01",
           title: "Officer",
+          active: true,
         },
       ],
       issues: [],
@@ -709,6 +771,7 @@ it("uses source sequence for same-day title changes", () => {
         startDate: "2022-04-18",
         endDate: null,
         title: "Supervisor",
+        active: true,
       },
     ],
     issues: [],

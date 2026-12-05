@@ -48,17 +48,8 @@ const employmentFindings = {
     code: "employment-without-position",
     reason: "the records give no rank or position for it",
   },
-  "open-period": {
-    code: "employment-without-end",
-    reason:
-      "the records give no end date for it and do not show the officer as active at the agency",
-  },
 };
-const periodOutcomes = new Set([
-  "ambiguous-period",
-  "untitled-period",
-  "open-period",
-]);
+const periodOutcomes = new Set(["ambiguous-period", "untitled-period"]);
 function input(name: string): InputAccounting {
   return { input: name, read: 0, emitted: 0, reported: 0, notSelected: {} };
 }
@@ -379,6 +370,12 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
           start_date: episode.startDate,
           end_date: episode.endDate,
           title: episode.title,
+          reported_employment:
+            episode.endDate !== null
+              ? null
+              : episode.active
+                ? "employed"
+                : "not_employed",
         },
       );
     const holdings = new Map<string, Certificate[]>();
@@ -454,20 +451,7 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
       });
     }
   }
-  // Only agencies with a retained employment relationship belong to this output.
-  const retainedAgencies = new Set(
-    Object.values(assignments).map(
-      (record) => (record.spec as { agency_id: string }).agency_id,
-    ),
-  );
-  for (const id of Object.keys(agencies)) {
-    if (retainedAgencies.has(id)) agencyPages.emitted++;
-    else {
-      delete agencies[id];
-      delete phones[`${id}|Phone`];
-      notSelected(agencyPages, "no AgencyPersonnel");
-    }
-  }
+  agencyPages.emitted += Object.keys(agencies).length;
   const artifacts = [
     {
       kind: "LicensingAuthorities" as const,

@@ -386,6 +386,7 @@ describe("Oregon transform", () => {
         start_date: "2022-01-01",
         end_date: "2022-05-01",
         title: "Police Off",
+        reported_employment: null,
       },
     });
     expect(accounting(result, "employment pages")).toEqual({
@@ -433,7 +434,7 @@ describe("Oregon transform", () => {
       `${source}: officer-13177-employment-1.html row 1 has an unknown action "Mystery"`,
     );
   });
-  it("reports once an employment with no end date for an officer who is not active, and counts its other rows", async () => {
+  it("emits an employment with no end date for an Inactive affiliation as not employed", async () => {
     const f = await fixture();
     await addEmployment(
       f.dir,
@@ -444,25 +445,46 @@ describe("Oregon transform", () => {
       "top",
     );
     const result = await f.run();
-    expect(defects(result)).toEqual([
-      employmentFinding(
-        2,
-        8,
-        "employment-without-end",
-        {
-          date: "1/1/2022",
-          agencyName: "Ashland Police Department",
-          action: "Hired",
-          rank: "Police Off",
-        },
-        "The employment of officer 13177 at Ashland Police Department that started on 1/1/2022 is in the department's records but is not listed here because the records give no end date for it and do not show the officer as active at the agency.",
-      ),
-    ]);
+    expect(defects(result)).toEqual([]);
+    expect(
+      result.artifacts.find((a) => a.kind === "AgencyPersonnel")!.records[
+        "13177|ASH|2022-01-01"
+      ],
+    ).toEqual({
+      spec: {
+        agency_id: "ASH",
+        personnel_id: "13177",
+        start_date: "2022-01-01",
+        end_date: null,
+        title: "Sergeant",
+        reported_employment: "not_employed",
+      },
+    });
     expect(accounting(result, "employment pages")).toMatchObject({
       read: 9,
-      emitted: 7,
-      reported: 2,
+      emitted: 9,
+      reported: 0,
       notSelected: {},
+    });
+  });
+  it("emits an employment with no end date for an Active affiliation as employed", async () => {
+    const f = await fixture();
+    await writeFile(
+      join(f.dir, "search-Smith-1.html"),
+      f.search.replace("Inactive", "Active"),
+    );
+    await addEmployment(
+      f.dir,
+      [employmentRow("1/1/2022", "Hired", "Police Off")],
+      "top",
+    );
+    const result = await f.run();
+    expect(
+      result.artifacts.find((a) => a.kind === "AgencyPersonnel")!.records[
+        "13177|ASH|2022-01-01"
+      ],
+    ).toMatchObject({
+      spec: { end_date: null, reported_employment: "employed" },
     });
   });
   it("reports an employment with no rank or position", async () => {
@@ -497,7 +519,7 @@ describe("Oregon transform", () => {
       notSelected: {},
     });
   });
-  it("reports a change that fits no one position, the employments it leaves unclear, and counts the agency as not selected", async () => {
+  it("reports a change that fits no one position and the employments it leaves unclear, and still emits the agency", async () => {
     const f = await fixture();
     await addEmployment(
       f.dir,
@@ -536,12 +558,20 @@ describe("Oregon transform", () => {
     });
     expect(accounting(result, "agency pages")).toMatchObject({
       read: 1,
-      emitted: 0,
+      emitted: 1,
       reported: 0,
-      notSelected: { "no AgencyPersonnel": 1 },
+      notSelected: {},
     });
     expect(
-      result.artifacts.find((a) => a.kind === "Agencies")!.records,
+      Object.keys(result.artifacts.find((a) => a.kind === "Agencies")!.records),
+    ).toEqual(["ASH"]);
+    expect(
+      Object.keys(
+        result.artifacts.find((a) => a.kind === "AgencyPhoneNumbers")!.records,
+      ),
+    ).toEqual(["ASH|Phone"]);
+    expect(
+      result.artifacts.find((a) => a.kind === "AgencyPersonnel")!.records,
     ).toEqual({});
   });
   it("fails an employment row at an agency name that two agency codes share", async () => {
