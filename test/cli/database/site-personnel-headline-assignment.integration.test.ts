@@ -2,11 +2,14 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 
 // Synthetic records for site_personnel_headline_assignment
-// (20261122200000_site_personnel_headline_assignment.sql). Every date is far in
-// the past or future, so results do not change with the clock.
+// (20261122200000_site_personnel_headline_assignment.sql), with site_refresh
+// as-of date 2026-12-03, so results do not change with the clock.
 let database: IntakeDatabase;
 beforeAll(async () => {
   database = await startIntakeDatabase();
+  await database.query(
+    "insert into public.site_refresh(refreshed_at, as_of) values (clock_timestamp(), '2026-12-03')",
+  );
   await database.query(`
     insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id)
       values ('lp-zz','/zz/','state','Test State',null),
@@ -26,11 +29,11 @@ beforeAll(async () => {
       ('ap1-former','agency-a','p1','Officer',null,'2021-01-01','2022-01-01','{}'),
       ('ap1-old','agency-a','p1','Officer','11','2015-01-01',null,'{}'),
       ('ap1-new','agency-b','p1','Sergeant','12','2018-01-01',null,'{}'),
-      -- p2 Recorded: the Unknown row started last.
+      -- p2 Recorded: the Unknown row (end before start) started last.
       ('ap2-former','agency-a','p2','Officer',null,'2010-01-01','2015-01-01','{}'),
-      ('ap2-unknown','agency-b','p2','Detective',null,'2016-01-01','2999-01-01','{}'),
+      ('ap2-unknown','agency-b','p2','Detective',null,'2016-01-01','2015-06-01','{}'),
       -- p3 Recorded: the latest-started row is Former.
-      ('ap3-unknown','agency-a','p3','Officer',null,'2010-01-01','2999-01-01','{}'),
+      ('ap3-unknown','agency-a','p3','Officer',null,'2010-01-01','2009-01-01','{}'),
       ('ap3-former','agency-b','p3','Officer',null,'2016-01-01','2017-01-01','{}'),
       -- p4 Most recent: the latest end date, not the latest start date.
       ('ap4-late-end','agency-a','p4','Officer',null,'2000-01-01','2015-01-01','{}'),
@@ -110,7 +113,7 @@ test("site_personnel_headline_assignment names one assignment per person by the 
       title: "Detective",
       badge_number: null,
       employment_status: "Unknown",
-      end_date: "2999-01-01",
+      end_date: "2015-06-01",
       headline_basis: "Recorded",
     },
     {

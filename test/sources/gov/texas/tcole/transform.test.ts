@@ -392,6 +392,16 @@ describe("gov/texas/tcole run", () => {
     }
   });
 
+  it("sets no reported_employment on any AgencyPersonnel record", async () => {
+    const { records } = (await transform(deps)).artifacts.find(
+      (a) => a.kind === "AgencyPersonnel",
+    )!;
+    expect(Object.keys(records).length).toBeGreaterThan(0);
+    for (const record of Object.values(records)) {
+      expect(record.spec).not.toHaveProperty("reported_employment");
+    }
+  });
+
   it("retains a blank APPOINTMENT as title 'Unknown', keeping the empty key segment", async () => {
     const { records } = (await transform(deps)).artifacts.find(
       (a) => a.kind === "AgencyPersonnel",

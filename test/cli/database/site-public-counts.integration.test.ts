@@ -4,12 +4,14 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 // Synthetic records for the site_* count views
 // (20261122000000_site_public_counts.sql,
 // 20261122100000_site_agency_personnel_counts.sql and, for
-// site_personnel_state_count, 20261123100000_site_location_views.sql). Every date is far in the past or
-// future, or computed from the database's UTC date, so results do not change
-// with the clock.
+// site_personnel_state_count, 20261123100000_site_location_views.sql), with
+// site_refresh as-of date 2026-12-03, so results do not change with the clock.
 let database: IntakeDatabase;
 beforeAll(async () => {
   database = await startIntakeDatabase();
+  await database.query(
+    "insert into public.site_refresh(refreshed_at, as_of) values (clock_timestamp(), '2026-12-03')",
+  );
   await database.query(`
     insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id)
       values ('lp-zz','/zz/','state','Test State',null),
@@ -43,9 +45,9 @@ beforeAll(async () => {
       ('ap2','agency-a','p2','Officer',null,null,'{}'),
       -- Former: past end date.
       ('ap3','agency-a','p3','Officer','2010-01-01','2015-01-01','{}'),
-      -- Unknown: end date today (UTC).
-      ('ap4','agency-a','p4','Officer','2010-01-01',(current_timestamp at time zone 'UTC')::date,'{}'),
-      -- Unknown: future end date.
+      -- Current: end date on the as-of date.
+      ('ap4','agency-a','p4','Officer','2010-01-01','2026-12-03','{}'),
+      -- Current: future end date.
       ('ap5','agency-a','p5','Officer','2010-01-01','2999-01-01','{}'),
       -- Unknown: source end date that is not a date.
       ('ap6','agency-a','p6','Officer','2010-01-01',null,'{"end_date":{"effective_value":"unreadable"}}'),
@@ -70,9 +72,9 @@ beforeAll(async () => {
       ('ap-c3','agency-c','p3','Agent','2010-01-01','2015-01-01','{}'),
       -- agency-d: people with rows of more than one status. The comment
       -- names the person's status at agency-d.
-      -- p3 Unknown: a Former row and an Unknown row.
+      -- p3 Unknown: a Former row and an Unknown row (end before start).
       ('ap-d1','agency-d','p3','Officer','2010-01-01','2015-01-01','{}'),
-      ('ap-d2','agency-d','p3','Officer','2016-01-01','2999-01-01','{}'),
+      ('ap-d2','agency-d','p3','Officer','2016-01-01','2015-06-01','{}'),
       -- p4 Current: a Former row and a Current row.
       ('ap-d3','agency-d','p4','Officer','2010-01-01','2015-01-01','{}'),
       ('ap-d4','agency-d','p4','Officer','2016-01-01',null,'{}'),
@@ -109,8 +111,8 @@ test("site_agency_personnel_employment classifies each assignment", async () => 
     ap1: "Current",
     ap2: "Current",
     ap3: "Former",
-    ap4: "Unknown",
-    ap5: "Unknown",
+    ap4: "Current",
+    ap5: "Current",
     ap6: "Unknown",
     ap7: "Current",
     ap8: "Unknown",
@@ -135,13 +137,13 @@ test("site_agency_count counts assignments by status and distinct personnel by t
     {
       agency_id: "agency-a",
       assignment_count: 13,
-      current_assignment_count: 5,
+      current_assignment_count: 7,
       former_assignment_count: 2,
-      unknown_assignment_count: 6,
-      current_personnel_count: 4,
+      unknown_assignment_count: 4,
+      current_personnel_count: 6,
       personnel_count: 12,
       former_personnel_count: 2,
-      unknown_personnel_count: 6,
+      unknown_personnel_count: 4,
     },
     {
       agency_id: "agency-d",

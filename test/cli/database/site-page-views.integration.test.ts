@@ -18,6 +18,9 @@ let database: IntakeDatabase;
 
 beforeAll(async () => {
   database = await startIntakeDatabase();
+  await database.query(
+    "insert into public.site_refresh(refreshed_at, as_of) values (clock_timestamp(), '2026-12-03')",
+  );
   await database.query(`
     insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id,segment,state_code,centroid,bbox)
     values

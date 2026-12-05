@@ -790,16 +790,17 @@ An assignment: one person serving at one agency over a period (their appointment
 
 One row per AgencyPersonnel.
 
-| Field          | Type                | Required | Constraints                                                 | Relationship / notes                                                           |
-| -------------- | ------------------- | -------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `id`           | text                | yes      | unique within your export; stable across exports; non-empty | A stable id you assign to this record and reuse next time.                     |
-| `agency_id`    | text                | yes      | non-empty                                                   | → **Agency**: your id for the linked Agency, present in the same export.       |
-| `personnel_id` | text                | yes      | non-empty                                                   | → **Personnel**: your id for the linked Personnel, present in the same export. |
-| `badge_number` | text                | optional | non-empty                                                   | —                                                                              |
-| `start_date`   | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                              |
-| `end_date`     | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                              |
-| `title`        | text                | yes      | non-empty                                                   | —                                                                              |
-| `license_id`   | text                | optional | non-empty                                                   | → **License**: your id for the linked License, present in the same export.     |
+| Field                 | Type                               | Required | Constraints                                                 | Relationship / notes                                                           |
+| --------------------- | ---------------------------------- | -------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `id`                  | text                               | yes      | unique within your export; stable across exports; non-empty | A stable id you assign to this record and reuse next time.                     |
+| `agency_id`           | text                               | yes      | non-empty                                                   | → **Agency**: your id for the linked Agency, present in the same export.       |
+| `personnel_id`        | text                               | yes      | non-empty                                                   | → **Personnel**: your id for the linked Personnel, present in the same export. |
+| `badge_number`        | text                               | optional | non-empty                                                   | —                                                                              |
+| `start_date`          | date (`YYYY-MM-DD`)                | optional | format `YYYY-MM-DD`                                         | —                                                                              |
+| `end_date`            | date (`YYYY-MM-DD`)                | optional | format `YYYY-MM-DD`                                         | —                                                                              |
+| `title`               | text                               | yes      | non-empty                                                   | —                                                                              |
+| `license_id`          | text                               | optional | non-empty                                                   | → **License**: your id for the linked License, present in the same export.     |
+| `reported_employment` | one of: `employed`, `not_employed` | optional | one of `employed`, `not_employed`                           | —                                                                              |
 
 ### LicensingAuthority
 

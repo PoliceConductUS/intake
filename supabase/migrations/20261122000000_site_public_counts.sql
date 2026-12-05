@@ -1,88 +1,17 @@
 -- Public staff and civil-case counts the website shows. The website reads
 -- these views and computes no count itself (supply-site-display-data).
 
--- Employment status of each agency_personnel row, from its dates and the
--- UTC date of the query. A date is the stored column, or the
--- data_source_values effective value when the stored column is null. A date
--- value is valid only as a real YYYY-MM-DD calendar date.
--- Current: no end date, and the start date is absent or a valid date on or
--- before today.
--- Former: a valid end date before today, a start date that is absent or a
--- valid date on or before today, and an end date not before the start date.
--- Unknown: every other row.
+-- Employment status of each agency_personnel row at the as-of date of the
+-- latest site refresh, by public.employment_status.
 create view public.site_agency_personnel_employment as
-with assignment_dates as (
-    select
-        ap.id as agency_personnel_id,
-        ap.agency_id,
-        ap.personnel_id,
-        coalesce(
-            to_char(ap.start_date, 'YYYY-MM-DD'),
-            ap.data_source_values -> 'start_date' ->> 'effective_value'
-        ) as start_value,
-        coalesce(
-            to_char(ap.end_date, 'YYYY-MM-DD'),
-            ap.data_source_values -> 'end_date' ->> 'effective_value'
-        ) as end_value,
-        to_char(
-            (current_timestamp at time zone 'UTC')::date, 'YYYY-MM-DD'
-        ) as today
-    from public.agency_personnel as ap
-),
-
-checked_dates as (
-    select
-        agency_personnel_id,
-        agency_id,
-        personnel_id,
-        start_value,
-        end_value,
-        today,
-        coalesce(
-            start_value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-            and pg_input_is_valid(start_value, 'date'),
-            false
-        ) as start_valid,
-        coalesce(
-            end_value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-            and pg_input_is_valid(end_value, 'date'),
-            false
-        ) as end_valid
-    from assignment_dates
-),
-
-classified_dates as (
-    select
-        agency_personnel_id,
-        agency_id,
-        personnel_id,
-        start_value,
-        end_value,
-        today,
-        start_valid,
-        end_valid,
-        (
-            start_value is not null
-            and (not start_valid or start_value > today)
-        ) as start_uncertain
-    from checked_dates
-)
-
 select
-    agency_personnel_id,
-    agency_id,
-    personnel_id,
-    case
-        when end_value is null and not start_uncertain then 'Current'
-        when
-            end_valid
-            and end_value < today
-            and not start_uncertain
-            and not (start_valid and end_value < start_value)
-            then 'Former'
-        else 'Unknown'
-    end as employment_status
-from classified_dates;
+    ap.id as agency_personnel_id,
+    ap.agency_id,
+    ap.personnel_id,
+    public.employment_status(
+        ap, (select sr.as_of from public.site_refresh as sr)
+    ) as employment_status
+from public.agency_personnel as ap;
 
 -- Per agency: agency_personnel rows by employment status, and distinct
 -- personnel with a Current row.

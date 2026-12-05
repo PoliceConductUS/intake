@@ -60,6 +60,7 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261112000000",
   "20261113000000",
   "20261114000000",
+  "20261121000000",
   "20261122000000",
   "20261122100000",
   "20261122200000",
@@ -69,7 +70,7 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261123300000",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "97747db09d909f0c23c8fd7eac7a11cfeb45c48490819026633b7631519d2604";
+  "d967ea26442649936c9e6b00d15ef75a1de9c210d42278a247edb80862ba220a";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations
@@ -926,6 +927,10 @@ export const AgencyPersonnelSpec = z
     title: nonEmptyString,
     license_id: nullableNonEmptyString.optional(),
     data_source_values: SourceValues.optional(),
+    reported_employment: z
+      .enum(["employed", "not_employed"])
+      .nullable()
+      .optional(),
   })
   .strict();
 
