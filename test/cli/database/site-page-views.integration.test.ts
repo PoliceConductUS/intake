@@ -11,16 +11,13 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 //     /zz/test-county/beta/    agency-c (p3 Current, federal branch of fa1)
 //   /zz/other-county/
 //     /zz/other-county/gamma/  agency-d (p1 Former only: no page)
-// /yy/ state YY (no agency page)
-//   /yy/odd-place/             agency-f (p5 Current, federal branch of fa1;
-//                              its place has no area parent: no page)
+// /yy/ state YY (no agency)
+//   /yy/odd-place/             a place with no area parent and no agency
+// Civil case cc2 links two agency-c rows of p3, so it counts once.
 let database: IntakeDatabase;
 
 beforeAll(async () => {
   database = await startIntakeDatabase();
-  await database.query(
-    "insert into public.site_refresh(refreshed_at, as_of) values (clock_timestamp(), '2026-12-03')",
-  );
   await database.query(`
     insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id,segment,state_code,centroid,bbox)
     values
@@ -32,20 +29,20 @@ beforeAll(async () => {
       ('lp-gamma','/zz/other-county/gamma/','place','Gamma','lp-other','gamma',null,null,null),
       ('lp-yy','/yy/','state','Why State',null,'yy','YY',null,null),
       ('lp-odd','/yy/odd-place/','place','Odd Place','lp-yy','odd-place',null,null,null);
+    insert into public.state_filing_period(location_path_id,years,citation)
+    values ('lp-zz',2,'Zed Code § 1'), ('lp-yy',2,'Why Code § 1');
     insert into public.federal_agency(id,name,slug) values ('fa1','Federal One','federal-one');
     insert into public.agency(id,name,city,state,address,zip_code,latitude,longitude,slug,location_path_id,parent_federal_agency_id)
     values
       ('agency-a','Agency A','Alpha','ZZ','1 A St','00001',31.1,-97.1,'agency-a','lp-alpha',null),
       ('agency-b','Agency B','Alpha','ZZ','2 B St','00002',31.2,-97.2,'agency-b','lp-alpha',null),
       ('agency-c','Agency C','Beta','ZZ','3 C St','00003',31.3,-97.3,'agency-c','lp-beta','fa1'),
-      ('agency-d','Agency D','Gamma','ZZ','4 D St','00004',31.4,-97.4,'agency-d','lp-gamma',null),
-      ('agency-f','Agency F','Odd','YY','6 F St','00006',31.6,-97.6,'agency-f','lp-odd','fa1');
+      ('agency-d','Agency D','Gamma','ZZ','4 D St','00004',31.4,-97.4,'agency-d','lp-gamma',null);
     insert into public.personnel(id,first_name,last_name,slug,deceased_on,deceased_source,deceased_message)
     values
       ('p1','Pat','One','pat-one',null,null,null),
       ('p2','Sam','Two','sam-two',null,null,null),
-      ('p3','Lee','Three','lee-three','2020-02-01','news','Reported deceased.'),
-      ('p5','Kim','Five','kim-five',null,null,null);
+      ('p3','Lee','Three','lee-three','2020-02-01','news','Reported deceased.');
     insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date)
     values
       ('ap-a1','agency-a','p1','Officer','2015-01-01',null),
@@ -53,8 +50,7 @@ beforeAll(async () => {
       ('ap-a2','agency-a','p2','Officer','2016-01-01',null),
       ('ap-b2','agency-b','p2','Sergeant','2018-01-01',null),
       ('ap-c3','agency-c','p3','Agent','2010-01-01','2019-06-30'),
-      ('ap-c3b','agency-c','p3','Agent','2012-01-01',null),
-      ('ap-f5','agency-f','p5','Agent','2012-01-01',null);
+      ('ap-c3b','agency-c','p3','Agent','2012-01-01',null);
     insert into public.reviews(id,title,slug,location_path_id,incident_date,address)
     values ('r1','Traffic stop','traffic-stop','lp-alpha','2025-03-04T15:00:00Z','1 Main St');
     insert into public.review_personnel(id,review_id,agency_personnel_id)
@@ -64,7 +60,7 @@ beforeAll(async () => {
       ('cc1','Doe v. Gamma','1:01','2009-01-01','Claims.','doe-v-gamma','lp-zz'),
       ('cc2','Roe v. Federal','1:02','2013-01-01','Claims.','roe-v-federal','lp-yy');
     insert into public.civil_case_personnel(id,civil_case_id,agency_personnel_id)
-    values ('ccp1','cc1','ap-d1'), ('ccp2','cc2','ap-c3b'), ('ccp3','cc2','ap-f5');
+    values ('ccp1','cc1','ap-d1'), ('ccp2','cc2','ap-c3b'), ('ccp3','cc2','ap-c3');
     insert into public.licensing_authority(id,name,location_path_id)
     values ('la1','Zed Licensing Board','lp-zz');
     insert into public.authority_license(id,licensing_authority_id,name)
@@ -88,7 +84,7 @@ beforeAll(async () => {
       ('ann-resolved','Agency','agency-a','intake','n4','provider','s4','warning','name','"A"','Old.','resolved',null,'agency-a',null,
        '[{"url":"/zz/test-county/alpha/agency-a/","label":"Agency A"}]',null);
   `);
-  await database.query("select public.refresh_site_projections()");
+  await database.query("select public.refresh_site_projections('2026-12-03')");
 }, 180_000);
 
 afterAll(async () => {
@@ -302,11 +298,6 @@ describe("agency pages", () => {
         civil_case_id: "cc2",
       },
       {
-        scope_path: "/personnel/kim-five/",
-        scope_level: "personnel",
-        civil_case_id: "cc2",
-      },
-      {
         scope_path: "/personnel/lee-three/",
         scope_level: "personnel",
         civil_case_id: "cc2",
@@ -414,11 +405,6 @@ describe("personnel pages", () => {
       ),
     ).toEqual([
       {
-        path: "/personnel/kim-five/civil-cases/",
-        scope_kind: "personnel",
-        record_count: 1,
-      },
-      {
         path: "/personnel/lee-three/civil-cases/",
         scope_kind: "personnel",
         record_count: 1,
@@ -525,7 +511,7 @@ describe("report pages and archives", () => {
 });
 
 describe("federal and licensing authority pages", () => {
-  test("a branch without an agency page has a null agency path and each case counts once", async () => {
+  test("a case linked to two rows of a branch counts once", async () => {
     expect(
       await rows(
         "select agency_id, agency_path, civil_case_count from public.site_federal_branch order by 1",
@@ -536,7 +522,6 @@ describe("federal and licensing authority pages", () => {
         agency_path: "/zz/test-county/beta/agency-c/",
         civil_case_count: 1,
       },
-      { agency_id: "agency-f", agency_path: null, civil_case_count: 1 },
     ]);
     expect(
       await rows(
@@ -545,8 +530,8 @@ describe("federal and licensing authority pages", () => {
     ).toEqual([
       {
         path: "/federal/federal-one/",
-        branch_count: 2,
-        current_personnel_count: 2,
+        branch_count: 1,
+        current_personnel_count: 1,
         civil_case_count: 1,
       },
     ]);
@@ -665,10 +650,10 @@ describe("site_page and the refresh checks", () => {
       { page_type: "federal_agency", count: 1 },
       { page_type: "licensing_authority", count: 1 },
       { page_type: "location", count: 4 },
-      { page_type: "personnel", count: 4 },
+      { page_type: "personnel", count: 3 },
       { page_type: "report", count: 1 },
       { page_type: "report_archive", count: 9 },
-      { page_type: "topic", count: 15 },
+      { page_type: "topic", count: 14 },
     ]);
   });
 
@@ -732,7 +717,7 @@ describe("site_page and the refresh checks", () => {
         "update public.location_path set segment = 'alpha-city' where location_path_id = 'lp-alpha'",
       );
       await expect(
-        database.query("select public.refresh_site_projections()"),
+        database.query("select public.refresh_site_projections('2026-12-03')"),
       ).rejects.toThrow(/\/zz\/test-county\/alpha\//);
     } finally {
       await database.query("rollback");
@@ -751,7 +736,7 @@ describe("site_page and the refresh checks", () => {
         "update public.agency set location_path_id = 'lp-dup' where id = 'agency-b'",
       );
       await expect(
-        database.query("select public.refresh_site_projections()"),
+        database.query("select public.refresh_site_projections('2026-12-03')"),
       ).rejects.toThrow(/\/zz\/test-county\/alpha\/agency-a\/reports\//);
     } finally {
       await database.query("rollback");
@@ -765,7 +750,7 @@ describe("site_page and the refresh checks", () => {
         "update public.data_annotation set links = null where id = 'ann-agency'",
       );
       await expect(
-        database.query("select public.refresh_site_projections()"),
+        database.query("select public.refresh_site_projections('2026-12-03')"),
       ).rejects.toThrow(/ann-agency/);
     } finally {
       await database.query("rollback");

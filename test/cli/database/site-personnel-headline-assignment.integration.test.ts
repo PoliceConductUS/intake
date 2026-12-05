@@ -7,14 +7,11 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 let database: IntakeDatabase;
 beforeAll(async () => {
   database = await startIntakeDatabase();
-  await database.query(
-    "insert into public.site_refresh(refreshed_at, as_of) values (clock_timestamp(), '2026-12-03')",
-  );
   await database.query(`
-    insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id)
-      values ('lp-zz','/zz/','state','Test State',null),
-             ('lp-zz-area','/zz/test-county/','administrative_area','Test County','lp-zz'),
-             ('lp-zz-place','/zz/test-county/test-city/','place','Test City','lp-zz-area');
+    insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id,segment,state_code)
+      values ('lp-zz','/zz/','state','Test State',null,'zz','ZZ'),
+             ('lp-zz-area','/zz/test-county/','administrative_area','Test County','lp-zz','test-county',null),
+             ('lp-zz-place','/zz/test-county/test-city/','place','Test City','lp-zz-area','test-city',null);
     insert into public.agency(id,name,city,state,address,zip_code,latitude,longitude,slug,location_path_id)
       values ('agency-a','Agency A','Test City','ZZ','1 Test St','00001',1,1,'agency-a','lp-zz-place'),
              ('agency-b','Agency B','Test City','ZZ','2 Test St','00002',1,1,'agency-b','lp-zz-place');
@@ -59,6 +56,7 @@ beforeAll(async () => {
       ('ap11-bad','agency-a','p11','Officer',null,null,null,'{"start_date":{"effective_value":"2024-02-30"}}'),
       ('ap11-good','agency-b','p11','Officer',null,'2010-01-01','2011-01-01','{}');
   `);
+  await database.query("select public.refresh_site_projections('2026-12-03')");
 }, 180_000);
 afterAll(async () => {
   await database?.stop();

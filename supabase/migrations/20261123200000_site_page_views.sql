@@ -1,10 +1,250 @@
--- Materialized page and list views the website build reads (supply-site-
--- display-data, "Page-shaped views", layer 2). One row of a page view holds
--- everything the page container renders; a list on a page is read from a
--- list view by a parent-path column. Views promise no order (design.md D10).
--- The views are created empty; public.refresh_site_projections() fills them
--- in dependency order, so "today" in the employment rule is the refresh time
--- for the whole build, and then runs public.assert_site_projections().
+-- Materialized page, list and count views the website build reads
+-- (supply-site-display-data, "Page-shaped views", layer 2). One row of a page
+-- view holds everything the page container renders; a list on a page is read
+-- from a list view by a parent-path column. Views promise no order
+-- (design.md D10). The views are created empty;
+-- public.refresh_site_projections(as_of) records the as-of date in
+-- site_refresh, fills reached_record, refreshes them in dependency order and
+-- then runs public.assert_site_projections().
+
+-- Count views (supply-site-display-data; publish-from-selected-agencies,
+-- design "The refresh", step 4). Materialized, so a count and the list it
+-- counts come from one refresh. They read only plain views and tables, so
+-- the refresh refreshes them first.
+
+-- Per agency: agency_personnel rows by employment status, and distinct
+-- personnel by their status at that agency. A person's status at an agency is
+-- the first of Current, Unknown, Former that any of the person's rows there
+-- has, so each person counts in exactly one of current_personnel_count,
+-- unknown_personnel_count and former_personnel_count, and the three add up to
+-- personnel_count.
+create materialized view public.site_agency_count as
+with personnel_rows as (
+    select
+        agency_id,
+        personnel_id,
+        count(*) as assignment_count,
+        count(*) filter (
+            where employment_status = 'Current'
+        ) as current_assignment_count,
+        count(*) filter (
+            where employment_status = 'Former'
+        ) as former_assignment_count,
+        count(*) filter (
+            where employment_status = 'Unknown'
+        ) as unknown_assignment_count
+    from public.site_agency_personnel_employment
+    group by agency_id, personnel_id
+)
+
+select
+    a.id as agency_id,
+    coalesce(sum(pr.assignment_count), 0)::integer as assignment_count,
+    coalesce(
+        sum(pr.current_assignment_count), 0
+    )::integer as current_assignment_count,
+    coalesce(
+        sum(pr.former_assignment_count), 0
+    )::integer as former_assignment_count,
+    coalesce(
+        sum(pr.unknown_assignment_count), 0
+    )::integer as unknown_assignment_count,
+    (
+        count(pr.personnel_id)
+        filter (where pr.current_assignment_count > 0)
+    )::integer as current_personnel_count,
+    count(pr.personnel_id)::integer as personnel_count,
+    (
+        count(pr.personnel_id)
+        filter (
+            where
+            pr.current_assignment_count = 0
+            and pr.unknown_assignment_count = 0
+        )
+    )::integer as former_personnel_count,
+    (
+        count(pr.personnel_id)
+        filter (
+            where
+            pr.current_assignment_count = 0
+            and pr.unknown_assignment_count > 0
+        )
+    )::integer as unknown_personnel_count
+from public.agency as a
+left join personnel_rows as pr
+    on a.id = pr.agency_id
+group by a.id
+with no data;
+
+create unique index site_agency_count_agency_id_idx
+on public.site_agency_count (agency_id);
+
+-- Per federal agency: distinct personnel with a Current row at any agency
+-- whose parent_federal_agency_id is that federal agency.
+create materialized view public.site_federal_agency_count as
+select
+    fa.id as federal_agency_id,
+    (
+        count(distinct employment.personnel_id)
+        filter (where employment.employment_status = 'Current')
+    )::integer as current_personnel_count
+from public.federal_agency as fa
+left join public.agency as a
+    on fa.id = a.parent_federal_agency_id
+left join public.site_agency_personnel_employment as employment
+    on a.id = employment.agency_id
+group by fa.id
+with no data;
+
+create unique index site_federal_agency_count_federal_agency_id_idx
+on public.site_federal_agency_count (federal_agency_id);
+
+-- Per person: distinct civil cases linked to any of the person's
+-- agency_personnel rows, and how many of those have no date_terminated.
+create materialized view public.site_personnel_count as
+select
+    p.id as personnel_id,
+    count(distinct cc.id)::integer as civil_case_count,
+    (
+        count(distinct cc.id) filter (where cc.date_terminated is null)
+    )::integer as open_civil_case_count
+from public.personnel as p
+left join public.agency_personnel as ap
+    on p.id = ap.personnel_id
+left join public.civil_case_personnel as ccp
+    on ap.id = ccp.agency_personnel_id
+left join public.civil_cases as cc
+    on ccp.civil_case_id = cc.id
+group by p.id
+with no data;
+
+create unique index site_personnel_count_personnel_id_idx
+on public.site_personnel_count (personnel_id);
+
+-- Public counts of each state, area and place row that contains an agency
+-- page (design.md D8). Within means the location itself or a descendant,
+-- through site_location_ancestor.
+-- agency_count: agencies with a page located within.
+-- current_personnel_count: distinct people with a Current row at those
+-- agencies.
+-- report_count: distinct reviews whose location_path_id is within.
+-- civil_case_count: distinct civil cases linked through civil_case_personnel
+-- to agency_personnel rows of any agency located within (the agency-linked
+-- civil case scope; civil_cases.location_path_id is not used).
+create materialized view public.site_location_count as
+with page_agency_location as (
+    select
+        selection.agency_id,
+        ancestor.ancestor_location_path_id as location_path_id
+    from public.site_agency_page_selection as selection
+    inner join public.site_location_ancestor as ancestor
+        on selection.place_location_path_id = ancestor.location_path_id
+),
+
+agency_counts as (
+    select
+        location_path_id,
+        count(*)::integer as agency_count
+    from page_agency_location
+    group by location_path_id
+),
+
+personnel_counts as (
+    select
+        pal.location_path_id,
+        count(distinct employment.personnel_id)::integer
+            as current_personnel_count
+    from page_agency_location as pal
+    inner join public.site_agency_personnel_employment as employment
+        on
+            pal.agency_id = employment.agency_id
+            and employment.employment_status = 'Current'
+    group by pal.location_path_id
+),
+
+report_counts as (
+    select
+        ancestor.ancestor_location_path_id as location_path_id,
+        count(distinct r.id)::integer as report_count
+    from public.reviews as r
+    inner join public.site_location_ancestor as ancestor
+        on r.location_path_id = ancestor.location_path_id
+    group by ancestor.ancestor_location_path_id
+),
+
+civil_case_counts as (
+    select
+        ancestor.ancestor_location_path_id as location_path_id,
+        count(distinct ccp.civil_case_id)::integer as civil_case_count
+    from public.civil_case_personnel as ccp
+    inner join public.agency_personnel as ap
+        on ccp.agency_personnel_id = ap.id
+    inner join public.agency as a on ap.agency_id = a.id
+    inner join public.site_location_ancestor as ancestor
+        on a.location_path_id = ancestor.location_path_id
+    group by ancestor.ancestor_location_path_id
+)
+
+select
+    agency_counts.location_path_id,
+    agency_counts.agency_count,
+    coalesce(personnel_counts.current_personnel_count, 0)
+        as current_personnel_count,
+    coalesce(report_counts.report_count, 0) as report_count,
+    coalesce(civil_case_counts.civil_case_count, 0) as civil_case_count
+from agency_counts
+left join personnel_counts
+    on agency_counts.location_path_id = personnel_counts.location_path_id
+left join report_counts
+    on agency_counts.location_path_id = report_counts.location_path_id
+left join civil_case_counts
+    on agency_counts.location_path_id = civil_case_counts.location_path_id
+with no data;
+
+create unique index site_location_count_location_path_id_idx
+on public.site_location_count (location_path_id);
+
+-- Listed personnel per state (design.md D8), over the agency page rule
+-- (tasks.md 9.4). Each listed person counts
+-- once, under the state of the agency on their latest-started Current row
+-- (start_date descending, nulls last, then id descending), when that agency
+-- has a page.
+create materialized view public.site_personnel_state_count as
+with latest_current_assignment as (
+    select distinct on (ap.personnel_id)
+        ap.personnel_id,
+        ap.agency_id
+    from public.agency_personnel as ap
+    inner join public.site_agency_personnel_employment as employment
+        on
+            ap.id = employment.agency_personnel_id
+            and employment.employment_status = 'Current'
+    order by ap.personnel_id asc, ap.start_date desc nulls last, ap.id desc
+),
+
+agency_latest_count as materialized (
+    select
+        agency_id,
+        count(*) as personnel_count
+    from latest_current_assignment
+    group by agency_id
+)
+
+select
+    state_lp.location_path_id as state_location_path_id,
+    state_lp.path as state_path,
+    sum(latest.personnel_count)::integer as listed_personnel_count
+from agency_latest_count as latest
+inner join public.site_agency_page_selection as selection
+    on latest.agency_id = selection.agency_id
+inner join public.location_path as state_lp
+    on selection.state_location_path_id = state_lp.location_path_id
+group by state_lp.location_path_id, state_lp.path
+with no data;
+
+create unique index site_personnel_state_count_state_location_path_id_idx
+on public.site_personnel_state_count (state_location_path_id);
+
 
 -- Agency pages (design.md D7 rule, site_agency_page_selection). Counts:
 -- staff from site_agency_count; report_count: distinct reviews linked through
@@ -1672,14 +1912,50 @@ begin
     select string_agg(id, ', ' order by id)
     into offenders
     from (
-        select id
-        from public.reviews
-        where incident_date is null
-        order by id
+        select r.id
+        from public.reviews as r
+        inner join public.reached_record as reached
+            on
+                reached.table_name = 'public.reviews'
+                and r.id = reached.row_id
+        where r.incident_date is null
+        order by r.id
         limit 5
     ) as offender;
     if offenders is not null then
-        raise exception 'reviews without an incident date: %', offenders;
+        raise exception
+            'reviews in reached_record without an incident date: %',
+            offenders;
+    end if;
+
+    -- Every agency in reached_record sits at a place whose parent is an
+    -- administrative_area whose parent is a state.
+    select string_agg(id, ', ' order by id)
+    into offenders
+    from (
+        select a.id
+        from public.agency as a
+        inner join public.reached_record as reached
+            on
+                reached.table_name = 'public.agency'
+                and a.id = reached.row_id
+        left join public.location_path as place_lp
+            on a.location_path_id = place_lp.location_path_id
+        left join public.location_path as area_lp
+            on place_lp.parent_location_path_id = area_lp.location_path_id
+        left join public.location_path as state_lp
+            on area_lp.parent_location_path_id = state_lp.location_path_id
+        where
+            place_lp.level is distinct from 'place'
+            or area_lp.level is distinct from 'administrative_area'
+            or state_lp.level is distinct from 'state'
+        order by a.id
+        limit 5
+    ) as offender;
+    if offenders is not null then
+        raise exception
+            'agencies in reached_record without a place, area and state: %',
+            offenders;
     end if;
 
     select string_agg(id, ', ' order by id)
@@ -1729,15 +2005,224 @@ begin
 end;
 $$;
 
--- Refresh every materialized page view in dependency order, then check.
--- data up does not call this; the website build does (design.md D9).
-create function public.refresh_site_projections()
-returns void
+-- The one site refresh (publish-from-selected-agencies, design "The refresh"
+-- and "The walk"), in one transaction:
+-- 1. Replace the site_refresh row with (clock_timestamp(), as_of).
+-- 2. meta.check_graph().
+-- 3. Truncate and fill reached_record, then analyze it. The walk runs twice:
+--    from every federal_agency row and every selected_agency(as_of) row with
+--    published true, then from every aged_out_agency(as_of) row with
+--    published false. Each pass inserts its roots, then follows each
+--    meta.approved_edge row between different tables in distance order, then
+--    climbs each reference self-reference to the row with no parent. Every
+--    insert skips rows already in reached_record, so a row reached by both
+--    passes keeps published true. A key with a null column reaches nothing.
+-- 4. Refresh every materialized view, each after every view it reads,
+--    site_annotation last.
+-- 5. assert_site_projections().
+-- 6. Return refreshed_at.
+-- If any step raises, the transaction rolls back and the previous
+-- projections, site_refresh row and reached_record stay. data up does not
+-- call this; the website build does.
+create function public.refresh_site_projections(as_of date)
+returns timestamptz
 language plpgsql
 as $$
 declare
+    refresh_time timestamptz := clock_timestamp();
+    pass_published boolean;
+    edge record;
+    from_key text;
+    to_key text;
+    join_condition text;
     duplicate_detail text;
 begin
+    delete from public.site_refresh;
+    insert into public.site_refresh (refreshed_at, as_of)
+    values (refresh_time, refresh_site_projections.as_of);
+
+    perform meta.check_graph();
+
+    truncate public.reached_record;
+
+    foreach pass_published in array array[true, false] loop
+        if pass_published then
+            insert into public.reached_record (table_name, row_id, published)
+            select 'public.federal_agency', fa.id::text, true
+            from public.federal_agency as fa;
+
+            insert into public.reached_record (table_name, row_id, published)
+            select distinct 'public.agency', selected.id::text, true
+            from public.selected_agency(refresh_site_projections.as_of)
+                as selected;
+        else
+            insert into public.reached_record (table_name, row_id, published)
+            select distinct 'public.agency', aged.id::text, false
+            from public.aged_out_agency(refresh_site_projections.as_of)
+                as aged
+            where not exists (
+                select 1
+                from public.reached_record as present
+                where
+                    present.table_name = 'public.agency'
+                    and present.row_id = aged.id::text
+            );
+        end if;
+
+        for edge in
+            select approved.*
+            from meta.approved_edge as approved
+            where approved.from_table <> approved.to_table
+            order by
+                approved.distance,
+                approved.constraint_name,
+                approved.key_table
+        loop
+            from_key := (
+                select attribute.attname
+                from pg_catalog.pg_constraint as pk
+                inner join pg_catalog.pg_attribute as attribute
+                    on
+                        pk.conrelid = attribute.attrelid
+                        and pk.conkey[1] = attribute.attnum
+                where
+                    pk.conrelid = edge.from_table::regclass
+                    and pk.contype = 'p'
+            );
+            to_key := (
+                select attribute.attname
+                from pg_catalog.pg_constraint as pk
+                inner join pg_catalog.pg_attribute as attribute
+                    on
+                        pk.conrelid = attribute.attrelid
+                        and pk.conkey[1] = attribute.attnum
+                where
+                    pk.conrelid = edge.to_table::regclass
+                    and pk.contype = 'p'
+            );
+            -- key_table is from_table: the source row holds the key and
+            -- references the target. key_table is to_table: the target row
+            -- holds the key and references the source.
+            join_condition := (
+                select string_agg(
+                    case
+                        when edge.key_table = edge.from_table
+                            then format(
+                                'target.%I = source.%I',
+                                pair.referenced_column, pair.key_column
+                            )
+                        else format(
+                            'target.%I = source.%I',
+                            pair.key_column, pair.referenced_column
+                        )
+                    end,
+                    ' and '
+                    order by pair.position
+                )
+                from unnest(edge.key_columns, edge.referenced_columns)
+                    with ordinality
+                    as pair (key_column, referenced_column, position)
+            );
+            execute format(
+                $walk$
+                insert into public.reached_record (table_name, row_id, published)
+                select distinct %1$L, target.%2$I::text, $1
+                from %3$s as source
+                inner join public.reached_record as reached
+                    on
+                        reached.table_name = %4$L
+                        and reached.row_id = source.%5$I::text
+                inner join %6$s as target on %7$s
+                where not exists (
+                    select 1
+                    from public.reached_record as present
+                    where
+                        present.table_name = %1$L
+                        and present.row_id = target.%2$I::text
+                )
+                $walk$,
+                edge.to_table,
+                to_key,
+                edge.from_table::regclass,
+                edge.from_table,
+                from_key,
+                edge.to_table::regclass,
+                join_condition
+            ) using pass_published;
+        end loop;
+
+        for edge in
+            select approved.*
+            from meta.approved_edge as approved
+            where approved.from_table = approved.to_table
+            order by approved.constraint_name, approved.key_table
+        loop
+            to_key := (
+                select attribute.attname
+                from pg_catalog.pg_constraint as pk
+                inner join pg_catalog.pg_attribute as attribute
+                    on
+                        pk.conrelid = attribute.attrelid
+                        and pk.conkey[1] = attribute.attnum
+                where
+                    pk.conrelid = edge.to_table::regclass
+                    and pk.contype = 'p'
+            );
+            -- The child row holds the key and references its parent.
+            join_condition := (
+                select string_agg(
+                    format(
+                        'parent.%I = child.%I',
+                        pair.referenced_column, pair.key_column
+                    ),
+                    ' and '
+                    order by pair.position
+                )
+                from unnest(edge.key_columns, edge.referenced_columns)
+                    with ordinality
+                    as pair (key_column, referenced_column, position)
+            );
+            execute format(
+                $climb$
+                with recursive climb (row_key) as (
+                    select child.%2$I
+                    from %3$s as child
+                    inner join public.reached_record as reached
+                        on
+                            reached.table_name = %1$L
+                            and reached.row_id = child.%2$I::text
+                    union
+                    select parent.%2$I
+                    from climb
+                    inner join %3$s as child on climb.row_key = child.%2$I
+                    inner join %3$s as parent on %4$s
+                )
+                insert into public.reached_record (table_name, row_id, published)
+                select distinct %1$L, climb.row_key::text, $1
+                from climb
+                where not exists (
+                    select 1
+                    from public.reached_record as present
+                    where
+                        present.table_name = %1$L
+                        and present.row_id = climb.row_key::text
+                )
+                $climb$,
+                edge.to_table,
+                to_key,
+                edge.to_table::regclass,
+                join_condition
+            ) using pass_published;
+        end loop;
+    end loop;
+
+    analyze public.reached_record;
+
+    refresh materialized view public.site_agency_count;
+    refresh materialized view public.site_federal_agency_count;
+    refresh materialized view public.site_personnel_count;
+    refresh materialized view public.site_location_count;
+    refresh materialized view public.site_personnel_state_count;
     refresh materialized view public.site_agency_page;
     refresh materialized view public.site_agency_phone;
     refresh materialized view public.site_location_page;
@@ -1765,6 +2250,9 @@ begin
             raise exception 'Two pages claim one path: %', duplicate_detail;
     end;
     refresh materialized view public.site_annotation;
+
     perform public.assert_site_projections();
+
+    return refresh_time;
 end;
 $$;

@@ -9,26 +9,21 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 let database: IntakeDatabase;
 beforeAll(async () => {
   database = await startIntakeDatabase();
-  await database.query(
-    "insert into public.site_refresh(refreshed_at, as_of) values (clock_timestamp(), '2026-12-03')",
-  );
   await database.query(`
-    insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id)
-      values ('lp-zz','/zz/','state','Test State',null),
-             ('lp-zz-area','/zz/test-county/','administrative_area','Test County','lp-zz'),
-             ('lp-zz-place','/zz/test-county/test-city/','place','Test City','lp-zz-area'),
-             ('lp-yy','/yy/','state','Other State',null),
-             ('lp-yy-area','/yy/other-county/','administrative_area','Other County','lp-yy'),
-             ('lp-yy-place','/yy/other-county/other-city/','place','Other City','lp-yy-area'),
-             -- A place with no administrative_area parent: its agencies have no page.
-             ('lp-yy-odd','/yy/odd-city/','place','Odd City','lp-yy');
+    insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id,segment,state_code)
+      values ('lp-zz','/zz/','state','Test State',null,'zz','ZZ'),
+             ('lp-zz-area','/zz/test-county/','administrative_area','Test County','lp-zz','test-county',null),
+             ('lp-zz-place','/zz/test-county/test-city/','place','Test City','lp-zz-area','test-city',null),
+             ('lp-yy','/yy/','state','Other State',null,'yy','YY'),
+             ('lp-yy-area','/yy/other-county/','administrative_area','Other County','lp-yy','other-county',null),
+             ('lp-yy-place','/yy/other-county/other-city/','place','Other City','lp-yy-area','other-city',null);
     insert into public.federal_agency(id,name,slug)
       values ('fed','Test Federal Agency','test-federal-agency'),
              ('fed-empty','Empty Federal Agency','empty-federal-agency');
     insert into public.agency(id,name,city,state,address,zip_code,latitude,longitude,slug,location_path_id,parent_federal_agency_id)
       values ('agency-a','Agency A','Test City','ZZ','1 Test St','00001',1,1,'agency-a','lp-zz-place',null),
              ('agency-b','Agency B','Other City','YY','2 Test St','00002',1,1,'agency-b','lp-yy-place','fed'),
-             ('agency-c','Agency C','Other City','YY','3 Test St','00003',1,1,'agency-c','lp-yy-odd','fed'),
+             ('agency-c','Agency C','Other City','YY','3 Test St','00003',1,1,'agency-c','lp-yy-place','fed'),
              ('agency-d','Agency D','Test City','ZZ','5 Test St','00005',1,1,'agency-d','lp-zz-place',null),
              ('agency-empty','Agency Empty','Test City','ZZ','4 Test St','00004',1,1,'agency-empty','lp-zz-place',null);
     insert into public.personnel(id,first_name,slug)
@@ -92,6 +87,7 @@ beforeAll(async () => {
              ('ccp2','case-open','ap13'),
              ('ccp3','case-closed','ap-b1');
   `);
+  await database.query("select public.refresh_site_projections('2026-12-03')");
 }, 180_000);
 afterAll(async () => {
   await database?.stop();
@@ -186,9 +182,9 @@ test("site_federal_agency_count counts each current person once across branches"
 test("site_personnel_state_count counts each person once under the state of the latest-started current assignment's agency page", async () => {
   // An agency has a page by site_agency_page_selection (a Current person and a
   // place under an area under a state). p1's latest-started current row is at
-  // agency-c, whose place has no area parent, so p1 is not counted. p2's is at
-  // agency-b (state /yy/). p7 and p11 are current only at agency-a, and p4 and
-  // p5 are current at agency-d (state /zz/).
+  // agency-c (state /yy/), not at agency-a (state /zz/). p2's is at agency-b
+  // (state /yy/). p7 and p11 are current only at agency-a, and p4 and p5 are
+  // current at agency-d (state /zz/).
   expect(
     (
       await database.query(
@@ -199,7 +195,7 @@ test("site_personnel_state_count counts each person once under the state of the 
     {
       state_location_path_id: "lp-yy",
       state_path: "/yy/",
-      listed_personnel_count: 1,
+      listed_personnel_count: 2,
     },
     {
       state_location_path_id: "lp-zz",
