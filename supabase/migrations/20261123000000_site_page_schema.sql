@@ -30,6 +30,10 @@ create table public.data_annotation_type (
     )
 );
 
+-- Its graph role (publish-from-selected-agencies, design "Table roles").
+insert into meta.catalog (schema_name, table_name, properties)
+values ('public', 'data_annotation_type', '{"graph": "operational"}');
+
 -- The read shape of an annotation's links: a non-empty JSON array of
 -- {"url": site path or null, "label": text}, in display order. A url is a
 -- site path that starts and ends with "/", optionally followed by a
