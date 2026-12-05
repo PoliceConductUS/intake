@@ -38,7 +38,7 @@ The option is the owner's choice. This section compares them and gives a recomme
 | Agency inclusion                       | Must be excluded from the inclusion rule and `site_agency_page`                                           | Not affected                                                                            | Must be excluded from assignment-based rules                               |
 | Joins                                  | One path: record → `agency_personnel` → `agency`                                                          | Two paths: direct `agency_id`, and through officer links; views union them              | One path                                                                   |
 | Foreign-key integrity                  | All required keys kept                                                                                    | All required keys kept; a check keeps `agency_id` equal to each linked officer's agency | `agency_personnel.personnel_id` becomes nullable: a core invariant weakens |
-| Civil cases                            | No schema change                                                                                          | New `civil_case_agency` table; `agency-record-selection` rule changes                   | No schema change beyond C's nullable key                                   |
+| Civil cases                            | No schema change                                                                                          | New `civil_case_agency` table                                                           | No schema change beyond C's nullable key                                   |
 | Annotations                            | Attach to the record; the Unknown row needs none                                                          | Attach to the record                                                                    | Attach to the record                                                       |
 | Several unknown officers on one record | Shown as one                                                                                              | Shown as one record with an annotation                                                  | Shown as one                                                               |
 | Risk if a rule is missed               | A fake officer is published or counted                                                                    | A record shows only under its agency                                                    | An assignment with no person reaches a roster                              |
@@ -50,7 +50,7 @@ The option is the owner's choice. This section compares them and gives a recomme
 - Counts need no exclusions, which matches the owner's goal that counts be "accurate based on the data and not some buried logic".
 - The annotation on each record is the defect report the owner asked for.
 
-Costs the owner accepts with B: the `civil_case_agency` table (and an amended `agency-record-selection` rule, which today forbids a case-to-agency table), and a consistency check between `agency_id` and the linked officers' agencies.
+Costs the owner accepts with B: the `civil_case_agency` table and a consistency check between `agency_id` and the linked officers' agencies.
 
 ### Option B outline (if chosen)
 
@@ -69,7 +69,6 @@ Costs the owner accepts with B: the `civil_case_agency` table (and an amended `a
 ## Open Questions
 
 1. Which option: A, B (recommended) or C?
-2. With B, may `agency-record-selection` add a `civil_case_agency` link table, reversing its "without introducing a CaseAgency table" rule?
-3. Should a record with several unidentified officers say how many? No option can count them without a source count.
-4. What does the agency page call the entry: "Unknown officer", "Officer not identified", or another label? The label would be stored by intake, not written by the site.
-5. Should unknown-officer records count in agency totals (for example agency arrest totals)? The arrest views already count all of an agency's bookings; reports and civil cases would follow the same rule.
+2. Should a record with several unidentified officers say how many? No option can count them without a source count.
+3. What does the agency page call the entry: "Unknown officer", "Officer not identified", or another label? The label would be stored by intake, not written by the site.
+4. Should unknown-officer records count in agency totals (for example agency arrest totals)? The arrest views already count all of an agency's bookings; reports and civil cases would follow the same rule.

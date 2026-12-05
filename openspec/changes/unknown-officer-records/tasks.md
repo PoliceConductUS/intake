@@ -6,7 +6,7 @@
 
 - [ ] 2.1 Pending owner choice: write the migration for the chosen option (B: `civil_case_agency`, the consistency check and `agency_unknown_officer_record`; A: the discriminator and exclusions in every `site_*` view; C: nullable `personnel_id` with a check).
 - [ ] 2.2 Pending owner choice: add the annotation codes and messages, and produce the findings in the arrest, report and civil case sources, with tests.
-- [ ] 2.3 Pending owner choice: update the specs of `agency-record-selection` (option B) or of assignment identity (option C).
+- [ ] 2.3 Pending owner choice: update the specs of assignment identity (option C).
 
 ## 3. Validation (pending owner choice)
 

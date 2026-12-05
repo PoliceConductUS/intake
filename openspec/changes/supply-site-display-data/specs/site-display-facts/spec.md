@@ -2,7 +2,7 @@
 
 ### Requirement: Assignment dates hold the effective value
 
-Intake SHALL write an assignment's effective start and end dates into `agency_personnel.start_date` and `agency_personnel.end_date`. The site SHALL NOT need `data_source_values` to find a date. When a source supplies a date only as text that cannot be parsed, the column SHALL stay null and the validation annotation SHALL keep the original text.
+Intake SHALL write an assignment's effective start and end dates into `agency_personnel.start_date` and `agency_personnel.end_date`. When a source supplies a date only as text that cannot be parsed, the column SHALL stay null and the validation annotation SHALL keep the original text.
 
 #### Scenario: Unparseable end date
 

@@ -19,7 +19,7 @@ This change is a design for the owner to choose from. Nothing is implemented unt
 
 ### Modified Capabilities
 
-None until the owner chooses. Option B would modify `agency-record-selection` (a case-to-agency link table); Option C would weaken the required `agency_personnel.personnel_id`.
+None until the owner chooses. Option C would weaken the required `agency_personnel.personnel_id`.
 
 ## Impact
 

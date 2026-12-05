@@ -5,7 +5,7 @@
 
 **Goal:** Intake fills every fact the site shows, and the database defines every page-selection rule, foreign-key chain, public count and build projection.
 
-**Architecture:** Facts are columns written through envelopes and recorded mutations. Manual lookups are manual records. Rules, counts and projections are SQL views and materialized views in migrations, refreshed by `public.refresh_site_projections()`.
+**Architecture:** Facts are columns written through envelopes and recorded mutations. Manual lookups are manual records. Rules, counts and projections are SQL views and materialized views in migrations, refreshed by `public.refresh_site_projections(as_of)`.
 
 **Tech Stack:** Supabase PostgreSQL migrations, the intake TypeScript CLI, Vitest, SQL tests run against a reset database.
 
@@ -23,10 +23,9 @@ Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-pl
 - [ ] **Step 1:** Write a failing SQL test that each new column and check exists.
 - [ ] **Step 2:** Write the migration in `supabase/migrations/` with a new timestamp; no data rows.
 - [ ] **Step 3:** Run `npm run generate:envelope-types`; commit generated files.
-- [ ] **Step 4:** Produce the employment status preview (task 2.2) from transform outputs, without writing to the database; send it to the owner.
-- [ ] **Step 5:** For each source, write a failing test per spec scenario, implement the resolved property, make the test pass.
-- [ ] **Step 6:** Add manual records through `npm run cli -- data acquire org/policeconduct/manual` with the non-interactive path.
-- [ ] **Step 7:** Commit per source.
+- [ ] **Step 4:** For each source, write a failing test per spec scenario, implement the resolved property, make the test pass.
+- [ ] **Step 5:** Add manual records through `npm run cli -- data acquire org/policeconduct/manual` with the non-interactive path.
+- [ ] **Step 6:** Commit per source.
 
 ## Task 3: License action types (tasks 3.1-3.4)
 
@@ -80,8 +79,8 @@ Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-pl
 
 - [ ] **Step 1:** Record the owner's approval and answers to open questions 16 to 21 in `design.md`.
 - [ ] **Step 2:** Add `location_path.segment` (task 9.2): failing SQL test, migration, Census source change, regenerated envelope types.
-- [ ] **Step 3:** For each page type in the order of tasks 9.3 to 9.12: write failing SQL tests from `specs/site-page-views/spec.md`, write the migration with its indexes, add the views to `refresh_site_projections()`, make the tests pass, time one lookup by `path`, commit, and tell the website which page type can switch.
+- [ ] **Step 3:** For each page type in the order of tasks 9.3 to 9.12: write failing SQL tests from `specs/site-page-views/spec.md`, write the migration with its indexes, add the views to `refresh_site_projections(as_of)`, make the tests pass, time one lookup by `path`, commit, and tell the website which page type can switch.
 - [ ] **Step 4:** Add the annotation columns and `data_annotation_type` (task 9.11): failing tests per scenario in `specs/annotation-page-attachment/spec.md`, migration, producer changes, manual records.
-- [x] **Step 5:** Superseded (owner, 2026-11-22): redirects are derived by the website build from `site_page.entity_kind` and `entity_id` (task 9.13).
-- [ ] **Step 6:** After the website has switched every page type, drop the projection tables (task 9.14); record the full refresh time.
+- [x] **Step 5:** Superseded (owner, 2026-11-22): redirects are derived by the website build from `page_path.entity_kind` and `entity_id` (task 9.13).
+- [ ] **Step 6:** Superseded by `publish-from-selected-agencies`, which drops the projection tables (task 9.14).
 - [ ] **Step 7:** Run task 9.15; commit; run `git town sync`.
