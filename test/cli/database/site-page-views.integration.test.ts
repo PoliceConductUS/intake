@@ -10,10 +10,13 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 //     /zz/test-county/alpha/   agency-a (p1, p2 Current), agency-b (p2 Current)
 //     /zz/test-county/beta/    agency-c (p3 Current, federal branch of fa1)
 //   /zz/other-county/
-//     /zz/other-county/gamma/  agency-d (p1 Former only: no page)
+//     /zz/other-county/gamma/  agency-d (p1 Former only, ended 2010: aged
+//                              out, so no page)
 // /yy/ state YY (no agency)
 //   /yy/odd-place/             a place with no area parent and no agency
-// Civil case cc2 links two agency-c rows of p3, so it counts once.
+// Civil case cc2 links two agency-c rows of p3, so it counts once. Civil case
+// cc1 links only agency-d's row, so it is aged out and has no page; it is a
+// case from p1's other job for agency-a.
 let database: IntakeDatabase;
 
 beforeAll(async () => {
@@ -398,7 +401,7 @@ describe("personnel pages", () => {
     ]);
   });
 
-  test("topic pages exist only where the count is above zero", async () => {
+  test("topic pages are the published topic rows of page_path, counted by their scope page", async () => {
     expect(
       await rows(
         "select path, scope_kind, record_count from public.site_topic_page order by path",
@@ -421,6 +424,13 @@ describe("personnel pages", () => {
       },
       { path: "/zz/civil-cases/", scope_kind: "state", record_count: 2 },
       { path: "/zz/reports/", scope_kind: "state", record_count: 1 },
+      // Only cc1, a case from p1's other job at agency-d; the agency's own
+      // count does not include it.
+      {
+        path: "/zz/test-county/alpha/agency-a/civil-cases/",
+        scope_kind: "agency",
+        record_count: 0,
+      },
       {
         path: "/zz/test-county/alpha/agency-a/personnel/",
         scope_kind: "agency",
@@ -611,7 +621,7 @@ describe("annotations", () => {
         links: [
           { url: "/personnel/pat-one/#agency-assignments", label: "Pat One" },
           { url: null, label: "Agency D" },
-          { url: "/civil-cases/doe-v-gamma/", label: "Doe v. Gamma" },
+          { url: null, label: "Doe v. Gamma" },
         ],
         display_value: "2999-01-01",
       },
@@ -637,30 +647,36 @@ describe("annotations", () => {
   });
 });
 
-describe("site_page and the refresh checks", () => {
-  test("every page of the page views has one site_page row", async () => {
+describe("page_path and the refresh checks", () => {
+  test("page_path has a row for each page by page_type and status", async () => {
     expect(
       await rows(`
-        select page_type, count(*)::int as count from public.site_page
-        group by page_type order by page_type
+        select page_type, status, count(*)::int as count from public.page_path
+        group by page_type, status order by page_type, status
       `),
     ).toEqual([
-      { page_type: "agency", count: 3 },
-      { page_type: "civil_case", count: 2 },
-      { page_type: "federal_agency", count: 1 },
-      { page_type: "licensing_authority", count: 1 },
-      { page_type: "location", count: 4 },
-      { page_type: "personnel", count: 3 },
-      { page_type: "report", count: 1 },
-      { page_type: "report_archive", count: 9 },
-      { page_type: "topic", count: 14 },
+      { page_type: "agency", status: "aged_out", count: 1 },
+      { page_type: "agency", status: "published", count: 3 },
+      { page_type: "civil_case", status: "aged_out", count: 1 },
+      { page_type: "civil_case", status: "published", count: 1 },
+      { page_type: "federal_agency", status: "published", count: 1 },
+      { page_type: "licensing_authority", status: "published", count: 1 },
+      { page_type: "location", status: "aged_out", count: 2 },
+      { page_type: "location", status: "published", count: 4 },
+      { page_type: "location_list", status: "aged_out", count: 2 },
+      { page_type: "location_list", status: "published", count: 4 },
+      { page_type: "personnel", status: "published", count: 3 },
+      { page_type: "report", status: "published", count: 1 },
+      { page_type: "report_archive", status: "published", count: 9 },
+      { page_type: "topic", status: "aged_out", count: 4 },
+      { page_type: "topic", status: "published", count: 15 },
     ]);
   });
 
   test("each page names the record it is about", async () => {
     expect(
       await rows(`
-        select path, page_type, entity_kind, entity_id from public.site_page
+        select path, page_type, entity_kind, entity_id from public.page_path
         where path in (
           '/zz/test-county/alpha/agency-a/',
           '/zz/test-county/alpha/agency-a/reports/',

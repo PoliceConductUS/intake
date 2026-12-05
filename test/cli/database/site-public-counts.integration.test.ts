@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 
-// Synthetic records for the site_* count views
-// (20261122000000_site_public_counts.sql,
-// 20261122100000_site_agency_personnel_counts.sql and, for
-// site_personnel_state_count, 20261123100000_site_location_views.sql), with
-// site_refresh as-of date 2026-12-03, so results do not change with the clock.
+// Synthetic records for site_agency_personnel_employment
+// (20261122000000_site_public_counts.sql) and the materialized count views
+// (20261123200000_site_page_views.sql), with site_refresh as-of date
+// 2026-12-03, so results do not change with the clock.
 let database: IntakeDatabase;
 beforeAll(async () => {
   database = await startIntakeDatabase();
@@ -179,12 +178,11 @@ test("site_federal_agency_count counts each current person once across branches"
   ]);
 });
 
-test("site_personnel_state_count counts each person once under the state of the latest-started current assignment's agency page", async () => {
-  // An agency has a page by site_agency_page_selection (a Current person and a
-  // place under an area under a state). p1's latest-started current row is at
-  // agency-c (state /yy/), not at agency-a (state /zz/). p2's is at agency-b
-  // (state /yy/). p7 and p11 are current only at agency-a, and p4 and p5 are
-  // current at agency-d (state /zz/).
+test("site_personnel_state_count counts each person once in each state of a reached agency where they have a Current row", async () => {
+  // Every agency here is reached: agency-a and agency-d have Current people,
+  // and agency-b and agency-c are federal offices. /yy/: p1 (agency-b,
+  // agency-c) and p2 (agency-b). /zz/: p1, p2, p7 and p11 (agency-a) and p4
+  // and p5 (agency-a, agency-d), so p1 and p2 count in both states.
   expect(
     (
       await database.query(
@@ -200,7 +198,7 @@ test("site_personnel_state_count counts each person once under the state of the 
     {
       state_location_path_id: "lp-zz",
       state_path: "/zz/",
-      listed_personnel_count: 4,
+      listed_personnel_count: 6,
     },
   ]);
 });
