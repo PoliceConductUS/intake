@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed
+Accepted
+
+> **Status corrected 2026-11-30:** Built: `src/cli/data/chain.ts`, `src/cli/database/data-mutation-ledger.ts`. `down` was never built.
 
 > Builds on the DatabaseMutation model (ADR 0020), the resolver/facade diff engine
 > (ADR 0016), and the recent update-diff fixes (value-equality for jsonb;

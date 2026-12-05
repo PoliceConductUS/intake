@@ -1,4 +1,3 @@
-import { assertValidSourceId } from "../source-namespace.js";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -6,20 +5,13 @@ import {
   type InitialAgencyRootsEnvelope,
 } from "./InitialAgencyRoots.js";
 import { yamlResourceFileName } from "./resource.js";
+import { intakeStatePath } from "../workspace-layout.js";
 
 export function initialAgencyRootsDirectory(
   root: string,
   namespace: string,
 ): string {
-  assertValidSourceId(namespace);
-  return path.join(
-    root,
-    "intake",
-    "state",
-    "namespaces",
-    namespace,
-    InitialAgencyRoots.kind,
-  );
+  return intakeStatePath(root, namespace, InitialAgencyRoots.kind);
 }
 
 export async function loadInitialAgencyRoots(

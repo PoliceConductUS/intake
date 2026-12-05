@@ -5,6 +5,7 @@ import path from "node:path";
 import { z } from "zod";
 import { Artifacts } from "../../shared/io/index.js";
 import { readCommandPointer } from "./command-pointer.js";
+import { sourceStatePath } from "../../shared/workspace-layout.js";
 
 const Snapshot = z.strictObject({
   directory: z.string().min(1),
@@ -96,7 +97,7 @@ export async function requireTransformCompletion(
   artifactsPath?: string,
 ): Promise<string> {
   assertValidSourceId(sourceId);
-  const state = path.join(workspace, "state", sourceId);
+  const state = sourceStatePath(workspace, sourceId);
   let record: Completion;
   try {
     record = Completion.parse(

@@ -5,6 +5,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { SourceNameToCanonicalId } from "./SourceNameToCanonicalId.js";
 import { CanonicalIdToSourceName } from "./CanonicalIdToSourceName.js";
 import { ledgerRecordPath } from "./ledger-record-path.js";
+import { intakeStateRoot } from "../../../shared/workspace-layout.js";
 
 export type AgencyMapping = {
   kind?: "Agency";
@@ -85,7 +86,7 @@ export type LedgerEntityKind =
   (typeof sourceNameKinds)[keyof typeof sourceNameKinds];
 
 export function sourceLedgerRoot(options: MappingPathOptions): string {
-  return path.join(options.rootDir, "state", "intake", "namespaces");
+  return intakeStateRoot(options.rootDir);
 }
 
 export function resolveSourceNameToCanonicalIdPath(

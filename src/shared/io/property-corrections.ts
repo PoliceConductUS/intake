@@ -1,4 +1,3 @@
-import { assertValidSourceId } from "../source-namespace.js";
 import { CorrectionAnnotation } from "../data-annotations.js";
 import type { AgencyLocationPathLookup } from "../agency-location-path.js";
 import { isDeepStrictEqual } from "node:util";
@@ -12,6 +11,7 @@ import {
   type PropertyCorrectionEnvelope,
 } from "./PropertyCorrection.js";
 import { yamlResourceFileName } from "./resource.js";
+import { intakeStatePath } from "../workspace-layout.js";
 
 export function correctionPropertySchema(
   kind: string,
@@ -26,15 +26,7 @@ export function correctionPropertySchema(
   return schema.shape[property];
 }
 function directory(root: string, namespace: string) {
-  assertValidSourceId(namespace);
-  return path.join(
-    root,
-    "state",
-    "intake",
-    "namespaces",
-    namespace,
-    "PropertyCorrection",
-  );
+  return intakeStatePath(root, namespace, "PropertyCorrection");
 }
 const nameFor = (kind: string, name: string, property: string) =>
   JSON.stringify([kind, name, property]);

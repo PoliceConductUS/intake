@@ -34,7 +34,7 @@ test("canonical IO persists namespace roots in intake-owned state and does not l
   expect(result.path).toBe(
     path.join(
       root,
-      "intake/state/namespaces/org/source/one/InitialAgencyRoots/initial.InitialAgencyRoots.yaml",
+      "state/intake/namespaces/org/source/one/InitialAgencyRoots/initial.InitialAgencyRoots.yaml",
     ),
   );
   expect(await io.loadInitialAgencyRoots(root, "org/source/one")).toEqual(

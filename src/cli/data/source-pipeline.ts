@@ -23,6 +23,7 @@ import { runImportArtifactsCommand } from "../import/artifacts/index.js";
 import { generateEntry } from "./chain.js";
 import type { ImportArtifactKind } from "../../shared/io/index.js";
 import type { TerminalStream } from "../../logging.js";
+import { sourceStatePath } from "../../shared/workspace-layout.js";
 
 const SOURCES_ROOT = path.join(process.cwd(), "sources");
 
@@ -37,7 +38,7 @@ export async function transformOneSource(
   kinds?: readonly ImportArtifactKind[],
 ): Promise<{ artifactsPath: string } | { error: CommandResult }> {
   assertValidSourceId(sourceId);
-  await beginTransform(path.join(intakeWorkspace(env), "state", sourceId));
+  await beginTransform(sourceStatePath(intakeWorkspace(env), sourceId));
   const standalone = await loadSourceStandalone(sourceId, SOURCES_ROOT);
   const workspace = intakeWorkspace(env);
   const paths = standalone

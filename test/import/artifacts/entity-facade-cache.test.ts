@@ -48,7 +48,6 @@ const stubBackend: EntityFacadeBackend = {
   findCanonicalId: async () => undefined,
   findOrCreateCanonicalId: async () => "unused",
   businessKeyId: (_key, resolve) => resolve(),
-  findIdByBusinessKey: async () => undefined,
   mintId: () => "unused",
   existingRow: async () => undefined,
   findForeignKeyTarget: () => undefined,

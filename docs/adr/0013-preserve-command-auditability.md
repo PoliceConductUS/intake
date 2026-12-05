@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted
+Accepted, amended
+
+> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
+> takes effect when that ADR is accepted. The command folder is `<workspace>/command/<timestamp>-<id>/` ([ADR 0045](0045-workspace-layout.md)). `DatabaseMutationResults` is not written; [ADR 0033](0033-data-mutations-as-a-replayable-chain.md) records applied mutations in a table.
 
 ## Context
 

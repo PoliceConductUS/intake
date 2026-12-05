@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Partly superseded
+
+> **Status corrected 2026-11-30:** Superseded in part by [ADR 0016](0016-resolve-entity-properties-with-composable-resolvers.md), [ADR 0017](0017-intake-persistence-is-a-bespoke-orm.md) and [ADR 0026](0026-entity-facades-are-configuration-over-one-engine.md): `canonicalIdFor` and `canonicalIdFromProperty` are gone. `DatabaseMutationResults` was never built.
 
 > Referenced by [ADR 0015](0015-isolate-namespaces-and-own-cross-source-identity-at-root.md):
 > `DataContext` is "the backend" through which isolated sources' namespace-local

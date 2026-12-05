@@ -20,7 +20,6 @@ It registers no CLI command.
 - `entities.ts:databaseRecordProjection` - `(tableName)` returns the select
   list; spatial columns are read as GeoJSON.
 - `entities.ts:readDatabaseRecordByColumn`,
-  `entities.ts:readDatabaseRecordByColumns`,
   `entities.ts:readDatabaseRecordsByColumn`,
   `entities.ts:readDatabaseRecordsByColumns` - reads by one or more columns.
 - `entities.ts:createDatabaseRecords` -
@@ -101,7 +100,6 @@ It registers no CLI command.
   `location_path.centroid`, `location_path.bbox` and
   `location_path_geometry.boundary` through `ST_GeomFromGeoJSON`.
 - `entities.ts:readDatabaseRecordByColumn`,
-  `entities.ts:readDatabaseRecordByColumns`,
   `entities.ts:readDatabaseRecordsByColumn`,
   `entities.ts:readDatabaseRecordsByColumns` - `select` from the given
   table.
