@@ -84,7 +84,6 @@ export async function transformOneSource(
 export async function generateOneSource(
   sourceId: string,
   env: Record<string, string | undefined>,
-  useInitialAgencyRoots?: boolean,
   keepCachedCallResults?: boolean,
 ): Promise<
   | { version?: string; mutationCount: number; serviceSkips: string[] }
@@ -104,7 +103,6 @@ export async function generateOneSource(
   }
   const importResult = await runImportArtifactsCommand(artifactsPath, {
     dryImport: true,
-    useInitialAgencyRoots,
     keepCachedCallResults,
     env,
     terminal: false,

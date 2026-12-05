@@ -37,7 +37,6 @@ export function recordOrigin(spec: Record<string, unknown>) {
   return { namespace, name };
 }
 export type SourceManifest = {
-  personnelSourceNames?: string[];
   artifacts: Array<{ kind: ImportArtifactKind; records: EmittedRecords }>;
   accounting: InputAccounting[];
 };
@@ -158,9 +157,6 @@ export function buildArtifactsEnvelope(
   return Artifacts.new({
     metadata: { name: `${sourceId}-${digest}`, namespace: sourceId },
     spec: {
-      ...(manifest.personnelSourceNames === undefined
-        ? {}
-        : { personnelSourceNames: manifest.personnelSourceNames }),
       artifacts: [
         ...manifest.artifacts.map((artifact) => ({
           kind: artifact.kind,

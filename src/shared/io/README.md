@@ -8,7 +8,7 @@ writer, exposed as a const object named after the kind (`Command`,
 `Artifacts`, `PropertyCorrection`, and so on) with `kind`, `schema`, `new`,
 `read`, and `write` members. Hand-written modules here cover the kinds
 `Artifacts`, `BinaryFile`, `CallResult`, `Command`, `IdentityRestoration`,
-`InitialAgencyRoots`, `PropertyCorrection`, `RecordsRequest`, and the read-only source-scoped
+`PropertyCorrection`, `RecordsRequest`, and the read-only source-scoped
 `ResolvedProperty`. The per-entity artifact kinds are generated into
 this folder (see [Generated Artifact IO](#generated-artifact-io) below). The envelope IO
 modules read, parse, and write files through [`./internal/`](./internal/README.md). Two
@@ -100,12 +100,6 @@ Envelope IO objects:
 - `fingerprint.ts:typedInputFingerprint(value)` returns the sha256 of the
   value's stable JSON, which `fingerprint.ts:stableJson(value)` writes with
   object keys sorted.
-- `InitialAgencyRoots.ts:InitialAgencyRoots` (index): IO for kind
-  `InitialAgencyRoots` (`spec.agencySourceNames`). Also
-  `InitialAgencyRoots.ts:schema`,
-  `InitialAgencyRoots.ts:InitialAgencyRootsEnvelope` (index),
-  `InitialAgencyRoots.ts:InitialAgencyRootsInput` (index), and the aliases
-  `InitialAgencyRoots.ts:read` and `InitialAgencyRoots.ts:write`.
 - `PropertyCorrection.ts:PropertyCorrection` (index): IO for kind
   `PropertyCorrection` (`spec.subject`, `spec.targetProperty`,
   `spec.entries`). `read(filePath, { getLocationPathById, expectedNamespace,
@@ -127,12 +121,6 @@ expectedSha256 })`; `write(directory, envelope, { getLocationPathById })`
 
 Loaders and state helpers:
 
-- `initial-agency-roots.ts:initialAgencyRootsDirectory(root, namespace)`
-  (index) returns
-  `<root>/state/intake/namespaces/<namespace>/InitialAgencyRoots`.
-- `initial-agency-roots.ts:loadInitialAgencyRoots(root, namespace)` (index)
-  returns that folder's `initial` envelope, or `undefined` when the file does
-  not exist.
 - `excluded-records.ts:loadExcludedRecords(stateDir)` (index) reads
   `<stateDir>/excluded.yaml` into an `excluded-records.ts:ExcludedRecords`
   (index) map; `excluded-records.ts:excludedRecordKey(kind, sourceKey)`
@@ -217,23 +205,21 @@ Subdirectories:
 - Every envelope schema requires `apiVersion` to equal
   `intake-api-version.ts:INTAKE_API_VERSION` and `kind` to equal its own kind
   as zod literals, and rejects unknown keys in the envelope, `metadata`, and
-  `spec`: `Command.ts:schema`, `InitialAgencyRoots.ts:schema`,
-  `PropertyCorrection.ts:schema`,
+  `spec`: `Command.ts:schema`, `PropertyCorrection.ts:schema`,
   `CallResult.ts:CallResult` and `BinaryFile.ts:BinaryFile` (`schema`
   members),
   `IdentityRestoration.ts:IdentityRestoration` (`schema` member),
   `RecordsRequest.ts:RecordsRequest` (`schema` member),
   `SourceScopedResolvedProperty.ts:SourceScopedResolvedProperty` (`read`).
 - `new`, `read`, and `write` of each IO object all validate against the
-  schema. `Command.ts:Command`, `InitialAgencyRoots.ts:InitialAgencyRoots`,
-  `CallResult.ts:CallResult`, `BinaryFile.ts:BinaryFile`,
+  schema. `Command.ts:Command`, `CallResult.ts:CallResult`, `BinaryFile.ts:BinaryFile`,
   and `PropertyCorrection.ts:PropertyCorrection` throw
   `<Kind> is malformed at <path>.`;
   `IdentityRestoration.ts:IdentityRestoration`,
   `RecordsRequest.ts:RecordsRequest`, and
   `SourceScopedResolvedProperty.ts:SourceScopedResolvedProperty` (`read`
   only) throw the `ZodError`.
-- `Command.ts:Command`, `InitialAgencyRoots.ts:InitialAgencyRoots`, and
+- `Command.ts:Command` and
   `PropertyCorrection.ts:PropertyCorrection` `read` throw on a sha256 mismatch
   when `expectedSha256` is given and on a namespace mismatch when
   `expectedNamespace` is given.
@@ -260,8 +246,6 @@ Subdirectories:
   count. `write` throws, and writes nothing, when the bytes do not hash to
   the name, when the byte count differs, and when a file of that name holds
   different bytes (`BinaryFile name is taken by different bytes: ...`).
-- `InitialAgencyRoots.ts:schema`: `metadata.name` is the literal `initial`;
-  `spec.agencySourceNames` has at least one entry and no duplicates.
 - `RecordsRequest.ts:RecordsRequest`: `metadata.name` matches
   `/^[a-z][a-z0-9]{23}$/` and `metadata.namespace` matches
   `src/shared/source-namespace.ts:sourceNamespacePattern`. Its enums:
@@ -327,8 +311,7 @@ Subdirectories:
   `Unsupported DatabaseMutation kind: <kind>` when the kind does not end in
   `Create`, `Read`, or `Update`, and when the kind is exactly one of those
   suffixes.
-- `initial-agency-roots.ts:initialAgencyRootsDirectory`,
-  `property-corrections.ts:loadPropertyCorrections` (when `root` is defined),
+- `property-corrections.ts:loadPropertyCorrections` (when `root` is defined),
   `property-corrections.ts:inspectPropertyCorrection`, and
   `property-corrections.ts:setPropertyCorrection` reject a namespace that
   fails `src/shared/source-namespace.ts:assertValidSourceId`. The three
@@ -373,8 +356,7 @@ Subdirectories:
 
 ## Side Effects
 
-- `Command.ts:Command`, `IdentityRestoration.ts:IdentityRestoration`,
-  `InitialAgencyRoots.ts:InitialAgencyRoots`, and
+- `Command.ts:Command`, `IdentityRestoration.ts:IdentityRestoration`, and
   `PropertyCorrection.ts:PropertyCorrection`: `read` reads one file; `write`
   creates the directory and writes
   `<directory>/<encodeURIComponent(metadata.name)>.<Kind>.yaml`.
@@ -397,8 +379,6 @@ Subdirectories:
   - `write` writes one file for each group of at most 10,000 records of each
     inline artifact item into `directory`, then the Artifacts file.
   - `integrityDigest` and `digest` read files only.
-- `initial-agency-roots.ts:loadInitialAgencyRoots` stats and reads
-  `<root>/state/intake/namespaces/<namespace>/InitialAgencyRoots/initial.InitialAgencyRoots.yaml`.
 - `property-corrections.ts:loadPropertyCorrections` lists and reads
   `<root>/state/intake/namespaces/<namespace>/PropertyCorrection/*.PropertyCorrection.yaml`.
   The load does not call `log`. The function it returns calls the supplied
@@ -517,8 +497,7 @@ the plural names only.
 Other files:
 
 - `Artifacts.ts:schema` (hand-written, not exported by name; it is
-  `Artifacts.schema`): kind `Artifacts`, whose `spec` has optional
-  `personnelSourceNames` and an `artifacts` array of
+  `Artifacts.schema`): kind `Artifacts`, whose `spec` has an `artifacts` array of
   `{ ref: { path, kind, sha256 } }` or inline `{ kind, spec }` items.
   `ref.kind` and the inline `kind` must be one of `IMPORT_ARTIFACT_KINDS`,
   `ref.sha256` is optional and must be 64 lower-case hex characters, and an

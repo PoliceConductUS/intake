@@ -107,9 +107,8 @@ describe("excludeManifestRecords", () => {
     expect(removed).toEqual({ Agency: 1, AgencyPersonnel: 1 });
   });
 
-  test("is a no-op when nothing is excluded, preserving explicit personnel roots", () => {
+  test("is a no-op when nothing is excluded", () => {
     const manifest: SourceManifest = {
-      personnelSourceNames: ["person"],
       accounting: [],
       artifacts: [
         { kind: "Agencies", records: { "1": { spec: { name: "PD" } } } },

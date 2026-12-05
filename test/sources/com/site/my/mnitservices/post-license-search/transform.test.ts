@@ -1362,7 +1362,6 @@ describe("com/site/my/mnitservices/post-license-search discipline workbook perso
       [],
     );
     expect(Object.keys(recordsOf(result, "Personnel"))).toHaveLength(2);
-    expect(result.personnelSourceNames).toEqual(["revoked-person"]);
     expect(recordsOf(result, "Disciplines")).toEqual({});
   });
   it("imports a revoked person and actual discipline without any agency roster or assignment", async () => {
@@ -1404,17 +1403,6 @@ describe("com/site/my/mnitservices/post-license-search discipline workbook perso
       "revoked-person",
       "second-person",
     ]);
-    expect(result.personnelSourceNames).toEqual([
-      "revoked-person",
-      "second-person",
-    ]);
-    expect(
-      buildArtifactsEnvelope(
-        "com/site/my/mnitservices/post-license-search",
-        "roots",
-        result,
-      ).spec.personnelSourceNames,
-    ).toEqual(result.personnelSourceNames);
   });
   it("rejects conflicting person content for an existing contact", async () => {
     await expect(
@@ -1491,7 +1479,6 @@ describe("com/site/my/mnitservices/post-license-search discipline workbook perso
         },
       ],
     );
-    expect(result.personnelSourceNames).toEqual(["revoked-person"]);
     expect(Object.keys(recordsOf(result, "Disciplines"))).toEqual([
       "revoked-person|complaint1",
     ]);

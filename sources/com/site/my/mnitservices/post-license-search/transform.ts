@@ -542,7 +542,6 @@ export const transform: SourceTransform = async ({ paths }) => {
     }
   }
 
-  const personnelSourceNames = new Set<string>();
   if (inventory !== undefined) {
     const unresolvedPath = paths.find(
       (file) => path.basename(file) === "discipline-unresolved-agencies.json",
@@ -589,7 +588,6 @@ export const transform: SourceTransform = async ({ paths }) => {
         );
       }
       personnel[contactId] = { spec };
-      personnelSourceNames.add(contactId);
       addLicense(
         contactId,
         row.licenseType,
@@ -1067,9 +1065,6 @@ export const transform: SourceTransform = async ({ paths }) => {
   }
 
   return {
-    ...(disciplinePeoplePath === undefined
-      ? {}
-      : { personnelSourceNames: [...personnelSourceNames].sort() }),
     artifacts: [
       { kind: "LicensingAuthorities", records: licensingAuthorities },
       { kind: "AuthorityLicenses", records: authorityLicenses },

@@ -4,10 +4,6 @@ import { buildServiceClients } from "../../service-clients.js";
 import type { ServiceSkips } from "../../../shared/services/client-base.js";
 import type { ServiceClients } from "../../../shared/services/index.js";
 import { readLocationPathById } from "../../database/location-paths.js";
-import {
-  agencyTableIsEmpty,
-  readExistingAgencyGraph,
-} from "../../database/agency-graph.js";
 import { loadPropertyCorrections } from "../../../shared/io/property-corrections.js";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -36,7 +32,6 @@ import {
   type ArtifactsEnvelope,
 } from "../../../shared/io/Artifacts.js";
 import {
-  loadInitialAgencyRoots,
   LocationPathGeometries,
   LocationPathGeometry,
 } from "../../../shared/io/index.js";
@@ -95,7 +90,6 @@ export type ImportArtifactsCommandInput = {
   artifactsPath: string;
   env?: Record<string, string | undefined>;
   dryImport?: boolean;
-  useInitialAgencyRoots?: boolean;
   logger?: ImportLogger;
   resolveAgencyCoordinates?: (
     requests: AgencyCoordinateRequest[],
@@ -693,26 +687,6 @@ async function writeDatabaseMutationsStage(
     });
 
     addSourceFacades(dataContext, artifacts);
-    const initialRoots =
-      (context.commandInput.useInitialAgencyRoots ??
-      (await agencyTableIsEmpty(client)))
-        ? await loadInitialAgencyRoots(
-            context.workspaceRoot,
-            artifacts.metadata.namespace,
-          )
-        : undefined;
-    const omitted = await dataContext.selectAgencyGraph(
-      (incoming) => readExistingAgencyGraph(client, incoming),
-      initialRoots,
-      {
-        namespace: artifacts.metadata.namespace,
-        personnelSourceNames: artifacts.spec.personnelSourceNames ?? [],
-      },
-    );
-    logger?.info(
-      { omitted },
-      "Agency graph selection completed; omitted candidates remain in source Artifacts.",
-    );
     databaseMutations = await dataContext.toDatabaseMutations({
       namespace: artifacts.metadata.namespace,
       name: context.commandName,

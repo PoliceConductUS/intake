@@ -32,7 +32,6 @@ import { registerAcquireCommand } from "../acquire/index.js";
 import { resetData } from "./reset.js";
 import { intakeWorkspace } from "../command-directory.js";
 import { NoAcquiredInputError } from "../transform/index.js";
-import { agencyTableIsEmpty } from "../database/agency-graph.js";
 import { withParameterStoreSecrets } from "../parameter-store-env.js";
 
 const consoleLogger = {
@@ -292,7 +291,6 @@ export function registerCliCommand(
         const result = await generateOneSource(
           source,
           withParameterStoreSecrets(process.env),
-          dependencies.useInitialAgencyRoots,
           dependencies.keepCachedCallResults,
         );
         dependencies.setResult(
@@ -388,7 +386,6 @@ export function registerCliCommand(
     )
     .action(async (): Promise<void> => {
       try {
-        const useInitialAgencyRoots = await withClient(agencyTableIsEmpty);
         const env = withParameterStoreSecrets(process.env);
         const serviceSkips: string[] = [];
         const done: string[] = [];
@@ -415,11 +412,7 @@ export function registerCliCommand(
             continue;
           }
           await withClient((client) => assertAtHead(client));
-          const generated = await generateOneSource(
-            source,
-            env,
-            useInitialAgencyRoots,
-          );
+          const generated = await generateOneSource(source, env);
           if ("error" in generated) {
             errored.push(
               `${source} (generate: ${generated.error.stderr?.trim() ?? "failed"})`,

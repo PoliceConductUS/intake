@@ -4,7 +4,7 @@
 
 The database access used by the other `src/cli` modules: the `DatabaseClient`
 type and its `pg` factory, generic record reads and writes by table, and the
-queries for `location_path`, the agency graph, the schema migrations, the
+queries for `location_path`, the schema migrations, the
 `public.data_mutation_applied` ledger and identity restoration.
 
 It registers no CLI command.
@@ -59,9 +59,6 @@ It registers no CLI command.
   one pair of numbers.
 - `location-path-spatial.ts:LocationPathBbox` - a GeoJSON `Polygon` whose
   one ring has five pairs of numbers.
-- `agency-graph.ts:agencyTableIsEmpty` - `(client)` returns a boolean.
-- `agency-graph.ts:readExistingAgencyGraph` - `(client, incoming)` returns the
-  existing graph records.
 - `restore-identity.ts:assertDatabaseIdentityRestorationReady` -
   `(client, event)` returns `{ table, key }`.
 - `restore-identity.ts:restoreDatabaseIdentity` - `(client, event)`.
@@ -126,9 +123,6 @@ It registers no CLI command.
   `public.location_path_alias`.
 - `location-paths.ts:readLocationPathsContainingPoint` - `select` joining
   `public.location_path` and `public.location_path_geometry`.
-- `agency-graph.ts:agencyTableIsEmpty` - `select` from `public.agency`.
-- `agency-graph.ts:readExistingAgencyGraph` - `select` from the tables of the
-  agency graph kinds.
 - `restore-identity.ts:assertDatabaseIdentityRestorationReady` - `select`
   from `pg_constraint`, then `select ... for update` on the rows of the
   expected current ID and the original ID.

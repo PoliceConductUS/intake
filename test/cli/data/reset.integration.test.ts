@@ -86,7 +86,7 @@ describe("data reset against disposable Postgres", () => {
     };
     const runDataCommand = async (
       args: readonly string[],
-      context?: { useInitialAgencyRoots: boolean },
+      context?: { keepCachedCallResults: boolean },
     ) => {
       commands.push(args.join(" "));
       if (args[1] === "acquire") throw new Error("Unexpected acquisition");

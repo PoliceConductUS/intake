@@ -6,13 +6,6 @@ import {
   type Finding,
 } from "../../../shared/data-annotations.js";
 import type { AgencyLocationPathLookup } from "../../../shared/agency-location-path.js";
-import type { InitialAgencyRootsEnvelope } from "../../../shared/io/index.js";
-import {
-  AGENCY_GRAPH_COLUMNS,
-  graphKey,
-  selectAgencyGraph,
-  type AgencyGraphRecord,
-} from "./agency-graph.js";
 import type { ApplyPropertyCorrections } from "../../../shared/io/property-corrections.js";
 import type { ServiceClients } from "../../../shared/services/index.js";
 import { createId } from "@paralleldrive/cuid2";
@@ -585,94 +578,6 @@ export class DataContext {
           property === "id" ? identityColumn : property,
         ) as Promise<string>,
     };
-  }
-
-  /** Resolve only selection identities/edges, then retain reached source facades. */
-  async selectAgencyGraph(
-    readExisting: (
-      incoming: readonly AgencyGraphRecord[],
-    ) => Promise<AgencyGraphRecord[]>,
-    initialRoots?: InitialAgencyRootsEnvelope,
-    personnelRoots?: {
-      namespace: string;
-      personnelSourceNames: readonly string[];
-    },
-  ): Promise<Record<string, number>> {
-    const candidates: Array<{ record: AgencyGraphRecord; sourceKey: string }> =
-      [];
-    for (const [kind, columns] of AGENCY_GRAPH_COLUMNS) {
-      const facades = this.facadesByKind.get(kind);
-      if (facades === undefined) continue;
-      const identified = await resolveInBatches(
-        facades,
-        async ([sourceKey, facade]) => {
-          const id = String(await facade.value(identityColumnForKind(kind)));
-          const values: Record<string, unknown> = {};
-          for (const column of columns) {
-            // Omitted fields inherit the stored graph row. Do not invoke a required
-            // FK resolver for an untouched PATCH field or invent a null end date.
-            if (facade.raw(column) !== undefined)
-              values[column] = await facade.value(column);
-          }
-          return { record: { kind, id, values }, sourceKey };
-        },
-      );
-      for (const candidate of identified) candidates.push(candidate);
-    }
-    if (candidates.length === 0) return {};
-    const incoming = candidates.map((candidate) => candidate.record);
-    const rootSourceKeys = new Set(
-      initialRoots?.spec.agencySourceNames.map((name) =>
-        [
-          INTAKE_API_VERSION,
-          initialRoots.metadata.namespace,
-          "Agency",
-          name,
-        ].join(":"),
-      ),
-    );
-    const rootIds = candidates
-      .filter(
-        ({ record, sourceKey }) =>
-          record.kind === "Agency" && rootSourceKeys.has(sourceKey),
-      )
-      .map(({ record }) => record.id);
-    if (initialRoots !== undefined) {
-      this.logger?.debug?.(
-        {
-          namespace: initialRoots.metadata.namespace,
-          configuredRoots: rootSourceKeys.size,
-          matchedRoots: rootIds.length,
-        },
-        "Initial agency roots resolved against incoming candidates.",
-      );
-    }
-    const personnelSourceKeys = new Set(
-      personnelRoots?.personnelSourceNames.map((name) =>
-        [INTAKE_API_VERSION, personnelRoots.namespace, "Personnel", name].join(
-          ":",
-        ),
-      ),
-    );
-    const personnelIds = candidates
-      .filter(
-        ({ record, sourceKey }) =>
-          record.kind === "Personnel" && personnelSourceKeys.has(sourceKey),
-      )
-      .map(({ record }) => record.id);
-    const included = selectAgencyGraph(
-      await readExisting(incoming),
-      incoming,
-      rootIds,
-      personnelIds,
-    );
-    const omitted: Record<string, number> = {};
-    for (const { record, sourceKey } of candidates) {
-      if (included.has(graphKey(record))) continue;
-      this.facadesByKind.get(record.kind)!.delete(sourceKey);
-      omitted[record.kind] = (omitted[record.kind] ?? 0) + 1;
-    }
-    return omitted;
   }
 
   async toMutations(): Promise<DatabaseMutationEnvelope[]> {

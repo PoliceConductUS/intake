@@ -17,9 +17,6 @@ vi.mock("../../../src/cli/database/index.js", () => ({
     end: async () => {},
   }),
 }));
-vi.mock("../../../src/cli/database/agency-graph.js", () => ({
-  agencyTableIsEmpty: async () => false,
-}));
 vi.mock("../../../src/cli/data/chain.js", () => ({
   assertAtHead: async () => {},
   applyPending: async () => [],
@@ -64,7 +61,7 @@ test("generate gives the import the Parameter Store environment and ends by nami
   const result = await run(["data", "generate", "first"]);
 
   expect(vi.mocked(generateOneSource).mock.calls).toEqual([
-    ["first", secretsEnv, undefined, undefined],
+    ["first", secretsEnv, undefined],
   ]);
   expect(result).toEqual({
     exitCode: 0,
@@ -82,7 +79,7 @@ test("generate run by a reset without acquire keeps cached call results as they 
     keepCachedCallResults: true,
   });
 
-  expect(vi.mocked(generateOneSource).mock.calls[0][3]).toBe(true);
+  expect(vi.mocked(generateOneSource).mock.calls[0][2]).toBe(true);
   expect(result).toEqual({
     exitCode: 0,
     stdout: "data: first — empty diff, nothing appended.\n",

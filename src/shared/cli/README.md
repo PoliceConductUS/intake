@@ -15,7 +15,7 @@ to build the top-level program and `src/cli/replay/index.ts` uses it for the
   optional `stdout` and `stderr` text.
 - `types.ts:CliCommandDependencies` is what a command folder receives when it
   registers: the required `setResult(result)` callback and the optional
-  `useInitialAgencyRoots`, `keepCachedCallResults`,
+  `keepCachedCallResults`,
   `runImportArtifactsCommand`, and
   `runReplayDatabaseMutationsCommand` overrides.
 - `types.ts:RegisterCliCommand` is the signature a command folder exports as

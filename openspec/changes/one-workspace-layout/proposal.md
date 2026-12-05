@@ -5,12 +5,11 @@ ADR 0045 sets one workspace layout: root intake state lives in `$INTAKE_WORKSPAC
 ## What Changes
 
 - **Breaking:** records requests are kept in the requesting source's state, `$INTAKE_WORKSPACE/state/<source>/RecordsRequest/`, and email matched to a request in `RecordsRequest/responses/<email id>/` there. The `requests` command passes the source's state folder to `RequestStore`; the request code builds no workspace path. The old folders are not read.
-- `InitialAgencyRoots` is read from `$INTAKE_WORKSPACE/state/intake/namespaces/<namespace>/InitialAgencyRoots/`, not `intake/state/namespaces/`.
 - Every workspace path is built by `src/shared/workspace-layout.ts`; an architecture test fails on a path built anywhere else in `src/` or `sources/`.
 - An email that matches no request is reported and not saved; it stays in the Resend inbox for the next sync.
 - The `artifacts-database-import` spec names the folders the code uses: `state/intake/namespaces/` for the source-name mapping and `command/` for command folders.
 
-No workspace has files under the old records-request or `InitialAgencyRoots` folders (`dev`, `preview` and `prod` checked on 2026-12-02), so nothing is moved.
+No workspace has files under the old records-request folders (`dev`, `preview` and `prod` checked on 2026-12-02), so nothing is moved.
 
 ## Capabilities
 

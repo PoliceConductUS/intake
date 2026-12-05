@@ -67,7 +67,6 @@ async function fixture() {
       async (
         args: readonly string[],
         _context?: {
-          useInitialAgencyRoots: boolean;
           keepCachedCallResults: boolean;
           finalizeMutations?: unknown;
         },
@@ -101,11 +100,6 @@ test("no-acquire rebuilds in dependency order, applies manual records, and retai
   const f = await fixture();
   const result = await resetData({ acquire: false }, f.deps);
   expect(result.exitCode).toBe(0);
-  expect(
-    f.deps.runDataCommand.mock.calls
-      .filter(([args]) => args[1] === "generate")
-      .every(([, context]) => context?.useInitialAgencyRoots === true),
-  ).toBe(true);
   expect(f.calls).toEqual([
     "schema reset",
     "data transform places",
