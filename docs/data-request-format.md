@@ -744,6 +744,15 @@ them, and we never guess their meaning.
 
 ## Simplified record types
 
+### StateFilingPeriod
+
+One row per StateFilingPeriod.
+
+| Field      | Type    | Required | Constraints | Relationship / notes |
+| ---------- | ------- | -------- | ----------- | -------------------- |
+| `years`    | integer | yes      | —           | —                    |
+| `citation` | text    | yes      | —           | —                    |
+
 ### Agency
 
 A law-enforcement agency — a department, office, or unit that employs licensed personnel.

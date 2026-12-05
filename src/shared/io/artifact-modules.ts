@@ -21,6 +21,12 @@ import {
   write as writeLocationPathAliases,
 } from "./LocationPathAliases.js";
 import {
+  StateFilingPeriods,
+  StateFilingPeriodSpec,
+  read as readStateFilingPeriods,
+  write as writeStateFilingPeriods,
+} from "./StateFilingPeriods.js";
+import {
   Agencies,
   Agency,
   AgencySpec,
@@ -209,6 +215,12 @@ export const ARTIFACT_MODULES = {
     recordSpec: LocationPathAliasSpec,
     read: readLocationPathAliases,
     write: writeLocationPathAliases,
+  },
+  StateFilingPeriods: {
+    envelope: StateFilingPeriods,
+    recordSpec: StateFilingPeriodSpec,
+    read: readStateFilingPeriods,
+    write: writeStateFilingPeriods,
   },
   Agencies: {
     envelope: Agencies,

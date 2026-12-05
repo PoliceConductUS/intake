@@ -26,6 +26,7 @@ import {
   facadeNullableForeignKeyResolver,
   facadeLedgerForeignKeyResolver,
   facadeStateLocationPathResolver,
+  facadeStatePathResolver,
   textWhitespaceResolver,
   agencyNameResolver,
   titleCaseResolver,
@@ -379,6 +380,15 @@ const REGISTRY: Record<string, KindConfig> = {
     // LocationPath reference same-run (census emits the path + alias together) or,
     // when only the alias is emitted (a curated manual alias), by the target's path
     // against the DB (ADR 0031/0023). Resolve-or-fail; never mints.
+  },
+  StateFilingPeriod: {
+    // The key is the state's location_path_id.
+    identityKind: "natural",
+    overrides: {
+      location_path_id: facadeStatePathResolver<Row>(
+        "StateFilingPeriod",
+      ) as AnyResolver,
+    },
   },
   LicensingAuthority: {
     overrides: {

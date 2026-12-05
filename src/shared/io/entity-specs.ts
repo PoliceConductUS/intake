@@ -61,6 +61,7 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261113000000",
   "20261114000000",
   "20261121000000",
+  "20261121000100",
   "20261122000000",
   "20261122100000",
   "20261122200000",
@@ -70,7 +71,7 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261123300000",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "d967ea26442649936c9e6b00d15ef75a1de9c210d42278a247edb80862ba220a";
+  "cbbe7382a0e7ea94f8cf72b3f5ce96e6298acdc6103a5190482e46361a43c8c1";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations
@@ -79,6 +80,7 @@ export const RECORD_KINDS_IN_DEPENDENCY_ORDER = [
   "LocationPath",
   "LocationPathGeometry",
   "LocationPathAlias",
+  "StateFilingPeriod",
   "FederalAgency",
   "Agency",
   "Personnel",
@@ -119,6 +121,9 @@ export const FK_REFERENCES: Record<
     { field: "location_path_id", targetKind: "LocationPath" },
   ],
   LocationPathAlias: [
+    { field: "location_path_id", targetKind: "LocationPath" },
+  ],
+  StateFilingPeriod: [
     { field: "location_path_id", targetKind: "LocationPath" },
   ],
   Agency: [
@@ -228,6 +233,7 @@ export const RESOLVED_PROPERTIES: Record<string, readonly string[]> = {
   LocationPath: ["path"],
   LocationPathGeometry: [],
   LocationPathAlias: ["alias_path"],
+  StateFilingPeriod: [],
   Agency: [
     "id",
     "slug",
@@ -270,6 +276,7 @@ export const JSON_REQUIRED_PROPERTIES: Record<string, readonly string[]> = {
   LocationPath: ["data_source_values"],
   LocationPathGeometry: ["data_source_values"],
   LocationPathAlias: ["data_source_values"],
+  StateFilingPeriod: [],
   Agency: ["data_source_values"],
   Personnel: ["data_source_values"],
   AgencyPersonnel: ["data_source_values"],
@@ -303,6 +310,7 @@ export const JSON_PROPERTIES: Record<string, readonly string[]> = {
   LocationPath: ["data_source_values"],
   LocationPathGeometry: ["data_source_values"],
   LocationPathAlias: ["data_source_values"],
+  StateFilingPeriod: [],
   Agency: ["data_source_values"],
   Personnel: ["data_source_values"],
   AgencyPersonnel: ["data_source_values"],
@@ -340,6 +348,7 @@ export const DATE_PROPERTIES: Record<string, readonly string[]> = {
   LocationPath: [],
   LocationPathGeometry: [],
   LocationPathAlias: [],
+  StateFilingPeriod: [],
   Agency: ["status_date"],
   Personnel: ["deceased_on"],
   AgencyPersonnel: ["start_date", "end_date"],
@@ -380,6 +389,7 @@ export const TABLE_BY_KIND: Record<string, string> = {
   LocationPath: "public.location_path",
   LocationPathGeometry: "public.location_path_geometry",
   LocationPathAlias: "public.location_path_alias",
+  StateFilingPeriod: "public.state_filing_period",
   Agency: "public.agency",
   Personnel: "public.personnel",
   AgencyPersonnel: "public.agency_personnel",
@@ -416,6 +426,7 @@ export type SupportedTableName =
   | "public.location_path"
   | "public.location_path_geometry"
   | "public.location_path_alias"
+  | "public.state_filing_period"
   | "public.agency"
   | "public.personnel"
   | "public.agency_personnel"
@@ -451,6 +462,7 @@ export const PRIMARY_KEY_BY_KIND: Record<string, string> = {
   LocationPath: "location_path_id",
   LocationPathGeometry: "location_path_id",
   LocationPathAlias: "alias_path",
+  StateFilingPeriod: "location_path_id",
   Agency: "id",
   Personnel: "id",
   AgencyPersonnel: "id",
@@ -504,6 +516,13 @@ export const importTypeMetadata = {
     recordKind: "LocationPathAlias",
     entityName: "locationPathAliases",
     targetTable: "public.location_path_alias",
+    dependsOn: ["LocationPaths"],
+  },
+  StateFilingPeriods: {
+    kind: "StateFilingPeriods",
+    recordKind: "StateFilingPeriod",
+    entityName: "stateFilingPeriods",
+    targetTable: "public.state_filing_period",
     dependsOn: ["LocationPaths"],
   },
   Agencies: {
@@ -713,6 +732,7 @@ export const IMPORT_ARTIFACT_KINDS = [
   "LocationPaths",
   "LocationPathGeometries",
   "LocationPathAliases",
+  "StateFilingPeriods",
   "Agencies",
   "Personnel",
   "AgencyPersonnel",
@@ -861,6 +881,16 @@ export const LocationPathAliasCreateSpec = LocationPathAliasSpec.omit({
 }).safeExtend({
   alias_path: nonEmptyString,
 });
+
+export const StateFilingPeriodSpec = z
+  .object({
+    location_path_id: z.string(),
+    years: z.number().int(),
+    citation: z.string(),
+  })
+  .strict();
+
+export const StateFilingPeriodCreateSpec = StateFilingPeriodSpec;
 
 export const AgencySpec = z
   .object({

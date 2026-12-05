@@ -17,6 +17,14 @@ import {
   writeCommandPointer,
 } from "../../../src/cli/state/command-pointer.js";
 import { onlyCommandLog, readLogRecords, wasLogOpen } from "../command-log.js";
+import { transformOneSource } from "../../../src/cli/data/source-pipeline.js";
+
+vi.mock("../../../src/cli/data/source-pipeline.js", async (importActual) => ({
+  ...(await importActual<
+    typeof import("../../../src/cli/data/source-pipeline.js")
+  >()),
+  transformOneSource: vi.fn(async () => ({ ok: true })),
+}));
 
 const workspaces: string[] = [];
 afterEach(async () => {
@@ -165,6 +173,22 @@ test("applies manual geography after the location producer and before agencies",
     "data generate agencies",
     "data up",
   ]);
+});
+
+test("prepares the manual locations, aliases and state filing periods", async () => {
+  const f = await fixture();
+  const deps = {
+    ...f.deps,
+    sourceProduces: async (source: string): Promise<"LocationPaths"[]> =>
+      source === "places" ? ["LocationPaths"] : [],
+  };
+  expect((await resetData({ acquire: false }, deps)).exitCode).toBe(0);
+  expect(transformOneSource).toHaveBeenCalledWith(
+    "org/policeconduct/manual",
+    deps.env,
+    false,
+    ["LocationPaths", "LocationPathAliases", "StateFilingPeriods"],
+  );
 });
 
 test("generation failure stops the rebuild instead of replaying old mutations", async () => {

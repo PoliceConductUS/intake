@@ -8,6 +8,9 @@ import { LocationPathGeometryUpdate } from "./LocationPathGeometryUpdate.js";
 import { LocationPathAliasCreate } from "./LocationPathAliasCreate.js";
 import { LocationPathAliasRead } from "./LocationPathAliasRead.js";
 import { LocationPathAliasUpdate } from "./LocationPathAliasUpdate.js";
+import { StateFilingPeriodCreate } from "./StateFilingPeriodCreate.js";
+import { StateFilingPeriodRead } from "./StateFilingPeriodRead.js";
+import { StateFilingPeriodUpdate } from "./StateFilingPeriodUpdate.js";
 import { AgencyCreate } from "./AgencyCreate.js";
 import { AgencyRead } from "./AgencyRead.js";
 import { AgencyUpdate } from "./AgencyUpdate.js";
@@ -100,6 +103,9 @@ export const importMutationEnvelopeTypes = {
   LocationPathAliasCreate,
   LocationPathAliasRead,
   LocationPathAliasUpdate,
+  StateFilingPeriodCreate,
+  StateFilingPeriodRead,
+  StateFilingPeriodUpdate,
   AgencyCreate,
   AgencyRead,
   AgencyUpdate,

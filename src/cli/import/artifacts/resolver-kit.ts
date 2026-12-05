@@ -375,7 +375,7 @@ export function composedResolver<T, Row>(
 type LocationPathByPathBackend = {
   getLocationPathByPath(
     path: string,
-  ): Promise<{ location_path_id: string } | undefined>;
+  ): Promise<{ location_path_id: string; level: string } | undefined>;
 };
 
 // --- The reference-resolution chain (Chain of Responsibility, ADR 0016/0023) --
@@ -580,6 +580,35 @@ export function facadeStateLocationPathResolver<Row>(
       return state === undefined ? undefined : `/${state.toLowerCase()}/`;
     },
   );
+}
+
+/**
+ * A state's path as given (e.g. "/tx/"), resolved against the imported hierarchy.
+ * Resolve-or-fail: the path must resolve to a location_path whose level is state.
+ */
+export function facadeStatePathResolver<Row>(
+  entityKind: string,
+): Resolver<string, ResolverContext<Row, ReferenceBackend>> {
+  const resolve = referenceResolver<Row, string>(
+    entityKind,
+    "location_path_id",
+    "LocationPath",
+    ({ facade }) => valueAsString(facade.raw("location_path_id" as keyof Row)),
+  );
+  return new Resolver(async (context) => {
+    const { source, facade, backend } = context;
+    const reference = valueAsString(
+      facade.raw("location_path_id" as keyof Row),
+    );
+    const id = await resolve.resolve(context, () => "");
+    const row = await backend.getLocationPathByPath(reference!);
+    if (row?.level !== "state") {
+      throw new Error(
+        `${entityKind} ${source.namespace}/${source.name} references LocationPath ${JSON.stringify(reference)}, which is not a state.`,
+      );
+    }
+    return id;
+  });
 }
 
 // An entity's own id: the ledger mint (find-or-create). Not the reference chain —

@@ -28,6 +28,7 @@ function backend(
       }),
       getLocationPathByPath: async (path) => ({
         location_path_id: `lp:${path}`,
+        level: "state",
       }),
       findRowsByColumns: async (kind, constraints) =>
         (rowsByKind?.[kind] ?? []).filter((row) =>

@@ -117,6 +117,10 @@ const DESCRIPTORS: EntityDescriptor[] = [
     createOmit: ["selectedYear", "parent_location_path_id"],
   },
   {
+    recordKind: "StateFilingPeriod",
+    table: "state_filing_period",
+  },
+  {
     recordKind: "Agency",
     table: "agency",
     // `address`/`city`/`zip_code` join the resolved-during-import bucket: an
@@ -473,6 +477,7 @@ const ENTITY_NAME_BY_RECORD_KIND: Record<string, string> = {
   LocationPath: "locationPaths",
   LocationPathGeometry: "locationPathGeometries",
   LocationPathAlias: "locationPathAliases",
+  StateFilingPeriod: "stateFilingPeriods",
   Agency: "agencies",
   Personnel: "personnel",
   AgencyPersonnel: "agencyPersonnel",

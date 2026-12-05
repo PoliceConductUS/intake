@@ -33,6 +33,7 @@ const INTAKE_TABLES = [
   "public.personnel",
   "public.agency",
   "public.licensing_authority",
+  "public.state_filing_period",
   "public.location_path_geometry",
   "public.location_path_alias",
   "public.location_path_closure",

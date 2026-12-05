@@ -15,6 +15,7 @@ export const HANDLED_RECORD_KINDS = [
   "CoverageLinkAgencyPersonnel",
   "LocationPath",
   "LocationPathAlias",
+  "StateFilingPeriod",
   "LicensingAuthority",
   "CivilCase",
   "CivilCasePersonnel",
