@@ -86,13 +86,6 @@ stable
 as $$
 #variable_conflict use_column
 declare
-    -- Tables this change drops in a later migration. They have no role until
-    -- then; the migration that drops them removes this exception.
-    tables_dropped_later constant text[] := array[
-        'public.build_page_payload',
-        'public.agency_zip_index',
-        'public.location_path_closure'
-    ];
     -- The node tables, in parallel arrays ordered by name.
     node_oid oid[];
     node_name text[];
@@ -125,8 +118,6 @@ begin
                     and role.table_name = c.relname
                     and role.column_name = ''
             )
-            and format('%I.%I', n.nspname, c.relname)
-            <> all(tables_dropped_later)
         order by 1
         limit 1
     loop

@@ -358,6 +358,28 @@ test("a table with no role raises naming it", async () => {
   );
 });
 
+test("the build projection tables are gone", async () => {
+  const { rows } = await database.query(
+    `select to_regclass('public.build_page_payload') as build_page_payload,
+            to_regclass('public.agency_zip_index') as agency_zip_index,
+            to_regclass('public.location_path_closure') as location_path_closure`,
+  );
+  expect(rows).toEqual([
+    {
+      build_page_payload: null,
+      agency_zip_index: null,
+      location_path_closure: null,
+    },
+  ]);
+});
+
+test("a table named like a dropped build projection table has no exemption", async () => {
+  await expectCheckGraphToRaise(
+    `create table public.build_page_payload(id text primary key);`,
+    /public\.build_page_payload has no graph role/,
+  );
+});
+
 test("an invalid role raises naming the table", async () => {
   await expectCheckGraphToRaise(
     `create table public.t(id text primary key);
