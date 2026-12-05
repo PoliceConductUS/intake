@@ -591,6 +591,31 @@ describe("Oregon AgencyPersonnel", () => {
     );
     expect(r.assignments).toEqual([]);
     expect(r.rows).toEqual(["untitled-period"]);
+    expect(r.issues.length).toBeGreaterThan(0);
+  });
+  it("keeps two open hires at one agency with an Inactive affiliation", () => {
+    const r = buildEmploymentEpisodes(
+      [event("2/1/2020", "Hired"), event("1/1/2020", "Hired")],
+      [{ ...affiliation, status: "Inactive" }],
+    );
+    expect(r.assignments).toEqual([
+      {
+        agencyId: "7",
+        startDate: "2020-01-01",
+        endDate: null,
+        title: "Officer",
+        active: false,
+      },
+      {
+        agencyId: "7",
+        startDate: "2020-02-01",
+        endDate: null,
+        title: "Officer",
+        active: false,
+      },
+    ]);
+    expect(r.issues).toEqual([]);
+    expect(r.rows).toEqual(["assigned", "assigned"]);
   });
   it("deduplicates repeated evidence and preserves latest dated rank", () => {
     const hired = event("1/1/2020", "Hired");
