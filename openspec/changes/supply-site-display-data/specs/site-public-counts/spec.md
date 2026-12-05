@@ -32,18 +32,18 @@ A current staff count SHALL count distinct `personnel_id` values with an `agency
 - **WHEN** one person has a `Former` row and an `Unknown` row at the same agency, and no `Current` row there
 - **THEN** that agency's `personnel_count` is 1, its `unknown_personnel_count` is 1 and its `former_personnel_count` is 0
 
-### Requirement: The personnel state map counts each listed person once
+### Requirement: The personnel state map counts a person in each state of a Current row
 
-`site_personnel_state_count.listed_personnel_count` SHALL count each person once, under the state of the agency on the person's latest-started `Current` row (`start_date` descending, nulls last, then `id` descending), when that agency has an agency page. It SHALL NOT count a person under every state where the person has an assignment.
+`site_personnel_state_count.listed_personnel_count` SHALL count each person `site_personnel_listing` lists once in each state where the person has a `Current` row at an agency in `reached_record` with `published` true (`publish-from-selected-agencies`).
 
 #### Scenario: Person with current rows in two states
 
-- **WHEN** a person has a `Current` row at a Texas agency that started in 2018 and a `Current` row at an Oklahoma agency that started in 2021
-- **THEN** the person counts once, under Oklahoma, and not under Texas
+- **WHEN** a person has a `Current` row at a selected Texas agency and a `Current` row at a selected Oklahoma agency
+- **THEN** the person counts once under Texas and once under Oklahoma
 
 ### Requirement: Civil case counts follow the scope rules
 
-`site_personnel_count.civil_case_count` SHALL count cases linked to any of the person's `agency_personnel` rows. `site_agency_count.civil_case_count` SHALL count cases linked to that agency's own `agency_personnel` rows only. `site_location_count.civil_case_count` SHALL count cases linked to the `agency_personnel` rows of every agency located within the location through `location_path_closure`. No count SHALL use `civil_cases.location_path_id`.
+`site_personnel_count.civil_case_count` SHALL count cases linked to any of the person's `agency_personnel` rows. `site_agency_count.civil_case_count` SHALL count cases linked to that agency's own `agency_personnel` rows only. `site_location_count.civil_case_count` SHALL count cases linked to the `agency_personnel` rows of every agency located within the location through `site_location_ancestor`. No count SHALL use `civil_cases.location_path_id`.
 
 #### Scenario: Case from another job
 
@@ -52,7 +52,7 @@ A current staff count SHALL count distinct `personnel_id` values with an `agency
 
 ### Requirement: Report, discipline and license counts come from stored links
 
-Report counts SHALL count distinct `reviews` by `reviews.agency_id` for an agency and by `reviews.location_path_id` within a location. Discipline counts SHALL count distinct `discipline` rows from any source. License action discipline counts SHALL count license actions whose type has category `discipline`.
+Report counts SHALL count distinct `reviews` linked through `review_personnel` to the agency's `agency_personnel` rows for an agency and by `reviews.location_path_id` within a location. Discipline counts SHALL count distinct `discipline` rows from any source. License action discipline counts SHALL count license actions whose type has category `discipline`.
 
 #### Scenario: Discipline from two sources
 

@@ -16,9 +16,9 @@ For every annotation whose subject connects a person (`Personnel`, or a kind who
 
 ### Requirement: The person's page shows annotations about the person
 
-The personnel page SHALL show every active annotation whose `personnel_id` names that person, through `site_annotation.page_path`. When the person has no personnel page, the annotation SHALL still appear on the full annotations list. This rule holds until data sources become first-class entities.
+The personnel page SHALL show every active annotation whose `personnel_id` names that person, through `site_annotation` `(entity_kind, entity_id)`. The attachment columns SHALL stay; reach (`publish-from-selected-agencies`) decides whether the person has a page. When the person has no `published` `page_path` row, the annotation SHALL still appear on the full annotations list. This rule holds until data sources become first-class entities.
 
 #### Scenario: Person without a page
 
-- **WHEN** an annotation names a person who has no `agency_personnel` row
-- **THEN** its `site_annotation` row has a null `page_path` and appears on the full annotations list
+- **WHEN** an annotation names a person who is not in `reached_record`
+- **THEN** its `site_annotation` row holds `entity_kind` `Personnel` and the person's ID, and appears on the full annotations list

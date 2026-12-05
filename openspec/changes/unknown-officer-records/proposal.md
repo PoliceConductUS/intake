@@ -27,4 +27,4 @@ None until the owner chooses. Option B would modify `agency-record-selection` (a
 - **Intake sources:** the arrest source, the report sources and civil case sources emit the chosen form.
 - **Data reset:** required for any option.
 - **Downstream contract (website, cross-repo note):** the agency page shows the view's "Unknown officer" entry.
-- **Related changes:** `import-arrest-records` (arrests), `supply-site-display-data` (`reviews.agency_id`, count and selection views).
+- **Related changes:** `import-arrest-records` (arrests), `supply-site-display-data` (count and selection views).

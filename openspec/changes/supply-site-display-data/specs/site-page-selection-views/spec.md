@@ -1,18 +1,18 @@
 ## ADDED Requirements
 
-### Requirement: Page selection is defined by database views
+### Requirement: Page views take their pages from page_path
 
-An intake migration SHALL define these views, and each SHALL hold one page-selection rule: `site_agency_page`, `site_location_page`, `site_personnel_page`, `site_personnel_listing`, `site_federal_agency_branch`, `site_report_page`, `site_civil_case_page` and `site_topic_page`. A rule that tests "current" SHALL use `agency_personnel.employment_status = 'Current'`.
+An intake migration SHALL define these views: `site_agency_page`, `site_location_page`, `site_personnel_page`, `site_personnel_listing`, `site_federal_branch`, `site_report_page`, `site_civil_case_page` and `site_topic_page`. Which pages exist SHALL come from `page_path` (`publish-from-selected-agencies`). A rule that tests "current" SHALL use `employment_status()`. `site_federal_branch` SHALL list every federal office.
 
-#### Scenario: Agency with only former staff
+#### Scenario: Person with only a former assignment
 
-- **WHEN** every `agency_personnel` row of an agency has `employment_status` `Former`
-- **THEN** `site_agency_page` has no row for it
+- **WHEN** a person in `reached_record` with `published` true has one `Former` assignment and no other
+- **THEN** `site_personnel_listing` has no row for the person
 
-#### Scenario: Person with an assignment
+#### Scenario: Federal office with no current staff
 
-- **WHEN** a person has one `Former` assignment
-- **THEN** `site_personnel_page` has a row for the person and `site_personnel_listing` does not
+- **WHEN** an agency has a `parent_federal_agency_id` and no `Current` `agency_personnel` row
+- **THEN** `site_federal_branch` has a row for it
 
 #### Scenario: Topic page with no records
 
@@ -21,16 +21,16 @@ An intake migration SHALL define these views, and each SHALL hold one page-selec
 
 ### Requirement: Location pages carry their hierarchy
 
-`site_location_page` SHALL return, for each state, area and place that contains a `site_agency_page` agency, its parent paths from `parent_location_path_id`, its path segments, and its only child agency or place when it has exactly one. `site_agency_page` SHALL require a place under an `administrative_area` row under a `state` row.
+`site_location_page` SHALL return, for each state, area and place page, its parent paths from `parent_location_path_id`, its path segments, and its only child agency or place when it has exactly one. An agency page's place SHALL be under an `administrative_area` row under a `state` row; `assert_site_projections()` raises otherwise (`publish-from-selected-agencies`).
 
 #### Scenario: Place with one agency
 
 - **WHEN** a place contains exactly one agency page
 - **THEN** its `site_location_page` row names that agency as its only child
 
-### Requirement: Reports use their stored agency and path
+### Requirement: Reports use their stored path
 
-`site_report_page` SHALL return each report's canonical path `/{state}/{area}/{place}/reports/{year}/{month}/{day}/{slug}/` from the stored location path, the UTC date of `incident_date` and the slug, and its agency from `reviews.agency_id`.
+`site_report_page` SHALL return each report's canonical path `/{state}/{area}/{place}/reports/{year}/{month}/{day}/{slug}/` from the stored location path, the UTC date of `incident_date` and the slug.
 
 #### Scenario: Report page row
 
@@ -39,7 +39,7 @@ An intake migration SHALL define these views, and each SHALL hold one page-selec
 
 ### Requirement: Foreign-key chains are views
 
-The chains the site follows SHALL be views over recorded foreign keys. `site_agency_staff_other_civil_case` SHALL return, for an agency, the civil cases linked through `civil_case_personnel` to other `agency_personnel` rows of personnel who have an assignment at that agency, with the other assignment's agency.
+The chains the site follows SHALL be views over recorded foreign keys. `site_agency_staff_other_civil_case` SHALL be built from base tables, `page_path` SHALL read it, and it SHALL return, for an agency, the civil cases linked through `civil_case_personnel` to other `agency_personnel` rows of personnel who have an assignment at that agency, with the other assignment's agency.
 
 #### Scenario: Officer sued at a former employer
 

@@ -1,29 +1,5 @@
 ## ADDED Requirements
 
-### Requirement: Assignments store an employment status
-
-Every `agency_personnel` row SHALL hold `employment_status`, one of `Current`, `Former` or `Unknown`, set by intake's documented rule and cached as a resolved property. `Former` SHALL mean the assignment has an `end_date`. `Current` SHALL mean no `end_date` and a source that lists currently employed officers has listed the assignment. Every other case SHALL be `Unknown`. Each source SHALL document which input is a current roster.
-
-#### Scenario: A later list omits the assignment
-
-- **WHEN** a source that lists currently employed officers listed an assignment before, and its newest list omits it with no end date
-- **THEN** intake changes nothing on that assignment, because the omission does not say what happened (owner, 2026-11-22)
-
-#### Scenario: Ended assignment
-
-- **WHEN** a source supplies an assignment with `end_date` 2019-04-30
-- **THEN** its `employment_status` is `Former`
-
-#### Scenario: Current roster entry
-
-- **WHEN** the latest TCOLE current-appointments snapshot lists an assignment with no end date
-- **THEN** its `employment_status` is `Current`
-
-#### Scenario: No end date from a source that is not a current roster
-
-- **WHEN** a source that is not a current roster supplies an assignment with no end date
-- **THEN** its `employment_status` is `Unknown`
-
 ### Requirement: Assignment dates hold the effective value
 
 Intake SHALL write an assignment's effective start and end dates into `agency_personnel.start_date` and `agency_personnel.end_date`. The site SHALL NOT need `data_source_values` to find a date. When a source supplies a date only as text that cannot be parsed, the column SHALL stay null and the validation annotation SHALL keep the original text.
@@ -31,21 +7,7 @@ Intake SHALL write an assignment's effective start and end dates into `agency_pe
 #### Scenario: Unparseable end date
 
 - **WHEN** a source supplies end date text `unk`
-- **THEN** `end_date` is null, `employment_status` is not `Current`, and an annotation records `unk`
-
-### Requirement: Reports store their agency
-
-Every `reviews` row SHALL hold `agency_id`, a foreign key to `agency`, set from the report's own source. Intake SHALL NOT take the agency from a `review_personnel` row.
-
-#### Scenario: Report naming officers at two agencies
-
-- **WHEN** a curated report names the agency Irving PD and links officers at Irving PD and Dallas PD
-- **THEN** `reviews.agency_id` is the Irving PD agency ID
-
-#### Scenario: Report without an agency
-
-- **WHEN** a report source supplies no agency
-- **THEN** generation fails and names the report
+- **THEN** `end_date` is null and an annotation records `unk`
 
 ### Requirement: Civil cases store a status
 
@@ -100,4 +62,4 @@ Every `location_path` row SHALL hold `segment`, its own URL segment, matching `^
 #### Scenario: Segment that does not match the path
 
 - **WHEN** a row has path `/tx/dallas-county/irving/` and segment `irving-city`
-- **THEN** `refresh_site_projections()` fails and names the row
+- **THEN** `refresh_site_projections(as_of)` fails and names the row

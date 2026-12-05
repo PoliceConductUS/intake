@@ -2,11 +2,11 @@
 
 Three kinds of records can name an agency without naming an officer:
 
-| Record     | Agency link today or proposed                           | Officer link                   |
-| ---------- | ------------------------------------------------------- | ------------------------------ |
-| Arrest     | `arrest.agency_id` (change `import-arrest-records`)     | `arrest_agency_personnel` rows |
-| Report     | `reviews.agency_id` (change `supply-site-display-data`) | `review_personnel` rows        |
-| Civil case | none without an officer                                 | `civil_case_personnel` rows    |
+| Record     | Agency link today or proposed                       | Officer link                   |
+| ---------- | --------------------------------------------------- | ------------------------------ |
+| Arrest     | `arrest.agency_id` (change `import-arrest-records`) | `arrest_agency_personnel` rows |
+| Report     | none without an officer                             | `review_personnel` rows        |
+| Civil case | none without an officer                             | `civil_case_personnel` rows    |
 
 Constraints: the site decides nothing; counts and selection are database views (`supply-site-display-data`); IDs come from the source-name mapping; nothing is fabricated; required fields fail loudly; annotations report problems back to the source.
 
@@ -55,8 +55,8 @@ Costs the owner accepts with B: the `civil_case_agency` table (and an amended `a
 ### Option B outline (if chosen)
 
 - `civil_case_agency`: `id`, `civil_case_id`, `agency_id`, from the source that names the agency as a party with no identified officer.
-- Check: for every arrest and report, each linked officer's `agency_personnel.agency_id` equals the record's `agency_id`. A report naming officers at other agencies (see `supply-site-display-data` open question 4) needs an owner rule before this check applies to reports.
-- View `agency_unknown_officer_record`: `agency_id`, record kind, record ID, for arrests with no `arrest_agency_personnel` row, reports with no `review_personnel` row, and `civil_case_agency` rows.
+- Check: for every arrest, each linked officer's `agency_personnel.agency_id` equals the arrest's `agency_id`.
+- View `agency_unknown_officer_record`: `agency_id`, record kind, record ID, for arrests with no `arrest_agency_personnel` row and `civil_case_agency` rows.
 - Annotation codes: `arrest_officer_not_identified` (already in `import-arrest-records`), `report_officer_not_identified`, `civil_case_officer_not_identified`.
 - Agency inclusion: `civil_case_agency` makes the agency a case root, like `civil_case_personnel` does today.
 

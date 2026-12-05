@@ -8,7 +8,7 @@ This brainstorm was not run as an interactive session. Its inputs are the owner'
 The records concerned:
 
 - **Arrests** (`import-arrest-records`): `arrest.agency_id` is always set; resolved officers are `arrest_agency_personnel` rows.
-- **Reports**: `reviews.agency_id` is added by `supply-site-display-data`; officers are `review_personnel` rows.
+- **Reports**: officers are `review_personnel` rows; there is no report-to-agency link without an officer.
 - **Civil cases**: officers are `civil_case_personnel` rows; there is no case-to-agency link without an officer (`agency-record-selection` says selection uses `CivilCasePersonnel -> AgencyPersonnel -> Agency` "without introducing a CaseAgency table").
 
 The question is how a record says "this agency, officer not identified", and how pages show it, without the site deciding anything.
@@ -23,7 +23,7 @@ The question is how a record says "this agency, officer not identified", and how
 
 ### Option B: A virtual entry: records keep the agency and have no officer link (recommended)
 
-- **Approach**: A record stores its agency and has no officer link when the officer is not identified. Arrests already store `agency_id`; reports gain `agency_id` in `supply-site-display-data`; civil cases gain a `civil_case_agency` link table for a case linked to an agency with no identified officer. Each such record gets an annotation saying the officer is not identified. A view, `agency_unknown_officer_record`, returns one row per agency and record kind with the records that have no officer link. The site shows that view as an "Unknown officer" entry.
+- **Approach**: A record stores its agency and has no officer link when the officer is not identified. Arrests already store `agency_id`; civil cases gain a `civil_case_agency` link table for a case linked to an agency with no identified officer. Each such record gets an annotation saying the officer is not identified. A view, `agency_unknown_officer_record`, returns one row per agency and record kind with the records that have no officer link. The site shows that view as an "Unknown officer" entry.
 - **Pros**: Nothing fictional is stored. Counts and personnel pages are right with no exclusions. The annotation reports the defect back to the source, which matches the owner's aim for annotations. Foreign keys stay exact: an officer link exists only when the source identifies the officer.
 - **Cons**: Civil cases need a new link table, which changes the `agency-record-selection` rule. Records have two paths to an agency (direct, and through officer links), so a check must keep them consistent. "No officer link" must be distinguished from "officer link not yet imported"; the annotation does that.
 

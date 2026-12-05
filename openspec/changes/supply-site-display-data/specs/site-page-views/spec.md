@@ -16,7 +16,7 @@ Intake migrations SHALL define one materialized page view per page type, as list
 
 ### Requirement: Lists are read from views by a parent path
 
-Every list on a page SHALL be read from a materialized view filtered by a parent-path column, such as `site_agency_page.place_path`, `site_location_page.parent_path`, `site_assignment.agency_path`, `site_report_personnel.report_path`, `site_civil_case_scope.scope_path`, `site_report_archive_report.archive_path` or `site_annotation.page_path`. A list row SHALL be defined once and reused by every page that lists it.
+Every list on a page SHALL be read from a materialized view filtered by a parent-path column, such as `site_agency_page.place_path`, `site_location_page.parent_path`, `site_assignment.agency_path`, `site_report_personnel.report_path`, `site_civil_case_scope.scope_path`, `site_report_archive_report.archive_path`, or from `site_annotation` by `(entity_kind, entity_id)`. A list row SHALL be defined once and reused by every page that lists it.
 
 #### Scenario: Place lists its agencies
 
@@ -30,7 +30,7 @@ Every list on a page SHALL be read from a materialized view filtered by a parent
 
 ### Requirement: Rule views stay plain and page views are materialized
 
-Rule and count views SHALL stay plain views and SHALL be the one definition of each rule. Page and list views SHALL be materialized views that read only rule views and tables. Each SHALL have a unique index on its own key and a btree index on each parent-path column. `public.refresh_site_projections()` SHALL refresh them in dependency order.
+Rule views SHALL stay plain views and SHALL be the one definition of each rule. Page and list views, and the count views `publish-from-selected-agencies` makes materialized, SHALL be materialized views that read rule views, tables and views refreshed before them. Each page and list view SHALL have a unique index on its own key and a btree index on each parent-path column. `public.refresh_site_projections(as_of)` SHALL refresh them in dependency order.
 
 #### Scenario: One personnel page lookup
 
@@ -39,12 +39,12 @@ Rule and count views SHALL stay plain views and SHALL be the one definition of e
 
 ### Requirement: Every location has its state from the parent chain
 
-`site_location_state` SHALL return, for every `location_path` row, the state row reached through `parent_location_path_id`, with its `path` and stored `state_code`. Page views and `site_page` SHALL take a page's state path and state code from it. No view or site code SHALL take a state from a path segment.
+`site_location_state` SHALL return, for every `location_path` row, the state row reached through `parent_location_path_id`, with its `path` and stored `state_code`. `page_path` SHALL take a page's state path and state code from it, and page views SHALL take them from `page_path`. No view or site code SHALL take a state from a path segment.
 
 #### Scenario: Sitemap grouping by state
 
 - **WHEN** the sitemap groups last-modified dates by state
-- **THEN** it groups `site_page` rows by `state_path`, which comes from `site_location_state`
+- **THEN** it groups `page_path` rows by `state_path`, which comes from `site_location_state`
 
 ### Requirement: The state maps come from states with agency pages
 
@@ -60,9 +60,9 @@ Rule and count views SHALL stay plain views and SHALL be the one definition of e
 - **WHEN** Texas has 1,200 agencies with pages
 - **THEN** its `site_state_map` row has `state_code` `TX`, the path `/tx/` and `agency_count` 1200
 
-### Requirement: site_page lists every page once
+### Requirement: page_path lists every page once
 
-`site_page` SHALL be a materialized view with one row per page from every page view, holding `path`, page type, route segments, `state_path`, `state_code` and `lastmod`. A unique index on `path` SHALL make the refresh fail when two pages claim one path. `lastmod` SHALL be today's sitemap rule, moved: the latest `updated_at` or `created_at` of the page's record and of the records it lists.
+`page_path` (`publish-from-selected-agencies`) SHALL replace `site_page`, holding `path`, page type, `state_path`, `state_code`, `lastmod` and `status` for every page. A unique index on `path` SHALL make the refresh fail when two pages claim one path. `lastmod` SHALL be today's sitemap rule, moved: the latest `updated_at` or `created_at` of the page's record and of the records it lists.
 
 #### Scenario: Two pages claim one path
 
@@ -71,12 +71,12 @@ Rule and count views SHALL stay plain views and SHALL be the one definition of e
 
 ### Requirement: Each page names the record it is about
 
-`site_page` SHALL hold, for every page, `entity_kind` (the intake record kind) and `entity_id` (its primary key) of the record the page is about; a topic or report archive page SHALL name its scope's record. Intake SHALL store no redirect pairs; the website build derives redirects from the previous release's sitemap and pages using these columns (owner, 2026-11-22).
+`page_path` SHALL hold, for every page, `entity_kind` (the intake record kind) and `entity_id` (its primary key) of the record the page is about; a topic or report archive page SHALL name its scope's record. Intake SHALL store no redirect pairs; the website build derives redirects from the previous release's sitemap and pages using these columns (owner, 2026-11-22).
 
 #### Scenario: Agency topic page
 
 - **WHEN** the agency `/tx/dallas-county/irving/irving-police-department/` has a `reports/` topic page
-- **THEN** both `site_page` rows have `entity_kind` `Agency` and the agency's ID, with page types `agency` and `topic`
+- **THEN** both `page_path` rows have `entity_kind` `Agency` and the agency's ID, with page types `agency` and `topic`
 
 ### Requirement: The personnel page row holds the whole page container
 

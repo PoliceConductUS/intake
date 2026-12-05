@@ -22,7 +22,6 @@ A second owner decision the same day: "arrests - import everything". Arrest reco
 ### Modified Capabilities
 
 - `irving-arrest-analytics`: The aggregate and data-quality requirements are replaced by record rows, views and annotations.
-- `agency-record-selection`: The agency graph includes arrest records instead of arrest aggregates.
 
 ## Impact
 

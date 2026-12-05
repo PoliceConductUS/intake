@@ -55,7 +55,7 @@
 
 #### Scenario: Linked agency without a page
 
-- **WHEN** a stored link names an agency path that is not a `site_page` path at refresh time
+- **WHEN** a stored link's url is not the `path` of a `published` `page_path` row at refresh time
 - **THEN** `site_annotation` returns that link with a null url and its label
 
 ### Requirement: Shown values are stored for display
@@ -83,9 +83,9 @@ The manual-records table `data_annotation_type` SHALL hold each annotation `type
 
 ### Requirement: One view gives every annotation its page
 
-`site_annotation` SHALL be a materialized view with one row per active annotation, holding `page_path` (null when the attached record has no page), the page type, the licensing authority's page path when attached to one, the type and type label, the message, the links, `display_value`, `display_replacement_value`, `source_namespace` and `source_record_id`. It SHALL hold no field name, evidence or internal ID column.
+`site_annotation` SHALL be a materialized view with one row per active annotation, holding the attachment's `entity_kind` and `entity_id`, the licensing authority's page path when attached to one, the type and type label, the message, the links, `display_value`, `display_replacement_value`, `source_namespace` and `source_record_id`. It SHALL hold no field name, evidence or internal ID column.
 
 #### Scenario: Agency without a page
 
-- **WHEN** an annotation is attached to an agency that has no `site_agency_page` row
-- **THEN** its `site_annotation` row has a null `page_path` and still appears on the full annotations list
+- **WHEN** an annotation is attached to an agency that has no `published` `page_path` row
+- **THEN** its `site_annotation` row holds the agency's `entity_kind` and `entity_id`, gives no url for the agency's page, and still appears on the full annotations list

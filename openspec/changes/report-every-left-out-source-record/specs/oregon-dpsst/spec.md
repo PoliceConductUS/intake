@@ -12,8 +12,6 @@ agency codes identify agencies, and person plus agency plus actual hire date ide
 employment episodes. Rank changes SHALL NOT create another employment episode.
 A Hired or Transfered event opens an employment period. Provisionally, an Active event opens a period when none is open and otherwise updates the title without changing the start date. Explicit separation events close the period.
 Events such as leave, promotion and reclassification SHALL NOT fabricate hire dates.
-An episode without an explicit separation can be open only when the affiliation is
-currently Active; an inactive affiliation with no known end SHALL be left out with a finding on the Oregon licensing authority.
 Ambiguous duplicate hires and contradictory dates SHALL be reported rather than
 resolved using guessed dates. An employment action the source does not map, in a row at an agency the transform builds, SHALL stop the transform, naming the page file, the row and the action; a row at an agency the transform leaves out is counted as reported under that agency's finding. Incomplete episodes remain in raw evidence.
 
@@ -48,7 +46,7 @@ It SHALL preserve all original responses. Every row it reads SHALL end in one ou
 
 ### Requirement: Reconstruct service only for available agencies
 
-Employment history for an agency absent from emitted Agency records SHALL NOT enter AgencyPersonnel reconstruction. The transform SHALL report one finding on the Oregon licensing authority for each agency it cannot build (an agency code the agency lookup has no entry for, or an agency that fails the agency schema at its name, address, city, state or ZIP code), and SHALL count each employment row at such an agency as reported under that finding. An agency that fails the agency schema at another field SHALL stop the transform. An agency that is built but has no AgencyPersonnel after reconstruction SHALL NOT be emitted, nor its phone numbers, and SHALL be counted as not selected under `no AgencyPersonnel`. Raw history SHALL remain unchanged. Reconstruction issues for eligible agency history SHALL remain visible as findings, and existing AgencyPersonnel output eligibility checks SHALL remain in place.
+Employment history for an agency absent from emitted Agency records SHALL NOT enter AgencyPersonnel reconstruction. The transform SHALL report one finding on the Oregon licensing authority for each agency it cannot build (an agency code the agency lookup has no entry for, or an agency that fails the agency schema at its name, address, city, state or ZIP code), and SHALL count each employment row at such an agency as reported under that finding. An agency that fails the agency schema at another field SHALL stop the transform. Raw history SHALL remain unchanged. Reconstruction issues for eligible agency history SHALL remain visible as findings, and existing AgencyPersonnel output eligibility checks SHALL remain in place.
 
 #### Scenario: Out-of-state history without an identified agency
 
@@ -126,5 +124,5 @@ A finding about a whole employment SHALL have the source record ID of the row th
 
 #### Scenario: A finding about a whole employment
 
-- **WHEN** an employment that started on the officer's third-oldest row has no end date and the officer is not shown as active at the agency
+- **WHEN** an employment that started on the officer's third-oldest row has no rank
 - **THEN** the employment is left out with one finding whose source record ID is `officer-<DPSST number>-employment#3`

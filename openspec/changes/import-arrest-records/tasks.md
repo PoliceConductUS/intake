@@ -11,7 +11,7 @@
 ## 3. Arrest tables
 
 - [ ] 3.1 Write the migration for `arrest`, `arrest_agency_personnel`, `arrest_charge`, `arrest_offense`, `police_beat`, `census_tract_household_income` and `household_income_band`; regenerate envelope types.
-- [ ] 3.2 Add the inclusion edges to the shared agency graph, with tests.
+- [ ] 3.2 In the migration of task 3.1, give each table it adds its `meta.catalog` role (`publish-from-selected-agencies`).
 - [ ] 3.3 List the workbook's header names (names only) and add one `arrest` column for each source field D1 does not already name.
 - [ ] 3.4 Change `sources/gov/irvingtx/arrests/` to produce the new kinds with every source field, including arrestee name, home address, home ZIP, home coordinates, booking number and arrest location, storing redacted fields as released, with tests for each spec scenario.
 - [ ] 3.5 Add the four arrest annotation codes and their messages; produce the findings in the source, with tests.

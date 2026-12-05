@@ -8,8 +8,7 @@
 
 -- Agency pages (design.md D7 rule, site_agency_page_selection). Counts:
 -- staff from site_agency_count; report_count: distinct reviews linked through
--- review_personnel to the agency's agency_personnel rows (today's rule;
--- reviews.agency_id is not built yet, tasks.md 2.5); civil_case_count:
+-- review_personnel to the agency's agency_personnel rows; civil_case_count:
 -- distinct civil cases linked to the agency's own agency_personnel rows;
 -- discipline_count: distinct discipline rows linked through
 -- discipline_agency_personnel to them. lastmod: the latest updated_at or
@@ -736,9 +735,8 @@ on public.site_personnel_listing (state_path);
 
 -- Report pages: every review with an incident date. path is
 -- /{location path}reports/{year}/{month}/{day}/{slug}/ from the stored
--- location path, the UTC date of incident_date and the slug. The report's
--- agency is not in this view until reviews.agency_id exists (tasks.md 2.5);
--- the agencies of the linked personnel are in site_report_personnel.
+-- location path, the UTC date of incident_date and the slug. The agencies of
+-- the linked personnel are in site_report_personnel.
 -- lastmod: the latest of updated_at and created_at.
 create materialized view public.site_report_page as
 select
