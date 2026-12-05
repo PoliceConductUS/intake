@@ -2,7 +2,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import { Command } from "commander";
 import { registerCliCommand } from "../../../src/cli/data/index.js";
 import type { CommandResult } from "../../../src/shared/cli/types.js";
-import { generateOneSource } from "../../../src/cli/data/source-pipeline.js";
+import {
+  generateOneSource,
+  transformOneSource,
+} from "../../../src/cli/data/source-pipeline.js";
 
 const { secretsEnv } = vi.hoisted(() => ({
   secretsEnv: { marker: "environment with Parameter Store secrets" },
@@ -23,7 +26,9 @@ vi.mock("../../../src/cli/data/chain.js", () => ({
 }));
 vi.mock("../../../src/cli/data/source-pipeline.js", () => ({
   orderedSourceIds: async () => ["first", "later"],
-  transformOneSource: async () => ({ artifactsPath: "source.Artifacts.yaml" }),
+  transformOneSource: vi.fn(async () => ({
+    artifactsPath: "source.Artifacts.yaml",
+  })),
   generateOneSource: vi.fn(),
 }));
 afterEach(() => {
@@ -103,4 +108,27 @@ test("update gives every source's import the Parameter Store environment and exi
   ]);
   expect(result.exitCode).toBe(0);
   expect(result.stdout?.trimEnd().split("\n").at(-1)).toBe(`first: ${SKIP}`);
+});
+
+test("update runs each source's transform with stderr as its terminal, so each writes and prints its command log", async () => {
+  vi.stubEnv("DATABASE_URL", "postgresql://test");
+  vi.mocked(transformOneSource).mockResolvedValue({
+    artifactsPath: "source.Artifacts.yaml",
+  });
+  vi.mocked(generateOneSource).mockResolvedValue({
+    version: "1",
+    mutationCount: 1,
+    serviceSkips: [],
+  });
+  const program = new Command();
+  registerCliCommand(program, { setResult: () => {} });
+  await program.parseAsync(["data", "update"], { from: "user" });
+  expect(
+    vi
+      .mocked(transformOneSource)
+      .mock.calls.map(([source, , terminal]) => [source, terminal]),
+  ).toEqual([
+    ["first", process.stderr],
+    ["later", process.stderr],
+  ]);
 });
