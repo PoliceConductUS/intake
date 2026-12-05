@@ -1,7 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import pg from "pg";
-import { PostgreSqlContainer } from "@testcontainers/postgresql";
 
 export type MigratedDatabase = {
   connectionString: string;
@@ -29,6 +28,8 @@ async function readMigrationsInOrder(
 export async function startMigratedDatabase(
   migrationsDir: string,
 ): Promise<MigratedDatabase> {
+  // Loaded here so command discovery does not load Testcontainers.
+  const { PostgreSqlContainer } = await import("@testcontainers/postgresql");
   const container = await new PostgreSqlContainer(
     "postgis/postgis:17-3.5",
   ).start();

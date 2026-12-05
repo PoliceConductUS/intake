@@ -45,8 +45,14 @@ export async function startIntakeDatabase(): Promise<IntakeDatabase> {
   const database = await startMigratedDatabase(MIGRATIONS_DIR);
   const connectionString = database.connectionString;
   const admin = new pg.Client({ connectionString });
-  await admin.connect();
-  await admin.query("set search_path to public");
+  try {
+    await admin.connect();
+    await admin.query("set search_path to public");
+  } catch (error) {
+    await admin.end().catch(() => undefined);
+    await database.stop();
+    throw error;
+  }
 
   return {
     connectionString,
