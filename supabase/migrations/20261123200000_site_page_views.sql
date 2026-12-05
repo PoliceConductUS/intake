@@ -280,7 +280,9 @@ on public.site_agency_staff_other_civil_case (agency_id, civil_case_id);
 -- Rows:
 -- - One per page-table row in reached_record: agency, location (state, area or
 --   place), personnel, report (a review with an incident date), civil_case,
---   federal_agency and licensing_authority (an authority located at a state).
+--   federal_agency and licensing_authority. A licensing authority's path is
+--   its state's path plus licensing-authority/; an authority whose location
+--   is not a state has no path, and the refresh raises naming it.
 --   status is published when the reached_record row is published and
 --   aged_out otherwise.
 -- - One per list route whose owner has a row here and whose list has a row:
@@ -642,12 +644,16 @@ federal_agency_page as (
 
 licensing_authority_page as (
     select
-        state_lp.path || 'licensing-authority/' as path,
+        case
+            when state_lp.level = 'state'
+                then state_lp.path || 'licensing-authority/'
+        end as path,
         'licensing_authority' as page_type,
         'LicensingAuthority' as entity_kind,
         la.id as entity_id,
-        state_lp.path as state_path,
-        state_lp.state_code,
+        case when state_lp.level = 'state' then state_lp.path end as state_path,
+        case when state_lp.level = 'state' then state_lp.state_code end
+            as state_code,
         greatest(la.updated_at, la.created_at) as lastmod,
         reached.published
     from public.licensing_authority as la
@@ -657,7 +663,6 @@ licensing_authority_page as (
             and la.id = reached.row_id
     inner join public.location_path as state_lp
         on la.location_path_id = state_lp.location_path_id
-    where state_lp.level = 'state'
 ),
 
 agency_topic as (
@@ -1206,9 +1211,11 @@ create unique index site_state_map_path_idx on public.site_state_map (path);
 create unique index site_state_map_state_code_idx
 on public.site_state_map (state_code);
 
--- Personnel pages: the published personnel rows of page_path
--- (publish-from-selected-agencies, design "page_path"), with path,
--- state_path, state_code and lastmod from page_path. One row holds everything
+-- Personnel pages: every person with at least one agency_personnel row
+-- (design.md D7), with path, state_path, state_code and lastmod from the
+-- person's page_path row of either status (publish-from-selected-agencies,
+-- design "page_path"); they are null for a person not in reached_record.
+-- Routes and links filter through page_path. One row holds everything
 -- the personnel page container renders: names, the headline assignment (the
 -- D12 rule, below), the schema.org worksFor agency (only when the headline is
 -- Current), counts, the page title and description (the website's former
@@ -1369,9 +1376,8 @@ page as (
             ' ', p.prefix, p.first_name, p.middle_name, p.last_name, p.suffix
         ) as full_name,
         coalesce(discipline_counts.discipline_count, 0) as discipline_count
-    from public.page_path as page_row
-    inner join public.personnel as p on page_row.entity_id = p.id
-    inner join headline on p.id = headline.personnel_id
+    from headline
+    inner join public.personnel as p on headline.personnel_id = p.id
     inner join public.agency as headline_agency
         on headline.agency_id = headline_agency.id
     inner join person_summary on p.id = person_summary.personnel_id
@@ -1380,7 +1386,11 @@ page as (
     left join public.site_agency_page as headline_agency_page
         on headline.agency_id = headline_agency_page.agency_id
     left join discipline_counts on p.id = discipline_counts.personnel_id
-    where page_row.page_type = 'personnel' and page_row.status = 'published'
+    left join public.page_path as page_row
+        on
+            page_row.entity_kind = 'Personnel'
+            and p.id = page_row.entity_id
+            and page_row.page_type = 'personnel'
 )
 
 select
@@ -1518,10 +1528,11 @@ create index site_assignment_agency_path_idx
 on public.site_assignment (agency_path);
 
 -- People listed on /personnel/ (design.md D7; publish-from-selected-agencies,
--- design "Routes"): people with a page and a Current row at an agency with a
--- page. state_* is the state of the agency of the latest-started such row
--- (start_date descending, nulls last, then id descending); the agency named
--- for the person is the headline agency of site_personnel_page.
+-- design "Routes"): people with a published page_path row and a Current row at
+-- an agency with a page. state_* is the state of the agency of the
+-- latest-started such row (start_date descending, nulls last, then id
+-- descending); the agency named for the person is the headline agency of
+-- site_personnel_page.
 create materialized view public.site_personnel_listing as
 with latest_current_assignment as (
     select distinct on (ap.personnel_id)
@@ -1554,6 +1565,12 @@ inner join public.site_agency_page as agency_page
     on latest.agency_id = agency_page.agency_id
 inner join public.site_personnel_page as personnel_page
     on latest.personnel_id = personnel_page.personnel_id
+inner join public.page_path as person_page
+    on
+        person_page.entity_kind = 'Personnel'
+        and latest.personnel_id = person_page.entity_id
+        and person_page.page_type = 'personnel'
+        and person_page.status = 'published'
 with no data;
 
 create unique index site_personnel_listing_path_idx
@@ -1561,12 +1578,13 @@ on public.site_personnel_listing (path);
 create index site_personnel_listing_state_path_idx
 on public.site_personnel_listing (state_path);
 
--- Report pages: the published report rows of page_path
--- (publish-from-selected-agencies, design "page_path"), each a review with an
--- incident date, with path, state_path, state_code and lastmod from
--- page_path. path is /{location path}reports/{year}/{month}/{day}/{slug}/
--- from the stored location path, the UTC date of incident_date and the slug.
--- The agencies of the linked personnel are in site_report_personnel.
+-- Report pages: every review with an incident date (design.md D7), with path,
+-- state_path, state_code and lastmod from the review's page_path row of either
+-- status (publish-from-selected-agencies, design "page_path"); they are null
+-- for a review not in reached_record. path is /{location
+-- path}reports/{year}/{month}/{day}/{slug}/ from the stored location path, the
+-- UTC date of incident_date and the slug. The agencies of the linked personnel
+-- are in site_report_personnel.
 create materialized view public.site_report_page as
 select
     r.id as review_id,
@@ -1594,8 +1612,7 @@ select
     to_char(r.incident_date at time zone 'UTC', 'YYYY') as year,
     to_char(r.incident_date at time zone 'UTC', 'MM') as month,
     to_char(r.incident_date at time zone 'UTC', 'DD') as day
-from public.page_path as page
-inner join public.reviews as r on page.entity_id = r.id
+from public.reviews as r
 inner join public.location_path as lp
     on r.location_path_id = lp.location_path_id
 left join public.location_path as area_lp
@@ -1604,7 +1621,12 @@ left join public.location_path as area_lp
         and area_lp.level = 'administrative_area'
 left join public.site_location_state as location_state
     on lp.location_path_id = location_state.location_path_id
-where page.page_type = 'report' and page.status = 'published'
+left join public.page_path as page
+    on
+        page.entity_kind = 'Review'
+        and r.id = page.entity_id
+        and page.page_type = 'report'
+where r.incident_date is not null
 with no data;
 
 create unique index site_report_page_path_idx on public.site_report_page (
@@ -1615,42 +1637,35 @@ on public.site_report_page (review_id);
 create index site_report_page_place_path_idx
 on public.site_report_page (place_path);
 
--- Each review_personnel row of a review with an incident date, with the
--- report (report_path null when the review has no page), the person
--- (personnel_path null when the person has no page) and the assignment's
--- agency (agency_path null when the agency has no page).
+-- Each review_personnel row of a report page, with the person and the
+-- assignment's agency (agency_path null when the agency has no page).
 create materialized view public.site_report_personnel as
 select
     rp.id as review_personnel_id,
     report_page.path as report_path,
-    r.id as review_id,
-    r.title as report_title,
+    report_page.review_id,
+    report_page.title as report_title,
+    report_page.incident_date,
     personnel_page.path as personnel_path,
-    p.id as personnel_id,
-    p.slug as personnel_slug,
-    p.first_name,
-    p.last_name,
-    p.suffix,
+    personnel_page.personnel_id,
+    personnel_page.slug as personnel_slug,
+    personnel_page.first_name,
+    personnel_page.last_name,
+    personnel_page.suffix,
+    personnel_page.full_name,
     ap.title as assignment_title,
     ap.agency_id,
     a.name as agency_name,
-    agency_page.path as agency_path,
-    (r.incident_date at time zone 'UTC')::date as incident_date,
-    concat_ws(
-        ' ', p.prefix, p.first_name, p.middle_name, p.last_name, p.suffix
-    ) as full_name
+    agency_page.path as agency_path
 from public.review_personnel as rp
-inner join public.reviews as r on rp.review_id = r.id
+inner join public.site_report_page as report_page
+    on rp.review_id = report_page.review_id
 inner join public.agency_personnel as ap on rp.agency_personnel_id = ap.id
 inner join public.agency as a on ap.agency_id = a.id
-inner join public.personnel as p on ap.personnel_id = p.id
-left join public.site_personnel_page as personnel_page
+inner join public.site_personnel_page as personnel_page
     on ap.personnel_id = personnel_page.personnel_id
-left join public.site_report_page as report_page
-    on r.id = report_page.review_id
 left join public.site_agency_page as agency_page
     on ap.agency_id = agency_page.agency_id
-where r.incident_date is not null
 with no data;
 
 create unique index site_report_personnel_id_idx
@@ -1664,11 +1679,11 @@ on public.site_report_personnel (agency_path);
 
 -- Report archive pages and the reports in each: the published report_archive
 -- rows of page_path (publish-from-selected-agencies, design "page_path") and
--- the report pages in each. Every location in a report's location chain (the
--- location itself and each ancestor) is an archive scope; each scope has a
--- page per year, month and day of its reports: {scope path}reports/{year}/,
--- .../{month}/, .../{day}/. The scope's reports/ page itself is a topic page
--- (site_topic_page).
+-- the published report pages in each. Every location in a report's location
+-- chain (the location itself and each ancestor) is an archive scope; each scope
+-- has a page per year, month and day of its reports: {scope
+-- path}reports/{year}/, .../{month}/, .../{day}/. The scope's reports/ page
+-- itself is a topic page (site_topic_page).
 create materialized view public.site_report_archive_report as
 with report_scope as (
     select
@@ -1684,6 +1699,10 @@ with report_scope as (
         scope_lp.level as scope_level,
         scope_lp.display_name as scope_name
     from public.site_report_page as report_page
+    inner join public.page_path as report_path_row
+        on
+            report_page.path = report_path_row.path
+            and report_path_row.status = 'published'
     inner join public.reviews as r on report_page.review_id = r.id
     inner join public.site_location_ancestor as ancestor
         on r.location_path_id = ancestor.location_path_id
@@ -1804,9 +1823,10 @@ on public.site_report_archive_page (path);
 create index site_report_archive_page_scope_path_idx
 on public.site_report_archive_page (scope_path);
 
--- Civil case pages: the published civil_case rows of page_path
--- (publish-from-selected-agencies, design "page_path"), with path,
--- state_path, state_code and lastmod from page_path. The incident location
+-- Civil case pages: every civil_cases row, with path, state_path, state_code
+-- and lastmod from the case's page_path row of either status
+-- (publish-from-selected-agencies, design "page_path"); they are null for a
+-- case not in reached_record. The incident location
 -- is labelled as such; it is not used for any scope.
 create materialized view public.site_civil_case_page as
 select
@@ -1830,13 +1850,16 @@ select
     c.updated_at,
     page.path,
     page.lastmod
-from public.page_path as page
-inner join public.civil_cases as c on page.entity_id = c.id
+from public.civil_cases as c
 inner join public.location_path as lp
     on c.location_path_id = lp.location_path_id
 left join public.site_location_state as location_state
     on c.location_path_id = location_state.location_path_id
-where page.page_type = 'civil_case' and page.status = 'published'
+left join public.page_path as page
+    on
+        page.entity_kind = 'CivilCase'
+        and c.id = page.entity_id
+        and page.page_type = 'civil_case'
 with no data;
 
 create unique index site_civil_case_page_path_idx
@@ -1844,40 +1867,34 @@ on public.site_civil_case_page (path);
 create unique index site_civil_case_page_civil_case_id_idx
 on public.site_civil_case_page (civil_case_id);
 
--- Each civil_case_personnel row, with the civil case (civil_case_path null
--- when the case has no page), the person (personnel_path null when the person
--- has no page) and the assignment's agency (agency_path null when the agency
--- has no page).
+-- Each civil_case_personnel row, with the person and the assignment's agency
+-- (agency_path null when the agency has no page).
 create materialized view public.site_civil_case_personnel as
 select
     ccp.id as civil_case_personnel_id,
     case_page.path as civil_case_path,
-    c.id as civil_case_id,
-    c.title as civil_case_title,
-    c.filed_date,
-    c.date_terminated,
+    case_page.civil_case_id,
+    case_page.title as civil_case_title,
+    case_page.filed_date,
+    case_page.date_terminated,
     personnel_page.path as personnel_path,
-    p.id as personnel_id,
-    p.slug as personnel_slug,
-    p.first_name,
-    p.last_name,
-    p.suffix,
+    personnel_page.personnel_id,
+    personnel_page.slug as personnel_slug,
+    personnel_page.first_name,
+    personnel_page.last_name,
+    personnel_page.suffix,
+    personnel_page.full_name,
     ap.title as assignment_title,
     ap.agency_id,
     a.name as agency_name,
-    agency_page.path as agency_path,
-    concat_ws(
-        ' ', p.prefix, p.first_name, p.middle_name, p.last_name, p.suffix
-    ) as full_name
+    agency_page.path as agency_path
 from public.civil_case_personnel as ccp
-inner join public.civil_cases as c on ccp.civil_case_id = c.id
+inner join public.site_civil_case_page as case_page
+    on ccp.civil_case_id = case_page.civil_case_id
 inner join public.agency_personnel as ap on ccp.agency_personnel_id = ap.id
 inner join public.agency as a on ap.agency_id = a.id
-inner join public.personnel as p on ap.personnel_id = p.id
-left join public.site_personnel_page as personnel_page
+inner join public.site_personnel_page as personnel_page
     on ap.personnel_id = personnel_page.personnel_id
-left join public.site_civil_case_page as case_page
-    on c.id = case_page.civil_case_id
 left join public.site_agency_page as agency_page
     on ap.agency_id = agency_page.agency_id
 with no data;
@@ -1945,9 +1962,9 @@ on public.site_federal_branch (federal_agency_path);
 create index site_federal_branch_agency_path_idx
 on public.site_federal_branch (agency_path);
 
--- Federal agency pages: the published federal_agency rows of page_path
--- (publish-from-selected-agencies, design "page_path"), with path and lastmod
--- from page_path. current_personnel_count from site_federal_agency_count;
+-- Federal agency pages: every federal_agency row, with path and lastmod from
+-- its page_path row of either status (publish-from-selected-agencies, design
+-- "page_path"). current_personnel_count from site_federal_agency_count;
 -- branch_count, report_count and civil_case_count over its
 -- site_federal_branch rows, each case and report counted once.
 create materialized view public.site_federal_agency_page as
@@ -1975,12 +1992,15 @@ select
     coalesce(branch_records.branch_count, 0) as branch_count,
     coalesce(branch_records.report_count, 0) as report_count,
     coalesce(branch_records.civil_case_count, 0) as civil_case_count
-from public.page_path as page
-inner join public.federal_agency as fa on page.entity_id = fa.id
+from public.federal_agency as fa
 inner join public.site_federal_agency_count as counts
     on fa.id = counts.federal_agency_id
 left join branch_records on fa.id = branch_records.federal_agency_id
-where page.page_type = 'federal_agency' and page.status = 'published'
+left join public.page_path as page
+    on
+        page.entity_kind = 'FederalAgency'
+        and fa.id = page.entity_id
+        and page.page_type = 'federal_agency'
 with no data;
 
 create unique index site_federal_agency_page_path_idx
@@ -1992,8 +2012,7 @@ on public.site_federal_agency_page (federal_agency_id);
 -- (website AGENTS.md): agency (the agency's own agency_personnel rows),
 -- place, area and state (agency_personnel rows of agencies located within),
 -- federal agency (its branches' rows) and personnel (all the person's rows).
--- civil_cases.location_path_id is not used. civil_case_path is null when the
--- case has no page.
+-- civil_cases.location_path_id is not used.
 create materialized view public.site_civil_case_scope as
 with case_assignment as (
     select
@@ -2045,28 +2064,26 @@ scope as (
 select
     scope.scope_path,
     scope.scope_level,
-    c.id as civil_case_id,
+    case_page.civil_case_id,
     case_page.path as civil_case_path,
-    c.title,
-    c.cause_number,
-    c.court,
-    c.filed_date,
-    c.date_terminated
+    case_page.title,
+    case_page.cause_number,
+    case_page.court,
+    case_page.filed_date,
+    case_page.date_terminated
 from scope
-inner join public.civil_cases as c on scope.civil_case_id = c.id
-left join public.site_civil_case_page as case_page
-    on c.id = case_page.civil_case_id
+inner join public.site_civil_case_page as case_page
+    on scope.civil_case_id = case_page.civil_case_id
 with no data;
 
 create unique index site_civil_case_scope_key_idx
 on public.site_civil_case_scope (scope_path, civil_case_id);
 
--- Licensing authority pages: the published licensing_authority rows of
--- page_path (publish-from-selected-agencies, design "page_path"), each an
--- authority located at a state, with path, state_path, state_code and
--- lastmod from page_path. path is the state path plus licensing-authority/.
--- Counts: licenses, license actions and discipline rows of the authority, and
--- active annotations attached to it.
+-- Licensing authority pages: the licensing_authority rows with a page_path row
+-- of either status (publish-from-selected-agencies, design "page_path"), with
+-- path, state_path, state_code and lastmod from page_path. path is the state
+-- path plus licensing-authority/. Counts: licenses, license actions and
+-- discipline rows of the authority, and active annotations attached to it.
 create materialized view public.site_licensing_authority_page as
 with license_counts as (
     select
@@ -2118,7 +2135,7 @@ inner join public.location_path as state_lp
 left join license_counts on la.id = license_counts.licensing_authority_id
 left join discipline_counts on la.id = discipline_counts.licensing_authority_id
 left join annotation_counts on la.id = annotation_counts.licensing_authority_id
-where page.page_type = 'licensing_authority' and page.status = 'published'
+where page.page_type = 'licensing_authority'
 with no data;
 
 create unique index site_licensing_authority_page_path_idx
@@ -2509,7 +2526,8 @@ $$;
 --    insert skips rows already in reached_record, so a row reached by both
 --    passes keeps published true. A key with a null column reaches nothing.
 -- 4. Refresh every materialized view, each after every view it reads,
---    site_annotation last.
+--    site_annotation last. Raise when two page_path rows claim one path, or
+--    when a page_path row has no path, naming them.
 -- 5. assert_site_projections().
 -- 6. Return refreshed_at.
 -- If any step raises, the transaction rolls back and the previous
@@ -2527,6 +2545,7 @@ declare
     to_key text;
     join_condition text;
     duplicate_detail text;
+    pathless text;
 begin
     delete from public.site_refresh;
     insert into public.site_refresh (refreshed_at, as_of)
@@ -2722,6 +2741,18 @@ begin
             get stacked diagnostics duplicate_detail = pg_exception_detail;
             raise exception 'Two pages claim one path: %', duplicate_detail;
     end;
+    select string_agg(entity_kind || ' ' || entity_id, ', ' order by entity_id)
+    into pathless
+    from (
+        select entity_kind, entity_id
+        from public.page_path
+        where path is null
+        order by entity_id
+        limit 5
+    ) as offender;
+    if pathless is not null then
+        raise exception 'page_path rows without a path: %', pathless;
+    end if;
     refresh materialized view public.site_agency_page;
     refresh materialized view public.site_agency_phone;
     refresh materialized view public.site_location_page;

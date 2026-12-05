@@ -598,6 +598,19 @@ describe("page_path rows", () => {
     ).toEqual([]);
   });
 
+  test("a reached licensing authority whose location is not a state makes the refresh raise naming it", async () => {
+    await rolledBack(async () => {
+      await database.query(
+        "update public.licensing_authority set location_path_id = 'lp-area' where id = 'la1'",
+      );
+      await expect(
+        database.query("select public.refresh_site_projections('2026-12-03')"),
+      ).rejects.toThrow(
+        /page_path rows without a path: LicensingAuthority la1/,
+      );
+    });
+  });
+
   test("two rows with one path, one of them aged_out, make the refresh raise naming the path", async () => {
     await rolledBack(async () => {
       // Aged-out agency-x moves to S Place with the slug reports, so its
@@ -613,10 +626,19 @@ describe("page_path rows", () => {
 });
 
 describe("page views", () => {
-  // Each page view, its page_type and, for a record page, its id column.
-  const pageViews = [
+  // Page views that hold only published page_path rows: each view, its
+  // page_type and, for a record page, its id column.
+  const publishedViews = [
     ["site_agency_page", "agency", "agency_id"],
     ["site_location_page", "location", "location_path_id"],
+    ["site_topic_page", "topic", null],
+    ["site_report_archive_page", "report_archive", null],
+  ] as const;
+
+  // Page views that keep every PR #99 row and take path, state and lastmod
+  // from the row's page_path row of either status (null when the record is
+  // not in reached_record).
+  const allRowViews = [
     ["site_personnel_page", "personnel", "personnel_id"],
     ["site_report_page", "report", "review_id"],
     ["site_civil_case_page", "civil_case", "civil_case_id"],
@@ -626,11 +648,9 @@ describe("page views", () => {
       "licensing_authority",
       "licensing_authority_id",
     ],
-    ["site_topic_page", "topic", null],
-    ["site_report_archive_page", "report_archive", null],
   ] as const;
 
-  test.each(pageViews)(
+  test.each(publishedViews)(
     "every row of %s has exactly one published page_path row",
     async (view, pageType, idColumn) => {
       const entityMatch =
@@ -656,7 +676,7 @@ describe("page views", () => {
     },
   );
 
-  test.each(pageViews)(
+  test.each(publishedViews)(
     "every published page_path row of %s's page_type has a row there",
     async (view, pageType) => {
       expect(
@@ -672,6 +692,72 @@ describe("page views", () => {
       ).toEqual([]);
     },
   );
+
+  test.each(allRowViews)(
+    "every page_path row of %s's page_type, of either status, has exactly one row there with its path",
+    async (view, pageType, idColumn) => {
+      const [counts] = await rows(`
+        select
+          count(*)::integer as page_rows,
+          count(*) filter (
+            where (
+              select count(*)
+              from public.${view} as view_row
+              where
+                view_row.${idColumn} = page.entity_id
+                and view_row.path = page.path
+                and view_row.lastmod is not distinct from page.lastmod
+            ) = 1
+          )::integer as matched_rows
+        from public.page_path as page
+        where page.page_type = '${pageType}'
+      `);
+      expect(counts!.page_rows).toBeGreaterThan(0);
+      expect(counts!.matched_rows).toBe(counts!.page_rows);
+    },
+  );
+
+  test.each(allRowViews)(
+    "a row of %s has a path exactly when its record has a page_path row",
+    async (view, pageType, idColumn) => {
+      expect(
+        await rows(`
+          select view_row.${idColumn} as id
+          from public.${view} as view_row
+          left join public.page_path as page
+            on
+              page.page_type = '${pageType}'
+              and page.entity_id = view_row.${idColumn}
+          where (view_row.path is null) <> (page.path is null)
+        `),
+      ).toEqual([]);
+    },
+  );
+
+  test("record page views keep rows outside reached_record and aged_out rows", async () => {
+    expect(
+      await rows(
+        "select personnel_id, path from public.site_personnel_page order by 1",
+      ),
+    ).toEqual([
+      { personnel_id: "p-b", path: "/personnel/p-b/" },
+      { personnel_id: "p-c", path: "/personnel/p-c/" },
+      { personnel_id: "p-sx", path: "/personnel/p-sx/" },
+      { personnel_id: "p-u", path: null },
+      { personnel_id: "p-x", path: "/personnel/p-x/" },
+    ]);
+    expect(
+      await rows(
+        "select review_id, path from public.site_report_page order by 1",
+      ),
+    ).toEqual([
+      {
+        review_id: "r-reached",
+        path: "/tx/test-county/s-place/reports/2025/03/04/traffic-stop/",
+      },
+      { review_id: "r-unreached", path: null },
+    ]);
+  });
 
   test("page views take path, state and lastmod from page_path", async () => {
     expect(
