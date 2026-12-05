@@ -1967,20 +1967,32 @@ on public.site_federal_branch (agency_path);
 -- Federal agency pages: every federal_agency row, with path and lastmod from
 -- its page_path row of either status (publish-from-selected-agencies, design
 -- "page_path"). current_personnel_count from site_federal_agency_count;
--- branch_count, report_count and civil_case_count over its
--- site_federal_branch rows, each case and report counted once.
+-- branch_count over its site_federal_branch rows; report_count and
+-- civil_case_count over the reviews and civil cases in reached_record with
+-- published true linked to its branches' agency_personnel rows, each counted
+-- once, so each equals its reach-only list (design "Counts").
 create materialized view public.site_federal_agency_page as
 with branch_records as (
     select
         branch.federal_agency_id,
         count(distinct branch.agency_id)::integer as branch_count,
-        count(distinct rp.review_id)::integer as report_count,
-        count(distinct ccp.civil_case_id)::integer as civil_case_count
+        count(distinct review_reached.row_id)::integer as report_count,
+        count(distinct case_reached.row_id)::integer as civil_case_count
     from public.site_federal_branch as branch
     left join public.agency_personnel as ap on branch.agency_id = ap.agency_id
     left join public.review_personnel as rp on ap.id = rp.agency_personnel_id
+    left join public.reached_record as review_reached
+        on
+            review_reached.table_name = 'public.reviews'
+            and rp.review_id = review_reached.row_id
+            and review_reached.published
     left join public.civil_case_personnel as ccp
         on ap.id = ccp.agency_personnel_id
+    left join public.reached_record as case_reached
+        on
+            case_reached.table_name = 'public.civil_cases'
+            and ccp.civil_case_id = case_reached.row_id
+            and case_reached.published
     group by branch.federal_agency_id
 )
 

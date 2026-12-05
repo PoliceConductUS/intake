@@ -310,7 +310,7 @@ The materialized view `page_path` SHALL replace `site_page`, with columns `path`
 
 ### Requirement: Location counts and lists hold reached rows
 
-`site_location_count`, `site_report_archive_report` (and `site_report_archive_page.report_count`), and the location and federal scopes of `site_civil_case_scope` SHALL count and list only reached `reviews` and `civil_cases`. `site_licensing_authority_page` and `site_licensing_authority_count` SHALL hold only authorities with a `page_path` row.
+`site_location_count`, `site_report_archive_report` (and `site_report_archive_page.report_count`), and the location and federal scopes of `site_civil_case_scope` (and `site_federal_agency_page.report_count` and `.civil_case_count`) SHALL count and list only reached `reviews` and `civil_cases`. `site_licensing_authority_page` and `site_licensing_authority_count` SHALL hold only authorities with a `page_path` row.
 
 #### Scenario: Unreached review at a published place
 
