@@ -120,7 +120,7 @@ describe("location pages", () => {
         agency_count: 3,
         current_personnel_count: 3,
         report_count: 1,
-        civil_case_count: 2,
+        civil_case_count: 1,
         child_count: 1,
         only_child_path: null,
         only_child_name: null,
@@ -310,7 +310,6 @@ describe("agency pages", () => {
         scope_level: "personnel",
         civil_case_id: "cc1",
       },
-      { scope_path: "/zz/", scope_level: "state", civil_case_id: "cc1" },
       { scope_path: "/zz/", scope_level: "state", civil_case_id: "cc2" },
       {
         scope_path: "/zz/test-county/",
@@ -422,7 +421,7 @@ describe("personnel pages", () => {
         scope_kind: "personnel",
         record_count: 1,
       },
-      { path: "/zz/civil-cases/", scope_kind: "state", record_count: 2 },
+      { path: "/zz/civil-cases/", scope_kind: "state", record_count: 1 },
       { path: "/zz/reports/", scope_kind: "state", record_count: 1 },
       // Only cc1, a case from p1's other job at agency-d; the agency's own
       // count does not include it.
@@ -584,18 +583,18 @@ describe("federal and licensing authority pages", () => {
 });
 
 describe("annotations", () => {
-  test("each active annotation has its page, type label, message and links", async () => {
+  test("each active annotation has its attachment's record, type label, message and links", async () => {
     expect(
       await rows(`
-        select data_annotation_id, page_path, page_type, type_label, message,
+        select data_annotation_id, entity_kind, entity_id, type_label, message,
                links, display_value
         from public.site_annotation order by data_annotation_id
       `),
     ).toEqual([
       {
         data_annotation_id: "ann-agency",
-        page_path: null,
-        page_type: "agency",
+        entity_kind: "Agency",
+        entity_id: "agency-d",
         type_label: "Data error",
         message: "Check the ZIP code.",
         links: [{ url: null, label: "Agency D" }],
@@ -603,8 +602,8 @@ describe("annotations", () => {
       },
       {
         data_annotation_id: "ann-authority",
-        page_path: "/zz/licensing-authority/",
-        page_type: "licensing_authority",
+        entity_kind: "LicensingAuthority",
+        entity_id: "la1",
         type_label: "Warning",
         message: "No website.",
         links: [
@@ -614,8 +613,8 @@ describe("annotations", () => {
       },
       {
         data_annotation_id: "ann-link",
-        page_path: "/personnel/pat-one/",
-        page_type: "personnel",
+        entity_kind: "Personnel",
+        entity_id: "p1",
         type_label: "Warning",
         message: "Check the end date.",
         links: [

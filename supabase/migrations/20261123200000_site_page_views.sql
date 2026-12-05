@@ -129,10 +129,12 @@ on public.site_personnel_count (personnel_id);
 -- agency_count: reached agencies located within.
 -- current_personnel_count: distinct people with a Current row at those
 -- agencies.
--- report_count: distinct reviews whose location_path_id is within.
--- civil_case_count: distinct civil cases linked through civil_case_personnel
--- to agency_personnel rows of any agency located within (the agency-linked
--- civil case scope; civil_cases.location_path_id is not used).
+-- report_count: distinct reviews in reached_record with published true whose
+-- location_path_id is within.
+-- civil_case_count: distinct civil cases in reached_record with published true
+-- linked through civil_case_personnel to agency_personnel rows of any reached
+-- agency located within (the agency-linked civil case scope;
+-- civil_cases.location_path_id is not used).
 create materialized view public.site_location_count as
 with reached_agency_location as (
     select
@@ -174,6 +176,11 @@ report_counts as (
         ancestor.ancestor_location_path_id as location_path_id,
         count(distinct r.id)::integer as report_count
     from public.reviews as r
+    inner join public.reached_record as reached
+        on
+            reached.table_name = 'public.reviews'
+            and r.id = reached.row_id
+            and reached.published
     inner join public.site_location_ancestor as ancestor
         on r.location_path_id = ancestor.location_path_id
     group by ancestor.ancestor_location_path_id
@@ -181,15 +188,18 @@ report_counts as (
 
 civil_case_counts as (
     select
-        ancestor.ancestor_location_path_id as location_path_id,
+        ral.location_path_id,
         count(distinct ccp.civil_case_id)::integer as civil_case_count
     from public.civil_case_personnel as ccp
+    inner join public.reached_record as reached
+        on
+            reached.table_name = 'public.civil_cases'
+            and ccp.civil_case_id = reached.row_id
+            and reached.published
     inner join public.agency_personnel as ap
         on ccp.agency_personnel_id = ap.id
-    inner join public.agency as a on ap.agency_id = a.id
-    inner join public.site_location_ancestor as ancestor
-        on a.location_path_id = ancestor.location_path_id
-    group by ancestor.ancestor_location_path_id
+    inner join reached_agency_location as ral on ap.agency_id = ral.agency_id
+    group by ral.location_path_id
 )
 
 select
@@ -321,7 +331,7 @@ on public.site_agency_staff_other_civil_case (agency_id, civil_case_id);
 -- - report, civil_case, licensing_authority: the latest of updated_at and
 --   created_at;
 -- - federal_agency: the latest updated_at or created_at of the federal agency
---   and its federal offices with a Current person;
+--   and its federal offices;
 -- - a location reports/ or report_archive row: the latest lastmod of its
 --   reviews (only published reviews for a published row);
 -- - every other list route: its owner's lastmod.
@@ -609,15 +619,7 @@ federal_office_lastmod as (
         a.parent_federal_agency_id as federal_agency_id,
         max(greatest(a.updated_at, a.created_at)) as lastmod
     from public.agency as a
-    where
-        a.parent_federal_agency_id is not null
-        and exists (
-            select 1
-            from public.site_agency_personnel_employment as employment
-            where
-                employment.agency_id = a.id
-                and employment.employment_status = 'Current'
-        )
+    where a.parent_federal_agency_id is not null
     group by a.parent_federal_agency_id
 ),
 
@@ -1908,10 +1910,11 @@ on public.site_civil_case_personnel (personnel_path);
 create index site_civil_case_personnel_agency_path_idx
 on public.site_civil_case_personnel (agency_path);
 
--- Federal agency branches: agencies with a parent_federal_agency_id and a
--- Current person (today's rule; design.md D7). agency_path is null when the
--- agency has no page. report_count and civil_case_count: distinct reviews
--- and civil cases linked to the branch's own agency_personnel rows.
+-- Federal agency branches: every agency with a parent_federal_agency_id
+-- (publish-from-selected-agencies, design "Routes", /federal/{slug}/).
+-- agency_path is null when the agency has no page. report_count and
+-- civil_case_count: distinct reviews and civil cases linked to the branch's own
+-- agency_personnel rows.
 create materialized view public.site_federal_branch as
 with branch_records as (
     select
@@ -1952,7 +1955,6 @@ left join public.location_path as area_lp
 left join public.site_agency_page as agency_page
     on a.id = agency_page.agency_id
 left join branch_records on a.id = branch_records.agency_id
-where counts.current_personnel_count > 0
 with no data;
 
 create unique index site_federal_branch_agency_id_idx
@@ -2012,7 +2014,11 @@ on public.site_federal_agency_page (federal_agency_id);
 -- (website AGENTS.md): agency (the agency's own agency_personnel rows),
 -- place, area and state (agency_personnel rows of agencies located within),
 -- federal agency (its branches' rows) and personnel (all the person's rows).
--- civil_cases.location_path_id is not used.
+-- civil_cases.location_path_id is not used. Agency and personnel scopes list
+-- every linked case; place, area, state and federal agency scopes list only
+-- cases in reached_record with published true, and place, area and state only
+-- through agencies in reached_record with published true
+-- (publish-from-selected-agencies, design "The agency rule").
 create materialized view public.site_civil_case_scope as
 with case_assignment as (
     select
@@ -2023,6 +2029,24 @@ with case_assignment as (
     from public.civil_case_personnel as ccp
     inner join public.agency_personnel as ap on ccp.agency_personnel_id = ap.id
     inner join public.agency as a on ap.agency_id = a.id
+),
+
+reached_case_assignment as (
+    select
+        case_assignment.civil_case_id,
+        case_assignment.agency_id,
+        case_assignment.location_path_id,
+        agency_reached.published as agency_published
+    from case_assignment
+    inner join public.reached_record as case_reached
+        on
+            case_reached.table_name = 'public.civil_cases'
+            and case_assignment.civil_case_id = case_reached.row_id
+            and case_reached.published
+    left join public.reached_record as agency_reached
+        on
+            agency_reached.table_name = 'public.agency'
+            and case_assignment.agency_id = agency_reached.row_id
 ),
 
 scope as (
@@ -2037,20 +2061,21 @@ scope as (
     select
         location_page.path as scope_path,
         location_page.level as scope_level,
-        case_assignment.civil_case_id
-    from case_assignment
+        reached_case_assignment.civil_case_id
+    from reached_case_assignment
     inner join public.site_location_ancestor as ancestor
-        on case_assignment.location_path_id = ancestor.location_path_id
+        on reached_case_assignment.location_path_id = ancestor.location_path_id
     inner join public.site_location_page as location_page
         on ancestor.ancestor_location_path_id = location_page.location_path_id
+    where reached_case_assignment.agency_published
     union
     select
         branch.federal_agency_path as scope_path,
         'federal_agency' as scope_level,
-        case_assignment.civil_case_id
-    from case_assignment
+        reached_case_assignment.civil_case_id
+    from reached_case_assignment
     inner join public.site_federal_branch as branch
-        on case_assignment.agency_id = branch.agency_id
+        on reached_case_assignment.agency_id = branch.agency_id
     union
     select
         personnel_page.path as scope_path,
@@ -2254,12 +2279,15 @@ create unique index site_topic_page_path_idx on public.site_topic_page (path);
 create index site_topic_page_scope_path_idx
 on public.site_topic_page (scope_path);
 
--- Every active annotation with the page it shows on (the page of its
--- attachment column; null when that record has no page), its type label, its
--- message and its links. A stored link whose url (before any #fragment) is
--- not the path of a published page_path row is returned with a null url, so
--- the label shows without a link. The site renders these columns and decides
--- nothing.
+-- Every active annotation with the record it is attached to (entity_kind and
+-- entity_id: the record kind and id of its attachment column, as page_path
+-- names them; publish-from-selected-agencies, design "Annotations"), its type
+-- label, its message and its links. The annotation shows wherever that record
+-- is shown; it has a data-annotations route and a link only when that record's
+-- own page has a published page_path row. A stored link whose url (before any
+-- #fragment) is not the path of a published page_path row is returned with a
+-- null url, so the label shows without a link. The site renders these columns
+-- and decides nothing.
 create materialized view public.site_annotation as
 select
     annotation.id as data_annotation_id,
@@ -2271,26 +2299,26 @@ select
     annotation.display_replacement_value,
     annotation.source_namespace,
     annotation.source_record_id,
-    coalesce(
-        personnel_page.path,
-        agency_page.path,
-        report_page.path,
-        case_page.path,
-        location_page.path,
-        federal_page.path,
-        authority_page.path
-    ) as page_path,
     case
-        when annotation.personnel_id is not null then 'personnel'
-        when annotation.agency_id is not null then 'agency'
-        when annotation.review_id is not null then 'report'
-        when annotation.civil_case_id is not null then 'civil_case'
-        when annotation.location_path_id is not null then 'location'
-        when annotation.federal_agency_id is not null then 'federal_agency'
+        when annotation.personnel_id is not null then 'Personnel'
+        when annotation.agency_id is not null then 'Agency'
+        when annotation.review_id is not null then 'Review'
+        when annotation.civil_case_id is not null then 'CivilCase'
+        when annotation.location_path_id is not null then 'LocationPath'
+        when annotation.federal_agency_id is not null then 'FederalAgency'
         when
             annotation.licensing_authority_id is not null
-            then 'licensing_authority'
-    end as page_type,
+            then 'LicensingAuthority'
+    end as entity_kind,
+    coalesce(
+        annotation.personnel_id,
+        annotation.agency_id,
+        annotation.review_id,
+        annotation.civil_case_id,
+        annotation.location_path_id,
+        annotation.federal_agency_id,
+        annotation.licensing_authority_id
+    ) as entity_id,
     (
         select
             jsonb_agg(
@@ -2316,18 +2344,6 @@ select
 from public.data_annotation as annotation
 left join public.data_annotation_type as annotation_type
     on annotation.type = annotation_type.type
-left join public.site_personnel_page as personnel_page
-    on annotation.personnel_id = personnel_page.personnel_id
-left join public.site_agency_page as agency_page
-    on annotation.agency_id = agency_page.agency_id
-left join public.site_report_page as report_page
-    on annotation.review_id = report_page.review_id
-left join public.site_civil_case_page as case_page
-    on annotation.civil_case_id = case_page.civil_case_id
-left join public.site_location_page as location_page
-    on annotation.location_path_id = location_page.location_path_id
-left join public.site_federal_agency_page as federal_page
-    on annotation.federal_agency_id = federal_page.federal_agency_id
 left join public.site_licensing_authority_page as authority_page
     on annotation.licensing_authority_id = authority_page.licensing_authority_id
 where annotation.status = 'active'
@@ -2335,8 +2351,8 @@ with no data;
 
 create unique index site_annotation_id_idx
 on public.site_annotation (data_annotation_id);
-create index site_annotation_page_path_idx
-on public.site_annotation (page_path);
+create index site_annotation_entity_idx
+on public.site_annotation (entity_kind, entity_id);
 create index site_annotation_licensing_authority_path_idx
 on public.site_annotation (licensing_authority_path);
 create index site_annotation_source_namespace_idx
