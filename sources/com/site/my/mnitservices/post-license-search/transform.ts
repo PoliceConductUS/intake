@@ -84,7 +84,7 @@ type OfficerDetail = {
       originalLicenseIssueDate?: string;
     }>;
   };
-  activeEmployment?: Array<{ rosterId?: string; agencyName?: string }>;
+  activeEmployment?: Array<{ agencyName?: string }>;
   disciplinaryActions?: unknown;
   education?: unknown;
 };
@@ -287,11 +287,10 @@ export const transform: SourceTransform = async ({ paths }) => {
     ).entries()) {
       accounting.employment.read += 1;
       const employment = (rawEmployment ?? {}) as Record<string, unknown>;
-      const rosterId = nullIfBlank(asString(employment.rosterId));
       const name = nullIfBlank(asString(employment.agencyName));
-      if (rosterId === null || name === null) {
+      if (name === null) {
         throw new Error(
-          `${SOURCE} detail ${path.basename(file)} activeEmployment row ${index + 1}: blank rosterId or agencyName.`,
+          `${SOURCE} detail ${path.basename(file)} activeEmployment row ${index + 1}: blank agencyName.`,
         );
       }
       const key = slugify(name);

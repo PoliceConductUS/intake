@@ -1838,16 +1838,14 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
       /agencies\.csv row 3: agency Gamma Police Dept\. has no roster/,
     ],
     [
-      "an activeEmployment row with a blank rosterId",
+      "an activeEmployment row with a blank agencyName",
       {
         "a.detail.json": JSON.stringify({
           licenses: { POSTLicenseList: [officer] },
-          activeEmployment: [
-            { rosterId: "", agencyName: "Alpha Police Dept." },
-          ],
+          activeEmployment: [{ rosterId: "a2m32ALPHA", agencyName: "" }],
         }),
       },
-      /a\.detail\.json activeEmployment row 1: blank rosterId or agencyName/,
+      /a\.detail\.json activeEmployment row 1: blank agencyName/,
     ],
     [
       "a detail value that is neither a list nor the site's none text",
