@@ -19,6 +19,11 @@ import {
   digest,
 } from "../../../../../sources/org/psvproject/arrest-tracker/acquire.js";
 import { unusedServiceClients } from "../../../../shared/services/harness.js";
+import { transform as mnPostTransform } from "../../../../../sources/com/site/my/mnitservices/post-license-search/transform.js";
+import { createTransformDataContext } from "../../../../../src/cli/transform/personnel-resolver.js";
+import type { DatabaseClient } from "../../../../../src/cli/database/index.js";
+import { AgencyPersonnelSpec } from "../../../../../src/shared/io/index.js";
+import type { SourceNameToCanonicalIdLedger } from "../../../../../src/cli/state/source-name-to-canonical-id/index.js";
 
 it("retains reporting when a page also has an article element for weather alerts", () => {
   expect(
@@ -549,5 +554,176 @@ it("throws on a row whose article is not in articles.json and on an article no r
   } finally {
     await rm(uncited.dir, { recursive: true, force: true });
     await rm(missing.dir, { recursive: true, force: true });
+  }
+});
+
+it("links an officer at a Minnesota agency to the MN POST roster job row keyed by agency and license", async () => {
+  const mnNamespace = "com/site/my/mnitservices/post-license-search";
+  const namespace = "org/psvproject/arrest-tracker";
+  const mnDir = await mkdtemp(path.join(tmpdir(), "mn-post-roster-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "officer-mn-"));
+  try {
+    const mnFiles = {
+      "agency-ids.yaml": "Example Police Department:\n  id: a2jEXAMPLE\n",
+      "example-police-department-000000000001.roster.json": JSON.stringify([
+        {
+          name: "Smith, John",
+          contactId: "0031",
+          licenseId: "a2jLIC31",
+          licenseType: "Peace Officer",
+          status: "Active",
+          originalLicenseIssueDate: "2010-05-01",
+        },
+      ]),
+    };
+    for (const [name, content] of Object.entries(mnFiles))
+      await writeFile(path.join(mnDir, name), content);
+    const mn = await mnPostTransform({
+      paths: Object.keys(mnFiles).map((name) => path.join(mnDir, name)),
+      readXlsx: async () => [],
+      state: "/unused",
+      emit: async () => {},
+    });
+    const roster = mn.artifacts.find(
+      (artifact) => artifact.kind === "AgencyPersonnel",
+    )!.records;
+    const rowKey = "a2jEXAMPLE|a2jLIC31";
+    expect(Object.keys(roster)).toEqual([rowKey]);
+
+    // The ledger after import: the MN POST agency and roster job row each have
+    // a canonical id under their MN POST source names.
+    const canonical = new Map<string, string>([
+      [`${mnNamespace}|Agency|a2jEXAMPLE`, "agency-canonical"],
+      [`${mnNamespace}|AgencyPersonnel|${rowKey}`, "roster-row-canonical"],
+    ]);
+    const sourceNameOf = new Map<string, string>();
+    const ledger = {
+      read: async (ns: string, kind: string, sourceName: string) =>
+        canonical.get(`${ns}|${kind}|${sourceName}`),
+      sourceIdFor: async (ns: string, kind: string, canonicalId: string) => {
+        const key = `${ns}|${kind}|${canonicalId}`;
+        const sourceName = sourceNameOf.get(key) ?? `${kind}-${canonicalId}`;
+        sourceNameOf.set(key, sourceName);
+        canonical.set(`${ns}|${kind}|${sourceName}`, canonicalId);
+        return sourceName;
+      },
+    } as unknown as SourceNameToCanonicalIdLedger;
+    const client = {
+      query: async (sql: string, values: unknown[]) => {
+        if (sql.includes("from agency_personnel")) {
+          expect(values).toEqual(["agency-canonical"]);
+          return {
+            rows: [
+              {
+                personnel: {
+                  id: "0031",
+                  first_name: "John",
+                  last_name: "Smith",
+                },
+                agency_personnel: {
+                  ...AgencyPersonnelSpec.parse(roster[rowKey].spec),
+                  id: canonical.get(`${mnNamespace}|AgencyPersonnel|${rowKey}`),
+                  agency_id: "agency-canonical",
+                },
+              },
+            ],
+          };
+        }
+        return {
+          rows:
+            values[0] === "example police department"
+              ? [
+                  {
+                    id: "agency-canonical",
+                    address: "1 Main St",
+                    city: "Example",
+                    state: "MN",
+                    zip_code: "55111",
+                  },
+                ]
+              : [],
+        };
+      },
+    } as unknown as DatabaseClient;
+    const data = createTransformDataContext(client, ledger, namespace);
+
+    const agency = await data.resolveAgency!({
+      agencyName: "Example Police Department",
+    });
+    const person = await data.resolvePersonnel({
+      agencyId: agency!.agencyId,
+      personnelName: "John Smith",
+    });
+    expect(
+      await ledger.read(
+        namespace,
+        "AgencyPersonnel",
+        person!.agencyPersonnelId,
+      ),
+    ).toBe(canonical.get(`${mnNamespace}|AgencyPersonnel|${rowKey}`));
+
+    const url = "https://example.com/mn-article";
+    const body = "Officer John Smith worked for Example Police Department.";
+    await writeFile(path.join(dir, "article.html"), body);
+    await writeFile(
+      path.join(dir, "articles.json"),
+      JSON.stringify([
+        {
+          url,
+          status: 200,
+          error: null,
+          title: "Report",
+          sha256: digest(body),
+          bodyFile: "article.html",
+          textFile: "article.txt",
+        },
+      ]),
+    );
+    await writeFile(
+      path.join(dir, "spreadsheet.json"),
+      JSON.stringify({
+        url: spreadsheets[1].url,
+        rows: [{ row: 4, name: "John Smith", state: "MN", url }],
+      }),
+    );
+    await writeFile(
+      path.join(dir, "reviewed.json"),
+      JSON.stringify([
+        {
+          url,
+          sha256: digest(body),
+          officers: [
+            {
+              name: "John Smith",
+              agency: "Example Police Department",
+              state: "MN",
+              passages: [body],
+            },
+          ],
+        },
+      ]),
+    );
+    const result = await transform({
+      paths: [
+        path.join(dir, "spreadsheet.json"),
+        path.join(dir, "articles.json"),
+      ],
+      state: dir,
+      emit: async () => {},
+      readXlsx,
+      data,
+    });
+    const links = Object.values(
+      result.artifacts.find(
+        (artifact) => artifact.kind === "CoverageLinkAgencyPersonnel",
+      )!.records,
+    );
+    expect(links).toHaveLength(1);
+    expect(links[0].spec).toMatchObject({
+      agency_personnel_id: person!.agencyPersonnelId,
+    });
+  } finally {
+    await rm(mnDir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true });
   }
 });

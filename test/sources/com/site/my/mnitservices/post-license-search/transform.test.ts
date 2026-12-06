@@ -584,7 +584,12 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
         ]);
         expect(
           Object.keys(recordsOf(manifest, "AgencyPersonnel")).sort(),
-        ).toEqual(["a2m31ALPHA", "a2m31BETA", "a2m32ALPHA", "a2m99ALPHA"]);
+        ).toEqual([
+          "a2jALPHA|a2jLIC31",
+          "a2jALPHA|a2jLIC32",
+          "a2jALPHA|a2jLIC99",
+          "a2jBETA|a2jLIC31",
+        ]);
         const validate = () =>
           buildArtifactsEnvelope(
             "com/site/my/mnitservices/post-license-search",
@@ -723,39 +728,38 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
     }
   });
 
-  it("preserves POST rosterIds as assignment source names and retains the assignment fields", async () => {
+  it("keys roster job rows by agency and license, each current and employed", async () => {
     const assignments = recordsOf(await runFixture(), "AgencyPersonnel");
-    // Officer 0031 at both agencies -> two assignments; 0032 and the disciplined
-    // 0099 at Alpha only.
+    // Officer 0031 at both agencies -> two roster job rows; 0032 and the
+    // disciplined 0099 at Alpha only.
     expect(Object.keys(assignments).sort()).toEqual([
-      "a2m31ALPHA",
-      "a2m31BETA",
-      "a2m32ALPHA",
-      "a2m99ALPHA",
+      "a2jALPHA|a2jLIC31",
+      "a2jALPHA|a2jLIC32",
+      "a2jALPHA|a2jLIC99",
+      "a2jBETA|a2jLIC31",
     ]);
-    expect(assignments["a2m31BETA"].spec).toEqual({
+    expect(assignments["a2jBETA|a2jLIC31"].spec).toEqual({
       agency_id: "a2jBETA",
       personnel_id: "0031",
       start_date: "2010-05-01",
       end_date: null,
       title: "Peace Officer",
       license_id: "0031|Peace Officer",
+      reported_employment: "employed",
     });
     for (const record of Object.values(assignments)) {
-      expect(record.spec).toHaveProperty("end_date", null);
+      expect(record.spec).toMatchObject({
+        end_date: null,
+        reported_employment: "employed",
+      });
       expect(AgencyPersonnelSpec.safeParse(record.spec).success).toBe(true);
     }
   });
 
-  it("preserves two distinct POST assignments without inferring order links", async () => {
+  it("emits one roster job row per license a contact holds on one roster, without inferring order links", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "mn-post-dual-"));
     try {
       const detail = JSON.parse(detail0031);
-      detail.activeEmployment.push({
-        rosterId: "a2m31SECONDARY",
-        agencyName: "Alpha Police Dept.",
-        agencyStatus: "Secondary",
-      });
       const roster = JSON.parse(alphaRoster);
       roster.push({
         ...roster[0],
@@ -796,26 +800,27 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
         licensing_authority_id: "mn-post",
       });
       const assignments = recordsOf(result, "AgencyPersonnel");
-      expect(assignments.a2m31ALPHA.spec).toEqual(
-        assignments.a2m31SECONDARY.spec,
-      );
+      expect(assignments["a2jALPHA|a2jLIC31"].spec).toEqual({
+        agency_id: "a2jALPHA",
+        personnel_id: "0031",
+        start_date: "2010-05-01",
+        end_date: null,
+        title: "Peace Officer",
+        license_id: "0031|Peace Officer",
+        reported_employment: "employed",
+      });
+      expect(assignments["a2jALPHA|a2jPT31"].spec).toEqual({
+        agency_id: "a2jALPHA",
+        personnel_id: "0031",
+        start_date: "2009-10-01",
+        end_date: null,
+        title: "Part Time Peace Officer",
+        license_id: "0031|Part Time Peace Officer",
+        reported_employment: "employed",
+      });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
-
-  it("fails with the contact and agency when POST assignment identity is missing", async () => {
-    const paths = (await readdir(sourceDir))
-      .filter((f) => f !== "a2jofficer0032.detail.json")
-      .map((f) => path.join(sourceDir, f));
-    await expect(
-      transform({
-        paths,
-        readXlsx: async () => [],
-        state: "/unused",
-        emit: async () => {},
-      }),
-    ).rejects.toThrow(/0032.*Alpha Police Dept/);
   });
 
   it("emits person and issuer discipline with stable coverage links", async () => {
@@ -1423,7 +1428,12 @@ describe("com/site/my/mnitservices/post-license-search discipline workbook perso
       { ...person, history: [history, { ...history, sourceRow: 3 }] },
     ]);
     const assignments = recordsOf(result, "AgencyPersonnel");
-    expect(Object.keys(assignments)).toHaveLength(1);
+    expect(Object.keys(assignments)).toEqual([
+      `history|${officer.contactId}|a2jALPHA|1995-02-03|2001-04-05`,
+    ]);
+    expect(Object.values(assignments)[0].spec).not.toHaveProperty(
+      "reported_employment",
+    );
     expect(Object.values(assignments)[0].spec).toMatchObject({
       personnel_id: officer.contactId,
       agency_id: "a2jALPHA",
@@ -1604,7 +1614,7 @@ describe("com/site/my/mnitservices/post-license-search confirmed detail request 
       `${artifactStem("confirmed-license")}.detail.json`,
     );
     expect(
-      recordsOf(result, "AgencyPersonnel")["confirmed-roster"].spec,
+      recordsOf(result, "AgencyPersonnel")["a2jALPHA|confirmed-license"].spec,
     ).toMatchObject({
       personnel_id: "confirmed-person",
       agency_id: "a2jALPHA",
@@ -1612,7 +1622,7 @@ describe("com/site/my/mnitservices/post-license-search confirmed detail request 
   });
   it("does not assign employment from an unrelated detail filename", async () => {
     await expect(runDetail("unrelated.detail.json")).rejects.toThrow(
-      /no activeEmployment rosterId/,
+      /unrelated\.detail\.json: activeEmployment names no contact/,
     );
   });
   it("rejects returned license contact identities that conflict with the confirmed request", async () => {
@@ -2145,7 +2155,7 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
       }),
     });
     expect(Object.keys(recordsOf(manifest, "AgencyPersonnel"))).toEqual([
-      "a2m32ALPHA",
+      "a2jALPHA|a2jLIC32",
     ]);
     expect(accountingOf(manifest, "detail.json activeEmployment")).toEqual({
       input: "detail.json activeEmployment",
