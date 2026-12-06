@@ -4,9 +4,9 @@
 
 Intake source for the Civil Rights Litigation Clearinghouse (source namespace
 `net/clearinghouse/api`). The acquire phase searches the Clearinghouse API for
-policing civil cases for every agency in `public.selected_agency` for the run date and writes
-one `<agency ID>.cases.json` file per searched agency. The transform phase
-reads those files and returns `CivilCases`, `CivilCasePersonnel` and
+policing civil cases for every agency in `public.selected_agency` for the run
+date and writes one `<agency ID>.cases.json` file per searched agency. The
+transform phase reads those files and returns `CivilCases`, `CivilCasePersonnel` and
 `CivilCaseLinks` artifacts for cases whose defendants name the agency and
 include at least one officer that resolves to an `agency_personnel` record. It
 also returns a `LicensingAuthorities` artifact that carries a finding for each
@@ -62,8 +62,8 @@ Shared code used: `slugify` and `isPersonName` from
   from every docket row before it is written. The dockets are cached by case
   ID for the run, so a case found under several agencies is fetched once.
 - `acquire.ts:acquire` - agencies come from
-  `data.agencies({ selectedOn, cursor, limit: 50 })`, where `selectedOn` is today's date as `YYYY-MM-DD`. An agency with an
-  empty name throws
+  `data.agencies({ selectedOn, cursor, limit: 50 })`, where `selectedOn` is
+  today's date as `YYYY-MM-DD`. An agency with an empty name throws
   `net/clearinghouse/api: agency <agency ID> has a blank name.`, and an agency
   whose state has no entry in `CLEARINGHOUSE_STATE_ID` throws
   `net/clearinghouse/api: agency <agency ID> has a state the Clearinghouse has no ID for: <state>.`
