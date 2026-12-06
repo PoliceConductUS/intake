@@ -10,7 +10,7 @@ Events such as leave, promotion and reclassification SHALL NOT fabricate hire da
 An episode without an explicit separation SHALL be emitted with no end date whatever
 the affiliation's `active`, with `reported_employment` `employed` when the affiliation
 is active and `not_employed` when it is inactive. Ambiguous and untitled periods,
-ambiguous duplicate hires, contradictory dates and unknown actions SHALL be reported
+contradictory dates and unknown actions SHALL be reported
 rather than resolved using guessed dates. Incomplete episodes remain in raw evidence.
 
 #### Scenario: Rehire
