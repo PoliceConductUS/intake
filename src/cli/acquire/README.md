@@ -34,6 +34,7 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
 - `acquire-data-context.ts:createAcquireDataContext` -
   `(client, ledger, namespace)` returns an `AcquireDataContext` with
   `agencies(query)` and `search(kind, query)`.
+- `acquire-data-context.ts:createAcquireDataContext` - `agencies` returns only the agencies in `public.selected_agency(selectedOn)`, where `selectedOn` is a `YYYY-MM-DD` date, ordered by officer count then ID, both descending.
 - `acquire-from-local.ts:acquireFromLocal` - `(sourceId, paths, deps)`.
 - `acquire-from-local.ts:resolveLocalInputs` - `(paths, cwd, logger)` returns the
   files to copy, each as `{ source, destinationRelative }`.

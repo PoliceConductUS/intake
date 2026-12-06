@@ -121,7 +121,7 @@ export type AcquireSearchResult = { sourceId: string; label: string };
 export type AcquireDataContext = {
   agencies(query: {
     states?: string[];
-    minOfficers?: number;
+    selectedOn: string;
     cursor?: string;
     limit?: number;
   }): Promise<AcquireAgencyPage>;
