@@ -37,7 +37,7 @@ const envelope = {
         { name: "John Smith" },
       ],
     },
-    // pre-cutoff year -> filtered
+    // filed before 2022, names the agency, no person defendant -> no officer
     {
       id: 300,
       name: "Old v. Austin",
@@ -157,7 +157,7 @@ describe("net/clearinghouse/api run", () => {
       manifest.artifacts.map((a) => [a.kind, a.records]),
     );
 
-    // 300 (year), 500 (guard), 600 (no officer) all drop; only 100 survives.
+    // 300 and 600 (no officer) and 500 (guard) all drop; only 100 survives.
     // Its id is the natural docket key (ADR 0028): court_id "txwd" + docket.
     const caseId = "txwd:1:23-cv-001";
     expect(Object.keys(byKind.CivilCases)).toEqual([caseId]);
@@ -187,12 +187,26 @@ describe("net/clearinghouse/api run", () => {
     ]);
   });
 
-  it("honors the CLEARINGHOUSE_MIN_YEAR override", async () => {
-    const manifest = await runWith(fakeData(), {
-      CLEARINGHOUSE_MIN_YEAR: "2024",
+  it("emits a case filed in 2015 and has no filed-before bucket", async () => {
+    const { manifest, byKind } = await runFiles({
+      "a1.cases.json": {
+        agency: austin,
+        cases: [
+          austinCase(800, { name: "Old v. Austin", filing_date: "2015-06-01" }),
+        ],
+      },
     });
-    const cases = manifest.artifacts.find((a) => a.kind === "CivilCases")!;
-    expect(Object.keys(cases.records)).toEqual([]);
+    expect(Object.keys(byKind.CivilCases)).toEqual(["txwd:1:23-cv-800"]);
+    expect(
+      (byKind.CivilCases["txwd:1:23-cv-800"].spec as { filed_date: string })
+        .filed_date,
+    ).toBe("2015-06-01");
+    expect(manifest.accounting[0]).toMatchObject({ read: 1, emitted: 1 });
+    expect(Object.keys(manifest.accounting[0].notSelected)).toEqual([
+      "no defendant names the agency",
+      "names no officer the database knows",
+      "agency name has no distinctive word",
+    ]);
   });
 
   it("accounts for every case read: one emitted, three not selected, each under its reason", async () => {
@@ -204,9 +218,8 @@ describe("net/clearinghouse/api run", () => {
         emitted: 1,
         reported: 0,
         notSelected: {
-          "filed before the minimum year": 1,
           "no defendant names the agency": 1,
-          "names no officer the database knows": 1,
+          "names no officer the database knows": 2,
           "agency name has no distinctive word": 0,
         },
       },
@@ -301,7 +314,6 @@ describe("net/clearinghouse/api run", () => {
         emitted: 0,
         reported: 3,
         notSelected: {
-          "filed before the minimum year": 0,
           "no defendant names the agency": 0,
           "names no officer the database knows": 0,
           "agency name has no distinctive word": 0,
@@ -343,19 +355,6 @@ describe("net/clearinghouse/api run", () => {
       reported: 0,
       notSelected: { "names no officer the database knows": 1 },
     });
-  });
-
-  it("throws naming the setting and its value when CLEARINGHOUSE_MIN_YEAR is not a year", async () => {
-    await expect(
-      runWith(fakeData(), { CLEARINGHOUSE_MIN_YEAR: "abc" }),
-    ).rejects.toThrow(
-      'net/clearinghouse/api: CLEARINGHOUSE_MIN_YEAR is not a year: "abc".',
-    );
-    await expect(
-      runWith(fakeData(), { CLEARINGHOUSE_MIN_YEAR: "" }),
-    ).rejects.toThrow(
-      'net/clearinghouse/api: CLEARINGHOUSE_MIN_YEAR is not a year: "".',
-    );
   });
 
   it.each([

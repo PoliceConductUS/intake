@@ -81,10 +81,7 @@ Shared code used: `slugify` and `isPersonName` from
 - `transform.ts:transform` - throws
   `net/clearinghouse/api: run requires a data context (DATABASE_URL) to resolve officers.`
   when `data` is undefined.
-- `transform.ts:transform` - the minimum filing year is
-  `Number(env.CLEARINGHOUSE_MIN_YEAR)`, and `DEFAULT_MIN_YEAR` (2022) when the
-  setting is absent. A setting that is blank or not a whole number throws
-  `net/clearinghouse/api: CLEARINGHOUSE_MIN_YEAR is not a year: <value>.`
+- `transform.ts:transform` - a case is kept whatever year it was filed; there is no minimum filing year.
 - `transform.ts:transform` - a `.cases.json` file with an empty `agency.id`,
   `agency.name` or `agency.state` throws
   `net/clearinghouse/api: <file> has no agency ID, name or state.`; a file
@@ -101,13 +98,11 @@ Shared code used: `slugify` and `isPersonName` from
   1. The agency's name has no distinctive token: counted as not selected
      under `agency name has no distinctive word`. The agency is named in one
      log line for its file.
-  2. The case has a filed date before January 1 of the minimum year: counted
-     under `filed before the minimum year`.
-  3. No defendant names the agency (`namesAgency`, not exported): counted
+  2. No defendant names the agency (`namesAgency`, not exported): counted
      under `no defendant names the agency`.
-  4. No defendant resolves through `data.resolvePersonnel`: counted under
+  3. No defendant resolves through `data.resolvePersonnel`: counted under
      `names no officer the database knows`.
-  5. The title is empty or the case has no filed date: no case is emitted,
+  4. The title is empty or the case has no filed date: no case is emitted,
      the case is counted as reported, and one finding with the code
      `civil-case-not-buildable` goes on the licensing authority of the
      agency's state. Its `source_record_id` is the Clearinghouse case ID, its
@@ -117,13 +112,13 @@ Shared code used: `slugify` and `isPersonName` from
      state has one finding; it throws
      `net/clearinghouse/api: case <case ID> in <file> differs from the same case in another file of the same state.`
      when the `value` differs.
-  6. Otherwise the case is emitted and counted as emitted.
+  5. Otherwise the case is emitted and counted as emitted.
 - `transform.ts:transform` - the `LicensingAuthorities` artifact holds one
   record for the state of every file read, on every run, with an empty
   `defects` list when no case of that state was reported.
 - `transform.ts:transform` - `accounting` is
   `{ input: "cases", read, emitted, reported, notSelected }`, where
-  `notSelected` holds the four reasons above. A case found in two agencies'
+  `notSelected` holds the three reasons above. A case found in two agencies'
   files is read, and counted, twice.
 - `transform.ts:namesAgency` (not exported) - true when any distinctive token
   of the agency name is a substring of the normalized institution and name of
@@ -173,10 +168,9 @@ Shared code used: `slugify` and `isPersonName` from
   `readdir` error.
 - `transform.ts:transform` - database, through the data context:
   `data.resolvePersonnel(...)` once per person-named defendant of every case
-  that passes the minimum-year and `namesAgency` tests. The call is made
+  that passes the `namesAgency` test. The call is made
   before the case is known to be kept.
-- `transform.ts:transform` - reads `CLEARINGHOUSE_MIN_YEAR` from the `env`
-  passed in and logs through `logger.info` one summary line and one line for
+- `transform.ts:transform` - logs through `logger.info` one summary line and one line for
   each agency whose name has no distinctive token.
 - `intake.source.ts`, `state-ids.ts` and `acquire.ts:isNoResults` have no side
   effects.
