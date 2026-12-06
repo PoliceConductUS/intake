@@ -92,11 +92,7 @@ type Envelope = {
   cases: unknown[];
 };
 
-async function runFiles(
-  files: Record<string, Envelope>,
-  data = fakeData(),
-  env: Record<string, string> = {},
-) {
+async function runFiles(files: Record<string, Envelope>, data = fakeData()) {
   const dir = await mkdtemp(path.join(tmpdir(), "clearinghouse-"));
   tempDirs.push(dir);
   const logs: string[] = [];
@@ -112,7 +108,6 @@ async function runFiles(
     emit: async () => {},
     data,
     logger: { info: (message) => logs.push(message) },
-    env,
   });
   return {
     manifest,
@@ -123,8 +118,8 @@ async function runFiles(
   };
 }
 
-async function runWith(data = fakeData(), env: Record<string, string> = {}) {
-  return (await runFiles({ "a1.cases.json": envelope }, data, env)).manifest;
+async function runWith(data = fakeData()) {
+  return (await runFiles({ "a1.cases.json": envelope }, data)).manifest;
 }
 
 const austin = { id: "a1", name: "Austin Police Department", state: "TX" };

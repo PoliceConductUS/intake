@@ -21,8 +21,8 @@ mistakes repeat:
 - 8 sources make their own HTTP calls, some with their own retry or call log.
   Only CourtListener uses the service clients (ADR 0039).
 - 11 sources read the environment through `env`, which holds the whole process
-  environment. One transform reads it: submissions reads `SUBMISSIONS_BUCKET_DIR` and takes
-  its input from there in place of `paths`.
+  environment. One transform reads it: submissions reads
+  `SUBMISSIONS_BUCKET_DIR` and takes its input from there in place of `paths`.
 - 4 transforms write files into `state` (ADR 0042). 4 sources keep caches of
   their own: YouTube, Census, MN POST and landing-page search.
 - 4 sources compute `slug`, which the root resolver already owns.

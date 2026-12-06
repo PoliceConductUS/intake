@@ -81,7 +81,8 @@ Shared code used: `slugify` and `isPersonName` from
 - `transform.ts:transform` - throws
   `net/clearinghouse/api: run requires a data context (DATABASE_URL) to resolve officers.`
   when `data` is undefined.
-- `transform.ts:transform` - a case is kept whatever year it was filed; there is no minimum filing year.
+- `transform.ts:transform` - a case is kept whatever year it was filed; there
+  is no minimum filing year.
 - `transform.ts:transform` - a `.cases.json` file with an empty `agency.id`,
   `agency.name` or `agency.state` throws
   `net/clearinghouse/api: <file> has no agency ID, name or state.`; a file
@@ -170,8 +171,8 @@ Shared code used: `slugify` and `isPersonName` from
   `data.resolvePersonnel(...)` once per person-named defendant of every case
   that passes the `namesAgency` test. The call is made
   before the case is known to be kept.
-- `transform.ts:transform` - logs through `logger.info` one summary line and one line for
-  each agency whose name has no distinctive token.
+- `transform.ts:transform` - logs through `logger.info` one summary line and
+  one line for each agency whose name has no distinctive token.
 - `intake.source.ts`, `state-ids.ts` and `acquire.ts:isNoResults` have no side
   effects.
 
