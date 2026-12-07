@@ -192,7 +192,12 @@ export async function resetData(
               "org/policeconduct/manual",
               env,
               dependencies.terminal,
-              ["LocationPaths", "LocationPathAliases", "StateFilingPeriods"],
+              [
+                "LocationPaths",
+                "LocationPathAliases",
+                "StateFilingPeriods",
+                "LicensingAuthorities",
+              ],
             );
             return "error" in result ? result.error : { exitCode: 0 };
           })

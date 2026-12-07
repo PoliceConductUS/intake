@@ -63,7 +63,7 @@ Start and end SHALL each resolve to the stored column, or, when it is null, to `
 
 ### Requirement: Filing periods come from the manual source
 
-Rows of `state_filing_period` SHALL come only from the manual source's record kind `StateFilingPeriod` (artifact kind `StateFilingPeriods`), shape `{location_path_id, years, citation}`, holding a state path such as `/tx/` that SHALL resolve to exactly one `location_path` of level `state`, or the import SHALL fail. `reset.ts` SHALL load `StateFilingPeriod` with `LocationPaths` and `LocationPathAliases`, before any source that calls `data.agencies`.
+Rows of `state_filing_period` SHALL come only from the manual source's record kind `StateFilingPeriod` (artifact kind `StateFilingPeriods`), shape `{location_path_id, years, citation}`, holding a state path such as `/tx/` that SHALL resolve to exactly one `location_path` of level `state`, or the import SHALL fail. `reset.ts` SHALL load `StateFilingPeriod` and `LicensingAuthority` with `LocationPaths` and `LocationPathAliases`, before any source that calls `data.agencies`.
 
 #### Scenario: Non-state path
 

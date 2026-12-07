@@ -169,7 +169,7 @@ test("applies manual geography after the location producer and before agencies",
   ]);
 });
 
-test("prepares the manual locations, aliases and state filing periods", async () => {
+test("prepares the manual locations, aliases, state filing periods and licensing authorities", async () => {
   const f = await fixture();
   const deps = {
     ...f.deps,
@@ -181,7 +181,12 @@ test("prepares the manual locations, aliases and state filing periods", async ()
     "org/policeconduct/manual",
     deps.env,
     false,
-    ["LocationPaths", "LocationPathAliases", "StateFilingPeriods"],
+    [
+      "LocationPaths",
+      "LocationPathAliases",
+      "StateFilingPeriods",
+      "LicensingAuthorities",
+    ],
   );
 });
 
