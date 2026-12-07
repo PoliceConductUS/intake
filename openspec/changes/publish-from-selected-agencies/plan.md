@@ -28,7 +28,7 @@ Read both before starting.
 - Commit no absolute home paths and no personal data.
 - Table names in `meta.*` and `reached_record` are schema-qualified (`public.agency`). `row_id` is the primary key as text.
 - `employment_status` returns exactly `Current`, `Former` or `Unknown`. `reported_employment` is `employed` or `not_employed` or null. `page_path.status` is `published` or `aged_out`.
-- Filing periods: `/tx/` 2 years, "Tex. Civ. Prac. & Rem. Code § 16.003"; `/mn/` 6, "Minn. Stat. § 541.05, subd. 1(5)"; `/or/` 2, "Or. Rev. Stat. § 12.110(1)"; `/wa/` 3, "Rev. Code Wash. § 4.16.080(2)".
+- Filing periods: `/tx/` 2 years, "Tex. Civ. Prac. & Rem. Code § 16.003"; `/mn/` 6, "Minn. Stat. § 541.05, subd. 1(5)"; `/or/` 2, "Or. Rev. Stat. § 12.110(1)"; `/wa/` 3, "Rev. Code Wash. § 4.16.080(2)"; `/dc/` 3, "D.C. Code § 12-301(8)"; `/il/` 2, "735 ILCS 5/13-202".
 - Single-file test command: `npx vitest run <file>`. Gate: `npm run validate`.
 
 ## Review Focus
