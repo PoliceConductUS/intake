@@ -601,8 +601,18 @@ export function facadeStatePathResolver<Row>(
       facade.raw("location_path_id" as keyof Row),
     );
     const id = await resolve.resolve(context, () => "");
-    const row = await backend.getLocationPathByPath(reference!);
-    if (row?.level !== "state") {
+    if (reference === undefined) {
+      throw new Error(
+        `${entityKind} ${source.namespace}/${source.name} has no location_path_id.`,
+      );
+    }
+    const row = await backend.getLocationPathByPath(reference);
+    if (row === undefined) {
+      throw new Error(
+        `${entityKind} ${source.namespace}/${source.name} references ${JSON.stringify(reference)}, but there is no state LocationPath for that path in the database.`,
+      );
+    }
+    if (row.level !== "state") {
       throw new Error(
         `${entityKind} ${source.namespace}/${source.name} references LocationPath ${JSON.stringify(reference)}, which is not a state.`,
       );

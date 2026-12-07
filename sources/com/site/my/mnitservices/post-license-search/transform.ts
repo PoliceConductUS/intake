@@ -509,17 +509,27 @@ export const transform: SourceTransform = async ({ paths }) => {
       // One roster job row per license on this agency's roster. The officer is
       // on the current roster, so the job has no end date and is reported as
       // employed. The role and license-issue-date interpretation is unchanged.
-      agencyPersonnel[`${agency.id}|${licenseId}`] = {
-        spec: {
-          agency_id: agency.id,
-          personnel_id: contactId,
-          start_date: startDate,
-          end_date: null,
-          title: licenseType,
-          license_id: licenseHoldingKey,
-          reported_employment: "employed",
-        },
+      const jobKey = `${agency.id}|${licenseId}`;
+      const job = {
+        agency_id: agency.id,
+        personnel_id: contactId,
+        start_date: startDate,
+        end_date: null,
+        title: licenseType,
+        license_id: licenseHoldingKey,
+        reported_employment: "employed",
       };
+      const previousJob = agencyPersonnel[jobKey]?.spec;
+      if (previousJob !== undefined) {
+        if (!isDeepStrictEqual(previousJob, job)) {
+          throw new Error(
+            `${SOURCE}: conflicting roster job ${jobKey} (${where})`,
+          );
+        }
+        count(accounting.roster, "repeated row");
+        continue;
+      }
+      agencyPersonnel[jobKey] = { spec: job };
       accounting.roster.emitted += 1;
       rosterOutcomes.set(outcomeKey, "emitted");
     }

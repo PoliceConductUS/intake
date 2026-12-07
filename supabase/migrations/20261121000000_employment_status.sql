@@ -16,9 +16,22 @@ create table public.site_refresh (
 
 create unique index site_refresh_one_row on public.site_refresh ((true));
 
--- The resolved end of an agency_personnel row: the stored end_date, or, when
--- it is null, the data_source_values effective value. Null when both are null
--- or the value is not a real YYYY-MM-DD calendar date.
+-- The end of an agency_personnel row as text: the stored end_date, or, when it
+-- is null, the data_source_values effective value. Null when both are null.
+create function public.employment_end_value(ap public.agency_personnel)
+returns text
+language sql
+stable
+as $$
+    select
+        coalesce(
+            to_char(ap.end_date, 'YYYY-MM-DD'),
+            ap.data_source_values -> 'end_date' ->> 'effective_value'
+        )
+$$;
+
+-- The end as a date. Null when there is no end or the value is not a real
+-- YYYY-MM-DD calendar date.
 create function public.employment_end(ap public.agency_personnel)
 returns date
 language sql
@@ -27,17 +40,10 @@ as $$
     select
         case
             when
-                resolved.end_value ~ '^\d{4}-\d{2}-\d{2}$'
-                and pg_input_is_valid(resolved.end_value, 'date')
-                then resolved.end_value::date
+                public.employment_end_value(ap) ~ '^\d{4}-\d{2}-\d{2}$'
+                and pg_input_is_valid(public.employment_end_value(ap), 'date')
+                then public.employment_end_value(ap)::date
         end
-    from (
-        select
-            coalesce(
-                to_char(ap.end_date, 'YYYY-MM-DD'),
-                ap.data_source_values -> 'end_date' ->> 'effective_value'
-            ) as end_value
-    ) as resolved
 $$;
 
 -- The only definition of employment status. Start and end resolve like
@@ -62,10 +68,7 @@ as $$
                 to_char(ap.start_date, 'YYYY-MM-DD'),
                 ap.data_source_values -> 'start_date' ->> 'effective_value'
             ) as start_value,
-            coalesce(
-                to_char(ap.end_date, 'YYYY-MM-DD'),
-                ap.data_source_values -> 'end_date' ->> 'effective_value'
-            ) as end_value,
+            public.employment_end_value(ap) as end_value,
             public.employment_end(ap) as end_on
     ),
 

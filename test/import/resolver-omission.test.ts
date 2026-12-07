@@ -1,6 +1,9 @@
 import { expect, test } from "vitest";
 import { z } from "zod";
-import { referenceResolver } from "../../src/cli/import/artifacts/resolver-kit.js";
+import {
+  facadeStatePathResolver,
+  referenceResolver,
+} from "../../src/cli/import/artifacts/resolver-kit.js";
 import * as entitySpecs from "../../src/shared/io/entity-specs.js";
 import {
   buildFacadeForKind,
@@ -96,3 +99,26 @@ test.each([undefined, null])(
     expect(value).toBe(raw);
   },
 );
+
+test("a state path resolved in the run but absent from the database says there is no state LocationPath", async () => {
+  const resolver =
+    facadeStatePathResolver<Record<string, unknown>>("StateFilingPeriod");
+  const backend = {
+    ...testBackend(),
+    findForeignKeyTarget: () => ({ value: () => "same-run-id" }),
+  };
+  await expect(
+    resolver.resolve(
+      {
+        facade: { raw: () => "/tx/", value: async () => "/tx/" },
+        source: { namespace: "test", name: "record" },
+        backend,
+        report: () => {},
+        keepFindings: () => {},
+      } as never,
+      () => "",
+    ),
+  ).rejects.toThrow(
+    'references "/tx/", but there is no state LocationPath for that path in the database.',
+  );
+});

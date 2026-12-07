@@ -48,6 +48,9 @@ branch) adds `site_*` views with their own selection,
   false for rows not already present (design §"The walk").
 - **`page_path`** replaces `site_page`; the page views take their paths,
   `state_path`, `state_code` and `lastmod` from it (design §"`page_path`").
+  The `counties/`, `places/` and `agencies/` list rows take the owner
+  location's `lastmod`; `aged_out` rows keep their computed `lastmod` (owner
+  decision, 2026-12-05; the table in `supply-site-display-data/design.md`).
 - **Count views become materialized** so a count and its list come from one
   refresh (design §"The refresh", step 4).
 - **MN POST roster job rows** are keyed `${agency.id}|${licenseId}`; history

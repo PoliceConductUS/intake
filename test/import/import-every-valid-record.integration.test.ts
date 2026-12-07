@@ -401,4 +401,50 @@ describe("import loads every valid record", () => {
       ).rows,
     ).toEqual([{ phone_number: "555-0111" }]);
   });
+
+  test("a licensing authority is imported when the artifact holds no agency", async () => {
+    const root = await workspace();
+    await db.query(
+      "insert into public.location_path (location_path_id,path,level,display_name) values ('authority-mn','/mn/','state','Minnesota')",
+    );
+    const input = await Artifacts.write(
+      path.join(root, "output"),
+      Artifacts.new({
+        metadata: { namespace: "authority-only", name: "authority" },
+        spec: {
+          artifacts: [
+            {
+              kind: "LicensingAuthorities",
+              spec: {
+                records: {
+                  authority: {
+                    spec: {
+                      name: "Reference Data Authority",
+                      location_path_id: "MN",
+                    },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      }),
+    );
+    const result = await importArtifacts({
+      artifactsPath: input.path,
+      env: { DATABASE_URL: db.connectionString, INTAKE_WORKSPACE: root },
+      commandName: "authority",
+      commandDirectory: path.join(root, "command"),
+    });
+    expect(result).toMatchObject({ ok: true });
+    expect(
+      (
+        await db.query(
+          "select name, location_path_id from public.licensing_authority where name = 'Reference Data Authority'",
+        )
+      ).rows,
+    ).toEqual([
+      { name: "Reference Data Authority", location_path_id: "authority-mn" },
+    ]);
+  });
 });

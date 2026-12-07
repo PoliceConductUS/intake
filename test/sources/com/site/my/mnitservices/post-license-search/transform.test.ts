@@ -823,6 +823,50 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
     }
   });
 
+  describe("a repeated roster row for one agency and license", () => {
+    async function runWithRepeat(repeat: Record<string, unknown>) {
+      const dir = await mkdtemp(path.join(tmpdir(), "mn-post-repeat-"));
+      try {
+        const roster = JSON.parse(alphaRoster);
+        roster.push({ ...roster[0], ...repeat });
+        const rosterFile = path.join(
+          dir,
+          "alpha-police-dept-000000000001.roster.json",
+        );
+        await writeFile(rosterFile, JSON.stringify(roster));
+        const paths = (await readdir(sourceDir))
+          .filter((f) => !f.startsWith("alpha-police-dept"))
+          .map((f) => path.join(sourceDir, f));
+        return await transform({
+          paths: [...paths, rosterFile],
+          readXlsx: async () => [],
+          state: "/unused",
+          emit: async () => {},
+        });
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }
+
+    it("counts an identical repeat as repeated, not emitted", async () => {
+      const baseline = accountingOf(await runFixture(), "roster.json officers");
+      const result = await runWithRepeat({});
+      const accounting = accountingOf(result, "roster.json officers");
+      expect(accounting?.read).toBe((baseline?.read ?? 0) + 1);
+      expect(accounting?.emitted).toBe(baseline?.emitted);
+      expect(accounting?.notSelected).toEqual({ "repeated row": 1 });
+      expect(Object.keys(recordsOf(result, "AgencyPersonnel")).sort()).toEqual(
+        Object.keys(recordsOf(await runFixture(), "AgencyPersonnel")).sort(),
+      );
+    });
+
+    it("throws when the repeat carries a different record", async () => {
+      await expect(
+        runWithRepeat({ contactId: "0777", name: "Doe, Jane" }),
+      ).rejects.toThrow("conflicting roster job a2jALPHA|a2jLIC31");
+    });
+  });
+
   it("emits person and issuer discipline with stable coverage links", async () => {
     const manifest = await runFixture();
     const discipline = recordsOf(manifest, "Disciplines");

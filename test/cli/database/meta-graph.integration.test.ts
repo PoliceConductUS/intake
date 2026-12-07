@@ -389,6 +389,15 @@ test("an invalid role raises naming the table", async () => {
   );
 });
 
+test("a catalog row with no graph key raises naming the table", async () => {
+  await expectCheckGraphToRaise(
+    `create table public.t(id text primary key);
+     insert into meta.catalog(schema_name, table_name, properties)
+       values ('public', 't', '{}');`,
+    /public\.t has invalid graph role null/,
+  );
+});
+
 test("a role naming a missing table raises naming it", async () => {
   await expectCheckGraphToRaise(
     `insert into meta.catalog(schema_name, table_name, properties)
