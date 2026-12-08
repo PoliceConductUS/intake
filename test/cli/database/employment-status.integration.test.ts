@@ -81,6 +81,32 @@ test.each<[string, Assignment, string]>([
     { start_date: "2020-01-01", end_date: "2019-01-01" },
     "Unknown",
   ],
+  ["start equals as-of", { start_date: "2026-12-03" }, "Current"],
+  [
+    "invalid source start with a valid end",
+    {
+      end_date: "2020-01-01",
+      data_source_values: { start_date: { effective_value: "2020-13-01" } },
+    },
+    "Unknown",
+  ],
+  [
+    "source start after as-of",
+    { data_source_values: { start_date: { effective_value: "2027-01-01" } } },
+    "Unknown",
+  ],
+  [
+    "stored dates win over source values",
+    {
+      start_date: "2020-01-01",
+      end_date: "2021-01-01",
+      data_source_values: {
+        start_date: { effective_value: "unk" },
+        end_date: { effective_value: "unk" },
+      },
+    },
+    "Former",
+  ],
 ])("%s", async (_name, row, status) => {
   const ap = await insertAssignment(row);
   const { rows } = await database.query(

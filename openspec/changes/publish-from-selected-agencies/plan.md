@@ -102,7 +102,7 @@ git town sync
   - `public.site_refresh(refreshed_at timestamptz not null, as_of date not null)`, holding at most one row;
   - `public.employment_end(ap public.agency_personnel) returns date`;
   - `public.employment_status(ap public.agency_personnel, as_of date) returns text`.
-  - Both functions are `language sql stable`.
+  - `employment_end` is `language sql stable`; `employment_status` is `language plpgsql stable`, so the start and end resolve once per call.
 
 - [ ] **Step 1: Write the failing test.** It inserts `agency_personnel` rows into the database from `startIntakeDatabase()` and selects `public.employment_status(ap, date '2026-12-03')` and `public.employment_end(ap)`.
 

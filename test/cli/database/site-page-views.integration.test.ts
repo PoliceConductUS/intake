@@ -99,6 +99,66 @@ async function rows(sql: string): Promise<Record<string, unknown>[]> {
 }
 
 describe("location pages", () => {
+  test("site_location_ancestor pairs each location with itself and every ancestor", async () => {
+    expect(
+      await rows(`
+        select location_path_id, ancestor_location_path_id, ancestor_level, depth
+        from public.site_location_ancestor
+        where location_path_id in ('lp-zz','lp-test','lp-alpha','lp-odd')
+        order by location_path_id, depth
+      `),
+    ).toEqual([
+      {
+        location_path_id: "lp-alpha",
+        ancestor_location_path_id: "lp-alpha",
+        ancestor_level: "place",
+        depth: 0,
+      },
+      {
+        location_path_id: "lp-alpha",
+        ancestor_location_path_id: "lp-test",
+        ancestor_level: "administrative_area",
+        depth: 1,
+      },
+      {
+        location_path_id: "lp-alpha",
+        ancestor_location_path_id: "lp-zz",
+        ancestor_level: "state",
+        depth: 2,
+      },
+      {
+        location_path_id: "lp-odd",
+        ancestor_location_path_id: "lp-odd",
+        ancestor_level: "place",
+        depth: 0,
+      },
+      {
+        location_path_id: "lp-odd",
+        ancestor_location_path_id: "lp-yy",
+        ancestor_level: "state",
+        depth: 1,
+      },
+      {
+        location_path_id: "lp-test",
+        ancestor_location_path_id: "lp-test",
+        ancestor_level: "administrative_area",
+        depth: 0,
+      },
+      {
+        location_path_id: "lp-test",
+        ancestor_location_path_id: "lp-zz",
+        ancestor_level: "state",
+        depth: 1,
+      },
+      {
+        location_path_id: "lp-zz",
+        ancestor_location_path_id: "lp-zz",
+        ancestor_level: "state",
+        depth: 0,
+      },
+    ]);
+  });
+
   test("only locations that contain an agency page have a row, with counts of distinct people", async () => {
     expect(
       await rows(`

@@ -1233,8 +1233,9 @@ on public.site_state_map (state_code);
 -- report_count (distinct reviews linked to them), civil_case_count and
 -- open_civil_case_count (site_personnel_count), discipline_count (discipline
 -- rows of the person from any source).
+-- assignment is materialized so employment_status runs once per row.
 create materialized view public.site_personnel_page as
-with assignment as (
+with assignment as materialized (
     select
         ap.id as agency_personnel_id,
         ap.personnel_id,
@@ -2553,6 +2554,9 @@ $$;
 --    climbs each reference self-reference to the row with no parent. Every
 --    insert skips rows already in reached_record, so a row reached by both
 --    passes keeps published true. A key with a null column reaches nothing.
+--    Each edge inserts its rows in row_id order, so they enter the primary
+--    key index in key order. work_mem keeps the walk's and the views' sorts
+--    and hashes in memory.
 -- 4. Refresh every materialized view, each after every view it reads,
 --    site_annotation last. Raise when two page_path rows claim one path, or
 --    when a page_path row has no path, naming them.
@@ -2564,6 +2568,7 @@ $$;
 create function public.refresh_site_projections(as_of date)
 returns timestamptz
 language plpgsql
+set work_mem = '256MB'
 as $$
 declare
     refresh_time timestamptz := clock_timestamp();
@@ -2678,6 +2683,7 @@ begin
                         present.table_name = %1$L
                         and present.row_id = target.%2$I::text
                 )
+                order by 2
                 $walk$,
                 edge.to_table,
                 to_key,

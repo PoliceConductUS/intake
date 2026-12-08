@@ -17,8 +17,9 @@
 -- with the latest end date, then the latest start date.
 -- An absent start date sorts before every start date. Remaining ties go to the
 -- row with the greatest id.
+-- assignment is materialized so employment_status runs once per row.
 create view public.site_personnel_headline_assignment as
-with assignment as (
+with assignment as materialized (
     select
         ap.id as agency_personnel_id,
         ap.personnel_id,

@@ -55,47 +55,39 @@ $$;
 -- employed or null.
 -- Unknown: every other row (an invalid start or end, a start after as_of, or
 -- an end before the start).
+-- plpgsql so that the start and end resolve once per call; the site views
+-- call it for every agency_personnel row on each site refresh.
 create function public.employment_status(
     ap public.agency_personnel, as_of date
 )
 returns text
-language sql
+language plpgsql
 stable
 as $$
-    with resolved as (
-        select
-            coalesce(
-                to_char(ap.start_date, 'YYYY-MM-DD'),
-                ap.data_source_values -> 'start_date' ->> 'effective_value'
-            ) as start_value,
-            public.employment_end_value(ap) as end_value,
-            public.employment_end(ap) as end_on
-    ),
-
-    checked as (
-        select
-            start_value,
-            end_value,
-            end_on,
-            case
-                when
-                    start_value ~ '^\d{4}-\d{2}-\d{2}$'
-                    and pg_input_is_valid(start_value, 'date')
-                    then start_value::date
-            end as start_on
-        from resolved
-    )
-
-    select
-        case
-            when start_value is not null and start_on is null then 'Unknown'
-            when end_value is not null and end_on is null then 'Unknown'
-            when start_on > as_of then 'Unknown'
-            when end_on < start_on then 'Unknown'
-            when end_on < as_of then 'Former'
-            when end_on is not null then 'Current'
-            when ap.reported_employment = 'not_employed' then 'Former'
-            else 'Current'
-        end
-    from checked
+declare
+    start_value text := coalesce(
+        to_char(ap.start_date, 'YYYY-MM-DD'),
+        ap.data_source_values -> 'start_date' ->> 'effective_value'
+    );
+    end_value text := public.employment_end_value(ap);
+    end_on date := public.employment_end(ap);
+    start_on date;
+begin
+    if
+        start_value ~ '^\d{4}-\d{2}-\d{2}$'
+        and pg_input_is_valid(start_value, 'date')
+    then
+        start_on := start_value::date;
+    end if;
+    return case
+        when start_value is not null and start_on is null then 'Unknown'
+        when end_value is not null and end_on is null then 'Unknown'
+        when start_on > as_of then 'Unknown'
+        when end_on < start_on then 'Unknown'
+        when end_on < as_of then 'Former'
+        when end_on is not null then 'Current'
+        when ap.reported_employment = 'not_employed' then 'Former'
+        else 'Current'
+    end;
+end;
 $$;
