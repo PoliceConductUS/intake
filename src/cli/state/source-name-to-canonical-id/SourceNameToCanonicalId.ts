@@ -241,7 +241,7 @@ function foldQuoted(body: string, escapes: boolean): string | undefined {
   while (index < body.length) {
     const char = body[index]!;
     if (char === "\n") {
-      out = out.slice(0, Math.max(kept, out.trimEnd().length));
+      out = out.slice(0, Math.max(kept, out.replace(/[ \t]+$/, "").length));
       let breaks = 0;
       while (
         body[index] === "\n" ||
@@ -300,8 +300,17 @@ function foldQuoted(body: string, escapes: boolean): string | undefined {
 // literal block (a multi-line name). A long plain scalar is folded onto
 // continuation lines indented past its key.
 function scalarValue(text: string, indent: string): string | undefined {
-  if (text.startsWith("|-\n")) {
-    return text.slice(3 + indent.length).replaceAll(`\n${indent}`, "\n");
+  const literal = /^\|\d?([-+]?)\n/.exec(text);
+  if (literal !== null) {
+    const lines: string[] = [];
+    for (const line of text.slice(literal[0].length).split("\n")) {
+      if (line.startsWith(indent)) lines.push(line.slice(indent.length));
+      else if (line === "") lines.push("");
+      else return undefined;
+    }
+    // `-` strips the final line break; no marker and `+` keep one (the lines
+    // past it are the trailing blank lines `+` keeps).
+    return literal[1] === "-" ? lines.join("\n") : `${lines.join("\n")}\n`;
   }
   if (text.startsWith('"')) {
     return text.length >= 2 && text.endsWith('"')
@@ -331,19 +340,21 @@ function mapValue(
   return Object.fromEntries(entries);
 }
 
-const SCALAR = (indent: string) => `(.+(?:\\n${indent}.+)*)`;
-const MAP_BLOCK = "((?:    .+\\n(?:      .+\\n)*)+)";
+// A scalar's first line, then continuation lines indented past its key; a
+// literal block also holds empty lines.
+const SCALAR = (indent: string) => `([^\\n]+(?:\\n(?:${indent}[^\\n]*)?)*)`;
+const MAP_BLOCK = "((?:    [^\\n]+\\n(?:(?:      [^\\n]*)?\\n)*)+)";
 const RECORD_LAYOUT = new RegExp(
   `^apiVersion: ${INTAKE_API_VERSION.replaceAll(".", "\\.")}\\n` +
     "kind: SourceNameToCanonicalId\\n" +
     "metadata:\\n" +
     `  name: ${SCALAR("    ")}\\n` +
-    `  namespace: (.+)\\n` +
+    `  namespace: ([^\\n]+)\\n` +
     `(?:  labels:\\n${MAP_BLOCK})?` +
     `(?:  annotations:\\n${MAP_BLOCK})?` +
     "spec:\\n" +
-    "  kind: (.+)\\n" +
-    "  canonicalId: (.+)\\n$",
+    "  kind: ([^\\n]+)\\n" +
+    "  canonicalId: ([^\\n]+)\\n$",
 );
 
 function recordValues(contents: string): RecordValues | undefined {

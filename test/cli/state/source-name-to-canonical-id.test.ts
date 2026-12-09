@@ -316,6 +316,11 @@ describe("SourceNameToCanonicalId fixed-layout lookup", () => {
     ],
     ["url", "https://example.test/a b?c=d", "u1"],
     ["yes", "yes", "on"],
+    ["literal with a blank line", "Sheriff\n\nPatrol", "x"],
+    ["literal with an indented line", "Sheriff\n  Patrol\n    Unit", "x"],
+    ["literal with a whitespace-only line", "Sheriff\n  \nPatrol", "x"],
+    ["literal with a line separator", "Sheriff\u2028\nPatrol", "x"],
+    ["quoted with a carriage return", "Sheriff\r\nPatrol", "x"],
     [
       "multi-line",
       "AuthorityLicense\nlicensing_authority_id=authority-id\nname=Peace Officer",
