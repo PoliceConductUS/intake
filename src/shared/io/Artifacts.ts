@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { ARTIFACT_MODULES, RECORD_ENVELOPES } from "./artifact-modules.js";
@@ -555,23 +556,28 @@ async function readArtifactsEnvelope(
 /** Hash only the transformed artifact graph; operator corrections are a separate audit input.
  * Record refs are verified through canonical IO a bounded number at a time, so
  * streamed geometry never needs to be materialized as one resolved collection.
- * Files are read concurrently; the digest is taken in reference order.
+ * Artifacts are read a bounded number at a time; the digest is taken in
+ * reference order.
  */
 async function integrityDigest(filePath: string): Promise<string> {
   const envelope = await readArtifactsEnvelope(filePath, { raw: true });
-  const parts = await Promise.all(
-    envelope.spec.artifacts.map(async (item): Promise<string[]> => {
+  const parts = await mapInOrder(
+    envelope.spec.artifacts,
+    ARTIFACTS_IN_FLIGHT,
+    async (item): Promise<string[]> => {
       if (!("ref" in item)) return [];
       const artifactPath = path.resolve(path.dirname(filePath), item.ref.path);
-      const [artifact, artifactDigest] = await Promise.all([
-        artifactEnvelopeTypes[item.ref.kind].read(artifactPath, {
+      // The typed read parses the chunk once; its digest is of the raw text.
+      const artifact = (await artifactEnvelopeTypes[item.ref.kind].read(
+        artifactPath,
+        {
           raw: true,
           expectedKind: item.ref.kind,
           expectedNamespace: envelope.metadata.namespace,
           expectedSha256: item.ref.sha256,
-        }) as Promise<{ spec: { records: Record<string, unknown> } }>,
-        readYamlDocumentDigest(artifactPath, item.ref.kind),
-      ]);
+        },
+      )) as { spec: { records: Record<string, unknown> } };
+      const artifactDigest = `sha256:${yamlDigest(await readFile(artifactPath, "utf8"))}`;
       const recordRefs = Object.entries(artifact.spec.records).flatMap(
         ([key, value]) =>
           typeof value === "object" && value !== null && "ref" in value
@@ -621,13 +627,16 @@ async function integrityDigest(filePath: string): Promise<string> {
         },
       );
       return [artifactDigest, ...recordDigests];
-    }),
+    },
   );
   const hash = createHash("sha256");
   hash.update(await readYamlDocumentDigest(filePath, "Artifacts"));
   for (const digest of parts.flat()) hash.update(digest);
   return hash.digest("hex");
 }
+
+// Artifacts whose chunk files are read and verified at once.
+const ARTIFACTS_IN_FLIGHT = 4;
 
 // Record ref files one artifact verifies at once.
 const RECORD_REFS_IN_FLIGHT = 16;
