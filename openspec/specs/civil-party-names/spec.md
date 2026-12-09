@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change fix-civil-party-name-resolution. Update Purpose after archive.
+Define how civil-case party names resolve to personnel: titled names resolve consistently, and likely initial-based matches are accepted.
 
 ## Requirements
 

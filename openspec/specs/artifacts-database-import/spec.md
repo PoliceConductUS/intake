@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change import-artifacts-to-database. Update Purpose after archive.
+Define how intake imports validated Artifacts into the database: the import command, validation, the import type registry, per-source mapping and durable canonical IDs, shared update state, the database write contract, logging, preservation of identities and slugs, source-property corrections, and how Census places and agency locations resolve.
 
 ## Requirements
 

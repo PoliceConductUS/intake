@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change derive-source-run-order. Update Purpose after archive.
+Derive a deterministic run order for multiple sources from the kinds each source declares it produces and the kinds it consumes, constrained to the selected sources, failing loudly on cycles or drift, and explainable.
 
 ## Requirements
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change mn-post-discipline-orders. Update Purpose after archive.
+Define how intake imports MN POST discipline orders: discipline identifies its person and issuing authority, education completions and every license type attach to personnel, order documents are preserved and read, extracted text and analysis are cached by document hash, and discipline carries what its order says.
 
 ## Requirements
 

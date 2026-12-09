@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change enforce-agency-place-containment. Update Purpose after archive.
+Define how intake resolves an agency's address to coordinates and a containing place: places follow spatial evidence, cached resolutions depend only on input data, failures identify the request and the command that can correct it, Census requests share a bounded queue, and specific source city names are not rewritten.
 
 ## Requirements
 

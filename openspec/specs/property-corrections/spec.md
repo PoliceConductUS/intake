@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change explicit-unset-corrections. Update Purpose after archive.
+Let a property correction clear a field explicitly.
 
 ## Requirements
 

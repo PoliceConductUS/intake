@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change restore-established-identities. Update Purpose after archive.
+Let an operator restore an established identity explicitly.
 
 ## Requirements
 

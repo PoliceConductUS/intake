@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change preserve-civil-case-identities. Update Purpose after archive.
+Make established civil-case mappings take precedence when intake resolves a civil case's identity.
 
 ## Requirements
 

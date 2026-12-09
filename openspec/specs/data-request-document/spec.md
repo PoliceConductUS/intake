@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change request-raw-activity-data. Update Purpose after archive.
+Define the public-records data request document the Institute sends to agencies: what it requests, how it differs from import contracts, its standard disclosures, the optional simplified format, and its terms for release, redaction, cost and updates.
 
 ## Requirements
 

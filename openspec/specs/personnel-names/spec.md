@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change normalize-personnel-names. Update Purpose after archive.
+Define how personnel names keep their source form: consistent generational suffix display, explicit source capitalization, and source word separation.
 
 ## Requirements
 

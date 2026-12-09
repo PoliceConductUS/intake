@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-tx-post-tcole. Update Purpose after archive.
+Define how the TCOLE source emits all six kinds from its single workbook: Agency and Personnel field mappings, assignments with a title and a license reference, and cross-references that resolve.
 
 ## Requirements
 

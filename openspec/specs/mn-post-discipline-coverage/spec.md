@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change import-mn-post-discipline-list. Update Purpose after archive.
+Define which MN POST disciplined personnel and actions intake keeps, and how: personnel collected independently of agency rosters, exact source identity and evidence, supplied employment history without inferred attribution, reconciled action details, and canonical identities preserved when source keys are corrected.
 
 ## Requirements
 

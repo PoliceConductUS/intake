@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change preserve-business-key-identities. Update Purpose after archive.
+Keep the canonical identity of records identified by a business key stable across database resets.
 
 ## Requirements
 

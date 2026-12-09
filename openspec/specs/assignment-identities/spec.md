@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change preserve-assignment-identities. Update Purpose after archive.
+Define the identity of personnel assignments: POST assignments use their source-provided identity, TCOLE synthetic keys normalize whitespace, unchanged attribution identities are preserved, and structured text resolves whitespace one shared way.
 
 ## Requirements
 

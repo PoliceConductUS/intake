@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-tx-post-tcole. Update Purpose after archive.
+Preserve established canonical IDs when the identity ledger is reconstructed: seed it from external source-key maps, reuse seeded IDs, mint only for new entities, and keep identities whose TCOLE names were boolean-encoded.
 
 ## Requirements
 

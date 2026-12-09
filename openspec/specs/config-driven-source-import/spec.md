@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change redesign-config-driven-intake. Update Purpose after archive.
+Define how each source runs through intake from its own module: the source run command, the source module contract and its injected dependencies, source-local identity, kind-agnostic validated records, reuse of the import pipeline, exclusions and manual resolved-property values authored through the CLI, and resetting and regenerating the database from sources.
 
 ## Requirements
 
