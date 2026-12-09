@@ -12,6 +12,7 @@
 - [x] 2.6 Plan Task 7: `reached_record`, the walk and `refresh_site_projections(as_of)`.
 - [x] 2.7 Plan Task 8: `page_path` replaces `site_page`.
 - [x] 2.8 Plan Task 9: Reached-only counts, licensing authorities, annotations and federal branches.
+- [x] 2.9 Federal agency topic routes in `page_path` and the federal agency personnel total.
 
 ## 3. Import and sources
 

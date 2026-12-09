@@ -294,6 +294,24 @@ The materialized view `page_path` SHALL replace `site_page`, with columns `path`
 - **WHEN** case X links published agency A elsewhere and aged-out agency B at place Q, and Q is published only through agency C, which has no cases
 - **THEN** `Q/civil-cases/` has `status` `aged_out`
 
+### Requirement: Federal agency topic routes have page_path rows
+
+`page_path` SHALL have a `topic` row, with the federal agency row's `entity_kind`, `entity_id`, `state_path`, `state_code` and `lastmod`, for each `/federal/{slug}/` route `personnel/`, `reports/` and `civil-cases/` whose list has a row: reached `personnel`, `reviews` or `civil_cases` linked through `agency_personnel` to the agency's offices. Its `status` SHALL be `published` when the federal agency is `published` and a listed row is reached with `published` true.
+
+#### Scenario: Federal agency with personnel only
+
+- **WHEN** a federal agency's offices have personnel and no linked review or civil case
+- **THEN** it has a `published` `personnel/` row and no `reports/` or `civil-cases/` row
+
+### Requirement: The federal agency personnel total counts each person once
+
+`site_federal_agency_count` and `site_federal_agency_page` SHALL have `personnel_count`, the distinct `personnel` with an `agency_personnel` row at any office of the federal agency, as `site_agency_count.personnel_count` counts them for one agency. `site_topic_page` SHALL hold the `published` federal agency topic rows with `scope_kind` `federal_agency` and that page's count for the topic.
+
+#### Scenario: Person at two offices
+
+- **WHEN** a person has `agency_personnel` rows at two offices of one federal agency
+- **THEN** `personnel_count` counts the person once
+
 ### Requirement: The personnel listing and state counts hold current people at reached agencies
 
 `site_personnel_listing` SHALL list each person in `reached_record` with `published` true who has a `Current` `agency_personnel` row at an agency in `reached_record` with `published` true. `site_personnel_state_count` SHALL count such a person in each state where one of those `Current` rows' agency is located, so a person with `Current` rows in two states counts in both.
