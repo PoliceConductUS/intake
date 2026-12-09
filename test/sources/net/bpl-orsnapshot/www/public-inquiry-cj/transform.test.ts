@@ -387,6 +387,7 @@ describe("Oregon transform", () => {
         end_date: "2022-05-01",
         title: "Police Off",
         reported_employment: null,
+        license_id: "13177|Police Officer Supervisory",
       },
     });
     expect(accounting(result, "employment pages")).toEqual({
@@ -458,6 +459,7 @@ describe("Oregon transform", () => {
         end_date: null,
         title: "Sergeant",
         reported_employment: "not_employed",
+        license_id: "13177|Police Officer Supervisory",
       },
     });
     expect(accounting(result, "employment pages")).toMatchObject({
@@ -899,6 +901,78 @@ describe("Oregon transform", () => {
     expect(Object.keys(get("AuthorityLicenses"))).toHaveLength(4);
     expect(Object.keys(get("LicenseActions"))).toHaveLength(4);
     expect(await f.run()).toEqual(result);
+  });
+  describe("links each employment to one license", () => {
+    const certificateRow = (
+      certificate: string,
+      level: string,
+      awarded: string,
+    ) =>
+      `<tr class="row"><td align="center">8/1/2026</td><td align="left">${certificate}</td><td align="center">${level}</td><td align="center">Active</td><td align="center">${awarded}</td><td align="center">&nbsp;</td><td align="center">&nbsp;</td></tr>`;
+    const editCertificates = async (
+      dir: string,
+      edit: (html: string) => string,
+    ) => {
+      const path = join(dir, "officer-13177-certificates-1.html");
+      await writeFile(path, edit(await readFile(path, "utf8")));
+    };
+    const licenseIds = (result: Result) =>
+      Object.fromEntries(
+        Object.entries(
+          result.artifacts.find((a) => a.kind === "AgencyPersonnel")!.records,
+        ).map(([key, record]) => [
+          key,
+          (record.spec as { license_id: string | null }).license_id,
+        ]),
+      );
+    it("picks the newest certificate awarded by the end date, and null when none was awarded by then", async () => {
+      const f = await fixture();
+      await editCertificates(f.dir, (html) =>
+        html.replace(
+          "</table>",
+          certificateRow("Instructor", "Basic", "3/1/2023") + "</table>",
+        ),
+      );
+      expect(licenseIds(await f.run())).toEqual({
+        "13177|ASH|1979-06-02": null,
+        "13177|ASH|1980-03-04": null,
+        "13177|ASH|1980-06-03": "13177|Police Officer Supervisory",
+      });
+    });
+    it("gives an open employment the newest certificate with an award date", async () => {
+      const f = await fixture();
+      await addEmployment(
+        f.dir,
+        [employmentRow("1/1/2022", "Hired", "Police Off")],
+        "top",
+      );
+      await editCertificates(f.dir, (html) =>
+        html.replace(
+          "</table>",
+          certificateRow("Instructor", "Basic", "3/1/2023") +
+            certificateRow("Instructor", "Advanced", "&nbsp;") +
+            "</table>",
+        ),
+      );
+      expect(licenseIds(await f.run())).toMatchObject({
+        "13177|ASH|1980-06-03": "13177|Police Officer Supervisory",
+        "13177|ASH|2022-01-01": "13177|Instructor Basic",
+      });
+    });
+    it("picks the certificate listed last on a same-day award", async () => {
+      const f = await fixture();
+      await editCertificates(f.dir, (html) => {
+        const rows = html.match(/<tr class="row(?:Alt)?">[\s\S]*?<\/tr>/g)!;
+        const supervisory = rows.find((row) => row.includes("Supervisory"))!;
+        return html
+          .replace(supervisory, "")
+          .replace(rows[0]!, supervisory + rows[0]!)
+          .replace("8/24/1981", "6/1/2005");
+      });
+      expect(licenseIds(await f.run())).toMatchObject({
+        "13177|ASH|1980-06-03": "13177|Police Officer Basic",
+      });
+    });
   });
   it("retains scheduled hires and their Required certificate rows before the hire date", async () => {
     const f = await fixture();

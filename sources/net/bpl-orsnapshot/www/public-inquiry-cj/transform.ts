@@ -90,6 +90,21 @@ function person(name: string) {
     suffix,
   };
 }
+// DPSST lists certificates per officer, not per employment. Each employment
+// links to the officer's newest certificate awarded on or before its end date;
+// an open employment takes the newest award of all. On a same-day award, the
+// certificate listed last in the certificate table wins. No award by then: null.
+type Award = { date: string; license: string };
+function licenseAt(awards: Award[], endDate: string | null): string | null {
+  let pick: Award | null = null;
+  for (const award of awards)
+    if (
+      (endDate === null || award.date <= endDate) &&
+      (!pick || award.date >= pick.date)
+    )
+      pick = award;
+  return pick?.license ?? null;
+}
 
 export const transform: SourceTransform = async ({ paths, logger }) => {
   const manifests = paths.filter((p) => basename(p) === "manifest.json");
@@ -360,26 +375,9 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
         );
       }
     }
-    for (const episode of episodes.assignments)
-      put(
-        assignments,
-        `${officer.id}|${episode.agencyId}|${episode.startDate}`,
-        {
-          agency_id: episode.agencyId,
-          personnel_id: officer.id,
-          start_date: episode.startDate,
-          end_date: episode.endDate,
-          title: episode.title,
-          reported_employment:
-            episode.endDate !== null
-              ? null
-              : episode.active
-                ? "employed"
-                : "not_employed",
-        },
-      );
     const holdings = new Map<string, Certificate[]>();
     const seenCertificates = new Set<string>();
+    const awards: Award[] = [];
     for (const { certificate: c, at } of certificates) {
       certificateRows.read++;
       const content = JSON.stringify(c);
@@ -405,7 +403,31 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
       const group = holdings.get(type) ?? [];
       group.push(c);
       holdings.set(type, group);
+      if (c.certificateDate)
+        awards.push({
+          date: sourceDate(c.certificateDate),
+          license: `${officer.id}|${type}`,
+        });
     }
+    for (const episode of episodes.assignments)
+      put(
+        assignments,
+        `${officer.id}|${episode.agencyId}|${episode.startDate}`,
+        {
+          agency_id: episode.agencyId,
+          personnel_id: officer.id,
+          start_date: episode.startDate,
+          end_date: episode.endDate,
+          title: episode.title,
+          reported_employment:
+            episode.endDate !== null
+              ? null
+              : episode.active
+                ? "employed"
+                : "not_employed",
+          license_id: licenseAt(awards, episode.endDate),
+        },
+      );
     for (const [type, rows] of holdings) {
       const authorityKey = `dpsst|${type}`,
         holdingKey = `${officer.id}|${type}`;

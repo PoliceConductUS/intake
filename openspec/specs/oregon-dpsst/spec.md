@@ -81,6 +81,30 @@ fields. Certification status SHALL NOT substitute for employment status.
 - **THEN** emit the holding and the dated revocation without inferring employment
   termination or an allegation.
 
+### Requirement: Link each employment to one license
+
+Each AgencyPersonnel record SHALL set `license_id` to the officer's holding
+whose certificate has the newest award date on or before the employment's end
+date, or the newest award date of all when the employment has no end date.
+Certificate type SHALL NOT restrict the pick.
+
+#### Scenario: Employment ends before any award
+
+- **WHEN** no certificate with an award date was awarded by the employment's
+  end date
+- **THEN** its `license_id` is null
+
+#### Scenario: Same-day award
+
+- **WHEN** two certificates have the newest award date
+- **THEN** the one listed last in the source certificate table wins
+
+#### Scenario: Open employment
+
+- **WHEN** an employment has no end date
+- **THEN** its `license_id` is the holding of the certificate with the newest
+  award date
+
 ### Requirement: Use the shared intake boundary
 
 The source SHALL keep network and filesystem acquisition separate from deterministic

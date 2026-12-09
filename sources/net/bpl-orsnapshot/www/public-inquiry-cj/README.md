@@ -50,6 +50,13 @@ five years and is updated nightly.
   inspectable in the raw pages.
 - Certificate type and level identify a license type. Source status dates produce
   license actions; certification status is separate from employment status.
+- DPSST lists certificates per officer, not per employment. Each
+  AgencyPersonnel record links (`license_id`) to the officer's certificate with
+  the newest award date on or before the employment's end date; an employment
+  with no end date takes the newest award date of all. On a same-day award, the
+  certificate listed last in the certificate table wins. Certificate type does
+  not restrict the pick. No certificate awarded by then, or none with an award
+  date: `license_id` is null.
 - Expiration and probation dates remain in raw evidence because existing license
   fields cannot represent them. No schema fields or dates are fabricated.
 - Agency addresses and contacts remain source data; shared intake validation,
