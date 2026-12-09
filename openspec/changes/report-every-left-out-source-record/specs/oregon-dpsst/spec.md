@@ -10,10 +10,6 @@
 The transform SHALL emit existing import kinds only. DPSST numbers identify people,
 agency codes identify agencies, and person plus agency plus actual hire date identify
 employment episodes. Rank changes SHALL NOT create another employment episode.
-A Hired or Transfered event opens an employment period. Provisionally, an Active event opens a period when none is open and otherwise updates the title without changing the start date. Explicit separation events close the period.
-Events such as leave, promotion and reclassification SHALL NOT fabricate hire dates.
-Ambiguous duplicate hires and contradictory dates SHALL be reported rather than
-resolved using guessed dates. An employment action the source does not map, in a row at an agency the transform builds, SHALL stop the transform, naming the page file, the row and the action; a row at an agency the transform leaves out is counted as reported under that agency's finding. Incomplete episodes remain in raw evidence.
 
 #### Scenario: Rehire
 
@@ -26,10 +22,21 @@ resolved using guessed dates. An employment action the source does not map, in a
 - **THEN** preserve the AgencyPersonnel identity and do not treat that event
   date as a hire or separation date.
 
+### Requirement: Unclear Oregon employment is reported, not guessed
+
+Ambiguous duplicate hires and contradictory dates SHALL be reported rather than
+resolved using guessed dates. An employment action the source does not map, in a row at an agency the transform builds, SHALL stop the transform, naming the page file, the row and the action; a row at an agency the transform leaves out is counted as reported under that agency's finding. Incomplete episodes remain in raw evidence.
+
 #### Scenario: An action the source does not map
 
 - **WHEN** an employment row at an agency the transform builds has an action that is not in the source's action map
 - **THEN** the transform exits non-zero naming the page file, the row and the action
+
+#### Scenario: Contradictory employment dates
+
+- **WHEN** an employment episode's dates contradict each other
+- **THEN** the transform reports it rather than resolving it with a guessed date
+- **AND** the episode's rows remain in raw evidence
 
 ### Requirement: Use the shared intake boundary
 

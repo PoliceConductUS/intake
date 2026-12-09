@@ -78,11 +78,11 @@ currently Active; an inactive affiliation with no known end is reported unresolv
 Ambiguous duplicate hires, contradictory dates or unknown actions SHALL be reported
 rather than resolved using guessed dates. Incomplete episodes remain in raw evidence.
 
-#### Scenario: Inactive affiliation with no known end
+#### Scenario: Contradictory employment dates
 
-- **WHEN** an affiliation is not currently Active and has no explicit separation
-- **THEN** its episode is reported unresolved, not published as open
-- **AND** its raw evidence remains
+- **WHEN** an employment episode's dates contradict each other
+- **THEN** the transform reports it rather than resolving it with a guessed date
+- **AND** the episode's rows remain in raw evidence
 
 ### Requirement: Preserve certification meaning
 

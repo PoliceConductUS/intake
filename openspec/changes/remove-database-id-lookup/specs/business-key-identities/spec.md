@@ -5,11 +5,8 @@
 The shared identity resolver SHALL persist IDs in the existing source-name
 ledger under intake-owned names made from the record's unique columns. It SHALL
 consult that durable mapping and, when the mapping has no entry, mint a new ID.
-It SHALL NOT query the database to find an ID. Records with the same unique
-columns SHALL converge independently of source namespace or source-local name.
-Newly minted IDs SHALL be persisted before returning; failed persistence SHALL
-fail resolution. Historical corrections SHALL be workspace mapping data, never
-per-record code or direct database writes.
+It SHALL NOT query the database to find an ID. Newly minted IDs SHALL be persisted
+before returning; failed persistence SHALL fail resolution.
 
 #### Scenario: A new entity is resolved again after reset
 
@@ -24,6 +21,12 @@ per-record code or direct database writes.
 - **AND** the database holds a row with the same unique columns
 - **THEN** resolution mints a new ID without reading that row
 - **AND** writing the record fails on the unique constraint
+
+### Requirement: Business-key identities converge across sources
+
+Records with the same unique columns SHALL converge independently of source
+namespace or source-local name. Historical corrections SHALL be workspace mapping
+data, never per-record code or direct database writes.
 
 #### Scenario: Multiple source variants identify one business key
 

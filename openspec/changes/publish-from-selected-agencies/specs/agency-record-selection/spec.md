@@ -91,3 +91,57 @@ The TCOLE source SHALL validate agency candidates against the canonical Agency s
 **Reason**: `InitialAgencyRoots` is deleted; every valid record is imported, and redirects come from the diff between builds.
 
 **Migration**: None; delete `InitialAgencyRoots` envelopes, loaders, CLI options and tests.
+
+### Requirement: Selected agencies include all their assignments
+
+**Reason**: Split from "Open assignments and civil cases determine agency roots"; removed with it, for the same reason.
+
+**Migration**: As for "Open assignments and civil cases determine agency roots".
+
+### Requirement: Roots cover the graph before and after incoming records
+
+**Reason**: Split from "Open assignments and civil cases determine agency roots"; removed with it, for the same reason.
+
+**Migration**: As for "Open assignments and civil cases determine agency roots".
+
+### Requirement: Traversal does not cross shared records
+
+**Reason**: Split from "Shared directed inclusion graph"; removed with it, for the same reason.
+
+**Migration**: As for "Shared directed inclusion graph".
+
+### Requirement: Federal organizations include their offices
+
+**Reason**: Split from "Reference data remains independent"; removed with it, for the same reason.
+
+**Migration**: As for "Reference data remains independent".
+
+### Requirement: Initial-root eligibility is decided once per run
+
+**Reason**: Split from "Initial agency roots for an empty database"; removed with it, for the same reason.
+
+**Migration**: As for "Initial agency roots for an empty database".
+
+### Requirement: Initial roots reconcile production agency membership
+
+**Reason**: Split from "Initial agency roots for an empty database"; removed with it, for the same reason.
+
+**Migration**: As for "Initial agency roots for an empty database".
+
+### Requirement: Production reconciliation does not filter or guess
+
+**Reason**: Split from "Initial agency roots for an empty database"; removed with it, for the same reason.
+
+**Migration**: As for "Initial agency roots for an empty database".
+
+### Requirement: Initial roots use shared traversal and validation
+
+**Reason**: Split from "Initial agency roots for an empty database"; removed with it, for the same reason.
+
+**Migration**: As for "Initial agency roots for an empty database".
+
+### Requirement: Selection preserves evidence and never deletes
+
+**Reason**: Split from "Preserve evidence and identity". Import no longer selects, so this change drops its selection and exclusion sentences, and "Preserve evidence and identity" carries the one sentence it keeps.
+
+**Migration**: Use "Preserve evidence and identity".

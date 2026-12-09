@@ -5,13 +5,6 @@
 The transform SHALL emit existing import kinds only. DPSST numbers identify people,
 agency codes identify agencies, and person plus agency plus actual hire date identify
 employment episodes. Rank changes SHALL NOT create another employment episode.
-A Hired or Transfered event opens an employment period. Provisionally, an Active event opens a period when none is open and otherwise updates the title without changing the start date. Explicit separation events close the period.
-Events such as leave, promotion and reclassification SHALL NOT fabricate hire dates.
-An episode without an explicit separation SHALL be emitted with no end date whatever
-the affiliation's `active`, with `reported_employment` `employed` when the affiliation
-is active and `not_employed` when it is inactive. Ambiguous and untitled periods,
-contradictory dates and unknown actions SHALL be reported
-rather than resolved using guessed dates. Incomplete episodes remain in raw evidence.
 
 #### Scenario: Rehire
 
@@ -24,6 +17,14 @@ rather than resolved using guessed dates. Incomplete episodes remain in raw evid
 - **THEN** preserve the AgencyPersonnel identity and do not treat that event
   date as a hire or separation date.
 
+### Requirement: Unclear Oregon employment is reported, not guessed
+
+An episode without an explicit separation SHALL be emitted with no end date whatever
+the affiliation's `active`, with `reported_employment` `employed` when the affiliation
+is active and `not_employed` when it is inactive. Ambiguous and untitled periods,
+contradictory dates and unknown actions SHALL be reported
+rather than resolved using guessed dates. Incomplete episodes remain in raw evidence.
+
 #### Scenario: Inactive affiliation with no separation
 
 - **WHEN** an officer's episode has no separation event and the affiliation is Inactive
@@ -33,6 +34,12 @@ rather than resolved using guessed dates. Incomplete episodes remain in raw evid
 
 - **WHEN** an officer's episode has no separation event and the affiliation is Active
 - **THEN** the transform emits the AgencyPersonnel row with no end date and `reported_employment` `employed`
+
+#### Scenario: Contradictory employment dates
+
+- **WHEN** an employment episode's dates contradict each other
+- **THEN** the transform reports it rather than resolving it with a guessed date
+- **AND** the episode's rows remain in raw evidence
 
 ### Requirement: AgencyPersonnel represents active service
 
