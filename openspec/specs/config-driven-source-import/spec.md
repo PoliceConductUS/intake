@@ -52,9 +52,7 @@ A source's config MUST be a `config.ts` module under `sources/<source-id>/` that
 a deterministic `run` function. `run` MUST read the CLI-provided paths and **return** an
 `Artifacts` manifest describing the records it generated; it MUST NOT emit through an
 injected callback, perform the import, assign canonical ids, or write to the database.
-`run` MUST be deterministic for its inputs: the same input bytes MUST produce the same
-returned manifest, with no dependence on network access, wall-clock time, or randomness.
-The module MUST also export a valid `produces` declaration as specified by derive-source-run-order. The runtime MUST fail before running when the module does not export `run` or a valid `produces` declaration.
+The runtime MUST fail before running when the module does not export `run`.
 
 #### Scenario: run returns a manifest the runtime imports
 
@@ -67,10 +65,19 @@ The module MUST also export a valid `produces` declaration as specified by deriv
 - **WHEN** `sources/<source-id>/config.ts` does not export `run`
 - **THEN** intake fails before parsing any path or writing any database rows
 
+### Requirement: Source modules are deterministic
+
+`run` MUST be deterministic for its inputs: the same input bytes MUST produce the same
+returned manifest, with no dependence on network access, wall-clock time, or randomness.
+
 #### Scenario: run is deterministic
 
 - **WHEN** the same input paths are processed twice
 - **THEN** `run` returns the identical manifest both times
+
+### Requirement: Source modules declare what they produce
+
+The module MUST also export a valid `produces` declaration as specified by derive-source-run-order. The runtime MUST fail before running when the module does not export a valid `produces` declaration.
 
 #### Scenario: Missing produces fails early
 
@@ -82,14 +89,8 @@ The module MUST also export a valid `produces` declaration as specified by deriv
 The runtime MUST supply `run`'s dependencies by dependency injection — narrow,
 explicitly-typed parameters wired by the `intake run` command acting as the composition
 root, mirroring how `importArtifacts` receives injected adapters such as `logger` and
-`clientFactory`. The runtime MUST NOT hand `run` a service-locator or broad context
-object, and MUST NOT hand it any intake-owned database, canonical-id, mapping, or mutation
-handle. The runtime MUST inject only the capabilities a module uses (for AZ POST, a
-deterministic xlsx parse capability). When a module needs per-run evidence/output space or
-reusable cache, the runtime MUST inject a per-run workspace path and a persistent state
-path consistent with the current `Command` envelope's `path` and `statePath` grants. The
-exact injected set is deferred design work; this requirement fixes the injection style,
-not the full surface.
+`clientFactory`. The exact injected set is deferred design work; this requirement fixes
+the injection style, not the full surface.
 
 #### Scenario: run receives narrow injected dependencies
 
@@ -97,11 +98,24 @@ not the full surface.
 - **THEN** `run` receives the CLI paths and the narrow capabilities it needs as explicit
   parameters, not a shared context object it reaches through
 
+### Requirement: Source modules receive no intake-owned state
+
+The runtime MUST NOT hand `run` a service-locator or broad context
+object, and MUST NOT hand it any intake-owned database, canonical-id, mapping, or mutation
+handle.
+
 #### Scenario: Modules are not handed intake-owned state
 
 - **WHEN** the runtime injects dependencies into `run`
 - **THEN** `run` receives no direct database client, `SourceNameToCanonicalId` handle, or
   mutation-planning access; those remain owned by the runtime and the existing pipeline
+
+### Requirement: Source modules receive only the capabilities they use
+
+The runtime MUST inject only the capabilities a module uses (for AZ POST, a
+deterministic xlsx parse capability). When a module needs per-run evidence/output space or
+reusable cache, the runtime MUST inject a per-run workspace path and a persistent state
+path consistent with the current `Command` envelope's `path` and `statePath` grants.
 
 #### Scenario: Injected parse capability is deterministic
 
@@ -225,15 +239,6 @@ Census acquisition SHALL reuse matching selected ZIPs from the current output, p
 
 The CLI SHALL support `data exclude <source> <kind> <source-id> --reason <reason>` using the singular record kind and source-local identity. It SHALL append the entry to `$INTAKE_WORKSPACE/state/<source>/excluded.yaml` through shared exclusion IO, preserving existing entries and comments. The source must exist, the kind must be produced by that source, and the source ID and reason must be nonblank. An already excluded identity SHALL fail with its existing reason instead of overwriting it.
 
-The command SHALL report the saved file and the transform and generate commands needed to use the exclusion. The existing transform exclusion cascade SHALL remove dependent records referencing an excluded record. Excluding an agency does not remove independent Personnel records. Raw inputs, previous artifacts, cache values, and existing database rows SHALL remain unchanged.
-
-#### Scenario: Exclude the Alabama placeholder
-
-- **WHEN** the operator excludes `gov/texas/tcole Agency 515001` with a reason
-- **THEN** the source exclusion list contains that identity and reason
-- **AND** the next transform excludes the agency and dependent assignments while retaining independent personnel
-- **AND** the exclusion remains effective on subsequent transforms and resets
-
 #### Scenario: Invalid or duplicate exclusion
 
 - **WHEN** the source or kind is unknown, the source ID or reason is blank, or that identity is already excluded
@@ -248,6 +253,17 @@ The command SHALL report the saved file and the transform and generate commands 
 - **AND** existing entries, comments, and reasons are preserved when moving the current exclusion list into the workspace
 
 Correction audit files and the manual-place audit list SHALL reside under the workspace `audits/` directory. Manual records themselves remain in the existing manual source state; relocating audit files SHALL NOT modify those records, cached corrections, or pending database mutations.
+
+### Requirement: Saved exclusions take effect on the next transform
+
+`data exclude` SHALL report the saved file and the transform and generate commands needed to use the exclusion. The existing transform exclusion cascade SHALL remove dependent records referencing an excluded record. Excluding an agency does not remove independent Personnel records. Raw inputs, previous artifacts, cache values, and existing database rows SHALL remain unchanged.
+
+#### Scenario: Exclude the Alabama placeholder
+
+- **WHEN** the operator excludes `gov/texas/tcole Agency 515001` with a reason
+- **THEN** the source exclusion list contains that identity and reason
+- **AND** the next transform excludes the agency and dependent assignments while retaining independent personnel
+- **AND** the exclusion remains effective on subsequent transforms and resets
 
 ### Requirement: Applied exclusions are visible during transform
 
@@ -266,31 +282,12 @@ as removed records.
 
 ### Requirement: Manage manual resolved-property values through the CLI
 
-The CLI SHALL provide `cache get` and `cache set` addressed by source namespace, entity kind, source ID, and property. Set SHALL accept declared properties through typed, source-addressed PropertyCorrection IO without requiring or minting a canonical identity, as specified by Conditional source-property corrections. Get SHALL inspect source corrections when present and existing canonical resolved entries when mapped. Set SHALL validate values against the canonical property schema, preserve replacement history, and record source and command provenance.
-
-Manual cache corrections SHALL be made through `cache set`. Source transforms SHALL NOT populate the workspace cache from checked-in files. Clearing a cached property SHALL leave it absent until automatic resolution or an explicit CLI correction supplies it.
-
-#### Scenario: A cleared cache stays empty during transform
-
-- **WHEN** a source transform runs with an empty workspace cache
-- **THEN** files in the source checkout do not populate the resolved-property cache
-- **AND** generation resolves missing values normally or reports the required CLI correction
+The CLI SHALL provide `cache get` and `cache set` addressed by source namespace, entity kind, source ID, and property. Set SHALL accept declared properties through typed, source-addressed PropertyCorrection IO without requiring or minting a canonical identity, as specified by Conditional source-property corrections. Get SHALL inspect source corrections when present and existing canonical resolved entries when mapped.
 
 #### Scenario: Inspect an existing cache
 
 - **WHEN** an operator runs `cache get` for an existing source identity
 - **THEN** the command displays its source correction when present, otherwise its mapped canonical resolved-property entries
-
-#### Scenario: Refuse an unforced overwrite
-
-- **WHEN** an operator runs `cache set` and any cached value already exists
-- **THEN** the command returns a nonzero status, displays existing values as JSON on a new line with two-space indentation, and leaves the cache unchanged
-
-#### Scenario: Force a manual correction
-
-- **WHEN** an operator supplies `--force`
-- **THEN** set replaces the active source correction with the validated correction, retaining previous entries for audit
-- **AND** application follows the conditional/default rules in Conditional source-property corrections rather than unconditional override precedence
 
 #### Scenario: One entries collection for all cached values
 
@@ -298,13 +295,6 @@ Manual cache corrections SHALL be made through `cache set`. Source transforms SH
 - **THEN** all values are stored in required `spec.entries`; `spec.override`, `spec.overrideHistory`, and top-level `spec.value` are rejected
 - **AND** at most one entry has no `inputFingerprint`; that entry is the active override and takes precedence over fingerprinted entries without being rewritten on reads
 - **AND** without an override, only the matching fingerprint is returned
-
-#### Scenario: Replace an override
-
-- **WHEN** a valid forced cache set replaces an existing override
-- **THEN** the previous correction is retained as history and the new correction records its timestamp, source identity and canonical Command ID
-- **AND** any mapped prior canonical manual override is retired so it cannot act as an unconditional fallback
-- **AND** all automatic entries remain intact
 
 #### Scenario: Convert existing cache state
 
@@ -318,6 +308,28 @@ Manual cache corrections SHALL be made through `cache set`. Source transforms SH
 - **THEN** the diagnostic includes a Google Maps search link for the entity name, followed by a Google Maps search link for its full address
 - **AND** each search query is URL-encoded and the existing cache correction instructions remain available
 
+### Requirement: Cache set validates values and keeps history
+
+Set SHALL validate values against the canonical property schema, preserve replacement history, and record source and command provenance.
+
+#### Scenario: Refuse an unforced overwrite
+
+- **WHEN** an operator runs `cache set` and any cached value already exists
+- **THEN** the command returns a nonzero status, displays existing values as JSON on a new line with two-space indentation, and leaves the cache unchanged
+
+#### Scenario: Force a manual correction
+
+- **WHEN** an operator supplies `--force`
+- **THEN** set replaces the active source correction with the validated correction, retaining previous entries for audit
+- **AND** application follows the conditional/default rules in Conditional source-property corrections rather than unconditional override precedence
+
+#### Scenario: Replace an override
+
+- **WHEN** a valid forced cache set replaces an existing override
+- **THEN** the previous correction is retained as history and the new correction records its timestamp, source identity and canonical Command ID
+- **AND** any mapped prior canonical manual override is retired so it cannot act as an unconditional fallback
+- **AND** all automatic entries remain intact
+
 #### Scenario: Invalid identity or value
 
 - **WHEN** the kind, property, or value is invalid
@@ -328,6 +340,16 @@ Manual cache corrections SHALL be made through `cache set`. Source transforms SH
 - **WHEN** an operator supplies a nonnumeric value such as `fred` for latitude or longitude
 - **THEN** the command reports `Value must be a number.` and leaves the cache unchanged
 - **AND** type errors name the expected type from the canonical property schema instead of listing unrelated JSON types
+
+### Requirement: Manual cache corrections come only from cache set
+
+Manual cache corrections SHALL be made through `cache set`. Source transforms SHALL NOT populate the workspace cache from checked-in files. Clearing a cached property SHALL leave it absent until automatic resolution or an explicit CLI correction supplies it.
+
+#### Scenario: A cleared cache stays empty during transform
+
+- **WHEN** a source transform runs with an empty workspace cache
+- **THEN** files in the source checkout do not populate the resolved-property cache
+- **AND** generation resolves missing values normally or reports the required CLI correction
 
 ### Requirement: Load manual communities before agency resolution during reset
 
@@ -345,19 +367,13 @@ Reset SHALL apply manual LocationPath and LocationPathAlias records after Census
 
 ### Requirement: Reset and regenerate the database from sources
 
-`data reset` SHALL reset the database configured by `DATABASE_URL` to the repository's current schema migrations without legacy seed loading, retire the active mutation chain into the reset command's output, and generate and apply a new chain from sources. It SHALL preserve existing acquired inputs, source-name identity mappings, resolved-property state including canonical slugs, and durable manual records. It SHALL process automatic sources in dependency order and process the manual source last. Each source's generated changes SHALL be applied before processing the next source.
+`data reset` SHALL reset the database configured by `DATABASE_URL` to the repository's current schema migrations without legacy seed loading, retire the active mutation chain into the reset command's output, and generate and apply a new chain from sources.
 
 #### Scenario: Rebuild without acquisition
 
 - **WHEN** the operator runs `data reset --no-acquire`
 - **THEN** the command resets the database, retires the old chain, and runs transform, generate, and apply using existing inputs
 - **AND** it does not invoke acquisition or replay retired mutations
-
-#### Scenario: Default reset includes acquisition
-
-- **WHEN** the operator runs `data reset`
-- **THEN** each automatic source runs acquire, transform, generate, and apply in dependency order
-- **AND** existing manual records are transformed, generated, and applied without prompting for new manual input
 
 #### Scenario: Required location cannot be resolved
 
@@ -369,6 +385,16 @@ Reset SHALL apply manual LocationPath and LocationPathAlias records after Census
 
 - **WHEN** resetting the configured database fails
 - **THEN** the existing mutation chain remains in its original location and source processing does not begin
+
+### Requirement: Reset keeps inputs and identities and runs sources in order
+
+`data reset` SHALL preserve existing acquired inputs, source-name identity mappings, resolved-property state including canonical slugs, and durable manual records. It SHALL process automatic sources in dependency order and process the manual source last. Each source's generated changes SHALL be applied before processing the next source.
+
+#### Scenario: Default reset includes acquisition
+
+- **WHEN** the operator runs `data reset`
+- **THEN** each automatic source runs acquire, transform, generate, and apply in dependency order
+- **AND** existing manual records are transformed, generated, and applied without prompting for new manual input
 
 #### Scenario: Repeat a rebuild
 

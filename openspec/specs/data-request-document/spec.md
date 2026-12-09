@@ -8,12 +8,16 @@ Define the public-records data request document the Institute sends to agencies:
 
 ### Requirement: Request raw records and histories
 
-The generated document SHALL omit the derived ArrestProfile record type and include a linked raw source-data model covering CAD calls, units and employees, incidents, stops, searches, citations, arrests, jail admissions and custody episodes, housing, holds, bond, transfers, release, grievances, services, in-custody deaths, use of force, charges, prosecution, court cases, and dated status/outcome history. It SHALL include event demographics and employee badge, title, salary, complaint, commendation, discipline, education, field-training, supervisor, and organization history, beats and historical boundaries, shifts, timesheets, and overtime authorization and earnings, historical GIS shapes, task forces and membership, funding/grants/budgets, expenses/contracts/payments, assets, and a complete maintained-system/table/field catalog.
+The generated document SHALL omit the derived ArrestProfile record type and include a linked raw source-data model covering CAD calls, units and employees, incidents, stops, searches, citations, arrests, jail admissions and custody episodes, housing, holds, bond, transfers, release, grievances, services, in-custody deaths, use of force, charges, prosecution, court cases, and dated status/outcome history.
 
 #### Scenario: Regenerate the provider document
 
 - **WHEN** the generator runs against a schema containing arrest_profile
 - **THEN** the output omits ArrestProfile, retains supported provider record definitions, and includes the raw request model with row meanings, field types, source identifiers, link tables, history dates, and delivery conventions
+
+### Requirement: Request personnel, organization, and system records
+
+The generated document SHALL include event demographics and employee badge, title, salary, complaint, commendation, discipline, education, field-training, supervisor, and organization history, beats and historical boundaries, shifts, timesheets, and overtime authorization and earnings, historical GIS shapes, task forces and membership, funding/grants/budgets, expenses/contracts/payments, assets, and a complete maintained-system/table/field catalog.
 
 #### Scenario: Accept a native system export
 
@@ -31,7 +35,16 @@ The document SHALL distinguish source-data requests from currently supported dat
 
 ### Requirement: Standard request and redaction disclosure
 
-The generated document SHALL provide reusable request text for the maintained data model/catalog and publicly releasable source records covering the preceding five years for the initial request and any records added or changed since the last request for subsequent requests, including changes to older records. It SHALL describe a response-scoped `<redacted:reason-id>` convention, unpadded generated reason IDs such as R1 and R2, a separate reason dictionary preserving custodian explanations and cited authority, and a log for native-format, partial, record, file, attachment, or geometry withholding. The convention SHALL distinguish withholding from unknown or unavailable values without claiming any particular exemption is valid.
+The generated document SHALL provide reusable request text for the maintained data model/catalog and publicly releasable source records covering the preceding five years for the initial request and any records added or changed since the last request for subsequent requests, including changes to older records.
+
+#### Scenario: A later request follows an earlier one
+
+- **WHEN** an agency receives a subsequent request
+- **THEN** the reusable request text asks for records added or changed since the last request, including changes to older records
+
+### Requirement: Redaction convention
+
+The generated document SHALL describe a response-scoped `<redacted:reason-id>` convention, unpadded generated reason IDs such as R1 and R2, a separate reason dictionary preserving custodian explanations and cited authority, and a log for native-format, partial, record, file, attachment, or geometry withholding. The convention SHALL distinguish withholding from unknown or unavailable values without claiming any particular exemption is valid.
 
 #### Scenario: A custodian withholds a field or file
 
@@ -40,12 +53,22 @@ The generated document SHALL provide reusable request text for the maintained da
 
 ### Requirement: IACP checklist and tailored request option
 
-The introduction and reusable request SHALL use native electronic exports as the default and explicitly accept NIBRS and N-DEx-compatible exports. An IACP/IJIS Version IV data-category checklist with chapter references SHALL appear near the top before technical formatting instructions; supplemental requested categories SHALL remain distinguishable from the IACP checklist. IACP SHALL NOT be described as a universal export schema. They SHALL invite the agency to respond with its full data model when a tailored specification would make production easier or less expensive and state that we will submit a new request following the native format as closely as possible.
+The introduction and reusable request SHALL use native electronic exports as the default and explicitly accept NIBRS and N-DEx-compatible exports. They SHALL invite the agency to respond with its full data model when a tailored specification would make production easier or less expensive and state that we will submit a new request following the native format as closely as possible.
 
 #### Scenario: Agency prefers a tailored request
 
 - **WHEN** an agency chooses to supply its complete model first
 - **THEN** the document describes the tables, fields, definitions, relationships, and export-format information needed to prepare the new request
+
+### Requirement: IACP data-category checklist
+
+An IACP/IJIS Version IV data-category checklist with chapter references SHALL appear near the top before technical formatting instructions; supplemental requested categories SHALL remain distinguishable from the IACP checklist. IACP SHALL NOT be described as a universal export schema.
+
+#### Scenario: Reading the checklist
+
+- **WHEN** the document is generated
+- **THEN** the IACP/IJIS Version IV checklist with chapter references appears before the technical formatting instructions
+- **AND** supplemental categories are distinguishable from it and IACP is not described as a universal export schema
 
 ### Requirement: Quarterly updates and publication partnership
 
@@ -58,7 +81,17 @@ The introduction and reusable request SHALL ask for quarterly exports of records
 
 ### Requirement: Optional simplified format and explicit availability
 
-The document SHALL be titled Public Data Request, begin with the Standard public-data request immediately after the document title, followed by the IACP checklist and coverage guidance before technical format examples, and place the schema-derived Simplified Export Format at the end as an optional appendix for agencies without another export format. It SHALL request explicit dataset and field availability, distinguish no matching records or data not maintained from withholding, and permit header-only CSVs with an availability entry or an explicit entry without a file when columns are unknown. Missing files and blank cells SHALL NOT establish absence or redaction.
+The document SHALL be titled Public Data Request, begin with the Standard public-data request immediately after the document title, followed by the IACP checklist and coverage guidance before technical format examples, and place the schema-derived Simplified Export Format at the end as an optional appendix for agencies without another export format.
+
+#### Scenario: Document order
+
+- **WHEN** the document is generated
+- **THEN** it is titled Public Data Request and opens with the Standard public-data request, then the IACP checklist and coverage guidance
+- **AND** the Simplified Export Format is the last section, as an optional appendix
+
+### Requirement: Explicit dataset and field availability
+
+The document SHALL request explicit dataset and field availability, distinguish no matching records or data not maintained from withholding, and permit header-only CSVs with an availability entry or an explicit entry without a file when columns are unknown. Missing files and blank cells SHALL NOT establish absence or redaction.
 
 #### Scenario: Agency does not hold a requested dataset
 
@@ -67,7 +100,17 @@ The document SHALL be titled Public Data Request, begin with the Standard public
 
 ### Requirement: Lawful release and prompt redacted production
 
-The opening request SHALL seek only information lawfully releasable to the public under applicable law. It SHALL expressly authorize documented redaction or omission of protected portions and portions for which the agency would otherwise seek an Attorney General decision or other legal ruling, excluding those portions from the current request so the remaining data can be produced promptly without a ruling where permitted by law. It SHALL state a preference for a prompt redacted export and a separate later request for any omitted material the requester decides it needs.
+The opening request SHALL seek only information lawfully releasable to the public under applicable law. It SHALL state a preference for a prompt redacted export and a separate later request for any omitted material the requester decides it needs.
+
+#### Scenario: The opening request
+
+- **WHEN** the document is generated
+- **THEN** the opening request seeks only information lawfully releasable to the public
+- **AND** it prefers a prompt redacted export, with any omitted material left to a separate later request
+
+### Requirement: Redaction instead of a legal ruling
+
+The opening request SHALL expressly authorize documented redaction or omission of protected portions and portions for which the agency would otherwise seek an Attorney General decision or other legal ruling, excluding those portions from the current request so the remaining data can be produced promptly without a ruling where permitted by law.
 
 #### Scenario: Some data would require a legal ruling
 
@@ -89,10 +132,7 @@ The standard request, supplemental checklist, and raw request model SHALL
 explicitly request civil asset forfeiture records; killings of animals,
 including dogs, by law-enforcement personnel; and sexual-assault kit inventory,
 tracking, custody, submission, processing, testing, status history, and
-disposition records. The model SHALL retain links to maintained source incident,
-case, personnel, evidence, laboratory, and financial records where applicable.
-These categories SHALL remain requests for maintained, publicly releasable
-source data, not assertions of universal availability or canonical import support.
+disposition records.
 
 #### Scenario: Generate the expanded request
 
@@ -100,6 +140,19 @@ source data, not assertions of universal availability or canonical import suppor
 - **THEN** all three categories appear in the standard request and supplemental
   checklist, with corresponding detail in the raw model and unchanged no-cost
   and redaction terms
+
+### Requirement: Linked records for forfeiture, animal killings, and sexual-assault kits
+
+The model SHALL retain links to maintained source incident,
+case, personnel, evidence, laboratory, and financial records where applicable.
+These categories SHALL remain requests for maintained, publicly releasable
+source data, not assertions of universal availability or canonical import support.
+
+#### Scenario: Links for the expanded categories
+
+- **WHEN** the raw request model describes forfeiture, animal-killing, or sexual-assault kit records
+- **THEN** it links them to the maintained incident, case, personnel, evidence, laboratory, and financial records where applicable
+- **AND** it requests them as maintained, publicly releasable data without asserting they are universally available or imported
 
 ### Requirement: Simplified format omits what the Institute controls
 
@@ -109,9 +162,7 @@ SHALL NOT list a field that only the Institute fills in:
 `created_by`,
 `data_source_values`, `normalized_url`, `source_exclusions`,
 `source_namespaces`, or `updated_by`. It SHALL NOT list the
-`AgencyArrestProfile`, `DataAnnotation`, or `PersonnelPhoto` record type. The
-committed document MUST equal the output of its generator for the current
-migrated schema.
+`AgencyArrestProfile`, `DataAnnotation`, or `PersonnelPhoto` record type.
 
 #### Scenario: A table carries Institute-controlled columns
 
@@ -123,6 +174,11 @@ migrated schema.
 
 - **WHEN** the document is generated for a schema containing `agency_arrest_profile`, `data_annotation`, and `personnel_photo`
 - **THEN** the document has no `AgencyArrestProfile`, `DataAnnotation`, or `PersonnelPhoto` section
+
+### Requirement: The committed request document matches its generator
+
+The committed document MUST equal the output of its generator for the current
+migrated schema.
 
 #### Scenario: The committed document is compared with its generator
 

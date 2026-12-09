@@ -66,17 +66,21 @@ properties through the shared resolver registry: names and name parts, titles,
 addresses and cities, display names, abbreviations, source names, phone numbers,
 status labels, courts, and action labels. Normalize surrounding and repeated
 whitespace while preserving casing unless the field already has a casing resolver.
-Absent values and explicit nulls SHALL remain distinct. Free-form narrative,
-URLs, slugs, source identifiers, reference IDs, and JSON payloads SHALL NOT be
-normalized by this resolver. No cache policy marker or global invalidation is
-introduced. Source-generated text key components use the same pure function
-before identity lookup.
+Source-generated text
+key components use the same pure function before identity lookup.
 
 #### Scenario: The same field normalizes across sources
 
 - **WHEN** MN POST or TCOLE emits an assignment title with surrounding or repeated spaces
 - **THEN** the shared field resolver returns a trimmed single-space title
 - **AND** the original source value remains inspectable
+
+### Requirement: Whitespace resolution leaves other values alone
+
+Absent values and explicit nulls SHALL remain distinct. Free-form narrative,
+URLs, slugs, source identifiers, reference IDs, and JSON payloads SHALL NOT be
+normalized by this resolver.
+No cache policy marker or global invalidation is introduced.
 
 #### Scenario: Narrative and identity values retain their meaning
 

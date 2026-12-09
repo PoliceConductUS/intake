@@ -907,7 +907,7 @@ The slug correction SHALL match reference and current records by exact canonical
 
 ### Requirement: Conditional source-property corrections
 
-The cache CLI SHALL accept every declared entity property and an optional `--from` value. A conditional correction SHALL apply only when the typed input equals that value; without it a correction SHALL fill absent/null values, not empty strings. Source-addressed corrections SHALL survive resets without requiring an existing canonical mapping. Unknown properties and invalid values SHALL fail. Replacement SHALL require `--force`, retain previous entries, and record command ID and timestamp. Existing resolved caches SHALL remain available.
+The cache CLI SHALL accept every declared entity property and an optional `--from` value. A conditional correction SHALL apply only when the typed input equals that value; without it a correction SHALL fill absent/null values, not empty strings. Source-addressed corrections SHALL survive resets without requiring an existing canonical mapping.
 
 #### Scenario: Correct a present source value
 
@@ -921,6 +921,16 @@ The cache CLI SHALL accept every declared entity property and an optional `--fro
 - **WHEN** an input property is absent or null and a default correction exists
 - **THEN** the supplied value is used
 - **AND** a present value, including an empty string, is not replaced
+
+### Requirement: Source-property correction entries are validated and kept
+
+Unknown properties and invalid values SHALL fail. Replacement SHALL require `--force`, retain previous entries, and record command ID and timestamp. Existing resolved caches SHALL remain available.
+
+#### Scenario: Replace a source-property correction
+
+- **WHEN** a correction is written for an unknown property, with an invalid value, or over an existing entry without `--force`
+- **THEN** the command fails
+- **AND** a replacement with `--force` retains the previous entry and records the command ID and timestamp
 
 ### Requirement: Distinct Census place identities and boundaries
 
@@ -1001,7 +1011,7 @@ Every agency location path resolver MUST return only an ID referencing an existi
 
 ### Requirement: Invalid source contact values are omitted visibly
 
-Intake SHALL apply manual cached corrections before validating phone numbers, email addresses and all URL fields, including evidence and link URLs for every source. All-zero phone numbers and clearly malformed contact values SHALL be omitted and logged as source data defects, identifying source namespace, record kind, source key, field, original value and reason. Invalid optional contacts SHALL NOT exclude the agency or other owning record. A record with an invalid required typed value SHALL emit no mutation; dependent records SHALL also be omitted with a source-defect log rather than written with missing references. Raw source artifacts SHALL remain intact, and these omissions SHALL NOT create persistent exclusions. Corrected valid source values SHALL be accepted on later runs.
+Intake SHALL apply manual cached corrections before validating phone numbers, email addresses and all URL fields, including evidence and link URLs for every source. All-zero phone numbers and clearly malformed contact values SHALL be omitted and logged as source data defects, identifying source namespace, record kind, source key, field, original value and reason. Invalid optional contacts SHALL NOT exclude the agency or other owning record.
 
 #### Scenario: Corrected zero phone
 
@@ -1018,6 +1028,10 @@ Intake SHALL apply manual cached corrections before validating phone numbers, em
 - **WHEN** an optional email or URL field is clearly malformed
 - **THEN** generation logs the defect and omits that property while retaining its owner
 
+### Requirement: Invalid required source values omit the record and its dependents
+
+A record with an invalid required typed value SHALL emit no mutation; dependent records SHALL also be omitted with a source-defect log rather than written with missing references. Raw source artifacts SHALL remain intact, and these omissions SHALL NOT create persistent exclusions. Corrected valid source values SHALL be accepted on later runs.
+
 #### Scenario: Invalid evidence URL
 
 - **WHEN** a source supplies a malformed required evidence or link URL
@@ -1025,18 +1039,13 @@ Intake SHALL apply manual cached corrections before validating phone numbers, em
 
 ### Requirement: Census local jurisdictions are website places
 
-The Census namespace SHALL import PLACE features, legal and nonfunctioning local county subdivisions, unorganized territories (Z3), and consolidated cities within the existing 50 states and District of Columbia coverage. It SHALL exclude statistical subdivisions (S2, S3, Z5), and undefined areas (Z9). C2/C5/C7/T5/Z7 representations already covered by PLACE polygons SHALL not create duplicates. Classification MUST use Census CLASSFP and boundary data, not guessed names. Unknown subdivision class codes MUST fail visibly.
+The Census namespace SHALL import PLACE features, legal and nonfunctioning local county subdivisions, unorganized territories (Z3), and consolidated cities within the existing 50 states and District of Columbia coverage. C2/C5/C7/T5/Z7 representations already covered by PLACE polygons SHALL not create duplicates.
 
 #### Scenario: Alba township
 
 - **WHEN** Minnesota COUSUB contains Alba township, GEOID 2706300604
 - **THEN** intake emits a place under Jackson County with its full original Census polygon and readable township name
 - **AND** county parent comes from COUSUB STATEFP/COUNTYFP, not a name match
-
-#### Scenario: Statistical divisions
-
-- **WHEN** COUSUB contains a CCD, census subarea, or undefined area
-- **THEN** it is excluded with an inspectable reason in the source transform report
 
 #### Scenario: Fully covered subdivision
 
@@ -1056,6 +1065,15 @@ The Census namespace SHALL import PLACE features, legal and nonfunctioning local
 - **THEN** existing PLACE paths and source names remain unchanged
 - **AND** a township and a same-named city with different extents remain distinct
 - **AND** consolidated cities remain distinct from their balance geographies
+
+### Requirement: Census statistical areas are excluded by class code
+
+The Census namespace SHALL exclude statistical subdivisions (S2, S3, Z5), and undefined areas (Z9). Classification MUST use Census CLASSFP and boundary data, not guessed names. Unknown subdivision class codes MUST fail visibly.
+
+#### Scenario: Statistical divisions
+
+- **WHEN** COUSUB contains a CCD, census subarea, or undefined area
+- **THEN** it is excluded with an inspectable reason in the source transform report
 
 #### Scenario: Incomplete source set
 

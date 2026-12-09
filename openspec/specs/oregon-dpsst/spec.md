@@ -49,12 +49,6 @@ claim a complete acquisition on transport, parse, session or pagination failure.
 The transform SHALL emit existing import kinds only. DPSST numbers identify people,
 agency codes identify agencies, and person plus agency plus actual hire date identify
 employment episodes. Rank changes SHALL NOT create another employment episode.
-A Hired or Transfered event opens an employment period. Provisionally, an Active event opens a period when none is open and otherwise updates the title without changing the start date. Explicit separation events close the period.
-Events such as leave, promotion and reclassification SHALL NOT fabricate hire dates.
-An episode without an explicit separation can be open only when the affiliation is
-currently Active; an inactive affiliation with no known end is reported unresolved.
-Ambiguous duplicate hires, contradictory dates or unknown actions SHALL be reported
-rather than resolved using guessed dates. Incomplete episodes remain in raw evidence.
 
 #### Scenario: Rehire
 
@@ -66,6 +60,29 @@ rather than resolved using guessed dates. Incomplete episodes remain in raw evid
 - **WHEN** an officer is promoted
 - **THEN** preserve the AgencyPersonnel identity and do not treat that event
   date as a hire or separation date.
+
+### Requirement: Oregon employment periods open and close on explicit events
+
+A Hired or Transfered event opens an employment period. Provisionally, an Active event opens a period when none is open and otherwise updates the title without changing the start date. Explicit separation events close the period.
+Events such as leave, promotion and reclassification SHALL NOT fabricate hire dates.
+
+#### Scenario: A promotion follows a hire
+
+- **WHEN** a Hired event is followed by a promotion
+- **THEN** the employment period opened on the hire date and the promotion does not create a hire date
+
+### Requirement: Unclear Oregon employment is reported, not guessed
+
+An episode without an explicit separation can be open only when the affiliation is
+currently Active; an inactive affiliation with no known end is reported unresolved.
+Ambiguous duplicate hires, contradictory dates or unknown actions SHALL be reported
+rather than resolved using guessed dates. Incomplete episodes remain in raw evidence.
+
+#### Scenario: Inactive affiliation with no known end
+
+- **WHEN** an affiliation is not currently Active and has no explicit separation
+- **THEN** its episode is reported unresolved, not published as open
+- **AND** its raw evidence remains
 
 ### Requirement: Preserve certification meaning
 
@@ -120,11 +137,7 @@ It SHALL preserve all original responses and log every record omission and reaso
 
 ### Requirement: Apply provisional employment action interpretations
 
-The transform SHALL apply the user-supplied provisional interpretations using exact source labels, pending DPSST confirmation. Inactive, InactiveAG, Deceased, Terminated, and Rtrd Disab SHALL close an existing employment period, alongside existing separation actions. Prob Dschg means probationary discharge and remains a separation.
-
-DPSSTRecla SHALL continue existing active service and retain its original start date. DPSSTRecla represents a change to title, duties, or salary tier for certification requirements. LveNonCert represents leave involving a non-certified position or uncertified employee. Retrn MLOA represents return from military leave.
-
-InstrApp represents an internal instructor application and SHALL be omitted from employment reconstruction for now, while preserving its raw source rows. It SHALL NOT establish or end employment, change titles, require agency resolution, or introduce same-day employment ordering ambiguity. Transfered SHALL open employment at the receiving agency or institution named on the row using that row's date. DOC-Transf SHALL close employment at the departing agency or institution named on its row using its date. Neither event SHALL manufacture a corresponding event for another agency. The exact source spelling Transfered SHALL be preserved. Reinstated SHALL represent restored agency employment: it opens an employment period on its date when none is open, or continues the existing period and updates its title when a rank is supplied. It SHALL NOT undo a recorded separation or change a prior start date. Certificate status alone SHALL NOT be treated as separation.
+The transform SHALL apply the user-supplied provisional interpretations using exact source labels, pending DPSST confirmation. Inactive, InactiveAG, Deceased, Terminated, and Rtrd Disab SHALL close an existing employment period, alongside existing separation actions. Prob Dschg means probationary discharge and remains a separation. Certificate status alone SHALL NOT be treated as separation.
 
 #### Scenario: Active starts or updates employment
 
@@ -135,6 +148,16 @@ InstrApp represents an internal instructor application and SHALL be omitted from
 
 - **WHEN** Inactive or InactiveAG follows an open employment period
 - **THEN** the period ends on that event date
+
+#### Scenario: Certification actions are not employment events
+
+- **WHEN** employment history contains CertDenied, Cert Riens, CertRevoke, or CertSuspnd
+- **THEN** it does not open, close, or change the title of an employment period, or introduce same-day employment ordering ambiguity
+- **AND** the raw event remains preserved without inferring the reason for denial or an employment separation
+
+### Requirement: Oregon continuation actions keep the start date
+
+DPSSTRecla SHALL continue existing active service and retain its original start date. DPSSTRecla represents a change to title, duties, or salary tier for certification requirements. LveNonCert represents leave involving a non-certified position or uncertified employee. Retrn MLOA represents return from military leave.
 
 #### Scenario: Leave or reinstated certification continues employment
 
@@ -148,11 +171,19 @@ CertRevoke represents certification revocation, not an employment separation. It
 
 CertSuspnd represents certification suspension. Its code alone SHALL NOT establish a reason for suspension, employment separation, or title change.
 
-#### Scenario: Certification actions are not employment events
+### Requirement: Oregon instructor applications are not employment events
 
-- **WHEN** employment history contains CertDenied, Cert Riens, CertRevoke, or CertSuspnd
-- **THEN** it does not open, close, or change the title of an employment period, or introduce same-day employment ordering ambiguity
-- **AND** the raw event remains preserved without inferring the reason for denial or an employment separation
+InstrApp represents an internal instructor application and SHALL be omitted from employment reconstruction for now, while preserving its raw source rows. It SHALL NOT establish or end employment, change titles, require agency resolution, or introduce same-day employment ordering ambiguity.
+
+#### Scenario: An instructor application appears in employment history
+
+- **WHEN** employment history contains InstrApp
+- **THEN** it does not open, close, or retitle an employment period, needs no agency resolution, and adds no same-day ordering ambiguity
+- **AND** its raw source row is preserved
+
+### Requirement: Oregon transfers change one agency each
+
+Transfered SHALL open employment at the receiving agency or institution named on the row using that row's date. DOC-Transf SHALL close employment at the departing agency or institution named on its row using its date. Neither event SHALL manufacture a corresponding event for another agency. The exact source spelling Transfered SHALL be preserved.
 
 #### Scenario: Transfer departure and arrival establish separate agency assignments
 
@@ -160,6 +191,10 @@ CertSuspnd represents certification suspension. Its code alone SHALL NOT establi
 - **THEN** that employment period ends on the transfer date
 - **AND** a separate receiving agency Transfered event starts its own employment period on the arrival date
 - **AND** a DOC-Transf departure with no known employment start remains visibly incomplete
+
+### Requirement: Oregon reinstatement restores employment
+
+Reinstated SHALL represent restored agency employment: it opens an employment period on its date when none is open, or continues the existing period and updates its title when a rank is supplied. It SHALL NOT undo a recorded separation or change a prior start date.
 
 #### Scenario: Employment reinstatement after separation or leave
 
@@ -183,7 +218,7 @@ The transform SHALL use an explicitly supplied UTC validation day. Hired events 
 
 ### Requirement: Concurrent employment periods
 
-Root intake SHALL own the pure employment reconstruction stage. Sources SHALL normalize their date formats and action labels into typed employment events; the root stage SHALL determine event matching, concurrency, and episode completeness without source namespace or source-ID special cases. Employment reconstruction SHALL permit multiple open periods under the same source agency label. A new explicit hire or transfer arrival SHALL open its own period without invalidating another period. When multiple periods are open, a separation or continuation SHALL apply only when its reported rank uniquely matches one period's current title. Otherwise the affected periods SHALL be reported unresolved without choosing by chronological position or fabricating an end date. This matching does not identify an employer hidden behind an aggregate source label. Existing single-period title changes and cross-agency concurrency SHALL remain supported.
+Employment reconstruction SHALL permit multiple open periods under the same source agency label. A new explicit hire or transfer arrival SHALL open its own period without invalidating another period. Existing single-period title changes and cross-agency concurrency SHALL remain supported.
 
 #### Scenario: Overlapping positions under one label
 
@@ -191,6 +226,20 @@ Root intake SHALL own the pure employment reconstruction stage. Sources SHALL no
 - **AND** the Police Officer resigns on 2017-06-30 and the Deputy Sheriff resigns on 2018-10-31
 - **THEN** reconstruction retains both periods with their respective dates and positions
 - **AND** does not report a repeated-hire conflict or separation without hire
+
+### Requirement: Root intake reconstructs employment from typed events
+
+Root intake SHALL own the pure employment reconstruction stage. Sources SHALL normalize their date formats and action labels into typed employment events; the root stage SHALL determine event matching, concurrency, and episode completeness without source namespace or source-ID special cases.
+
+#### Scenario: A source supplies employment events
+
+- **WHEN** a source emits its dates and action labels as typed employment events
+- **THEN** the root stage matches events and decides concurrency and completeness
+- **AND** no rule names that source's namespace or source IDs
+
+### Requirement: Concurrent periods match by rank or are reported
+
+When multiple periods are open, a separation or continuation SHALL apply only when its reported rank uniquely matches one period's current title. Otherwise the affected periods SHALL be reported unresolved without choosing by chronological position or fabricating an end date. This matching does not identify an employer hidden behind an aggregate source label.
 
 #### Scenario: Indistinguishable concurrent periods
 
@@ -229,7 +278,7 @@ Employment history for an agency absent from emitted Agency records SHALL NOT en
 
 ### Requirement: Oregon roster personnel do not require certificates
 
-The Oregon source SHALL emit every roster person regardless of certificate presence, type, level or status. It SHALL retain available employment relationships and actual supplied credentials. Empty certificate data SHALL produce no fabricated licenses and SHALL NOT omit the person or supported employment relationships. Existing strict parsing, required-field validation and explicitly configured corrections/exclusions remain effective. Canonical IDs and stored slugs SHALL remain unchanged for returning identities.
+The Oregon source SHALL emit every roster person regardless of certificate presence, type, level or status. It SHALL retain available employment relationships and actual supplied credentials. Empty certificate data SHALL produce no fabricated licenses and SHALL NOT omit the person or supported employment relationships.
 
 #### Scenario: Empty certificate table
 
@@ -240,3 +289,13 @@ The Oregon source SHALL emit every roster person regardless of certificate prese
 
 - **WHEN** a roster person has only medical dispatcher, maintenance or instructor credentials
 - **THEN** the person and relationships remain with the actual supplied credentials
+
+### Requirement: Oregon roster validation and identities are unchanged
+
+Existing strict parsing, required-field validation and explicitly configured corrections/exclusions remain effective. Canonical IDs and stored slugs SHALL remain unchanged for returning identities.
+
+#### Scenario: A returning roster person
+
+- **WHEN** a person already imported appears again
+- **THEN** their canonical ID and stored slug are unchanged
+- **AND** strict parsing, required-field validation and configured corrections and exclusions still apply
