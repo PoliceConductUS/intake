@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { parseDocument, stringify } from "yaml";
 import {
   readYamlDocumentFile,
+  withPreReadYamlDocumentFile,
   writeYamlDocumentFile,
 } from "../../../src/shared/io/internal/yaml-document.js";
 
@@ -96,5 +97,23 @@ it("names the file and the parser error when a large file is malformed", async (
     new RegExp(
       `^Large YAML is malformed: ${filePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: .+`,
     ),
+  );
+});
+
+it("serves the file a caller already read, for that path only", async () => {
+  const filePath = path.join(directory, "pre-read.yaml");
+  const otherPath = path.join(directory, "other.yaml");
+  await writeFile(otherPath, "a: 2\n");
+  const file = { contents: "a: 1\n", document: { a: 1 } };
+
+  // The path does not exist: the served file is the only source.
+  await withPreReadYamlDocumentFile(filePath, file, async () => {
+    expect(await readYamlDocumentFile(filePath, "Test")).toBe(file);
+    expect((await readYamlDocumentFile(otherPath, "Test")).document).toEqual({
+      a: 2,
+    });
+  });
+  await expect(readYamlDocumentFile(filePath, "Test")).rejects.toThrow(
+    `Test is not readable: ${filePath}`,
   );
 });

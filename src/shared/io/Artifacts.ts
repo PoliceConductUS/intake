@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { ARTIFACT_MODULES, RECORD_ENVELOPES } from "./artifact-modules.js";
@@ -12,6 +11,7 @@ import { INTAKE_API_VERSION } from "./intake-api-version.js";
 import {
   readYamlDocumentDigest,
   readYamlDocumentFile,
+  withPreReadYamlDocumentFile,
   writeYamlDocumentFile,
 } from "./internal/yaml-document.js";
 import { firstIssuePath, yamlDigest, yamlResourcePath } from "./resource.js";
@@ -567,17 +567,21 @@ async function integrityDigest(filePath: string): Promise<string> {
     async (item): Promise<string[]> => {
       if (!("ref" in item)) return [];
       const artifactPath = path.resolve(path.dirname(filePath), item.ref.path);
-      // The typed read parses the chunk once; its digest is of the raw text.
-      const artifact = (await artifactEnvelopeTypes[item.ref.kind].read(
+      // The chunk is read and parsed once: the typed read parses that text, and
+      // the digest is of those bytes.
+      const file = await readYamlDocumentFile(artifactPath, item.ref.kind);
+      const artifact = (await withPreReadYamlDocumentFile(
         artifactPath,
-        {
-          raw: true,
-          expectedKind: item.ref.kind,
-          expectedNamespace: envelope.metadata.namespace,
-          expectedSha256: item.ref.sha256,
-        },
+        file,
+        () =>
+          artifactEnvelopeTypes[item.ref.kind].read(artifactPath, {
+            raw: true,
+            expectedKind: item.ref.kind,
+            expectedNamespace: envelope.metadata.namespace,
+            expectedSha256: item.ref.sha256,
+          }),
       )) as { spec: { records: Record<string, unknown> } };
-      const artifactDigest = `sha256:${yamlDigest(await readFile(artifactPath, "utf8"))}`;
+      const artifactDigest = `sha256:${yamlDigest(file.contents)}`;
       const recordRefs = Object.entries(artifact.spec.records).flatMap(
         ([key, value]) =>
           typeof value === "object" && value !== null && "ref" in value

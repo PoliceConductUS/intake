@@ -19,6 +19,10 @@ document; the calling IO validates it against that kind's schema.
 - `yaml-document.ts:readYamlDocumentFile(filePath, label)` reads a file as
   UTF-8 and returns `{ contents, document }`: the raw text and the parsed
   document.
+- `yaml-document.ts:withPreReadYamlDocumentFile(filePath, file, fn)` runs `fn`
+  with `file` (a `{ contents, document }` already read from `filePath`) served
+  by `readYamlDocumentFile` for that path, so a typed reader parses the
+  caller's text instead of reading the file again.
 - `yaml-document.ts:writeYamlDocumentFile(filePath, value)` serializes `value`
   to YAML, writes it, and returns the written text.
 - `yaml-document.ts:readYamlDocumentDigest(filePath, label)` reads and parses

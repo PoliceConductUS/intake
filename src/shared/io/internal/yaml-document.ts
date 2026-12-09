@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
@@ -179,10 +180,32 @@ async function parseYamlDocumentConcurrently(
   }
 }
 
+type YamlDocumentFile = { contents: string; document: unknown };
+
+// The file a caller has already read, served to `readYamlDocumentFile` for the
+// same path while `fn` runs, so a typed reader parses the caller's text rather
+// than reading the file again.
+const preReadFile = new AsyncLocalStorage<{
+  filePath: string;
+  file: YamlDocumentFile;
+}>();
+
+export function withPreReadYamlDocumentFile<T>(
+  filePath: string,
+  file: YamlDocumentFile,
+  fn: () => Promise<T>,
+): Promise<T> {
+  return preReadFile.run({ filePath, file }, fn);
+}
+
 export async function readYamlDocumentFile(
   filePath: string,
   label: string,
-): Promise<{ contents: string; document: unknown }> {
+): Promise<YamlDocumentFile> {
+  const preRead = preReadFile.getStore();
+  if (preRead !== undefined && preRead.filePath === filePath) {
+    return preRead.file;
+  }
   let contents;
   try {
     contents = await readFile(filePath, "utf8");
