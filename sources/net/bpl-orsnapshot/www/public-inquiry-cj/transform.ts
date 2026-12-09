@@ -435,7 +435,7 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
         licensing_authority_id: "dpsst",
         name: type,
       });
-      const awards = rows
+      const licenseAwards = rows
         .map((c) => (c.certificateDate ? sourceDate(c.certificateDate) : null))
         .filter((d): d is string => d !== null)
         .sort();
@@ -468,7 +468,7 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
       put(licenses, holdingKey, {
         personnel_id: officer.id,
         authority_license_id: authorityKey,
-        first_awarded: awards[0] ?? null,
+        first_awarded: licenseAwards[0] ?? null,
         status: statuses.get(latest),
       });
     }
