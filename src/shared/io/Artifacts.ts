@@ -289,6 +289,8 @@ type ArtifactEnvelopeType = {
 // streamed to their own `.records` directory by the run emit-sink because a
 // single geometry can be large on its own.
 const ARTIFACT_RECORDS_PER_FILE = 10_000;
+// Chunk files one Artifacts write serializes at once.
+const ARTIFACT_CHUNKS_IN_FLIGHT = 16;
 
 type ArtifactRecordSpec = {
   safeParse(
@@ -498,26 +500,27 @@ async function resolveArtifactsReferences(
   artifactsEnvelope: ArtifactsEnvelopeResource,
   options: { includeKinds?: readonly ImportArtifactKind[] } = {},
 ): Promise<ArtifactsEnvelope> {
-  const artifacts: InlineArtifactsArtifact[] = [];
-  for (const artifactReference of sortedArtifactReferences(
-    artifactsEnvelope,
-    options.includeKinds,
-  )) {
-    const artifact = await artifactFromArtifactsItem(
-      artifactsPath,
-      artifactsEnvelope,
-      artifactReference,
-    );
-    artifacts.push({
-      kind: artifact.kind,
-      spec: artifact.spec,
-      recordSources: await artifactRecordSources(
-        artifactsPath,
-        artifactsEnvelope.metadata.namespace,
-        artifactReference,
-      ),
-    });
-  }
+  // Read every referenced artifact concurrently (large files parse on worker
+  // threads); the result keeps the sorted reference order.
+  const artifacts: InlineArtifactsArtifact[] = await Promise.all(
+    sortedArtifactReferences(artifactsEnvelope, options.includeKinds).map(
+      async (artifactReference) => {
+        const [artifact, recordSources] = await Promise.all([
+          artifactFromArtifactsItem(
+            artifactsPath,
+            artifactsEnvelope,
+            artifactReference,
+          ),
+          artifactRecordSources(
+            artifactsPath,
+            artifactsEnvelope.metadata.namespace,
+            artifactReference,
+          ),
+        ]);
+        return { kind: artifact.kind, spec: artifact.spec, recordSources };
+      },
+    ),
+  );
 
   return {
     ...artifactsEnvelope,
@@ -550,62 +553,104 @@ async function readArtifactsEnvelope(
 }
 
 /** Hash only the transformed artifact graph; operator corrections are a separate audit input.
- * Record refs are verified one at a time through canonical IO so streamed geometry
- * never needs to be materialized as one resolved collection.
+ * Record refs are verified through canonical IO a bounded number at a time, so
+ * streamed geometry never needs to be materialized as one resolved collection.
+ * Files are read concurrently; the digest is taken in reference order.
  */
 async function integrityDigest(filePath: string): Promise<string> {
   const envelope = await readArtifactsEnvelope(filePath, { raw: true });
+  const parts = await Promise.all(
+    envelope.spec.artifacts.map(async (item): Promise<string[]> => {
+      if (!("ref" in item)) return [];
+      const artifactPath = path.resolve(path.dirname(filePath), item.ref.path);
+      const [artifact, artifactDigest] = await Promise.all([
+        artifactEnvelopeTypes[item.ref.kind].read(artifactPath, {
+          raw: true,
+          expectedKind: item.ref.kind,
+          expectedNamespace: envelope.metadata.namespace,
+          expectedSha256: item.ref.sha256,
+        }) as Promise<{ spec: { records: Record<string, unknown> } }>,
+        readYamlDocumentDigest(artifactPath, item.ref.kind),
+      ]);
+      const recordRefs = Object.entries(artifact.spec.records).flatMap(
+        ([key, value]) =>
+          typeof value === "object" && value !== null && "ref" in value
+            ? [
+                {
+                  key,
+                  ref: (
+                    value as {
+                      ref: { path: string; kind: string; sha256?: string };
+                    }
+                  ).ref,
+                },
+              ]
+            : [],
+      );
+      const recordDigests = await mapInOrder(
+        recordRefs,
+        RECORD_REFS_IN_FLIGHT,
+        async ({ key, ref }) => {
+          const io = (
+            RECORD_ENVELOPES as unknown as Record<
+              string,
+              {
+                read: (
+                  ref: unknown,
+                  options: unknown,
+                ) => Promise<{ metadata: { name: string } }>;
+              }
+            >
+          )[ref.kind];
+          if (io === undefined)
+            throw new Error(
+              `No canonical IO for artifact record kind ${ref.kind}`,
+            );
+          const record = await io.read(ref, {
+            relativeTo: artifactPath,
+            expectedNamespace: envelope.metadata.namespace,
+          });
+          if (record.metadata.name !== key)
+            throw new Error(
+              `Artifact record metadata.name does not match ${key}: ${artifactPath}`,
+            );
+          return readYamlDocumentDigest(
+            path.resolve(path.dirname(artifactPath), ref.path),
+            ref.kind,
+          );
+        },
+      );
+      return [artifactDigest, ...recordDigests];
+    }),
+  );
   const hash = createHash("sha256");
   hash.update(await readYamlDocumentDigest(filePath, "Artifacts"));
-  for (const item of envelope.spec.artifacts) {
-    if (!("ref" in item)) continue;
-    const artifactPath = path.resolve(path.dirname(filePath), item.ref.path);
-    const artifact = (await artifactEnvelopeTypes[item.ref.kind].read(
-      artifactPath,
-      {
-        raw: true,
-        expectedKind: item.ref.kind,
-        expectedNamespace: envelope.metadata.namespace,
-        expectedSha256: item.ref.sha256,
-      },
-    )) as { spec: { records: Record<string, unknown> } };
-    hash.update(await readYamlDocumentDigest(artifactPath, item.ref.kind));
-    for (const [key, value] of Object.entries(artifact.spec.records)) {
-      if (typeof value !== "object" || value === null || !("ref" in value))
-        continue;
-      const ref = (
-        value as { ref: { path: string; kind: string; sha256?: string } }
-      ).ref;
-      const io = (
-        RECORD_ENVELOPES as unknown as Record<
-          string,
-          {
-            read: (
-              ref: unknown,
-              options: unknown,
-            ) => Promise<{ metadata: { name: string } }>;
-          }
-        >
-      )[ref.kind];
-      if (io === undefined)
-        throw new Error(`No canonical IO for artifact record kind ${ref.kind}`);
-      const record = await io.read(ref, {
-        relativeTo: artifactPath,
-        expectedNamespace: envelope.metadata.namespace,
-      });
-      if (record.metadata.name !== key)
-        throw new Error(
-          `Artifact record metadata.name does not match ${key}: ${artifactPath}`,
-        );
-      hash.update(
-        await readYamlDocumentDigest(
-          path.resolve(path.dirname(artifactPath), ref.path),
-          ref.kind,
-        ),
-      );
-    }
-  }
+  for (const digest of parts.flat()) hash.update(digest);
   return hash.digest("hex");
+}
+
+// Record ref files one artifact verifies at once.
+const RECORD_REFS_IN_FLIGHT = 16;
+
+/** Map `items` with at most `limit` calls pending; results keep input order. */
+async function mapInOrder<T, R>(
+  items: readonly T[],
+  limit: number,
+  map: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const lane = async (): Promise<void> => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await map(items[index]!);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, lane),
+  );
+  return results;
 }
 
 export const Artifacts = {
@@ -621,7 +666,11 @@ export const Artifacts = {
     directory: string,
     envelope: ArtifactsEnvelopeResource,
   ): Promise<{ path: string }> {
-    const artifactReferences = [];
+    // Chunk files are validated in order and serialized concurrently (large
+    // documents serialize on worker threads), a bounded number at a time; the
+    // references keep their order.
+    const artifactReferences: Promise<ArtifactsArtifactReference>[] = [];
+    let chunkWrites = 0;
 
     // Each artifact kind is written as a collection (records inline), split into
     // chunk files of at most ARTIFACT_RECORDS_PER_FILE records so no single file
@@ -630,7 +679,7 @@ export const Artifacts = {
     // are NOT one-file-per-row — that rule is for the ledger, not artifacts.)
     for (const artifactItem of envelope.spec.artifacts) {
       if ("ref" in artifactItem) {
-        artifactReferences.push(artifactItem);
+        artifactReferences.push(Promise.resolve(artifactItem));
         continue;
       }
 
@@ -661,17 +710,22 @@ export const Artifacts = {
               ? { ...artifactItem.spec, records: chunkRecords }
               : { records: chunkRecords },
         });
-        const written = await artifactEnvelopeTypes[artifactItem.kind].write(
-          directory,
-          artifact,
-        );
-        artifactReferences.push({
-          ref: {
-            path: path.basename(written.path),
-            kind: artifactItem.kind,
-            sha256: written.sha256,
-          },
-        });
+        const kind = artifactItem.kind;
+        const reference = artifactEnvelopeTypes[kind]
+          .write(directory, artifact)
+          .then((written): ArtifactsArtifactReference => ({
+            ref: {
+              path: path.basename(written.path),
+              kind,
+              sha256: written.sha256,
+            },
+          }));
+        // Settled by the Promise.all below; this only marks an early failure handled.
+        reference.catch(() => undefined);
+        artifactReferences.push(reference);
+        chunkWrites += 1;
+        if (chunkWrites % ARTIFACT_CHUNKS_IN_FLIGHT === 0)
+          await Promise.all(artifactReferences);
       }
     }
 
@@ -679,7 +733,7 @@ export const Artifacts = {
       ...envelope,
       spec: {
         ...envelope.spec,
-        artifacts: artifactReferences,
+        artifacts: await Promise.all(artifactReferences),
       },
     });
   },

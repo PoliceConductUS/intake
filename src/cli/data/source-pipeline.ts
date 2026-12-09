@@ -1,7 +1,7 @@
 import path from "node:path";
 import { importTypeMetadata } from "../../shared/io/import-type-metadata.js";
 import {
-  requireTransformCompletion,
+  recordedTransformArtifactsPath,
   beginTransform,
 } from "../state/transform-completion.js";
 import type { CommandResult } from "../../shared/cli/types.js";
@@ -92,7 +92,10 @@ export async function generateOneSource(
   const workspace = intakeWorkspace(env);
   let artifactsPath: string;
   try {
-    artifactsPath = await requireTransformCompletion(workspace, sourceId);
+    // The import's first stage verifies this transform's input and Artifacts
+    // (requireTransformCompletion); verifying here too would read every
+    // artifact file twice more.
+    artifactsPath = await recordedTransformArtifactsPath(workspace, sourceId);
   } catch (error) {
     return {
       error: {

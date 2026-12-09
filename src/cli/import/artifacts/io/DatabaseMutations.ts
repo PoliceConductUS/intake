@@ -258,6 +258,8 @@ async function readDatabaseMutations(
 // split into chunk files referenced from the top-level, so no single file
 // approaches V8's string-length limit.
 const MUTATIONS_PER_FILE = 5000;
+// Chunk files serialized at once by a chunked write.
+const CHUNKS_IN_FLIGHT = 16;
 
 /** Rewrite a ref path (relative to `fromDir`) to be relative to `toDir`. */
 function rebaseMutationItem(
@@ -299,8 +301,13 @@ async function writeDatabaseMutations(
   const chunkCount = Math.ceil(
     envelope.spec.mutations.length / MUTATIONS_PER_FILE,
   );
-  const chunkReferences: DatabaseMutationItem[] = [];
+  // Chunks are validated here in order and serialized concurrently (large
+  // documents serialize on worker threads); a bounded number are in flight so
+  // their validated copies do not all stay resident at once.
+  const chunkReferences: Promise<DatabaseMutationItem>[] = [];
   for (let index = 0; index < chunkCount; index += 1) {
+    if (index >= CHUNKS_IN_FLIGHT)
+      await chunkReferences[index - CHUNKS_IN_FLIGHT];
     const chunkMutations = envelope.spec.mutations
       .slice(index * MUTATIONS_PER_FILE, (index + 1) * MUTATIONS_PER_FILE)
       // Existing refs (e.g. geometry) were relative to the top-level file; make
@@ -317,21 +324,25 @@ async function writeDatabaseMutations(
       chunkDirectory,
       yamlResourceFileName(chunk.metadata.name, "DatabaseMutations"),
     );
-    const contents = await writeYamlDocumentFile(chunkPath, chunk);
-    chunkReferences.push({
-      ref: {
-        path: path.relative(topDirectory, chunkPath),
-        kind: "DatabaseMutations",
-        sha256: yamlDigest(contents),
-      },
-    });
+    const reference = writeYamlDocumentFile(chunkPath, chunk).then(
+      (contents): DatabaseMutationItem => ({
+        ref: {
+          path: path.relative(topDirectory, chunkPath),
+          kind: "DatabaseMutations",
+          sha256: yamlDigest(contents),
+        },
+      }),
+    );
+    // Settled by the Promise.all below; this only marks an early failure handled.
+    reference.catch(() => undefined);
+    chunkReferences.push(reference);
   }
 
   await writeYamlDocumentFile(
     filePath,
     newDatabaseMutations({
       metadata: envelope.metadata,
-      spec: { mutations: chunkReferences },
+      spec: { mutations: await Promise.all(chunkReferences) },
     }),
   );
   return { path: filePath };

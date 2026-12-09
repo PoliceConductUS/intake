@@ -295,6 +295,9 @@ async function executeUpdate(
   );
 }
 
+// Chunk files read ahead of the one being applied.
+const CHUNKS_READ_AHEAD = 8;
+
 // Yield each individual mutation (with its item, for counting), expanding
 // "DatabaseMutations" chunk refs recursively so a chunked envelope replays the
 // same as an inline one — one mutation resident at a time.
@@ -306,13 +309,34 @@ async function* iterateMutations(
   item: DatabaseMutationItem;
 }> {
   const namespace = databaseMutations.metadata.namespace;
-  for (const item of databaseMutations.spec.mutations) {
+  const items = databaseMutations.spec.mutations;
+  // Chunk files are read ahead (large ones parse on worker threads) while the
+  // current chunk is applied; mutations are still applied strictly in order.
+  const chunkReads = new Map<number, Promise<DatabaseMutationsEnvelope>>();
+  let nextRead = 0;
+  const readAhead = (from: number): void => {
+    nextRead = Math.max(nextRead, from);
+    while (nextRead < items.length && chunkReads.size < CHUNKS_READ_AHEAD) {
+      const item = items[nextRead]!;
+      if ("ref" in item && item.ref.kind === "DatabaseMutations") {
+        const read = DatabaseMutations.read(item, {
+          raw: true,
+          expectedNamespace: namespace,
+          relativeTo: databaseMutationsPath,
+        });
+        // Awaited in order below; this only marks an early failure handled.
+        read.catch(() => undefined);
+        chunkReads.set(nextRead, read);
+      }
+      nextRead += 1;
+    }
+  };
+  for (const [index, item] of items.entries()) {
     if ("ref" in item && item.ref.kind === "DatabaseMutations") {
-      const chunk = await DatabaseMutations.read(item, {
-        raw: true,
-        expectedNamespace: namespace,
-        relativeTo: databaseMutationsPath,
-      });
+      readAhead(index);
+      const chunk = await chunkReads.get(index)!;
+      chunkReads.delete(index);
+      readAhead(index + 1);
       yield* iterateMutations(
         chunk,
         path.resolve(path.dirname(databaseMutationsPath), item.ref.path),

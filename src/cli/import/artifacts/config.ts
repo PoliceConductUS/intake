@@ -457,6 +457,9 @@ async function canonicalLocationPathIdForGeometry(
   );
 }
 
+// LocationPathGeometry records prepared at once.
+const GEOMETRY_RECORDS_IN_FLIGHT = 16;
+
 async function writeLocationPathGeometryMutationRefs(
   context: ImportArtifactsPipelineContext,
   client: DatabaseClient,
@@ -484,13 +487,17 @@ async function writeLocationPathGeometryMutationRefs(
     (message) => context.commandInput.logger?.info(message),
     (id) => readLocationPathById(client, id),
   );
-  for await (const {
+  // Each record's ledger read, current-row read, and mutation file write are
+  // independent, so a bounded number run at once; refs keep the record order.
+  const namespace = context.artifacts.metadata.namespace;
+  const commandDirectory = context.commandInput.commandDirectory;
+  const prepare = async ({
     recordKey,
     spec: originalSpec,
-  } of readLocationPathGeometryRecords(
-    context.artifactsPath,
-    context.artifacts.metadata.namespace,
-  )) {
+  }: {
+    recordKey: string;
+    spec: Record<string, unknown>;
+  }): Promise<DatabaseMutationItem | undefined> => {
     const spec = correctGeometry(
       "LocationPathGeometry",
       recordKey,
@@ -500,7 +507,7 @@ async function writeLocationPathGeometryMutationRefs(
       await canonicalLocationPathIdForGeometry(
         recordKey,
         spec,
-        context.artifacts.metadata.namespace,
+        namespace,
         context.ledger,
       );
 
@@ -514,7 +521,7 @@ async function writeLocationPathGeometryMutationRefs(
       existing !== undefined &&
       valuesEqual(existing.boundary, geoJsonValue(spec.geometry))
     ) {
-      continue;
+      return undefined;
     }
     const written =
       existing === undefined
@@ -523,7 +530,7 @@ async function writeLocationPathGeometryMutationRefs(
             LocationPathGeometryCreate.new({
               metadata: {
                 name: canonicalId,
-                namespace: context.artifacts.metadata.namespace,
+                namespace,
               },
               spec: {
                 ...spec,
@@ -537,7 +544,7 @@ async function writeLocationPathGeometryMutationRefs(
             LocationPathGeometryUpdate.new({
               metadata: {
                 name: canonicalId,
-                namespace: context.artifacts.metadata.namespace,
+                namespace,
               },
               spec: {
                 operations: [
@@ -548,7 +555,7 @@ async function writeLocationPathGeometryMutationRefs(
                     to: spec.geometry,
                     reason: "Set LocationPathGeometry geometry.",
                     source: {
-                      namespace: context.artifacts.metadata.namespace,
+                      namespace,
                       command: { name: context.commandName },
                       kind: "LocationPathGeometry",
                       name: recordKey,
@@ -559,19 +566,21 @@ async function writeLocationPathGeometryMutationRefs(
             }),
           );
 
-    mutations.push({
+    return {
       ref: {
-        path: path.relative(
-          context.commandInput.commandDirectory,
-          written.path,
-        ),
+        path: path.relative(commandDirectory, written.path),
         kind:
           existing === undefined
             ? "LocationPathGeometryCreate"
             : "LocationPathGeometryUpdate",
       },
-    });
-
+    };
+  };
+  const inFlight: Promise<DatabaseMutationItem | undefined>[] = [];
+  const take = async (): Promise<void> => {
+    const item = await inFlight.shift()!;
+    if (item === undefined) return;
+    mutations.push(item);
     processed += 1;
     if (processed % 1000 === 0) {
       context.commandInput.logger?.info(
@@ -579,7 +588,18 @@ async function writeLocationPathGeometryMutationRefs(
         `Prepared ${processed} location path geometry mutations.`,
       );
     }
+  };
+  for await (const record of readLocationPathGeometryRecords(
+    context.artifactsPath,
+    context.artifacts.metadata.namespace,
+  )) {
+    const prepared = prepare(record);
+    // Awaited in order by take(); this only marks an early failure handled.
+    prepared.catch(() => undefined);
+    inFlight.push(prepared);
+    if (inFlight.length >= GEOMETRY_RECORDS_IN_FLIGHT) await take();
   }
+  while (inFlight.length > 0) await take();
 
   if (processed > 0) {
     context.commandInput.logger?.info(

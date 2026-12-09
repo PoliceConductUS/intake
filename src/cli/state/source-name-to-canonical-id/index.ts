@@ -222,15 +222,7 @@ export function createSourceNameToCanonicalIdLedger(
     if (!(await mappingRecordExists(filePath))) {
       return undefined;
     }
-    const envelope = await SourceNameToCanonicalId.read(filePath, {
-      expectedNamespace: namespace,
-    });
-    if (envelope.spec.kind !== kind) {
-      throw new Error(
-        `SourceNameToCanonicalId kind ${envelope.spec.kind} does not match expected kind ${kind}: ${filePath}`,
-      );
-    }
-    return envelope.spec.canonicalId;
+    return SourceNameToCanonicalId.readRecord(filePath, { namespace, kind });
   }
 
   async function readReverse(
