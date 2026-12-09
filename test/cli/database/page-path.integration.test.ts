@@ -823,3 +823,152 @@ describe("page views", () => {
     ]);
   });
 });
+
+// Federal Two has office-one at S Place and office-two at M Place. p-f1 has a
+// Current row at each office and p-f2 a Former row at office-two, so the
+// offices have two people, one of them Current. Review r-fed names ap-f1 and
+// civil case cc-fed links ap-f2. Federal Three's only office has a person and
+// no review or case.
+async function withFederalOffices(fn: () => Promise<void>): Promise<void> {
+  await rolledBack(async () => {
+    await database.query(`
+      insert into public.federal_agency(id,name,slug)
+      values ('fa2','Federal Two','federal-two'), ('fa3','Federal Three','federal-three');
+      insert into public.agency(id,name,city,state,address,zip_code,latitude,longitude,slug,location_path_id,parent_federal_agency_id)
+      values
+        ('office-1','Office One','S Place','TX','7 St','00007',1,1,'office-one','lp-s','fa2'),
+        ('office-2','Office Two','M Place','MN','8 St','00008',1,1,'office-two','lp-m','fa2'),
+        ('office-3','Office Three','S Place','TX','9 St','00009',1,1,'office-three','lp-s','fa3');
+      insert into public.personnel(id,first_name,slug)
+      values ('p-f1','Fay','p-f1'), ('p-f2','Flo','p-f2'), ('p-f3','Fin','p-f3');
+      insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date)
+      values
+        ('ap-f1','office-1','p-f1','Agent','2020-01-01',null),
+        ('ap-f2','office-2','p-f1','Agent','2021-01-01',null),
+        ('ap-f3','office-2','p-f2','Agent','2010-01-01','2015-01-01'),
+        ('ap-f4','office-3','p-f3','Agent','2020-01-01',null);
+      insert into public.reviews(id,title,slug,location_path_id,incident_date,address)
+      values ('r-fed','Federal stop','federal-stop','lp-s','2025-04-01T15:00:00Z','3 Main St');
+      insert into public.review_personnel(id,review_id,agency_personnel_id)
+      values ('rp-fed','r-fed','ap-f1');
+      insert into public.civil_cases(id,title,cause_number,filed_date,claims_summary,slug,location_path_id)
+      values ('cc-fed','Poe v. Federal Two','1:03','2022-01-01','Claims.','poe-v-federal-two','lp-m');
+      insert into public.civil_case_personnel(id,civil_case_id,agency_personnel_id)
+      values ('ccp-fed','cc-fed','ap-f2');
+    `);
+    await database.query(
+      "select public.refresh_site_projections('2026-12-03')",
+    );
+    await fn();
+  });
+}
+
+describe("federal agency topic routes", () => {
+  test("a federal agency has a published topic row for each topic its offices have reached rows for, and none for an empty topic", async () => {
+    await withFederalOffices(async () => {
+      expect(
+        await rows(`
+          select
+            topic.path, topic.page_type, topic.entity_kind, topic.entity_id,
+            topic.state_path, topic.state_code, topic.status,
+            topic.lastmod = owner.lastmod as owner_lastmod
+          from public.page_path as topic
+          inner join public.page_path as owner
+            on
+              owner.entity_id = topic.entity_id
+              and owner.page_type = 'federal_agency'
+          where topic.entity_kind = 'FederalAgency' and topic.page_type = 'topic'
+          order by topic.path
+        `),
+      ).toEqual(
+        [
+          ["/federal/federal-three/personnel/", "fa3"],
+          ["/federal/federal-two/civil-cases/", "fa2"],
+          ["/federal/federal-two/personnel/", "fa2"],
+          ["/federal/federal-two/reports/", "fa2"],
+        ].map(([path, entity_id]) => ({
+          path,
+          page_type: "topic",
+          entity_kind: "FederalAgency",
+          entity_id,
+          state_path: null,
+          state_code: null,
+          status: "published",
+          owner_lastmod: true,
+        })),
+      );
+      for (const topic of ["personnel", "reports", "civil-cases"]) {
+        expect(await status(`/federal/federal-one/${topic}/`)).toBe("absent");
+      }
+    });
+  });
+
+  test("site_federal_agency_page counts each person at its offices once, as site_agency_count does for an agency", async () => {
+    await withFederalOffices(async () => {
+      expect(
+        await rows(`
+          select federal_agency_id, personnel_count, current_personnel_count
+          from public.site_federal_agency_page order by 1
+        `),
+      ).toEqual([
+        {
+          federal_agency_id: "fa1",
+          personnel_count: 0,
+          current_personnel_count: 0,
+        },
+        {
+          federal_agency_id: "fa2",
+          personnel_count: 2,
+          current_personnel_count: 1,
+        },
+        {
+          federal_agency_id: "fa3",
+          personnel_count: 1,
+          current_personnel_count: 1,
+        },
+      ]);
+    });
+  });
+
+  test("site_topic_page holds the federal topic rows with the federal agency page's counts", async () => {
+    await withFederalOffices(async () => {
+      expect(
+        await rows(`
+          select path, scope_path, scope_kind, topic, record_count
+          from public.site_topic_page
+          where scope_kind = 'federal_agency'
+          order by path
+        `),
+      ).toEqual([
+        {
+          path: "/federal/federal-three/personnel/",
+          scope_path: "/federal/federal-three/",
+          scope_kind: "federal_agency",
+          topic: "personnel",
+          record_count: 1,
+        },
+        {
+          path: "/federal/federal-two/civil-cases/",
+          scope_path: "/federal/federal-two/",
+          scope_kind: "federal_agency",
+          topic: "civil-cases",
+          record_count: 1,
+        },
+        {
+          path: "/federal/federal-two/personnel/",
+          scope_path: "/federal/federal-two/",
+          scope_kind: "federal_agency",
+          topic: "personnel",
+          record_count: 2,
+        },
+        {
+          path: "/federal/federal-two/reports/",
+          scope_path: "/federal/federal-two/",
+          scope_kind: "federal_agency",
+          topic: "reports",
+          record_count: 1,
+        },
+      ]);
+    });
+  });
+});

@@ -165,7 +165,7 @@ test("site_agency_count counts assignments by status and distinct personnel by t
   ]);
 });
 
-test("site_federal_agency_count counts each current person once across branches", async () => {
+test("site_federal_agency_count counts each person and each current person once across branches", async () => {
   expect(
     (
       await database.query(
@@ -173,8 +173,16 @@ test("site_federal_agency_count counts each current person once across branches"
       )
     ).rows,
   ).toEqual([
-    { federal_agency_id: "fed", current_personnel_count: 2 },
-    { federal_agency_id: "fed-empty", current_personnel_count: 0 },
+    {
+      federal_agency_id: "fed",
+      current_personnel_count: 2,
+      personnel_count: 3,
+    },
+    {
+      federal_agency_id: "fed-empty",
+      current_personnel_count: 0,
+      personnel_count: 0,
+    },
   ]);
 });
 

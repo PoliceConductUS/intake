@@ -467,6 +467,16 @@ describe("personnel pages", () => {
       ),
     ).toEqual([
       {
+        path: "/federal/federal-one/civil-cases/",
+        scope_kind: "federal_agency",
+        record_count: 1,
+      },
+      {
+        path: "/federal/federal-one/personnel/",
+        scope_kind: "federal_agency",
+        record_count: 1,
+      },
+      {
         path: "/personnel/lee-three/civil-cases/",
         scope_kind: "personnel",
         record_count: 1,
@@ -728,7 +738,7 @@ describe("page_path and the refresh checks", () => {
       { page_type: "report", status: "published", count: 1 },
       { page_type: "report_archive", status: "published", count: 9 },
       { page_type: "topic", status: "aged_out", count: 4 },
-      { page_type: "topic", status: "published", count: 15 },
+      { page_type: "topic", status: "published", count: 17 },
     ]);
   });
 
