@@ -159,3 +159,64 @@ it("rejects changed workbook column headers before reading source rows", async (
     }),
   ).toThrow(/header/);
 });
+
+it("resolves shared-string placeholders and fails on one it cannot resolve", async () => {
+  const { resolveSharedStrings } =
+    await import("../../../../../../../../sources/com/site/my/mnitservices/post-license-search/acquire/discipline-workbooks.js");
+  const resolved = resolveSharedStrings(
+    [{ sharedString: 1 }, 123, { sharedString: 0 }, { sharedString: 2 }],
+    [null, "Licensee Full Name", { richText: [{ text: "Rich" }] }],
+    1,
+  );
+  expect(resolved).toEqual([
+    "Licensee Full Name",
+    123,
+    undefined,
+    { richText: [{ text: "Rich" }] },
+  ]);
+  expect(2 in resolved).toBe(false);
+  expect(() =>
+    resolveSharedStrings(["Licensee Full Name", { sharedString: 5 }], ["a"], 1),
+  ).toThrow("Unresolved shared string 5 at workbook row 1, column 2");
+});
+
+it("resolves shared strings when the worksheet is stored before them", async () => {
+  const ExcelJS = (await import("exceljs")).default;
+  const { mkdtemp, readFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const path = await import("node:path");
+  const { readRows } =
+    await import("../../../../../../../../sources/com/site/my/mnitservices/post-license-search/acquire/discipline-workbooks.js");
+  const directory = await mkdtemp(path.join(tmpdir(), "discipline-workbook-"));
+  try {
+    const file = path.join(directory, "order.xlsx");
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Sheet1");
+    sheet.addRow(["Licensee Full Name", "License - POST: Number"]);
+    for (let row = 0; row < 2000; row += 1)
+      sheet.addRow([`Person ${row}`, `${10000 + row}`]);
+    await workbook.xlsx.writeFile(file);
+    const bytes = (await readFile(file)).toString("latin1");
+    expect(bytes.indexOf("xl/worksheets/sheet1.xml")).toBeLessThan(
+      bytes.indexOf("xl/sharedStrings.xml"),
+    );
+    const reads = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        readRows(file, {
+          0: "Licensee Full Name",
+          1: "License - POST: Number",
+        }),
+      ),
+    );
+    for (const rows of reads) {
+      expect(rows).toHaveLength(2000);
+      expect(rows[0]).toEqual({ sourceRow: 2, values: ["Person 0", "10000"] });
+      expect(rows[1999]).toEqual({
+        sourceRow: 2001,
+        values: ["Person 1999", "11999"],
+      });
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
