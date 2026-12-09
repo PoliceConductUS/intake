@@ -38,7 +38,6 @@ How each item is built, and the code it changes, is in [design.md](design.md); i
 ### Modified Capabilities
 
 - `artifacts-database-import`: the requirements that name `$INTAKE_WORKSPACE/intake/state/...` now name `$INTAKE_WORKSPACE/state/intake/...` "Shared Update State" and "Shared Update State Shape" are rewritten as `ResolvedProperty`, which is what the code does, and "Import Type Registry" loses its schema-publishing scenario, because `publish:import-schemas` is removed (design, decision 10a).
-- `current-summary-prompts`: the reset preparation requirement speaks of the acquire list instead of acquisition pointers.
 - `data-reset`: reset rebuilds through `data update` from the acquires `acquire.yaml` lists, and no longer rewrites a pointer.
 - `intake-stage-completion`: generation requires a transform of exactly the acquires it takes as input, not of `latest`.
 - `workspace-source-inputs`: Irving is manual-only and reads its files from its own acquire folder.
