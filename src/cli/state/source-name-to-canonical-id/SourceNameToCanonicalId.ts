@@ -208,6 +208,94 @@ spec:
   });
 }
 
+const YAML_ESCAPES: Record<string, string> = {
+  "0": "\0",
+  a: "\x07",
+  b: "\b",
+  t: "\t",
+  "\t": "\t",
+  n: "\n",
+  v: "\v",
+  f: "\f",
+  r: "\r",
+  e: "\x1b",
+  " ": " ",
+  '"': '"',
+  "/": "/",
+  "\\": "\\",
+  N: "\x85",
+  _: "\xa0",
+  L: "\u2028",
+  P: "\u2029",
+};
+const YAML_HEX_ESCAPE_DIGITS: Record<string, number> = { x: 2, u: 4, U: 8 };
+
+// The text of a quoted scalar (without its quotes) as YAML reads it: a line
+// break folds to one space, a run of blank lines to that many newlines, and the
+// whitespace around a break is dropped. Double-quoted text also decodes
+// backslash escapes, where `\` before a break joins the lines with no space.
+function foldQuoted(body: string, escapes: boolean): string | undefined {
+  let out = "";
+  let kept = 0; // out[0..kept) is escaped text that whitespace trimming keeps
+  let index = 0;
+  while (index < body.length) {
+    const char = body[index]!;
+    if (char === "\n") {
+      out = out.slice(0, Math.max(kept, out.trimEnd().length));
+      let breaks = 0;
+      while (
+        body[index] === "\n" ||
+        body[index] === " " ||
+        body[index] === "\t"
+      ) {
+        if (body[index] === "\n") breaks += 1;
+        index += 1;
+      }
+      out += breaks === 1 ? " " : "\n".repeat(breaks - 1);
+      continue;
+    }
+    if (!escapes) {
+      if (char === "'") {
+        if (body[index + 1] !== "'") return undefined;
+        index += 1;
+      }
+      out += char;
+      index += 1;
+      continue;
+    }
+    if (char === '"') return undefined;
+    if (char !== "\\") {
+      out += char;
+      index += 1;
+      continue;
+    }
+    const next = body[index + 1];
+    if (next === "\n") {
+      index += 2;
+      while (body[index] === " " || body[index] === "\t") index += 1;
+      continue;
+    }
+    const digits =
+      next === undefined ? undefined : YAML_HEX_ESCAPE_DIGITS[next];
+    if (digits !== undefined) {
+      const hex = body.slice(index + 2, index + 2 + digits);
+      if (hex.length !== digits || !/^[0-9a-fA-F]+$/.test(hex))
+        return undefined;
+      const code = Number.parseInt(hex, 16);
+      if (code > 0x10ffff) return undefined;
+      out += String.fromCodePoint(code);
+      index += 2 + digits;
+    } else {
+      const decoded = next === undefined ? undefined : YAML_ESCAPES[next];
+      if (decoded === undefined) return undefined;
+      out += decoded;
+      index += 2;
+    }
+    kept = out.length;
+  }
+  return out;
+}
+
 // One scalar as the writer emits it: plain, double-quoted, single-quoted, or a
 // literal block (a multi-line name). A long plain scalar is folded onto
 // continuation lines indented past its key.
@@ -216,16 +304,13 @@ function scalarValue(text: string, indent: string): string | undefined {
     return text.slice(3 + indent.length).replaceAll(`\n${indent}`, "\n");
   }
   if (text.startsWith('"')) {
-    try {
-      const value: unknown = JSON.parse(text);
-      return typeof value === "string" ? value : undefined;
-    } catch {
-      return undefined;
-    }
+    return text.length >= 2 && text.endsWith('"')
+      ? foldQuoted(text.slice(1, -1), true)
+      : undefined;
   }
   if (text.startsWith("'")) {
     return text.length >= 2 && text.endsWith("'")
-      ? text.slice(1, -1).replaceAll("''", "'")
+      ? foldQuoted(text.slice(1, -1), false)
       : undefined;
   }
   return text.replaceAll(`\n${indent}`, " ");

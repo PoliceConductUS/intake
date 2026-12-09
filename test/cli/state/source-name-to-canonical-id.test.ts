@@ -299,6 +299,21 @@ describe("SourceNameToCanonicalId fixed-layout lookup", () => {
       "a3wlnioe1snd26ld3e1if265",
     ],
     ["quoted", "it's: #1", "x"],
+    [
+      "single-quoted folded",
+      "Sheriff's Office: Patrol Division of the County of Multnomah, Oregon, United States of America",
+      "x",
+    ],
+    [
+      "double-quoted folded",
+      '@Patrol Division of the County of Multnomah, Oregon, United States of America\\ "Sheriff"',
+      "x",
+    ],
+    [
+      "double-quoted folded escapes",
+      '- Patrol Division:\tof the County of Multnomah, Oregon, United States of America "Sheriff" é',
+      "x",
+    ],
     ["url", "https://example.test/a b?c=d", "u1"],
     ["yes", "yes", "on"],
     [
