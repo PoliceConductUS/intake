@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Require current prompt content for completed Minnesota analyses and validate retained inputs before destructive database reset.
+Require current prompt content for completed Minnesota analyses.
 
 ## Requirements
 
