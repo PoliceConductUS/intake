@@ -18,7 +18,7 @@ workflow (`.github/workflows/discover-news.yml`) runs `sources daily`, which:
 1. searches for news about officers and matches officer names in the articles
    with its own matcher;
 2. mints IDs itself and keeps its state as JSON in a private S3 bucket;
-3. writes an HTML page into the `override` folder of the website's S3 bucket;
+3. writes an HTML page over the built page in the website's S3 bucket;
 4. invokes an AWS Lambda function (named by `NEWS_RELEASE_FUNCTION`) with the
    operation `publish-page`, then invalidates the page in CloudFront so the new
    HTML is served.

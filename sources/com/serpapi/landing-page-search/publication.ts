@@ -415,7 +415,7 @@ export async function publishPage(
   // Capture the output version before reading the input. A concurrent publication
   // either blocks this write or follows it using data at least as recent.
   for (;;) {
-    const previous = await storage.readOverrideEtag(releaseId, path);
+    const previous = await storage.readPageEtag(releaseId, path);
     const saved = await readPage();
     const html = renderPage(
       await storage.readOriginal(releaseId, path),
@@ -424,8 +424,7 @@ export async function publishPage(
       roster,
       aliases,
     );
-    if (!(await storage.writeOverride(releaseId, path, html, previous)))
-      continue;
+    if (!(await storage.writePage(releaseId, path, html, previous))) continue;
     if ((await readPage()).etag !== saved.etag) continue;
     await storage.makeVisible(releaseId, path);
     return;

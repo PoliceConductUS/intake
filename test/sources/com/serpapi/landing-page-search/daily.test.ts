@@ -39,10 +39,10 @@ function dailyStorage() {
     async readOriginal() {
       throw Error("unexpected");
     },
-    async readOverrideEtag() {
+    async readPageEtag() {
       throw Error("unexpected");
     },
-    async writeOverride() {
+    async writePage() {
       throw Error("unexpected");
     },
     async makeVisible() {
@@ -377,8 +377,8 @@ it.each([undefined, "previous-article-id"])(
     };
     const store: NewsStorage = {
       readOriginal: unexpected,
-      readOverrideEtag: unexpected,
-      writeOverride: unexpected,
+      readPageEtag: unexpected,
+      writePage: unexpected,
       makeVisible: unexpected,
       readJson: async (k: string) =>
         records.has(k)

@@ -46,7 +46,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `storage.ts:Stored` - type; a value with its ETag.
 - `publication.ts:addReleaseArticle` - `(articles, incoming, aliases) => ReleaseArticle`; merges `incoming` into `articles` in place.
 - `publication.ts:renderPage` - `(original, page, path, roster, aliases = {}) => string`; renders each page part into the release's original HTML.
-- `publication.ts:publishPage` - `(storage, releaseId, path, roster, update, publicationKey?, aliases?) => Promise<void>`; merges the update into the page data, writes the override HTML, and makes the page visible.
+- `publication.ts:publishPage` - `(storage, releaseId, path, roster, update, publicationKey?, aliases?) => Promise<void>`; merges the update into the page data, writes the HTML over the page, and makes the page visible.
 - `publication.ts:publishDestinations` - `(storage, key, initial, roster) => Promise<Record<string, string>>`; publishes a batch under a checkpoint that a later run resumes; returns path to first-visible time.
 - Types: `publication.ts:ReleaseArticle`, `publication.ts:Roster`, `publication.ts:Ranking`, `publication.ts:PageObject`, `publication.ts:PageUpdate`, `publication.ts:PublicationBatch`.
 - `providers.ts:required` - `(name) => string`; a non-blank environment variable, trimmed; throws `<NAME> is required` otherwise. `daily.ts` and `storage.ts` both read their environment variables through it.
@@ -83,7 +83,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `publication.ts:storyAt` (not exported) - on a path other than `/`, an article needs a roster assignment whose person or agency page is that path. It also throws on an unknown assignment, an assignment whose person or agency is not in the roster, a relationship whose supporting source is not among the article's occurrences, and a missing preferred source.
 - `publication.ts:renderPage` - throws "Missing page element <selector>" when a required element is absent and "Missing page text <name>" when a `data-part-text` slot has no string value.
 - `publication.ts:renderNews` (not exported) - a ranked article missing from the page, a missing item template, and a non-http(s) article URL throw.
-- `publication.ts:publishPage` - throws when the release page data is missing; retries the data and override writes until the conditional write succeeds.
+- `publication.ts:publishPage` - throws when the release page data is missing; retries the data and page writes until the conditional write succeeds.
 - `publication.ts:publishDestinations` - the saved checkpoint's batch drives the publication; a first-visible time already recorded for a path is not overwritten. When the checkpoint's release differs from `initial.releaseId`, the roster is read from `builds/<release>/data/dynamic.json`, and a missing one throws "Missing pinned release roster". A checkpoint that cannot be read back throws "Missing publication checkpoint: <key>".
 - `providers.ts:newsResults` - throws `ProviderAllowance` unless the SerpApi account is on the free plan with searches left and is under its hourly limit, and on HTTP 429; an invalid next-page offset throws. A results page with an `error` that is not a no-results message throws "Google All search returned an error".
 - `providers.ts:json` (not exported) - any response that is not OK from Google authentication, Search Console or SerpApi throws `<service> returned HTTP <status>`.
@@ -101,7 +101,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `article-http.ts:readArticle` - HTTP(S) GET of the publisher URL and its redirects, with a DNS lookup.
 - `storage.ts:aws` (not exported) - runs the `aws` CLI as a subprocess: `s3api get-object`, `put-object` and `head-object` on the private and site buckets, `lambda invoke`, and `cloudfront wait invalidation-completed`; `storage.ts:withFile` (not exported) uses a temporary directory.
 - `storage.ts:createNewsStorage` - reads `NEWS_PRIVATE_BUCKET`, `NEWS_SITE_BUCKET`, `NEWS_RELEASE_FUNCTION` and `NEWS_DISTRIBUTION_ID` from the environment.
-- `publication.ts:publishPage` - through `NewsStorage`: writes the page data JSON and the override HTML, then calls `makeVisible`.
+- `publication.ts:publishPage` - through `NewsStorage`: writes the page data JSON and the page HTML, then calls `makeVisible`.
 - `publication.ts:publishDestinations` - through `NewsStorage`: creates and updates the checkpoint at the batch key, saves the release aliases, and reads `builds/<release>/data/dynamic.json` when the checkpoint's release differs from `initial.releaseId`.
 - `aliases.ts:saveNewsAliases` - reads and conditionally writes `builds/<release>/data/alias.json`.
 

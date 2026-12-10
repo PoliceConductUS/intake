@@ -41,8 +41,8 @@ function fixture(
       return true;
     },
     readOriginal: unexpected,
-    readOverrideEtag: unexpected,
-    writeOverride: unexpected,
+    readPageEtag: unexpected,
+    writePage: unexpected,
     makeVisible: unexpected,
   };
   const now = new Date("2026-11-14T14:00:00Z");

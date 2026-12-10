@@ -94,11 +94,11 @@ function memory() {
       expect(id).toBe(release);
       return original;
     },
-    async readOverrideEtag(_id, p) {
-      return pages.get(p)?.etag ?? null;
+    async readPageEtag(_id, p) {
+      return pages.get(p)?.etag ?? "built";
     },
-    async writeOverride(_id, p, html, previous) {
-      if ((pages.get(p)?.etag ?? null) !== previous) return false;
+    async writePage(_id, p, html, previous) {
+      if ((pages.get(p)?.etag ?? "built") !== previous) return false;
       pages.set(p, { html, etag: String(++version) });
       return true;
     },
@@ -145,12 +145,12 @@ it("regenerates all saved parts from the original, including escaped news and as
 });
 it("retries from saved data when an older HTML write finishes after a newer writer", async () => {
   const { storage, pages } = memory();
-  const write = storage.writeOverride.bind(storage);
+  const write = storage.writePage.bind(storage);
   let enter!: () => void, releaseGate!: () => void;
   const entered = new Promise<void>((r) => (enter = r)),
     gate = new Promise<void>((r) => (releaseGate = r));
   let first = true;
-  storage.writeOverride = async (...args) => {
+  storage.writePage = async (...args) => {
     if (first) {
       first = false;
       enter();

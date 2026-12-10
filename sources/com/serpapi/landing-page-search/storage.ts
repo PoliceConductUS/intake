@@ -14,20 +14,17 @@ export interface NewsStorage {
     previousEtag: string | null,
   ): Promise<boolean>;
   readOriginal(releaseId: string, path: string): Promise<string>;
-  readOverrideEtag(releaseId: string, path: string): Promise<string | null>;
-  writeOverride(
+  readPageEtag(releaseId: string, path: string): Promise<string>;
+  /** Replaces the page in place. S3 keeps the built page as an earlier version. */
+  writePage(
     releaseId: string,
     path: string,
     html: string,
-    previousEtag: string | null,
+    previousEtag: string,
   ): Promise<boolean>;
   makeVisible(releaseId: string, path: string): Promise<void>;
 }
-export function pageKey(
-  id: string,
-  folder: "build" | "override" | "data",
-  path: string,
-) {
+export function pageKey(id: string, kind: "page" | "data", path: string) {
   if (
     !id ||
     id === "." ||
@@ -44,8 +41,18 @@ export function pageKey(
     /[?#\\]/.test(path)
   )
     throw new Error("Invalid release or canonical page path");
-  return `${folder === "data" ? "builds/" : ""}${id}/${folder}${path}index.${folder === "data" ? "json" : "html"}`;
+  return kind === "data"
+    ? `builds/${id}/data${path}index.json`
+    : `${id}${path}index.html`;
 }
+/** Metadata that names the S3 version holding the page the build wrote. */
+const ORIGINAL = "original-version-id";
+type Page = {
+  etag: string;
+  originalVersion: string;
+  cacheControl: string;
+  metadata: Record<string, string>;
+};
 const run = promisify(execFile);
 async function aws(args: string[]) {
   const { stdout } = await run(
@@ -70,7 +77,7 @@ function awsError(error: unknown, codes: string[]) {
 export function createNewsStorage(): NewsStorage {
   const privateBucket = required("NEWS_PRIVATE_BUCKET", process.env),
     siteBucket = required("NEWS_SITE_BUCKET", process.env);
-  async function get(bucket: string, key: string) {
+  async function get(bucket: string, key: string, version?: string) {
     return withFile(async (file) => {
       try {
         const meta = await aws([
@@ -80,6 +87,7 @@ export function createNewsStorage(): NewsStorage {
           bucket,
           "--key",
           key,
+          ...(version === undefined ? [] : ["--version-id", version]),
           file,
         ]);
         return { value: await readFile(file, "utf8"), etag: String(meta.ETag) };
@@ -95,6 +103,7 @@ export function createNewsStorage(): NewsStorage {
     value: string,
     type: string,
     etag: string | null,
+    options: string[] = [],
   ) {
     return withFile(async (file) => {
       await writeFile(file, value);
@@ -110,6 +119,7 @@ export function createNewsStorage(): NewsStorage {
           type,
           "--body",
           file,
+          ...options,
           ...(etag === null ? ["--if-none-match", "*"] : ["--if-match", etag]),
         ]);
         return true;
@@ -126,6 +136,36 @@ export function createNewsStorage(): NewsStorage {
         throw error;
       }
     });
+  }
+  async function headPage(id: string, path: string): Promise<Page> {
+    const key = pageKey(id, "page", path);
+    let head;
+    try {
+      head = await aws([
+        "s3api",
+        "head-object",
+        "--bucket",
+        siteBucket,
+        "--key",
+        key,
+      ]);
+    } catch (error) {
+      if (awsError(error, ["404", "NotFound"]))
+        throw new Error("Missing release page: " + key);
+      throw error;
+    }
+    const metadata: Record<string, string> = head.Metadata ?? {};
+    if (metadata["redirect-location"])
+      throw new Error("Release path is a redirect: " + key);
+    const originalVersion = metadata[ORIGINAL] ?? head.VersionId;
+    if (!originalVersion || originalVersion === "null")
+      throw new Error("Site bucket keeps no versions: " + siteBucket);
+    return {
+      etag: String(head.ETag),
+      originalVersion,
+      cacheControl: head.CacheControl ?? "no-cache",
+      metadata,
+    };
   }
   return {
     async readJson<T>(key: string) {
@@ -144,36 +184,36 @@ export function createNewsStorage(): NewsStorage {
       );
     },
     async readOriginal(id, path) {
-      const object = await get(siteBucket, pageKey(id, "build", path));
+      const { originalVersion } = await headPage(id, path);
+      const object = await get(
+        siteBucket,
+        pageKey(id, "page", path),
+        originalVersion,
+      );
       if (!object) throw new Error("Missing release original: " + path);
       return object.value;
     },
-    async readOverrideEtag(id, path) {
-      try {
-        return String(
-          (
-            await aws([
-              "s3api",
-              "head-object",
-              "--bucket",
-              siteBucket,
-              "--key",
-              pageKey(id, "override", path),
-            ])
-          ).ETag,
-        );
-      } catch (error) {
-        if (awsError(error, ["404", "NotFound"])) return null;
-        throw error;
-      }
+    async readPageEtag(id, path) {
+      return (await headPage(id, path)).etag;
     },
-    async writeOverride(id, path, html, etag) {
+    async writePage(id, path, html, etag) {
+      const page = await headPage(id, path);
+      if (page.etag !== etag) return false;
       return put(
         siteBucket,
-        pageKey(id, "override", path),
+        pageKey(id, "page", path),
         html,
         "text/html; charset=utf-8",
         etag,
+        [
+          "--cache-control",
+          page.cacheControl,
+          "--metadata",
+          JSON.stringify({
+            ...page.metadata,
+            [ORIGINAL]: page.originalVersion,
+          }),
+        ],
       );
     },
     async makeVisible(releaseId, path) {

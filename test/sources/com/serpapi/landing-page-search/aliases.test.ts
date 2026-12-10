@@ -26,8 +26,8 @@ it("retries from the latest release aliases and preserves other record kinds", a
   };
   const store: NewsStorage = {
     readOriginal: unexpected,
-    readOverrideEtag: unexpected,
-    writeOverride: unexpected,
+    readPageEtag: unexpected,
+    writePage: unexpected,
     makeVisible: unexpected,
     readJson: async <T>() => ({
       value: structuredClone(value) as T,
