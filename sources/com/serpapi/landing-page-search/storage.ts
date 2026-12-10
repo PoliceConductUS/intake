@@ -13,9 +13,9 @@ export interface NewsStorage {
     value: unknown,
     previousEtag: string | null,
   ): Promise<boolean>;
-  readOriginal(releaseId: string, path: string): Promise<string>;
-  readPageEtag(releaseId: string, path: string): Promise<string>;
-  /** Replaces the page in place. S3 keeps the built page as an earlier version. */
+  /** The page as the website serves it now. */
+  readPage(releaseId: string, path: string): Promise<Stored<string>>;
+  /** Replaces the page unless it changed since it was read. */
   writePage(
     releaseId: string,
     path: string,
@@ -45,14 +45,6 @@ export function pageKey(id: string, kind: "page" | "data", path: string) {
     ? `builds/${id}/data${path}index.json`
     : `${id}${path}index.html`;
 }
-/** Metadata that names the S3 version holding the page the build wrote. */
-const ORIGINAL = "original-version-id";
-type Page = {
-  etag: string;
-  originalVersion: string;
-  cacheControl: string;
-  metadata: Record<string, string>;
-};
 const run = promisify(execFile);
 async function aws(args: string[]) {
   const { stdout } = await run(
@@ -77,7 +69,7 @@ function awsError(error: unknown, codes: string[]) {
 export function createNewsStorage(): NewsStorage {
   const privateBucket = required("NEWS_PRIVATE_BUCKET", process.env),
     siteBucket = required("NEWS_SITE_BUCKET", process.env);
-  async function get(bucket: string, key: string, version?: string) {
+  async function get(bucket: string, key: string) {
     return withFile(async (file) => {
       try {
         const meta = await aws([
@@ -87,10 +79,13 @@ export function createNewsStorage(): NewsStorage {
           bucket,
           "--key",
           key,
-          ...(version === undefined ? [] : ["--version-id", version]),
           file,
         ]);
-        return { value: await readFile(file, "utf8"), etag: String(meta.ETag) };
+        return {
+          value: await readFile(file, "utf8"),
+          etag: String(meta.ETag),
+          redirect: Boolean(meta.Metadata?.["redirect-location"]),
+        };
       } catch (error) {
         if (awsError(error, ["NoSuchKey", "404"])) return null;
         throw error;
@@ -137,36 +132,6 @@ export function createNewsStorage(): NewsStorage {
       }
     });
   }
-  async function headPage(id: string, path: string): Promise<Page> {
-    const key = pageKey(id, "page", path);
-    let head;
-    try {
-      head = await aws([
-        "s3api",
-        "head-object",
-        "--bucket",
-        siteBucket,
-        "--key",
-        key,
-      ]);
-    } catch (error) {
-      if (awsError(error, ["404", "NotFound"]))
-        throw new Error("Missing release page: " + key);
-      throw error;
-    }
-    const metadata: Record<string, string> = head.Metadata ?? {};
-    if (metadata["redirect-location"])
-      throw new Error("Release path is a redirect: " + key);
-    const originalVersion = metadata[ORIGINAL] ?? head.VersionId;
-    if (!originalVersion || originalVersion === "null")
-      throw new Error("Site bucket keeps no versions: " + siteBucket);
-    return {
-      etag: String(head.ETag),
-      originalVersion,
-      cacheControl: head.CacheControl ?? "no-cache",
-      metadata,
-    };
-  }
   return {
     async readJson<T>(key: string) {
       const object = await get(privateBucket, key);
@@ -183,37 +148,22 @@ export function createNewsStorage(): NewsStorage {
         etag,
       );
     },
-    async readOriginal(id, path) {
-      const { originalVersion } = await headPage(id, path);
-      const object = await get(
-        siteBucket,
-        pageKey(id, "page", path),
-        originalVersion,
-      );
-      if (!object) throw new Error("Missing release original: " + path);
-      return object.value;
-    },
-    async readPageEtag(id, path) {
-      return (await headPage(id, path)).etag;
+    async readPage(id, path) {
+      const key = pageKey(id, "page", path);
+      const object = await get(siteBucket, key);
+      if (!object) throw new Error("Missing release page: " + key);
+      if (object.redirect)
+        throw new Error("Release path is a redirect: " + key);
+      return { value: object.value, etag: object.etag };
     },
     async writePage(id, path, html, etag) {
-      const page = await headPage(id, path);
-      if (page.etag !== etag) return false;
       return put(
         siteBucket,
         pageKey(id, "page", path),
         html,
         "text/html; charset=utf-8",
         etag,
-        [
-          "--cache-control",
-          page.cacheControl,
-          "--metadata",
-          JSON.stringify({
-            ...page.metadata,
-            [ORIGINAL]: page.originalVersion,
-          }),
-        ],
+        ["--cache-control", "no-cache"],
       );
     },
     async makeVisible(releaseId, path) {

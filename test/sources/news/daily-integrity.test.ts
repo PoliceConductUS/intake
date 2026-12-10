@@ -40,8 +40,7 @@ function fixture(
       put(k, v);
       return true;
     },
-    readOriginal: unexpected,
-    readPageEtag: unexpected,
+    readPage: unexpected,
     writePage: unexpected,
     makeVisible: unexpected,
   };

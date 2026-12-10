@@ -36,10 +36,7 @@ function dailyStorage() {
       put(k, v);
       return true;
     },
-    async readOriginal() {
-      throw Error("unexpected");
-    },
-    async readPageEtag() {
+    async readPage() {
       throw Error("unexpected");
     },
     async writePage() {
@@ -376,8 +373,7 @@ it.each([undefined, "previous-article-id"])(
       throw Error("Unexpected page operation");
     };
     const store: NewsStorage = {
-      readOriginal: unexpected,
-      readPageEtag: unexpected,
+      readPage: unexpected,
       writePage: unexpected,
       makeVisible: unexpected,
       readJson: async (k: string) =>

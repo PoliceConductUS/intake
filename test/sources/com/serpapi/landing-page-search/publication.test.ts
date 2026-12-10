@@ -90,12 +90,10 @@ function memory() {
       });
       return true;
     },
-    async readOriginal(id) {
+    async readPage(id, p) {
       expect(id).toBe(release);
-      return original;
-    },
-    async readPageEtag(_id, p) {
-      return pages.get(p)?.etag ?? "built";
+      const page = pages.get(p);
+      return { value: page?.html ?? original, etag: page?.etag ?? "built" };
     },
     async writePage(_id, p, html, previous) {
       if ((pages.get(p)?.etag ?? "built") !== previous) return false;
@@ -109,7 +107,7 @@ function memory() {
   };
   return { storage, pages, records, visible };
 }
-it("regenerates all saved parts from the original, including escaped news and assignment identity", async () => {
+it("regenerates all saved parts from the latest page, including escaped news and assignment identity", async () => {
   const { storage, pages } = memory();
   await publishPage(storage, release, path, roster, {
     articles: [article("one")],
@@ -142,6 +140,18 @@ it("regenerates all saved parts from the original, including escaped news and as
       .getAttribute("data-source-id"),
   ).toBe("rel-one");
   expect(html).not.toMatch(/private (story body|note)/);
+});
+it("renders the same page from the latest version as from the built page", async () => {
+  const { storage, pages } = memory();
+  for (const articles of [[article("a")], [article("b")], [article("a")]])
+    await publishPage(storage, release, path, roster, { articles });
+  const latest = pages.get(path)!.html;
+  pages.delete(path);
+  await publishPage(storage, release, path, roster, {
+    articles: [article("a")],
+  });
+  expect(pages.get(path)!.html).toBe(latest);
+  expect(parse(latest).querySelectorAll("ul li")).toHaveLength(2);
 });
 it("retries from saved data when an older HTML write finishes after a newer writer", async () => {
   const { storage, pages } = memory();

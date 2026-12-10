@@ -25,8 +25,7 @@ it("retries from the latest release aliases and preserves other record kinds", a
     throw Error("Unexpected page operation");
   };
   const store: NewsStorage = {
-    readOriginal: unexpected,
-    readPageEtag: unexpected,
+    readPage: unexpected,
     writePage: unexpected,
     makeVisible: unexpected,
     readJson: async <T>() => ({

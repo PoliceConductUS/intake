@@ -40,12 +40,12 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `aliases.ts:articleKeys` - `(article, aliases) => Set<string>`.
 - `aliases.ts:samePublisherGroup` - `(a, b, aliases) => boolean`.
 - `aliases.ts:NewsAliases` - type; publisher URL to target publisher URL.
-- `storage.ts:NewsStorage` - interface; `readJson`, `writeJson`, `readOriginal`, `readOverrideEtag`, `writeOverride`, `makeVisible`. A write returns `false` when its condition was not met.
+- `storage.ts:NewsStorage` - interface; `readJson`, `writeJson`, `readPage`, `writePage`, `makeVisible`. A write returns `false` when its condition was not met.
 - `storage.ts:createNewsStorage` - `() => NewsStorage`; backed by the `aws` CLI.
 - `storage.ts:pageKey` - `(id, folder, path) => string`; the object key of a release page.
 - `storage.ts:Stored` - type; a value with its ETag.
 - `publication.ts:addReleaseArticle` - `(articles, incoming, aliases) => ReleaseArticle`; merges `incoming` into `articles` in place.
-- `publication.ts:renderPage` - `(original, page, path, roster, aliases = {}) => string`; renders each page part into the release's original HTML.
+- `publication.ts:renderPage` - `(html, page, path, roster, aliases = {}) => string`; replaces each saved part of the page's latest HTML.
 - `publication.ts:publishPage` - `(storage, releaseId, path, roster, update, publicationKey?, aliases?) => Promise<void>`; merges the update into the page data, writes the HTML over the page, and makes the page visible.
 - `publication.ts:publishDestinations` - `(storage, key, initial, roster) => Promise<Record<string, string>>`; publishes a batch under a checkpoint that a later run resumes; returns path to first-visible time.
 - Types: `publication.ts:ReleaseArticle`, `publication.ts:Roster`, `publication.ts:Ranking`, `publication.ts:PageObject`, `publication.ts:PageUpdate`, `publication.ts:PublicationBatch`.
@@ -76,7 +76,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `aliases.ts:readNewsAliases` - throws when the release has no alias file.
 - `aliases.ts:recordKey` - throws when the reference has neither a namespace and source id nor a canonical id.
 - `storage.ts:pageKey` - throws on an invalid release id or a page path that is not a canonical `/…/` path.
-- `storage.ts:createNewsStorage` - every write is conditional (`--if-none-match *` or `--if-match <etag>`); a missing release original throws; `makeVisible` throws when the release function fails or its result has no `invalidationId`.
+- `storage.ts:createNewsStorage` - every write is conditional (`--if-none-match *` or `--if-match <etag>`); a path with no page, or with a redirect, throws; `makeVisible` throws when the release function fails or its result has no `invalidationId`.
 - `storage.ts:createNewsStorage` - `NEWS_PRIVATE_BUCKET`, `NEWS_SITE_BUCKET`, `NEWS_RELEASE_FUNCTION` and `NEWS_DISTRIBUTION_ID` are read through `providers.ts:required`, so an unset or blank value throws `<NAME> is required`.
 - `publication.ts:mergeArticle` (not exported) - conflicting canonical ids for one coverage relationship throw; `publication.ts:addReleaseArticle` throws on conflicting canonical ids for one article.
 - `publication.ts:mergePage` (not exported) - an update with articles or a ranking requires the page's `news` part; a ranking replaces the saved one only when its `windowEnd` is not earlier.

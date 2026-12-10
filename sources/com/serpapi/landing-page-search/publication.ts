@@ -326,13 +326,13 @@ function renderNews(
   }
 }
 export function renderPage(
-  original: string,
+  html: string,
   page: PageObject,
   path: string,
   roster: Roster,
   aliases: NewsAliases = {},
 ) {
-  const doc = parse(original, { comment: true });
+  const doc = parse(html, { comment: true });
   let index = indexed.get(roster);
   if (!index) {
     index = indexRoster(roster);
@@ -415,16 +415,11 @@ export async function publishPage(
   // Capture the output version before reading the input. A concurrent publication
   // either blocks this write or follows it using data at least as recent.
   for (;;) {
-    const previous = await storage.readPageEtag(releaseId, path);
+    const current = await storage.readPage(releaseId, path);
     const saved = await readPage();
-    const html = renderPage(
-      await storage.readOriginal(releaseId, path),
-      saved.value,
-      path,
-      roster,
-      aliases,
-    );
-    if (!(await storage.writePage(releaseId, path, html, previous))) continue;
+    const html = renderPage(current.value, saved.value, path, roster, aliases);
+    if (!(await storage.writePage(releaseId, path, html, current.etag)))
+      continue;
     if ((await readPage()).etag !== saved.etag) continue;
     await storage.makeVisible(releaseId, path);
     return;
