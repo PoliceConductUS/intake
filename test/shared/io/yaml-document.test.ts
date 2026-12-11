@@ -71,11 +71,17 @@ it("reads the same document as the in-thread parser for a large file", async () 
 });
 
 it("reads large files concurrently, each to its own document", async () => {
+  const large = largeValue();
+  const text = stringify(large);
   const files = await Promise.all(
     [0, 1, 2, 3].map(async (index) => {
       const filePath = path.join(directory, `large-${index}.yaml`);
-      const value = { ...largeValue(), metadata: { name: `large-${index}` } };
-      await writeFile(filePath, stringify(value));
+      const name = `large-${index}`;
+      const value = { ...large, metadata: { ...large.metadata, name } };
+      await writeFile(
+        filePath,
+        text.replace("name: large\n", `name: ${name}\n`),
+      );
       return { filePath, value };
     }),
   );
