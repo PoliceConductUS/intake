@@ -7,7 +7,7 @@ Daily SHALL read officer names, profile paths, agencies, states, jobs and shown 
 #### Scenario: The first run on a release
 
 - **WHEN** `builds/<release-id>/data/roster.json` does not exist
-- **THEN** Daily reads every officer page, the agency pages that show linked news, and the homepage, and saves the file
+- **THEN** Daily reads every officer page and the homepage, and saves the file
 
 #### Scenario: A later run on the release
 
@@ -17,12 +17,22 @@ Daily SHALL read officer names, profile paths, agencies, states, jobs and shown 
 #### Scenario: An officer has several jobs
 
 - **WHEN** an officer page with several jobs shows an article
-- **THEN** Daily links the article to the job at the agency whose page shows the same article for that officer
+- **THEN** Daily links the article to each job whose ID the news item carries
 
-#### Scenario: The pages do not name one job
+#### Scenario: A news item has no usable job ID
 
-- **WHEN** the pages leave more than one possible job, or none, for an article
-- **THEN** the run stops, names the officer page and the article, and saves no roster
+- **WHEN** a news item names an officer without a job ID, or a job the officer page does not list
+- **THEN** the run stops and saves no roster
+
+#### Scenario: An agency has no page
+
+- **WHEN** an officer has a job at an agency without a page
+- **THEN** the search names that agency without a state
+
+#### Scenario: A page shows news only about an officer without a page
+
+- **WHEN** Daily first updates a page that shows an article naming only officers without a page
+- **THEN** the update stops, names the page and the article, and leaves the page as it is
 
 ### Requirement: Limit news discovery to the past seven days
 

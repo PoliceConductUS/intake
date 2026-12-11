@@ -1,7 +1,6 @@
-import { parse } from "node-html-parser";
+import { parse, type HTMLElement } from "node-html-parser";
 import { normalizeCoverageUrl } from "../../../../src/cli/import/artifacts/facades/coverage-resolvers.js";
-import type { ReleaseArticle } from "../../../lib/news.js";
-import { publisherRef } from "./aliases.js";
+import type { ReleaseArticle, ReleaseIdentity } from "../../../lib/news.js";
 import type { NewsStorage } from "./storage.js";
 
 export type Person = {
@@ -35,8 +34,15 @@ type NewsItem = {
     "canonicalId" | "namespace" | "sourceId" | "notes"
   >;
   occurrence: ReleaseArticle["occurrences"][string];
-  officerPaths: string[];
+  /** The jobs the item names, each with its own source record if it has one. */
+  jobs: (ReleaseIdentity & { agencyPersonnelId: string })[];
 };
+
+function sourceOf(el: HTMLElement) {
+  const namespace = el.getAttribute("data-source-namespace");
+  const sourceId = el.getAttribute("data-source-id");
+  return namespace && sourceId ? { namespace, sourceId } : undefined;
+}
 
 export function parseNews(html: string): NewsItem[] {
   const start = html.indexOf('data-page-part="news"');
@@ -50,18 +56,15 @@ export function parseNews(html: string): NewsItem[] {
       if (!link || !url) throw new Error("News item without a title link");
       const text = (selector: string) =>
         item.querySelector(selector)?.text.trim() || null;
-      const namespace = item.getAttribute("data-source-namespace");
-      const sourceId = item.getAttribute("data-source-id");
+      const source = sourceOf(item);
       return {
         article: {
           // Coverage without a source record has its normalized URL as its ID.
-          ...(namespace && sourceId
-            ? { namespace, sourceId }
-            : { canonicalId: normalizeCoverageUrl(url) }),
+          ...(source ?? { canonicalId: normalizeCoverageUrl(url) }),
           notes: text("[data-news-notes]"),
         },
         occurrence: {
-          ...(namespace && sourceId && publisherRef(url)),
+          ...source,
           url,
           title: link.text.trim(),
           sourceName: text("[data-news-publisher]"),
@@ -69,9 +72,13 @@ export function parseNews(html: string): NewsItem[] {
             item.querySelector("time")?.getAttribute("datetime") ?? null,
           summary: text("[data-news-summary]"),
         },
-        officerPaths: item
-          .querySelectorAll("[data-news-officers] a")
-          .map((officer) => officer.getAttribute("href")!),
+        jobs: item
+          .querySelectorAll("[data-news-officers] > *")
+          .map((officer) => {
+            const id = officer.getAttribute("data-agency-assignment-id");
+            if (!id) throw new Error("News officer without a job ID: " + url);
+            return { ...sourceOf(officer), agencyPersonnelId: id };
+          }),
       };
     });
 }
@@ -174,34 +181,20 @@ async function readReleasePages(
     throw new Error("No officer pages in release " + releaseId);
   roster.agencies = [...agencies.values()];
 
-  const jobsOf = new Map<string, Roster["assignments"]>();
-  for (const job of roster.assignments) {
-    const jobs = jobsOf.get(job.personnelId);
-    if (jobs) jobs.push(job);
-    else jobsOf.set(job.personnelId, [job]);
-  }
-  const people = new Map(roster.personnel.map((p) => [p.path!, p]));
-  const agencyNews = new Map<string, NewsItem[]>();
-  async function newsAt(path: string) {
-    let items = agencyNews.get(path);
-    if (!items) {
-      items = parseNews((await store.readPage(releaseId, path)).value);
-      agencyNews.set(path, items);
-    }
-    return items;
-  }
-  const keyOf = (item: NewsItem) => normalizeCoverageUrl(item.occurrence.url);
+  const jobs = new Map(roster.assignments.map((job) => [job.id, job]));
   const articles = new Map<string, ReleaseArticle>();
+  // Every page of a release shows the same copy of an article.
   function add(item: NewsItem) {
-    const key = keyOf(item);
     const { url } = item.occurrence;
+    const key = normalizeCoverageUrl(url);
     const article = articles.get(key) ?? {
       ...item.article,
       preferredUrl: url,
       normalizedUrl: key,
-      occurrences: { [url]: item.occurrence },
+      occurrences: {},
       relationships: [],
     };
+    article.occurrences[url] ??= item.occurrence;
     articles.set(key, article);
     return article;
   }
@@ -213,38 +206,20 @@ async function readReleasePages(
     for (const item of items) {
       const article = add(item);
       show(path, article);
-      // The profile names the officer. The agency page that shows the same
-      // article for that officer names the agency, and so the job.
-      const jobs = jobsOf.get(people.get(path)!.id) ?? [];
-      const linked: typeof jobs = [];
-      for (const job of jobs) {
-        const agencyPath = agencies.get(job.agencyId)!.path;
-        if (!agencyPath) continue;
-        const match = (await newsAt(agencyPath)).some(
-          (other) =>
-            keyOf(other) === keyOf(item) && other.officerPaths.includes(path),
-        );
-        if (!match) continue;
-        linked.push(job);
-        show(agencyPath, article);
-      }
-      const found = linked.length
-        ? linked
-        : jobs.filter((job) => !agencies.get(job.agencyId)!.path);
-      if (
-        !found.length ||
-        new Set(found.map((job) => job.agencyId)).size !== found.length ||
-        (!linked.length && found.length > 1)
-      )
-        throw new Error(
-          `The pages do not say which job of ${path} the article ${item.occurrence.url} concerns`,
-        );
-      for (const job of found)
+      for (const named of item.jobs) {
+        const job = jobs.get(named.agencyPersonnelId);
+        if (!job)
+          throw new Error(
+            `News on ${path} names a job the page does not list: ${named.agencyPersonnelId}`,
+          );
         article.relationships.push({
-          agencyPersonnelId: job.id,
+          ...named,
           occurrenceUrl: item.occurrence.url,
           notes: null,
         });
+        const agencyPath = agencies.get(job.agencyId)!.path;
+        if (agencyPath) show(agencyPath, article);
+      }
     }
   roster.news["/"] = parseNews(
     (await store.readPage(releaseId, "/")).value,

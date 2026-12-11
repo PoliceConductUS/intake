@@ -16,7 +16,12 @@ import {
   type NewsAliases,
 } from "./aliases.js";
 
-import { releaseRoster, type Person, type Roster } from "./release-pages.js";
+import {
+  parseNews,
+  releaseRoster,
+  type Person,
+  type Roster,
+} from "./release-pages.js";
 
 export type { ReleaseArticle } from "../../../lib/news.js";
 export type { Roster } from "./release-pages.js";
@@ -307,6 +312,7 @@ function renderNews(
         person.path ? "<a></a>" : "<span></span>",
       ).firstElementChild!;
       tag(link, rel);
+      link.setAttribute("data-agency-assignment-id", rel.agencyPersonnelId);
       if (person.path) link.setAttribute("href", person.path);
       link.textContent = name;
       officers.appendChild(link);
@@ -368,7 +374,18 @@ export async function publishPage(
     etag: string | null;
   }> {
     const saved = await storage.readJson<PageObject>(key);
-    // The first update of a page starts from the news the page already shows.
+    if (!saved) {
+      // The first update of a page starts from the news the page already shows.
+      const known = new Set(
+        (roster.news[path] ?? []).map((article) => article.normalizedUrl),
+      );
+      const page = await storage.readPage(releaseId, path);
+      for (const { occurrence } of parseNews(page.value))
+        if (!known.has(normalizeCoverageUrl(occurrence.url)))
+          throw new Error(
+            `News on ${path} names only officers without a page: ${occurrence.url}`,
+          );
+    }
     return (
       saved ?? {
         etag: null,

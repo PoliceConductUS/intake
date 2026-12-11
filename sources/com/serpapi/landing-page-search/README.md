@@ -62,7 +62,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 
 - `daily.ts:runDaily` - at most 5 term searches per Chicago day; a term is searched again only 168 hours after its last search; at most 10 URLs not already cached are read per search.
 - `daily.ts:runDaily` - throws when the snapshot's `artifacts.bucket` differs from `NEWS_PRIVATE_BUCKET`. It also throws:
-  - "Missing agency name or state for assignment <id>" when an agency of the profile's person has no name or no state;
+  - "Missing agency name for assignment <id>" when an agency of the profile's person has no name;
   - "Missing agency assignments for <path>" when the profile's person has no assignment;
   - "Missing saved evidence for <other URL>, named by a paragraph of <URL>" when a paragraph record names a URL that has no `urls/` record;
   - "Missing article <article key> for the match of <term> on <path>" when a saved match names an article that is not in `state.articles`.
@@ -76,7 +76,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `discovery.ts:collectTraffic` - keeps a row only when its page URL has the site origin, no query string or hash, and a known path.
 - `aliases.ts:resolveNewsAliases` - throws "Expected a CoverageLink alias map" when the input is not an object; every key and value must be a normalized `https://` publisher URL; a cycle throws.
 - `aliases.ts:readNewsAliases` - returns no aliases when the release has no alias file; `saveNewsAliases` creates it.
-- `release-pages.ts:releaseRoster` - throws "No officer pages in release <release>" when no officer page exists, "Missing officer name on <path>" or "Officer name parts do not match the name on <path>" when a profile's name cannot be read, and "The pages do not say which job of <path> the article <url> concerns" when the pages leave several possible jobs or none. It saves nothing when it throws.
+- `release-pages.ts:releaseRoster` - throws "No officer pages in release <release>" when no officer page exists, "Missing officer name on <path>" or "Officer name parts do not match the name on <path>" when a profile's name cannot be read, "News officer without a job ID: <url>" when a news item lacks one, and "News on <path> names a job the page does not list: <id>". It saves nothing when it throws.
 - `aliases.ts:recordKey` - throws when the reference has neither a namespace and source id nor a canonical id.
 - `storage.ts:pageKey` - throws on an invalid release id or a page path that is not a canonical `/…/` path.
 - `storage.ts:createNewsStorage` - every write is conditional (`--if-none-match *` or `--if-match <etag>`); a path with no page, or with a redirect, throws; `makeVisible` throws when the release function fails or its result has no `invalidationId`.
@@ -86,7 +86,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `publication.ts:storyAt` (not exported) - on a path other than `/`, an article needs a roster assignment whose person or agency page is that path. It also throws on an unknown assignment, an assignment whose person or agency is not in the roster, a relationship whose supporting source is not among the article's occurrences, and a missing preferred source.
 - `publication.ts:renderPage` - throws "Missing page element <selector>" when a required element is absent and "Missing page text <name>" when a `data-part-text` slot has no string value.
 - `publication.ts:renderNews` (not exported) - a ranked article missing from the page, a missing item template, and a non-http(s) article URL throw.
-- `publication.ts:publishPage` - starts from the news the page shows when the release has no saved data for it; retries the data and page writes until the conditional write succeeds.
+- `publication.ts:publishPage` - starts from the news the page shows when the release has no saved data for it, and throws "News on <path> names only officers without a page: <url>" when the roster lacks one of those articles; retries the data and page writes until the conditional write succeeds.
 - `publication.ts:publishDestinations` - the saved checkpoint's batch drives the publication; a first-visible time already recorded for a path is not overwritten. When the checkpoint's release differs from `initial.releaseId`, the roster comes from `release-pages.ts:releaseRoster` for that release. A checkpoint that cannot be read back throws "Missing publication checkpoint: <key>".
 - `providers.ts:newsResults` - throws `ProviderAllowance` unless the SerpApi account is on the free plan with searches left and is under its hourly limit, and on HTTP 429; an invalid next-page offset throws. A results page with an `error` that is not a no-results message throws "Google All search returned an error".
 - `providers.ts:json` (not exported) - any response that is not OK from Google authentication, Search Console or SerpApi throws `<service> returned HTTP <status>`.
@@ -106,7 +106,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `storage.ts:createNewsStorage` - reads `NEWS_PRIVATE_BUCKET`, `NEWS_SITE_BUCKET`, `NEWS_RELEASE_FUNCTION` and `NEWS_DISTRIBUTION_ID` from the environment.
 - `publication.ts:publishPage` - through `NewsStorage`: writes the page data JSON and the page HTML, then calls `makeVisible`.
 - `publication.ts:publishDestinations` - through `NewsStorage`: creates and updates the checkpoint at the batch key, saves the release aliases, and reads the roster of the checkpoint's release when it differs from `initial.releaseId`.
-- `release-pages.ts:releaseRoster` - through `NewsStorage`: reads every officer page, the agency pages that show linked news and the homepage, then writes `builds/<release>/data/roster.json`; reads only that file once it exists.
+- `release-pages.ts:releaseRoster` - through `NewsStorage`: reads every officer page and the homepage, then writes `builds/<release>/data/roster.json`; reads only that file once it exists.
 - `storage.ts:eachPage` (on `NewsStorage`) - runs `aws s3 sync` of a release's pages into a temporary directory (about 7 GB for all officer pages) and deletes it.
 - `aliases.ts:saveNewsAliases` - reads and conditionally writes `builds/<release>/data/alias.json`.
 

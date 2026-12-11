@@ -52,6 +52,7 @@ const fail = (code) => { process.stderr.write("An error occurred (" + code + ")"
 const file = JSON.parse(fs.readFileSync(state, "utf8"));
 if (args[0] === "s3" && args[1] === "sync") {
   if (args[2] !== "s3://site/r1/personnel/") fail("NoSuchKey");
+  if (args.slice(4, 8).join(" ") !== "--exclude * --include *index.html") fail("Filter");
   for (const [name, body] of [["", "list"], ["example/", "profile"], ["old-name/", ""]]) {
     fs.mkdirSync(args[3] + "/" + name, { recursive: true });
     fs.writeFileSync(args[3] + "/" + name + "index.html", body);

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  parseNews,
   parseProfile,
   releaseRoster,
 } from "../../../../../sources/com/serpapi/landing-page-search/release-pages.js";
@@ -17,7 +18,8 @@ function news(officers: string | null) {
       : `<li><a data-news-title href="${story.replace("&", "&amp;")}">Story &amp; more</a><p data-news-publisher>Publisher</p><p data-news-date><time datetime="2026-11-10T00:00:00.000Z">Nov 10, 2026</time></p><p data-news-notes>Public note</p><p data-news-officers>${officers}</p></li>`
   }</ul><template data-template="coverage-item"><li><a data-news-title></a></li></template></section>`;
 }
-const officerLink = `<a href="${profilePath}">Example Person</a>`;
+const officerLink = (job: string) =>
+  `<a data-agency-assignment-id="${job}" data-source-namespace="com/example" data-source-id="link-${job}" href="${profilePath}">Example Person</a>`;
 function profile(jobs: [id: string, heading: string][], section: string) {
   const payload = JSON.stringify({
     firstName: "Example",
@@ -92,9 +94,8 @@ it("reads officers, jobs and news from the pages once per release", async () => 
         ["job-1", agencyLink],
         ["job-2", "Agency Without Page"],
       ],
-      news(officerLink),
+      news(officerLink("job-1")),
     ),
-    [agencyPath]: news(officerLink),
   });
   const roster = await releaseRoster(storage, release);
   expect(roster.personnel).toEqual([
@@ -140,10 +141,18 @@ it("reads officers, jobs and news from the pages once per release", async () => 
           publishedAt: "2026-11-10T00:00:00.000Z",
         },
       },
-      relationships: [{ agencyPersonnelId: "job-1", occurrenceUrl: story }],
+      relationships: [
+        {
+          agencyPersonnelId: "job-1",
+          namespace: "com/example",
+          sourceId: "link-job-1",
+          occurrenceUrl: story,
+        },
+      ],
     },
   ]);
-  expect(roster.news["/"]).toEqual(roster.news[profilePath]);
+  expect(roster.news["/"]!.map((a) => a.preferredUrl)).toEqual([story]);
+  expect(roster.news[agencyPath]).toEqual(roster.news[profilePath]);
   expect(calls.filter((call) => call.startsWith("write"))).toEqual([
     "write builds/prod-test/data/roster.json",
   ]);
@@ -153,48 +162,63 @@ it("reads officers, jobs and news from the pages once per release", async () => 
   expect(calls).toEqual(["read builds/prod-test/data/roster.json"]);
 });
 
-it("uses the only agency without a page when no agency page shows the article", async () => {
+it("keeps every job an article names, including one at an agency without a page", async () => {
   const { storage } = store({
     "/": news(null),
     [profilePath]: profile(
       [
         ["job-1", agencyLink],
-        ["job-2", "Agency Without Page"],
+        ["job-2", agencyLink],
+        ["job-3", "Agency Without Page"],
       ],
-      news(officerLink),
+      news([officerLink("job-2"), officerLink("job-3")].join(", ")),
     ),
-    [agencyPath]: news(null),
   });
   const roster = await releaseRoster(storage, release);
-  expect(roster.news[profilePath]![0]!.relationships).toMatchObject([
-    { agencyPersonnelId: "job-2" },
-  ]);
-  expect(roster.news[agencyPath]).toBeUndefined();
+  expect(
+    roster.news[profilePath]![0]!.relationships.map((r) => r.agencyPersonnelId),
+  ).toEqual(["job-2", "job-3"]);
+  expect(roster.news[agencyPath]).toHaveLength(1);
 });
 
-it.each([
-  [
-    "two jobs at the same agency",
-    [
-      ["job-1", agencyLink],
-      ["job-2", agencyLink],
-    ],
-  ],
-  ["no job", []],
-] satisfies [string, [string, string][]][])(
-  "stops when the pages cannot name the job: %s",
-  async (_label, jobs) => {
-    const { storage, calls } = store({
-      "/": news(null),
-      [profilePath]: profile(jobs, news(officerLink)),
-      [agencyPath]: news(officerLink),
-    });
-    await expect(releaseRoster(storage, release)).rejects.toThrow(
-      `The pages do not say which job of ${profilePath} the article ${story} concerns`,
-    );
-    expect(calls.some((call) => call.startsWith("write"))).toBe(false);
-  },
-);
+it("keeps the source record of an article and of each copy shown", () => {
+  const [item] = parseNews(
+    news(officerLink("job-1")).replace(
+      "<li>",
+      '<li data-source-namespace="com/example" data-source-id="article-1">',
+    ),
+  );
+  const source = { namespace: "com/example", sourceId: "article-1" };
+  expect(item!.article).toMatchObject(source);
+  expect(item!.article.canonicalId).toBeUndefined();
+  expect(item!.occurrence).toMatchObject(source);
+});
+
+it("shares one article between pages whose links differ only by tracking parameters", async () => {
+  const { storage } = store({
+    "/": news("").replace("?utm_source=feed", "?utm_source=home"),
+    [profilePath]: profile([["job-1", agencyLink]], news(officerLink("job-1"))),
+  });
+  const roster = await releaseRoster(storage, release);
+  expect(Object.keys(roster.news["/"]![0]!.occurrences)).toEqual([
+    story,
+    story.replace("feed", "home"),
+  ]);
+});
+
+it("stops when a news item has no job ID or names a job the page does not list", async () => {
+  expect(() =>
+    parseNews(news(`<a href="${profilePath}">Example Person</a>`)),
+  ).toThrow("News officer without a job ID: " + story);
+  const { storage, calls } = store({
+    "/": news(null),
+    [profilePath]: profile([["job-1", agencyLink]], news(officerLink("job-9"))),
+  });
+  await expect(releaseRoster(storage, release)).rejects.toThrow(
+    `News on ${profilePath} names a job the page does not list: job-9`,
+  );
+  expect(calls.some((call) => call.startsWith("write"))).toBe(false);
+});
 
 it("stops when a release has no officer pages or a profile has no name", async () => {
   const { storage } = store({ "/": news(null) });

@@ -511,11 +511,14 @@ export async function runDaily(
       for (const assignment of roster.assignments) {
         if (assignment.personnelId !== person.id) continue;
         const agency = agencies.get(assignment.agencyId);
-        if (!agency?.name || !agency.state)
+        if (!agency?.name)
           throw new Error(
-            "Missing agency name or state for assignment " + assignment.id,
+            "Missing agency name for assignment " + assignment.id,
           );
-        scopes.add(JSON.stringify(agency.name) + " " + agency.state);
+        // An agency without a page has no state in the release.
+        scopes.add(
+          [JSON.stringify(agency.name), agency.state].filter(Boolean).join(" "),
+        );
       }
       const alternatives = [...scopes].sort();
       if (!alternatives.length)

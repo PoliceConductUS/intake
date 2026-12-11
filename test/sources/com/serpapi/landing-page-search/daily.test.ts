@@ -454,7 +454,7 @@ it("uses five distinct Chicago-day slots and resumes SerpApi pagination without 
   const roster = {
     agencies: [
       { id: "a", name: "Test Agency", state: "TX", path: agency },
-      { id: "b", name: "Other Agency", state: "MN", path: null },
+      { id: "b", name: "Other Agency", state: null, path: null },
     ],
     assignments: [
       { id: "ap", personnelId: "p", agencyId: "a" },
@@ -538,7 +538,7 @@ it("uses five distinct Chicago-day slots and resumes SerpApi pagination without 
   try {
     await run("2026-11-14T13:00:00Z");
     expect(calls).toEqual([
-      '"term0" "Other Officer" (("Other Agency" MN) OR ("Test Agency" TX))/0',
+      '"term0" "Other Officer" (("Other Agency") OR ("Test Agency" TX))/0',
       '"term1" "First Officer" "Test Agency" TX/0',
       '"term2" "First Officer" "Test Agency" TX/0',
       '"term3" "First Officer" "Test Agency" TX/0',
@@ -564,7 +564,7 @@ it("uses five distinct Chicago-day slots and resumes SerpApi pagination without 
     expect(calls).toEqual([]);
     await run("2026-11-21T13:00:00Z");
     expect(calls).toEqual([
-      '"term0" "Other Officer" (("Other Agency" MN) OR ("Test Agency" TX))/0',
+      '"term0" "Other Officer" (("Other Agency") OR ("Test Agency" TX))/0',
       '"term1" "First Officer" "Test Agency" TX/0',
       '"term2" "First Officer" "Test Agency" TX/0',
       '"term3" "First Officer" "Test Agency" TX/0',

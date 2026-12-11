@@ -8,9 +8,13 @@ The daily Action (`sources/com/serpapi/landing-page-search`, run by `.github/wor
 
 The website build writes no data file for Daily. On its first run on a release, Daily downloads every officer page, reads the officer, the jobs and the shown news, and saves them in `builds/<release-id>/data/roster.json`. Later runs on that release read the saved file.
 
-An officer page lists its jobs, and its news items do not name one. The agency page that shows the same article for the same officer names the agency, and so the job. When no agency page shows it, the officer's only job at an agency without a page is used. Any other case stops the run.
+Each officer in a news item carries the ID of the job the article concerns (`data-agency-assignment-id`) and the link's own source ID when it has one. Every page of a release shows the same copy of an article, so agency news follows from the officers' jobs and no agency page is read.
 
-Reading the 163,338 pages of the build of 2026-12-10 from disk took 75 seconds. The result equalled the roster file that build still wrote: 162,242 officers, 216,695 jobs and 26 pages with news, with no differences.
+The pages lack one value: the state of an agency that has no page. 304 jobs in the build of 2026-12-10 are at such an agency. A search for one of those officers names the agency without a state.
+
+An article that names only officers without a page is on no officer page. Daily stops before updating a page that shows one, because the update would drop it. No such article existed on 2026-12-11.
+
+Reading the 163,338 pages of the build of 2026-12-10 from disk took 75 seconds. Officer names, paths, jobs and agencies equalled the roster file that build still wrote (162,242 officers, 216,695 jobs), except for the 304 missing states.
 
 A rebuild of the same commit does not refresh the saved file. This is the limit the website design already accepts for Daily's saved news on a rebuilt commit.
 

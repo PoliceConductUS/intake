@@ -132,6 +132,13 @@ it("regenerates all saved parts from the latest page, including escaped news and
 it("starts the first update from the news the page shows, then from the saved record", async () => {
   const { storage, pages, records } = memory();
   const shown = { ...roster, news: { [path]: [article("built")] } };
+  pages.set(path, {
+    html: original.replace(
+      "<ul data-news-list></ul>",
+      '<ul data-news-list><li><a data-news-title href="https://example.org/built">Built</a></li></ul>',
+    ),
+    etag: "built",
+  });
   const key = "builds/" + release + "/data" + path + "index.json";
   const titles = () =>
     parse(pages.get(path)!.html)
@@ -148,6 +155,25 @@ it("starts the first update from the news the page shows, then from the saved re
   });
   expect(titles()).toEqual(["<b>built</b>", "<b>first</b>", "<b>second</b>"]);
   expect([...records.keys()].filter((k) => k.includes("/build/"))).toEqual([]);
+});
+it("stops rather than drop news about an officer without a page", async () => {
+  const { storage, pages, records } = memory();
+  const html = original.replace(
+    "<ul data-news-list></ul>",
+    '<ul data-news-list><li><a data-news-title href="https://example.org/kept">Kept</a><p data-news-officers><span data-agency-assignment-id="q">Officer Q</span></p></li></ul>',
+  );
+  pages.set(agency, { html, etag: "built" });
+  await expect(
+    publishPage(storage, release, agency, roster, {
+      articles: [article("new")],
+    }),
+  ).rejects.toThrow(
+    `News on ${agency} names only officers without a page: https://example.org/kept`,
+  );
+  expect(pages.get(agency)!.html).toBe(html);
+  expect([...records.keys()]).toEqual([
+    "builds/" + release + "/data/roster.json",
+  ]);
 });
 it("renders the same page from the latest version as from the built page", async () => {
   const { storage, pages } = memory();
