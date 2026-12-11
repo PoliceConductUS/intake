@@ -15,7 +15,7 @@ function news(officers: string | null) {
   return `<section data-page-part="news"><h2>News coverage</h2><ul data-news-list>${
     officers === null
       ? ""
-      : `<li><a data-news-title href="${story.replace("&", "&amp;")}">Story &amp; more</a><p data-news-publisher>Publisher</p><p data-news-date><time datetime="2026-11-10T00:00:00.000Z">Nov 10, 2026</time></p><p data-news-notes>Public note</p><p data-news-officers>${officers}</p></li>`
+      : `<li><a data-news-title href="${story.replaceAll("&", "&amp;")}">Story &amp; more</a><p data-news-publisher>Publisher</p><p data-news-date><time datetime="2026-11-10T00:00:00.000Z">Nov 10, 2026</time></p><p data-news-notes>Public note</p><p data-news-officers>${officers}</p></li>`
   }</ul><template data-template="coverage-item"><li><a data-news-title></a></li></template></section>`;
 }
 const officerLink = (job: string) =>
