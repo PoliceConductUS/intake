@@ -8,6 +8,9 @@ property by source identity:
 - `cache alias <namespace> <kind> <new-source-id> <existing-source-id>` with
   required `--evidence <reference>` - maps a new source name to an existing
   canonical ID.
+- `cache canonical-id <namespace> <kind> <source-id> <canonical-id>` with
+  required `--evidence <reference>` - maps a source name to a canonical ID,
+  for a record another source created.
 - `cache get <namespace> <kind> <source-id> <property>` - prints the property
   correction or the resolved property.
 - `cache set <namespace> <kind> <source-id> <property> <value>` and
@@ -20,7 +23,8 @@ property by source identity:
 ## Interface
 
 - `index.ts:registerCliCommand` - `(program, dependencies)`; the only export.
-  It registers `cache` with `alias`, `get`, `set` and `unset`.
+  It registers `cache` with `alias`, `canonical-id`, `get`, `set` and
+  `unset`.
 
 ## Invariants
 
@@ -39,6 +43,15 @@ property by source identity:
     has no source name for that ID.
   - `Alias resolved to conflicting canonical ID <id>.` when
     `ledger.findOrCreate` returns a different canonical ID.
+- `index.ts:registerCliCommand` - for `canonical-id`, the namespace, source
+  ID, canonical ID and `--evidence` must be non-empty, and `kind` must be in
+  `RECORD_KINDS_IN_DEPENDENCY_ORDER`. It fails with:
+  - `Source <namespace>/<kind>/<source-id> already maps to <id>, not <canonical-id>.`
+    when the source name already maps to a different canonical ID.
+  - `Canonical ID <canonical-id> already has the source name <name> in <namespace>/<kind>.`
+    when the canonical ID already has a different source name in that
+    namespace.
+    Replaying the same mapping succeeds and changes nothing in the ledger.
 - `index.ts:registerCliCommand` - for `set` and `unset`, `--message` must be
   at least 10 characters.
 - `index.ts:registerCliCommand` - `get`, `set` and `unset` call
@@ -64,11 +77,15 @@ property by source identity:
   `SourceNameToCanonicalId` ledger (`ledger.read`, `ledger.readSourceName`,
   `ledger.findOrCreate`), creates a command directory, and writes a
   `SourceNameToCanonicalId` envelope into it.
+- `index.ts:registerCliCommand` - `canonical-id` reads and writes the
+  `SourceNameToCanonicalId` ledger (`ledger.read`, `ledger.readSourceName`,
+  `ledger.findOrCreate`), creates a command directory, and writes a
+  `SourceNameToCanonicalId` envelope with `operation: canonical-id` into it.
 - `index.ts:registerCliCommand` - `set` and `unset` create a command
   directory and call `setPropertyCorrection`. They call
   `retireManualResolvedProperty` only when the source name has a canonical ID
   in the ledger.
-- `index.ts:registerCliCommand` - `set`, `unset` and `alias` open a command
+- `index.ts:registerCliCommand` - `set`, `unset`, `alias` and `canonical-id` open a command
   log in the command directory with no terminal, record a caught error as
   its last record and close it when the command ends.
 - `index.ts:registerCliCommand` - `get` reads through
@@ -78,4 +95,4 @@ property by source identity:
 
 ## Verification
 
-- Run: `npx vitest run test/cli/cache.test.ts test/cli/cache-alias.test.ts test/cli/property-corrections.test.ts`
+- Run: `npx vitest run test/cli/cache.test.ts test/cli/cache-alias.test.ts test/cli/cache-canonical-id.test.ts test/cli/property-corrections.test.ts`
