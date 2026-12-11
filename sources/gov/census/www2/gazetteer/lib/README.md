@@ -36,7 +36,7 @@ TIGER features and hierarchy:
 - `tiger-hierarchy.ts:TigerFeatureTally` - `{ read, outsideStates }`, the number of features read and the number outside the allowed states.
 - `tiger-hierarchy.ts:readFeaturesByState` - `(geometryPath, type, state, tally?) => Promise<Map<stateGeoid, TigerFeatureRow[]>>`; reads a `.geojson`, `.zip`, or `.shp` input and adds to `tally` when one is given.
 - `tiger-hierarchy.ts:buildHierarchyFromTiger` - `(options) => Promise<DeterministicTotalAreaOverlapRecord[]>`; intersects place and county polygons state by state.
-- `tiger-hierarchy.ts:readCachedStateHierarchy`, `tiger-hierarchy.ts:writeCachedStateHierarchy` - read and write one state's hierarchy records under the `state` directory.
+- `tiger-hierarchy.ts:readCachedStateHierarchy`, `tiger-hierarchy.ts:writeCachedStateHierarchy` - read and write one state's hierarchy records for one Census year under the `state` directory.
 - `tiger-hierarchy.ts:toClippingGeometry` - `(geometry) => MultiPolygon | undefined`.
 - `tiger-hierarchy.ts:multiPolygonArea` - `(MultiPolygon) => number`.
 
@@ -69,7 +69,7 @@ Geometry:
   - It throws `Invalid hierarchy relationship record at record <n>: no overlapTotalArea, AREALAND, AREAPT or AREA value` when no area column has a value.
   - `sourceKey` is the row's `sourceKey` column, else `us-census-relationship:<year>:<state>:<county>:<place>`.
 - `tiger-hierarchy.ts:buildHierarchyFromTiger`:
-  - It works state by state, over the states that have place features. For a state whose cache file exists it takes the cached records and computes nothing.
+  - It works state by state, over the states that have place features. For a state whose cache file exists for the selected year it takes the cached records and computes nothing.
   - `overlapTotalArea` is `Math.round(area * 1e12)` of the place and county intersection. A pair with a value of 0 or less is dropped.
   - `sourceKey` is `us-census-tiger:overlap:<year>:<state>:<county>:<place>`.
   - It validates every record with `schemas.ts:deterministicTotalAreaOverlapRecordSchema`.
@@ -115,7 +115,7 @@ Geometry:
 
 - `extract.ts:extractShapefileFromZip` creates `<state>/tmp/<zip base name>/` and writes every `.shp`, `.dbf`, and `.shx` entry there under its base name, without the entry's folders. It writes nothing for a zip with no `.shp` entry.
 - `tiger-hierarchy.ts:readFeaturesByState` reads the geometry file from disk and, for a `.zip` input, calls `extract.ts:extractShapefileFromZip`.
-- `tiger-hierarchy.ts:readCachedStateHierarchy` reads `<state>/hierarchy/<stateGeoid>.json`. `tiger-hierarchy.ts:writeCachedStateHierarchy` creates `<state>/hierarchy/`, writes the temporary file `<state>/hierarchy/<stateGeoid>.json.tmp-<process.pid>`, and renames it to that file.
+- `tiger-hierarchy.ts:readCachedStateHierarchy` reads `<state>/hierarchy/<selectedYear>/<stateGeoid>.json`. `tiger-hierarchy.ts:writeCachedStateHierarchy` creates `<state>/hierarchy/<selectedYear>/`, writes the temporary file `<state>/hierarchy/<selectedYear>/<stateGeoid>.json.tmp-<process.pid>`, and renames it to that file.
 - `tiger-hierarchy.ts:buildHierarchyFromTiger` reads TIGER features through `tiger-hierarchy.ts:readFeaturesByState` and is the caller of `tiger-hierarchy.ts:readCachedStateHierarchy` and `tiger-hierarchy.ts:writeCachedStateHierarchy`, once per state.
 - `location-geometries.ts:buildLocationPathGeometryPackage` reads TIGER features through `tiger-hierarchy.ts:readFeaturesByState` and calls the caller's `onGeometryRow` for each row.
 - `location-paths.ts:buildLocationPaths`, `supplemental-places.ts:addSupplementalPlaces`, `gazetteer-parser.ts:parseGazetteerFile`, `hierarchy-parser.ts:parseHierarchyRelationshipFile`, and `inputs.ts:matchInputs` have none.

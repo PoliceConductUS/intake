@@ -217,7 +217,7 @@ describe("buildHierarchyFromTiger", () => {
     ]);
   });
 
-  it("writes a per-state hierarchy cache artifact under state/hierarchy/<stateGeoid>.json", async () => {
+  it("writes a per-state hierarchy cache artifact under state/hierarchy/<selectedYear>/<stateGeoid>.json", async () => {
     await buildHierarchyFromTiger({
       countyShapefilePath: countyZip,
       placeShapefilePaths: [placeZip],
@@ -225,7 +225,7 @@ describe("buildHierarchyFromTiger", () => {
       state: workDir,
     });
 
-    const cacheFile = path.join(workDir, "hierarchy", "27.json");
+    const cacheFile = path.join(workDir, "hierarchy", "2025", "27.json");
     const parsed = JSON.parse(await readFile(cacheFile, "utf8"));
     expect(parsed.selectedYear).toBe("2025");
     expect(parsed.stateGeoid).toBe("27");
@@ -298,8 +298,42 @@ describe("state hierarchy cache", () => {
       }),
     ).resolves.toEqual(records);
     await expect(
-      readFile(path.join(workDir, "hierarchy", "27.json"), "utf8"),
+      readFile(path.join(workDir, "hierarchy", "2025", "27.json"), "utf8"),
     ).resolves.toMatch(/"selectedYear": "2025"/);
+  });
+
+  it("keeps each Census year's states apart", async () => {
+    const records = (year: string) => [
+      {
+        stateGeoid: "27",
+        administrativeAreaGeoid: "27053",
+        placeGeoid: "2743000",
+        overlapTotalArea: 100,
+        sourceKey: `us-census-tiger:overlap:${year}:27:27053:2743000`,
+      },
+    ];
+    const run = (selectedYear: string) => ({
+      state: workDir,
+      selectedYear,
+      stateGeoid: "27",
+    });
+    await writeCachedStateHierarchy({
+      ...run("2025"),
+      records: records("2025"),
+    });
+
+    await expect(
+      readCachedStateHierarchy(run("2026")),
+    ).resolves.toBeUndefined();
+    await writeCachedStateHierarchy({
+      ...run("2026"),
+      records: records("2026"),
+    });
+
+    for (const year of ["2025", "2026"])
+      await expect(readCachedStateHierarchy(run(year))).resolves.toEqual(
+        records(year),
+      );
   });
 
   it("writes atomically via a temp-file-then-rename", async () => {
@@ -310,7 +344,7 @@ describe("state hierarchy cache", () => {
       records: [],
     });
 
-    const hierarchyDir = path.join(workDir, "hierarchy");
+    const hierarchyDir = path.join(workDir, "hierarchy", "2025");
     const entries = await readdir(hierarchyDir);
     expect(entries).toEqual(["27.json"]);
   });
@@ -326,9 +360,9 @@ describe("state hierarchy cache", () => {
   });
 
   it("fails loudly on mismatched run metadata", async () => {
-    await mkdir(path.join(workDir, "hierarchy"), { recursive: true });
+    await mkdir(path.join(workDir, "hierarchy", "2025"), { recursive: true });
     await writeFile(
-      path.join(workDir, "hierarchy", "27.json"),
+      path.join(workDir, "hierarchy", "2025", "27.json"),
       JSON.stringify({
         selectedYear: "2024",
         stateGeoid: "27",
