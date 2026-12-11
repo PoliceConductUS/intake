@@ -701,18 +701,17 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
           };
         }
         return {
-          rows:
-            values[0] === "example police department"
-              ? [
-                  {
-                    id: "agency-canonical",
-                    address: "1 Main St",
-                    city: "Example",
-                    state: "MN",
-                    zip_code: "55111",
-                  },
-                ]
-              : [],
+          rows: (values[0] as string[]).includes("example police department")
+            ? [
+                {
+                  id: "agency-canonical",
+                  address: "1 Main St",
+                  city: "Example",
+                  state: "MN",
+                  zip_code: "55111",
+                },
+              ]
+            : [],
         };
       },
     } as unknown as DatabaseClient;
