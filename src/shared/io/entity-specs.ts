@@ -75,9 +75,10 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261124000000",
   "20261205200609",
   "20261209000000",
+  "20261211000000",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "9037e620c44d56f42a004e45c5edbcbce0efce04bbfd8dc3a8e468308979cb9a";
+  "56e7e74f216ea4e66ebf82d571cabe29e0cb9eaae82ba64e1c40dbe377993906";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations

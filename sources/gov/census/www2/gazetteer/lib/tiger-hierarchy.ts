@@ -38,8 +38,8 @@ import {
  *    `hierarchyCachePath` rooted in the per-run command directory, which
  *    was wiped between runs — a bug that made the cache never actually
  *    persist. The port caches under `path.join(state, "hierarchy",
- *    "<stateGeoid>.json")`, `state` being the run's persistent state
- *    directory, so completed states really do get reused across runs. The
+ *    "<selectedYear>", "<stateGeoid>.json")`, `state` being the run's
+ *    persistent state directory, so completed states really do get reused across runs. The
  *    atomic temp-then-rename write and the cache-hit short-circuit are
  *    unchanged.
  * 3. Logging: the original's `logger`/`progressLogger`/`consoleProgress`/
