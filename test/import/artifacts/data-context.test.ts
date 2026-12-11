@@ -9,6 +9,7 @@ import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { SourceNameToCanonicalId } from "../../../src/cli/state/source-name-to-canonical-id/SourceNameToCanonicalId.js";
+import type { ResolvedPropertyCacheInput } from "../../../src/cli/state/resolved-property/index.js";
 import { resolveSourceNameToCanonicalIdPath } from "../../../src/cli/state/source-name-to-canonical-id/index.js";
 import { INTAKE_API_VERSION } from "../../../src/shared/io/import-types.js";
 import { countDatabaseMutations } from "../../../src/cli/import/artifacts/io/DatabaseMutationCounts.js";
@@ -2046,6 +2047,193 @@ describe("Census substrate facades", () => {
           }),
         ]),
       },
+    });
+  });
+
+  describe("a later Census edition that renames a place or moves its parent", () => {
+    const rows: Record<string, Record<string, unknown>> = {
+      state: {
+        location_path_id: "sd-id",
+        path: "/sd/",
+        level: "state",
+        display_name: "South Dakota",
+        parent_location_path_id: null,
+      },
+      turner: {
+        location_path_id: "turner-id",
+        path: "/sd/turner-county/",
+        level: "administrative_area",
+        display_name: "Turner County",
+        parent_location_path_id: "sd-id",
+      },
+      clay: {
+        location_path_id: "clay-id",
+        path: "/sd/clay-county/",
+        level: "administrative_area",
+        display_name: "Clay County",
+        parent_location_path_id: "sd-id",
+      },
+      irene: {
+        location_path_id: "irene-id",
+        path: "/sd/turner-county/irene/",
+        level: "place",
+        display_name: "Irene",
+        parent_location_path_id: "turner-id",
+        segment: "irene",
+        resolution_class: "primary",
+      },
+    };
+
+    class LocationClient extends EmptyDatabaseClient {
+      constructor(private readonly stored: Record<string, unknown>[]) {
+        super();
+      }
+      async query(text = "", values: readonly unknown[] = []) {
+        if (!/from public\.location_path where location_path_id/.test(text))
+          return { rows: [] };
+        const ids = values.flat();
+        return {
+          rows: this.stored.filter((row) => ids.includes(row.location_path_id)),
+        };
+      }
+    }
+
+    function edition(options: {
+      displayName: string;
+      parent: "turner" | "clay";
+      aliasParent?: "turner" | "clay";
+      stored?: Record<string, unknown>[];
+      cache?: Map<string, unknown>;
+    }) {
+      const cache = options.cache ?? new Map<string, unknown>();
+      const key = (input: ResolvedPropertyCacheInput) =>
+        JSON.stringify([
+          input.subject,
+          input.targetProperty,
+          input.inputFingerprint,
+        ]);
+      const context = new DataContext({
+        client: new LocationClient(options.stored ?? Object.values(rows)),
+        commandName: "command-name",
+        ledger: fakeSourceNameLedger({
+          agencies: {},
+          personnel: {},
+          agencyPersonnel: {},
+          locationPaths: Object.fromEntries(
+            Object.entries(rows).map(([name, row]) => [
+              name,
+              { canonicalId: String(row.location_path_id) },
+            ]),
+          ),
+        }),
+        resolvedPropertyStore: {
+          read: async (input) => cache.get(key(input)),
+          write: async (input) => {
+            cache.set(key(input), input.value);
+          },
+        },
+      });
+      const add = (kind: string, name: string, spec: object) =>
+        context.facadeFromSource(kind as "LocationPath", {
+          apiVersion: INTAKE_API_VERSION,
+          namespace: "census",
+          name,
+          spec: spec as Record<string, unknown>,
+        });
+      add("LocationPath", "state", {
+        path: "/sd/",
+        level: "state",
+        resolution_class: "primary",
+        display_name: "South Dakota",
+        parent_location_path_id: null,
+      });
+      for (const [name, label] of [
+        ["turner", "Turner County"],
+        ["clay", "Clay County"],
+      ] as const)
+        add("LocationPath", name, {
+          level: "administrative_area",
+          resolution_class: "primary",
+          display_name: label,
+          parent_location_path_id: "state",
+        });
+      const place = add("LocationPath", "irene", {
+        level: "place",
+        resolution_class: "primary",
+        display_name: options.displayName,
+        parent_location_path_id: options.parent,
+      });
+      if (options.aliasParent !== undefined)
+        add("LocationPathAlias", `irene:${options.aliasParent}`, {
+          location_path_id: "irene",
+          parent_location_path_id: options.aliasParent,
+        });
+      return { context, place, cache };
+    }
+
+    async function values(facade: ReturnType<typeof edition>["place"]) {
+      const { resolved } = await facade.resolvedRow();
+      return [
+        resolved.path,
+        resolved.segment,
+        resolved.parent_location_path_id,
+        resolved.display_name,
+      ];
+    }
+
+    test("keeps the path when the name changes and stores the new name", async () => {
+      const { place } = edition({ displayName: "I-Rene", parent: "turner" });
+      expect(await values(place)).toEqual([
+        "/sd/turner-county/irene/",
+        "irene",
+        "turner-id",
+        "I-Rene",
+      ]);
+    });
+
+    test("keeps the path and its parent when the main county changes", async () => {
+      const { place } = edition({ displayName: "Irene", parent: "clay" });
+      expect(await values(place)).toEqual([
+        "/sd/turner-county/irene/",
+        "irene",
+        "turner-id",
+        "Irene",
+      ]);
+    });
+
+    test("does not take a path the cache derived before the place was established", async () => {
+      const first = edition({
+        displayName: "Irene",
+        parent: "clay",
+        stored: [],
+      });
+      expect(await values(first.place)).toEqual([
+        "/sd/clay-county/irene/",
+        "irene",
+        "clay-id",
+        "Irene",
+      ]);
+      const { place } = edition({
+        displayName: "Irene",
+        parent: "clay",
+        cache: first.cache,
+      });
+      expect((await values(place))[0]).toBe("/sd/turner-county/irene/");
+    });
+
+    test("writes no alias for the path the place keeps", async () => {
+      const aliases = async (aliasParent: "turner" | "clay") =>
+        (
+          await edition({
+            displayName: "Irene",
+            parent: "clay",
+            aliasParent,
+          }).context.toMutations()
+        )
+          .filter((mutation) => mutation.kind === "LocationPathAliasCreate")
+          .map((mutation) => mutation.metadata.name);
+      expect(await aliases("turner")).toEqual([]);
+      expect(await aliases("clay")).toEqual(["/sd/clay-county/irene/"]);
     });
   });
 

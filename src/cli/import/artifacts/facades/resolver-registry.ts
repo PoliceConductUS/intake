@@ -1,4 +1,8 @@
-import { childPathResolver, pathSegmentResolver } from "./path-resolver.js";
+import {
+  childPathResolver,
+  establishedParentResolver,
+  pathSegmentResolver,
+} from "./path-resolver.js";
 import {
   ANNOTATION_ATTACHMENT_COLUMNS,
   annotationDisplayValue,
@@ -342,6 +346,7 @@ const REGISTRY: Record<string, KindConfig> = {
           property: "path",
         },
         label: "display_name",
+        establishedBy: "location_path_id",
       }),
       segment: pathSegmentResolver({
         path: "path",
@@ -351,11 +356,15 @@ const REGISTRY: Record<string, KindConfig> = {
           property: "path",
         },
       }),
-      parent_location_path_id: facadeNullableForeignKeyResolver<Row>(
-        "LocationPath",
-        "parent_location_path_id",
-        "LocationPath",
-      ) as AnyResolver,
+      parent_location_path_id: establishedParentResolver({
+        identity: "location_path_id",
+        property: "parent_location_path_id",
+        source: facadeNullableForeignKeyResolver<Row>(
+          "LocationPath",
+          "parent_location_path_id",
+          "LocationPath",
+        ),
+      }) as AnyResolver,
     },
   },
   LocationPathAlias: {

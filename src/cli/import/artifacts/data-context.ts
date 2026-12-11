@@ -731,7 +731,10 @@ export class DataContext {
         }
       }
     };
-    const urlOwners = new Map<string, { owner: string; sourceKey: string }>();
+    const urlOwners = new Map<
+      string,
+      { owner: string; sourceKey: string; kind: string }
+    >();
     for (const kind of RECORD_KINDS_IN_DEPENDENCY_ORDER) {
       const facades = this.facadesByKind.get(kind);
       if (facades === undefined) {
@@ -773,6 +776,7 @@ export class DataContext {
         }
       }
       const urlOwnership = urlOwnershipForKind(kind);
+      const ownAddress = new Set<RegistryFacade>();
       if (urlOwnership !== undefined) {
         for (const item of identifiedFacades) {
           const url = String(await item.facade.value(urlOwnership.property));
@@ -783,12 +787,17 @@ export class DataContext {
               `URL ${url} is already owned by ${existing.sourceKey}; conflicting owner ${item.sourceKey}.`,
             );
           }
-          urlOwners.set(url, { owner, sourceKey: item.sourceKey });
+          // A location that keeps its established path can be offered that path
+          // as an alias. It already answers there, so no alias is written.
+          if (existing?.kind === "LocationPath" && kind === "LocationPathAlias")
+            ownAddress.add(item.facade);
+          else urlOwners.set(url, { owner, sourceKey: item.sourceKey, kind });
         }
       }
       // Batches preserve registration order; lookup completion order must
       // not decide which source's values win for a shared identity.
       for (const { identity, facade } of identifiedFacades) {
+        if (ownAddress.has(facade)) continue;
         const group = groups.get(identity);
         if (group === undefined) {
           groups.set(identity, [facade]);

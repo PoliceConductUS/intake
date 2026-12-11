@@ -74,8 +74,13 @@ effect goes through an adapter passed in.
   summary's `model` is the model the response named, from the call's outcome.
 - `complaint-summary-resolvers.ts:ComplaintSummaryBackend` -
   `serviceClients()`.
-- `path-resolver.ts:childPathResolver` - `({ property, parent, label })`
-  returns a resolver for `${parent}${segment}/`.
+- `path-resolver.ts:childPathResolver` -
+  `({ property, parent, label, establishedBy? })` returns a resolver for
+  `${parent}${segment}/`. With `establishedBy`, the identity column, a record
+  that already has a path keeps it.
+- `path-resolver.ts:establishedParentResolver` -
+  `({ identity, property, source })` returns the parent the stored record has,
+  else what `source` resolves.
 - `selector-resolver.ts:resolveIdBySelector` -
   `(kind, selector, findRows)` returns the id of the one matching row.
 - `selector-resolver.ts:Selector`, `selector-resolver.ts:SelectorRowFinder` -
@@ -219,7 +224,9 @@ effect goes through an adapter passed in.
 - `geocode-resolvers.ts:latLngFromAddress` - calls
   `backend.resolveAgencyCoordinates` and `backend.resolveAgencyLocation`
   through `LocationBackend`.
-- `path-resolver.ts:childPathResolver` - `backend.findForeignKeyTarget`.
+- `path-resolver.ts:childPathResolver` - `backend.findForeignKeyTarget`, and
+  `backend.existingRow` with `establishedBy`.
+- `path-resolver.ts:establishedParentResolver` - `backend.existingRow`.
 - `selector-resolver.ts:resolveIdBySelector` - calls the `SelectorRowFinder`
   passed in.
 - `resolver-registry.ts:annotationSubjectResolver` - `backend.existingRow`
