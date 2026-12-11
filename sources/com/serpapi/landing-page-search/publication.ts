@@ -16,20 +16,10 @@ import {
   type NewsAliases,
 } from "./aliases.js";
 
+import { releaseRoster, type Person, type Roster } from "./release-pages.js";
+
 export type { ReleaseArticle } from "../../../lib/news.js";
-type PageEntity = {
-  id: string;
-  name: string;
-  path: string | null;
-  firstName?: string | null;
-  lastName?: string | null;
-  displayName?: string;
-};
-export type Roster = {
-  agencies: PageEntity[];
-  personnel: PageEntity[];
-  assignments: { id: string; agencyId: string; personnelId: string }[];
-};
+export type { Roster } from "./release-pages.js";
 export type Ranking = {
   windowEnd: string;
   placements: (ReleaseIdentity & { position: number; clicks: number })[];
@@ -203,8 +193,7 @@ function indexRoster(roster: Roster) {
 type Index = ReturnType<typeof indexRoster>;
 const indexed = new WeakMap<Roster, Index>();
 function storyAt(article: ReleaseArticle, path: string, index: Index) {
-  const relationships: Array<{ rel: ReleaseRelationship; person: PageEntity }> =
-    [];
+  const relationships: Array<{ rel: ReleaseRelationship; person: Person }> = [];
   if (path !== "/")
     for (const rel of article.relationships) {
       const assignment = index.assignments.get(rel.agencyPersonnelId);
@@ -374,10 +363,26 @@ export async function publishPage(
   aliases: NewsAliases = {},
 ) {
   const key = pageKey(releaseId, "data", path);
-  async function readPage() {
+  async function readPage(): Promise<{
+    value: PageObject;
+    etag: string | null;
+  }> {
     const saved = await storage.readJson<PageObject>(key);
-    if (!saved) throw new Error("Missing release page data: " + key);
-    return saved;
+    // The first update of a page starts from the news the page already shows.
+    return (
+      saved ?? {
+        etag: null,
+        value: {
+          news: {
+            target: "[data-page-part='news']",
+            template: {
+              fromOriginal: "template[data-template='coverage-item']",
+            },
+            data: { articles: roster.news[path] ?? [] },
+          },
+        } satisfies PageObject,
+      }
+    );
   }
   const changedParts = new Set(Object.keys(update.parts ?? {}));
   if (update.articles || update.ranking) changedParts.add("news");
@@ -407,7 +412,8 @@ export async function publishPage(
       }
     }
     if (
-      JSON.stringify(saved.value) === JSON.stringify(next) ||
+      (saved.etag !== null &&
+        JSON.stringify(saved.value) === JSON.stringify(next)) ||
       (await storage.writeJson(key, next, saved.etag))
     )
       break;
@@ -447,14 +453,10 @@ export async function publishDestinations(
   }
   const batch = entry.value;
   if (batch.complete) return batch.visible;
-  let pinnedRoster = roster;
-  if (batch.releaseId !== initial.releaseId) {
-    const saved = await storage.readJson<Roster>(
-      `builds/${batch.releaseId}/data/dynamic.json`,
-    );
-    if (!saved) throw new Error("Missing pinned release roster");
-    pinnedRoster = saved.value;
-  }
+  const pinnedRoster =
+    batch.releaseId === initial.releaseId
+      ? roster
+      : await releaseRoster(storage, batch.releaseId);
   const aliases = await saveNewsAliases(storage, batch.releaseId, [
     ...new Set(batch.destinations.flatMap((d) => d.update.articles ?? [])),
   ]);

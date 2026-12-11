@@ -16,14 +16,12 @@ function dailyStorage() {
       value: JSON.parse(JSON.stringify(v)),
       etag: String(++serial),
     });
-  put("snapshot", {
+  put("builds/prod-test/data/roster.json", {
     agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
     personnel: [{ id: "p", name: "Officer Example", path }],
     assignments: [{ id: "ap", agencyId: "a", personnelId: "p" }],
-    coveragePaths: [],
+    news: { "/": [] },
   });
-  put("builds/prod-test/data/alias.json", { CoverageLink: {} });
-  put("builds/prod-test/data/index.json", { news: { data: { articles: [] } } });
   const store: NewsStorage = {
     async readJson<T>(k: string) {
       const ref = objects.get(k);
@@ -35,6 +33,9 @@ function dailyStorage() {
       if ((objects.get(k)?.etag ?? null) !== tag) return false;
       put(k, v);
       return true;
+    },
+    async eachPage() {
+      throw Error("unexpected");
     },
     async readPage() {
       throw Error("unexpected");
@@ -79,7 +80,7 @@ it("saves one continuing article and combines query clicks across repeated daily
     store,
     snapshot: async () => ({
       releaseId: release,
-      roster: { bucket: "private", key: "snapshot" },
+      artifacts: { bucket: "private", prefix: "unused" },
     }),
     consoleApi: {
       latestWindow: async () => ({
@@ -233,16 +234,11 @@ it("saves one continuing article and combines query clicks across repeated daily
   };
   objects.clear();
   queued.length = 0;
-  put("snapshot", {
+  put("builds/prod-test/data/roster.json", {
     agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
     personnel: [{ id: "p", name: "Officer Example", path }],
     assignments: [{ id: "ap", agencyId: "a", personnelId: "p" }],
-    coveragePaths: [path],
-  });
-  put("builds/prod-test/data/alias.json", { CoverageLink: {} });
-  put("builds/prod-test/data/index.json", { news: { data: { articles: [] } } });
-  put("builds/prod-test/data" + path + "index.json", {
-    news: { data: { articles: [baseline, newer] } },
+    news: { "/": [], [path]: [baseline, newer] },
   });
   await runDaily(current, deps);
   expect(ranking().placements).toMatchObject([
@@ -275,7 +271,6 @@ it.each([undefined, "previous-article-id"])(
       personnel: [{ id: "p", name: "Officer Example", path }],
       agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
       assignments: [{ id: "ap", personnelId: "p", agencyId: "a" }],
-      coveragePaths: [path],
     };
     const occurrence = {
       url: a,
@@ -350,29 +345,26 @@ it.each([undefined, "previous-article-id"])(
       ],
     };
     const records = new Map<string, unknown>([
-      ["current-roster", snapshot],
       [
-        `builds/${previous}/data/dynamic.json`,
+        `builds/${active}/data/roster.json`,
+        { ...snapshot, news: { "/": [], [path]: [baseline] } },
+      ],
+      [
+        `builds/${previous}/data/roster.json`,
         {
           ...snapshot,
+          news: {},
           agencies: [{ ...snapshot.agencies[0], name: "Previous Agency" }],
         },
       ],
       [`builds/${active}/data/alias.json`, { CoverageLink: { [b]: a } }],
-      [
-        `builds/${active}/data/index.json`,
-        { news: { data: { articles: [] } } },
-      ],
-      [
-        `builds/${active}/data${path}index.json`,
-        { news: { data: { articles: [baseline] } } },
-      ],
       ["com/serpapi/landing-page-search/state.json", state],
     ]);
     const unexpected = async () => {
       throw Error("Unexpected page operation");
     };
     const store: NewsStorage = {
+      eachPage: unexpected,
       readPage: unexpected,
       writePage: unexpected,
       makeVisible: unexpected,
@@ -394,7 +386,7 @@ it.each([undefined, "previous-article-id"])(
       apiKey: "test",
       snapshot: async () => ({
         releaseId: active,
-        roster: { bucket: "private", key: "current-roster" },
+        artifacts: { bucket: "private", prefix: "unused" },
       }),
       consoleApi: {
         latestWindow: async () => window,
@@ -459,7 +451,7 @@ it.each([undefined, "previous-article-id"])(
 it("uses five distinct Chicago-day slots and resumes SerpApi pagination without restarting the seven-day wait", async () => {
   const { store, put } = dailyStorage();
   const other = "/personnel/other/";
-  put("snapshot", {
+  const roster = {
     agencies: [
       { id: "a", name: "Test Agency", state: "TX", path: agency },
       { id: "b", name: "Other Agency", state: "MN", path: null },
@@ -470,12 +462,13 @@ it("uses five distinct Chicago-day slots and resumes SerpApi pagination without 
       { id: "bo", personnelId: "other", agencyId: "b" },
       { id: "bo2", personnelId: "other", agencyId: "b" },
     ],
-    coveragePaths: [],
+    news: { "/": [] },
     personnel: [
       { id: "p", name: "First Officer", path },
       { id: "other", name: "Other Officer", path: other },
     ],
-  });
+  };
+  put("builds/prod-test/data/roster.json", roster);
   let activeRelease = release;
   const rows = Array.from({ length: 7 }, (_, i) => ({
     keys: ["term" + i, origin + path],
@@ -525,7 +518,7 @@ it("uses five distinct Chicago-day slots and resumes SerpApi pagination without 
     apiKey: "fixture",
     snapshot: async () => ({
       releaseId: activeRelease,
-      roster: { bucket: "private", key: "snapshot" },
+      artifacts: { bucket: "private", prefix: "unused" },
     }),
     consoleApi: {
       latestWindow: async () => ({
@@ -561,10 +554,7 @@ it("uses five distinct Chicago-day slots and resumes SerpApi pagination without 
     await run("2026-11-15T05:59:59Z");
     expect(calls).toEqual([]);
     activeRelease = "next-release";
-    put("builds/next-release/data/alias.json", { CoverageLink: {} });
-    put("builds/next-release/data/index.json", {
-      news: { data: { articles: [] } },
-    });
+    put("builds/next-release/data/roster.json", roster);
     await run("2026-11-15T06:00:00Z");
     expect(calls.splice(0)).toEqual([
       '"term5" "First Officer" "Test Agency" TX/0',

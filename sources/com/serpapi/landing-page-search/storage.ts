@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { glob, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { required } from "./providers.js";
 
@@ -13,6 +13,12 @@ export interface NewsStorage {
     value: unknown,
     previousEtag: string | null,
   ): Promise<boolean>;
+  /** Visits every page of a release whose path starts with `prefix`. */
+  eachPage(
+    releaseId: string,
+    prefix: string,
+    visit: (path: string, html: string) => void,
+  ): Promise<void>;
   /** The page as the website serves it now. */
   readPage(releaseId: string, path: string): Promise<Stored<string>>;
   /** Replaces the page unless it changed since it was read. */
@@ -147,6 +153,30 @@ export function createNewsStorage(): NewsStorage {
         "application/json",
         etag,
       );
+    },
+    async eachPage(id, prefix, visit) {
+      const key = pageKey(id, "page", prefix);
+      const dir = await mkdtemp(join(tmpdir(), "news-pages-"));
+      try {
+        await run("aws", [
+          "s3",
+          "sync",
+          `s3://${siteBucket}/${dirname(key)}/`,
+          dir,
+          "--exclude",
+          "*",
+          "--include",
+          "*index.html",
+          "--only-show-errors",
+        ]);
+        for await (const file of glob("**/index.html", { cwd: dir })) {
+          const html = await readFile(join(dir, file), "utf8");
+          // A redirect is an empty file at its old path.
+          if (html) visit(prefix + file.slice(0, -"index.html".length), html);
+        }
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
     },
     async readPage(id, path) {
       const key = pageKey(id, "page", path);

@@ -13,19 +13,13 @@ const release = "prod-11111111-1111-4111-8111-111111111111";
 const path = "/personnel/one/";
 const agency = "/area/police/";
 const roster: Roster = {
-  agencies: [{ id: "a", name: "Department", path: agency }],
+  agencies: [{ id: "a", name: "Department", state: "TX", path: agency }],
   personnel: [{ id: "p", name: "Officer One", path }],
   assignments: [{ id: "r", agencyId: "a", personnelId: "p" }],
+  news: {},
 };
 const original =
   '<!doctype html><html><head><title>Original</title></head><body><p id="notice">Old</p><section hidden data-page-part="news"><ul data-news-list></ul><template data-template="coverage-item"><li><a data-news-title></a><p data-news-publisher></p><p data-news-date><time></time></p><p data-news-summary></p><p data-news-notes></p><p data-news-officers></p></li></template></section></body></html>';
-const baseline = {
-  news: {
-    target: "[data-page-part=news]",
-    template: { fromOriginal: "template[data-template=coverage-item]" },
-    data: { articles: [] },
-  },
-};
 function article(id: string): ReleaseArticle {
   const url = "https://example.org/" + id;
   return {
@@ -62,16 +56,7 @@ function memory() {
   const records = new Map<string, { value: unknown; etag: string }>();
   const pages = new Map<string, { html: string; etag: string }>();
   const visible: string[] = [];
-  for (const p of [path, agency, "/"])
-    records.set("builds/" + release + "/data" + p + "index.json", {
-      value: baseline,
-      etag: "base",
-    });
-  records.set("builds/" + release + "/data/alias.json", {
-    value: { CoverageLink: {} },
-    etag: "alias-base",
-  });
-  records.set("builds/" + release + "/data/dynamic.json", {
+  records.set("builds/" + release + "/data/roster.json", {
     value: roster,
     etag: "roster",
   });
@@ -89,6 +74,9 @@ function memory() {
         etag: String(++version),
       });
       return true;
+    },
+    async eachPage() {
+      throw new Error("unexpected");
     },
     async readPage(id, p) {
       expect(id).toBe(release);
@@ -140,6 +128,26 @@ it("regenerates all saved parts from the latest page, including escaped news and
       .getAttribute("data-source-id"),
   ).toBe("rel-one");
   expect(html).not.toMatch(/private (story body|note)/);
+});
+it("starts the first update from the news the page shows, then from the saved record", async () => {
+  const { storage, pages, records } = memory();
+  const shown = { ...roster, news: { [path]: [article("built")] } };
+  const key = "builds/" + release + "/data" + path + "index.json";
+  const titles = () =>
+    parse(pages.get(path)!.html)
+      .querySelectorAll("ul [data-news-title]")
+      .map((link) => link.text)
+      .sort();
+  await publishPage(storage, release, path, shown, {
+    articles: [article("first")],
+  });
+  expect(titles()).toEqual(["<b>built</b>", "<b>first</b>"]);
+  expect(records.has(key)).toBe(true);
+  await publishPage(storage, release, path, roster, {
+    articles: [article("second")],
+  });
+  expect(titles()).toEqual(["<b>built</b>", "<b>first</b>", "<b>second</b>"]);
+  expect([...records.keys()].filter((k) => k.includes("/build/"))).toEqual([]);
 });
 it("renders the same page from the latest version as from the built page", async () => {
   const { storage, pages } = memory();
@@ -213,7 +221,7 @@ it("on a fresh runner replays every pinned destination after an agency visibilit
     newRunner,
     "search/position-0",
     { releaseId: "prod-new", destinations: [] },
-    { agencies: [], personnel: [], assignments: [] },
+    { agencies: [], personnel: [], assignments: [], news: {} },
   );
   expect(timestamps[path]).toBe(first);
   expect(visible).toEqual([path, path, agency]);

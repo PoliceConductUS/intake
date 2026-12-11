@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  readNewsAliases,
   resolveNewsAliases,
   saveNewsAliases,
 } from "../../../../../sources/com/serpapi/landing-page-search/aliases.js";
@@ -25,6 +26,7 @@ it("retries from the latest release aliases and preserves other record kinds", a
     throw Error("Unexpected page operation");
   };
   const store: NewsStorage = {
+    eachPage: unexpected,
     readPage: unexpected,
     writePage: unexpected,
     makeVisible: unexpected,
@@ -58,4 +60,39 @@ it("retries from the latest release aliases and preserves other record kinds", a
   await saveNewsAliases(store, "prod", [story]);
   expect(resolveNewsAliases(value.CoverageLink)).toEqual({ [c]: a, [b]: a });
   expect(value.Personnel).toEqual({ [b]: c });
+});
+it("starts the alias file when the release has none", async () => {
+  const files = new Map<string, unknown>();
+  const unexpected = async () => {
+    throw Error("Unexpected page operation");
+  };
+  const store: NewsStorage = {
+    eachPage: unexpected,
+    readPage: unexpected,
+    writePage: unexpected,
+    makeVisible: unexpected,
+    readJson: async () => null,
+    writeJson: async (key, next, etag) => {
+      expect(etag).toBeNull();
+      files.set(key, next);
+      return true;
+    },
+  };
+  expect(await readNewsAliases(store, "prod")).toEqual({});
+  const occurrences = Object.fromEntries(
+    [a, b].map((url) => [
+      url,
+      { namespace: "com/serpapi/landing-page-search", sourceId: url, url },
+    ]),
+  );
+  await saveNewsAliases(store, "prod", [
+    {
+      namespace: "com/serpapi/landing-page-search",
+      sourceId: a,
+      occurrences,
+    } as ReleaseArticle,
+  ]);
+  expect(Object.fromEntries(files)).toEqual({
+    "builds/prod/data/alias.json": { CoverageLink: { [b]: a } },
+  });
 });

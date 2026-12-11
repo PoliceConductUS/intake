@@ -50,7 +50,13 @@ const args = process.argv.slice(2);
 const option = (name) => args[args.indexOf(name) + 1];
 const fail = (code) => { process.stderr.write("An error occurred (" + code + ")"); process.exit(254); };
 const file = JSON.parse(fs.readFileSync(state, "utf8"));
-if (args[1] === "get-object") {
+if (args[0] === "s3" && args[1] === "sync") {
+  if (args[2] !== "s3://site/r1/personnel/") fail("NoSuchKey");
+  for (const [name, body] of [["", "list"], ["example/", "profile"], ["old-name/", ""]]) {
+    fs.mkdirSync(args[3] + "/" + name, { recursive: true });
+    fs.writeFileSync(args[3] + "/" + name + "index.html", body);
+  }
+} else if (args[1] === "get-object") {
   if (!file || file.key !== option("--key")) fail("NoSuchKey");
   fs.writeFileSync(args[args.indexOf("--key") + 2], file.body);
   console.log(JSON.stringify({ ETag: file.ETag, Metadata: file.Metadata }));
@@ -97,6 +103,17 @@ if (args[1] === "get-object") {
       key: built.key,
       body: "second",
       CacheControl: "no-cache",
+    });
+  });
+  it("visits each page under a path and skips redirects", async () => {
+    const storage = bucket(null);
+    const seen: Record<string, string> = {};
+    await storage.eachPage("r1", "/personnel/", (p, html) => {
+      seen[p] = html;
+    });
+    expect(seen).toEqual({
+      "/personnel/": "list",
+      "/personnel/example/": "profile",
     });
   });
   it("refuses a write over a page that changed", async () => {

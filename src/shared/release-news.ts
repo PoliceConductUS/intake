@@ -24,7 +24,7 @@ export type ReleaseIdentity = Partial<SourceRef> & { canonicalId?: string };
 export type ReleaseRelationship = ReleaseIdentity & {
   agencyPersonnelId: string;
   occurrenceUrl: string | null;
-  confidence: string;
+  confidence?: string;
   notes: string | null;
   needsCorrection?: boolean;
 };

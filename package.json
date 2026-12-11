@@ -77,7 +77,10 @@
     },
     "shapefile": {
       "text-encoding": "npm:@kayahr/text-encoding@2.2.0"
-    }
+    },
+    "cross-spawn": "7.1.2",
+    "css-what": "8.1.0",
+    "minimatch": "11.0.12"
   },
   "allowScripts": {
     "@fission-ai/openspec@1.3.1": true,

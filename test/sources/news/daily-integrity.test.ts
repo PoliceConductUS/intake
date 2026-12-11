@@ -15,16 +15,14 @@ function fixture(
   const objects = new Map<string, { value: unknown; etag: string }>();
   const put = (k: string, v: unknown) =>
     objects.set(k, { value: structuredClone(v), etag: String(++serial) });
-  put("snapshot", {
+  put("builds/prod-test/data/roster.json", {
     agencies: [
       { id: "a", name: "Test Agency", state: "TX", path: "/area/test/" },
     ],
     personnel: [{ id: "p", name: "Officer Example", path }],
     assignments: [{ id: "ap", agencyId: "a", personnelId: "p" }],
-    coveragePaths: [],
+    news: { "/": [] },
   });
-  put("builds/prod-test/data/alias.json", { CoverageLink: {} });
-  put("builds/prod-test/data/index.json", { news: { data: { articles: [] } } });
   const unexpected = async () => {
     throw Error("unexpected");
   };
@@ -40,6 +38,7 @@ function fixture(
       put(k, v);
       return true;
     },
+    eachPage: unexpected,
     readPage: unexpected,
     writePage: unexpected,
     makeVisible: unexpected,
@@ -49,7 +48,7 @@ function fixture(
     store,
     snapshot: async () => ({
       releaseId: release,
-      roster: { bucket: "private", key: "snapshot" },
+      artifacts: { bucket: "private", prefix: "unused" },
     }),
     consoleApi: {
       latestWindow: async () => ({
