@@ -71,7 +71,11 @@ export type TransformDataContext = {
   }): Promise<ResolvedPersonnel | null>;
   // Resolve an agency name to an EXISTING agency's source id, or null (no unique
   // match). Optional: only sources that name agencies as free text need it.
-  resolveAgency?(input: { agencyName: string }): Promise<ResolvedAgency | null>;
+  resolveAgency?(input: {
+    agencyName: string;
+    /** Two-letter code: only an agency in this state can match. */
+    state?: string;
+  }): Promise<ResolvedAgency | null>;
 };
 
 export type TransformDeps = {

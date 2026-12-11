@@ -19,6 +19,18 @@ const NAME_FLOOR = 0.85;
 // unresolvable tie: attach to neither rather than guess wrong.
 const AMBIGUITY_BAND = 0.03;
 
+// Texas licensing records, where these agencies' names come from, write
+// "Sanger ISD Police Department" and "Harris Co. Const. PCT. 7".
+function shortenedAgencyTerms(normalized: string): string {
+  return normalized
+    .replace(/\bindependent school district\b/, "isd")
+    .replace(
+      /^(.+) county (?:constable precinct(?: no)? (\d+)|precinct (\d+) constable)(?: s)?(?: office)?$/,
+      (_match, county: string, after?: string, before?: string) =>
+        `${county} co const pct ${after ?? before}`,
+    );
+}
+
 // An agency's address for a report's geocode fallback — only when every field is
 // present (a partial address cannot anchor a point).
 function agencyLocation(
@@ -144,23 +156,26 @@ export function createTransformDataContext(
       return { agencyPersonnelId };
     },
 
-    async resolveAgency({ agencyName }) {
+    async resolveAgency({ agencyName, state }) {
       // Match an agency by name, normalizing both sides (lowercase, non-alnum →
       // single space) so punctuation/casing never blocks a hit. A unique match
       // mints (or reuses) its source id (ADR 0023); anything else — no match or
       // more than one agency sharing the name — is null.
-      const normalized = expandAgencyAbbreviations(agencyName)
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
-        .trim();
+      const normalized = shortenedAgencyTerms(
+        expandAgencyAbbreviations(agencyName)
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, " ")
+          .trim(),
+      );
       if (normalized.length < 3) return null;
       const rows = rowsFromResult(
         await client.query(
           `select id, address, city, state, zip_code
              from agency
-            where trim(regexp_replace(lower(name), '[^a-z0-9]+', ' ', 'g')) = $1`,
-          [normalized],
+            where trim(regexp_replace(lower(name), '[^a-z0-9]+', ' ', 'g')) = $1
+              and ($2::text is null or state = $2)`,
+          [normalized, state ?? null],
         ),
       );
       if (rows.length !== 1) return null;

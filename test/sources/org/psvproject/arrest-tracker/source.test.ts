@@ -18,6 +18,7 @@ import {
   articleText,
   digest,
 } from "../../../../../sources/org/psvproject/arrest-tracker/acquire.js";
+import { facts, job, person as officer } from "./article-facts-fixture.js";
 import { unusedServiceClients } from "../../../../shared/services/harness.js";
 import { transform as mnPostTransform } from "../../../../../sources/com/site/my/mnitservices/post-license-search/transform.js";
 import { createTransformDataContext } from "../../../../../src/cli/transform/personnel-resolver.js";
@@ -119,31 +120,19 @@ it("links only article-supported identities and reports unresolved officers", as
     }),
   );
   await writeFile(
-    path.join(dir, "reviewed.json"),
+    path.join(dir, "article-facts.json"),
     JSON.stringify([
-      {
-        url: "https://example.com/article",
-        sha256: digest(body),
-        officers: [
-          {
-            name: "John Smith",
-            agency: "Example Police Department",
-            state: "TX",
-            passages: [body],
-          },
-        ],
-      },
+      facts("https://example.com/article", digest(body), [
+        officer("John Smith", {
+          passages: [body],
+          employment: [job({ passages: [body] })],
+        }),
+      ]),
     ]),
   );
   const data = {
     resolveAgency: async () => ({
       agencyId: "agency-1",
-      location: {
-        address: "1 Main St",
-        city: "Example",
-        state: "TX",
-        zipCode: "75001",
-      },
     }),
     resolvePersonnel: async () => ({ agencyPersonnelId: "officer-1" }),
   };
@@ -195,22 +184,36 @@ it("links only article-supported identities and reports unresolved officers", as
   expect(
     await readFile(path.join(dir, "mapping-report.json"), "utf8"),
   ).toContain("officer-unresolved");
-  const wrongState = await transform({
+  const asked: unknown[] = [];
+  const otherState = await transform({
     ...args,
     data: {
       ...data,
-      resolveAgency: async () => ({
-        agencyId: "wrong-state",
-        location: {
-          address: "1 Main St",
-          city: "Example",
-          state: "MA",
-          zipCode: "01001",
-        },
-      }),
+      resolveAgency: async (input) => {
+        asked.push(input);
+        return null;
+      },
     },
   });
-  expect(wrongState.artifacts[1].records).toEqual({});
+  expect(asked).toEqual([
+    { agencyName: "Example Police Department", state: "TX" },
+  ]);
+  expect(otherState.artifacts[1].records).toEqual({});
+  await writeFile(
+    path.join(dir, "article-facts.json"),
+    JSON.stringify([
+      facts("https://example.com/article", digest(body), [
+        officer("John Smith", {
+          passages: [body],
+          employment: [job({ state: null, passages: [body] })],
+        }),
+      ]),
+    ]),
+  );
+  expect((await transform(args)).artifacts[1].records).toEqual({});
+  expect(
+    await readFile(path.join(dir, "mapping-report.json"), "utf8"),
+  ).toContain("agency-state-unknown");
   await writeFile(path.join(dir, "article.html"), "Changed source");
   await expect(transform(args)).rejects.toThrow("digest");
 });
@@ -284,6 +287,55 @@ it("saves a row with an empty link cell and requests no article for it", async (
   }
 });
 
+it("keeps the facts of the previous download for an article that is gone", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "officer-previous-"));
+  const previous = path.join(dir, "previous");
+  const stopped = path.join(dir, "stopped-early");
+  const sourceDir = path.join(dir, "new");
+  await mkdir(previous);
+  await mkdir(stopped);
+  const workbook = await readFile(
+    "sources/org/psvproject/arrest-tracker/2026-10-15.xlsx",
+  );
+  const rows = await readSpreadsheet(
+    await new Blob([new Uint8Array(workbook)]).arrayBuffer(),
+  );
+  const url = rows.find((row) => row.url !== null)!.url!;
+  const kept = facts(url, "page-digest", [officer("John Smith")]);
+  await writeFile(
+    path.join(previous, "article-facts.json"),
+    JSON.stringify([kept, { url: "https://example.com/old", officers: [] }]),
+  );
+  const log: string[] = [];
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input) =>
+      String(input).startsWith("https://docs.google.com/")
+        ? new Response(workbook)
+        : new Response("Not found", { status: 404 }),
+    );
+  try {
+    await acquire({
+      clients: unusedServiceClients(),
+      sourceDir,
+      previousSourceDirs: [stopped, previous],
+      logger: { info: (message) => log.push(message) },
+      state: dir,
+      env: {},
+      data: { agencies: vi.fn() },
+    });
+    expect(
+      JSON.parse(
+        await readFile(path.join(sourceDir, "article-facts.json"), "utf8"),
+      ),
+    ).toEqual([kept]);
+    expect(log.join("\n")).toContain("Reading again the articles of 1 records");
+  } finally {
+    fetch.mockRestore();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 type FixtureRow = {
   row: number;
   name: string;
@@ -341,18 +393,17 @@ async function trackerFixture(input: {
     }),
   );
   await writeFile(
-    path.join(dir, "reviewed.json"),
+    path.join(dir, "article-facts.json"),
     JSON.stringify(
-      input.reviews.map(({ url, officers }) => ({
-        url,
-        sha256: digest(bodies.get(url) ?? ""),
-        officers: officers.map((name) => ({
-          name,
-          agency: "Example Police Department",
-          state: "TX",
-          passages: [name],
-        })),
-      })),
+      input.reviews.map(({ url, officers }) =>
+        facts(
+          url,
+          digest(bodies.get(url) ?? ""),
+          officers.map((name) =>
+            officer(name, { employment: [job({ passages: [name] })] }),
+          ),
+        ),
+      ),
     ),
   );
   return {
@@ -369,12 +420,6 @@ async function trackerFixture(input: {
         data: {
           resolveAgency: async () => ({
             agencyId: "agency-1",
-            location: {
-              address: "1 Main St",
-              city: "Example",
-              state: "TX",
-              zipCode: "75001",
-            },
           }),
           resolvePersonnel: async ({ personnelName }) =>
             personnelName === "John Smith"
@@ -406,7 +451,7 @@ it("gives every workbook row one outcome and reports a row with an empty link ce
     articles: [
       { url: mapped, body: "Officer John Smith was arrested." },
       { url: "https://example.com/gone", body: null },
-      { url: "https://example.com/new", body: "Not yet reviewed." },
+      { url: "https://example.com/new", body: "Not yet read." },
       { url: "https://example.com/none", body: "An unnamed officer." },
       { url: "https://example.com/unknown", body: "Officer Mary Jones." },
     ],
@@ -426,9 +471,10 @@ it("gives every workbook row one outcome and reports a row with an empty link ce
         reported: 1,
         notSelected: {
           "article could not be retrieved": 1,
-          "article not reviewed": 1,
+          "article not read": 1,
           "article supports no officer identity": 1,
           "names no officer the database knows": 1,
+          "total or heading line of the sheet": 0,
         },
       },
     ]);
@@ -486,25 +532,50 @@ it("gives every workbook row one outcome and reports a row with an empty link ce
   }
 });
 
+it("counts the total and heading lines of the sheet and reports neither", async () => {
+  const label = { state: "", url: null, title: "", category: "", outcome: "" };
+  const { dir, run } = await trackerFixture({
+    rows: [
+      { row: 4, name: "John Smith", state: "TX", url: mapped },
+      { ...label, row: 390, name: "Year End: 388" },
+      { ...label, row: 391, name: "Investigation Without Outcome:" },
+    ],
+    articles: [{ url: mapped, body: "Officer John Smith was arrested." }],
+    reviews: [{ url: mapped, officers: ["John Smith"] }],
+  });
+  try {
+    expect((await run()).accounting).toMatchObject([
+      {
+        read: 3,
+        emitted: 1,
+        reported: 0,
+        notSelected: { "total or heading line of the sheet": 2 },
+      },
+    ]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 it("throws naming a row with an empty link cell that names no state", async () => {
   const { dir, run } = await trackerFixture({
     rows: [
       { row: 4, name: "John Smith", state: "TX", url: mapped },
-      { row: 351, name: "Year to Date: 345", state: "", url: null },
+      { row: 351, name: "Unlinked Officer", state: "", url: null },
     ],
     articles: [{ url: mapped, body: "Officer John Smith was arrested." }],
     reviews: [{ url: mapped, officers: ["John Smith"] }],
   });
   try {
     await expect(run()).rejects.toThrow(
-      'org/psvproject/arrest-tracker: spreadsheet.json GENERAL row 351 has an empty link cell and names no state: "Year to Date: 345"',
+      'org/psvproject/arrest-tracker: spreadsheet.json GENERAL row 351 has an empty link cell and names no state: "Unlinked Officer"',
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-it("throws on a reviewed.json entry whose URL is not in articles.json", async () => {
+it("throws on a article-facts.json entry whose URL is not in articles.json", async () => {
   const { dir, run } = await trackerFixture({
     rows: [{ row: 4, name: "John Smith", state: "TX", url: mapped }],
     articles: [{ url: mapped, body: "Officer John Smith was arrested." }],
@@ -515,7 +586,7 @@ it("throws on a reviewed.json entry whose URL is not in articles.json", async ()
   });
   try {
     await expect(run()).rejects.toThrow(
-      "org/psvproject/arrest-tracker: reviewed.json entry is not in articles.json: https://example.com/removed",
+      "org/psvproject/arrest-tracker: article-facts.json entry is not in articles.json: https://example.com/removed",
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -687,20 +758,14 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
       }),
     );
     await writeFile(
-      path.join(dir, "reviewed.json"),
+      path.join(dir, "article-facts.json"),
       JSON.stringify([
-        {
-          url,
-          sha256: digest(body),
-          officers: [
-            {
-              name: "John Smith",
-              agency: "Example Police Department",
-              state: "MN",
-              passages: [body],
-            },
-          ],
-        },
+        facts(url, digest(body), [
+          officer("John Smith", {
+            passages: [body],
+            employment: [job({ state: "MN", passages: [body] })],
+          }),
+        ]),
       ]),
     );
     const result = await transform({

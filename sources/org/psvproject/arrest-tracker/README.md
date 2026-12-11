@@ -33,13 +33,25 @@ Acquisition preserves the workbook, parsed row references, response bodies,
 response statuses, retrieval times, and SHA-256 digests under its command output.
 The October 15 snapshot of the 2026 workbook contains 354 linked rows and 350 distinct URLs.
 
-`reviewed.json` records article-supported identities and brief exact passages,
-bound to the downloaded article digest. `review-notes.json` records missing
-evidence, source discrepancies, and ambiguous employers. The original spreadsheet
-is not corrected. A changed article digest requires a new evidence review.
+Acquisition then reads each article once with Claude, through the `claude`
+program and the Claude subscription it is logged in to (`claude auth login`),
+and writes `article-facts.json` in the download. It records everything the
+article says about law-enforcement people and agencies, whether or not the
+database knows them: when it was published; each person with rank, age, other
+names, employers and their dates, and accusations with their latest step,
+charges and outcome; each agency and its part in the story; and the exact
+passages that say so. Victims, complainants, witnesses and relatives are not
+recorded.
 
-Transformation uses the shared agency and personnel resolvers and checks the
-agency state. It emits CoverageLinks and CoverageLinkAgencyPersonnel only for
+A later `data transform` matches the same facts against the agencies and
+officers the database has by then and asks Claude nothing. A later acquisition
+keeps the facts of an article while the page still holds every passage quoted
+from it, so a changed advertisement or headline does not cause another read.
+Changing the instructions or the shape of the record does. The original
+spreadsheet is not corrected.
+
+Transformation uses the shared agency and personnel resolvers and asks only for
+an agency in the recorded state. It emits CoverageLinks and CoverageLinkAgencyPersonnel only for
 resolved existing records. It does not create officers. Missing, ambiguous,
 state-mismatched, and unavailable records, and the mapped officers, are written
 to the source's `mapping-report.json` under the intake workspace's source state
@@ -48,43 +60,15 @@ transformation with an error. A workbook row with an empty link cell is
 reported as a finding on the licensing authority of the row's state, and every
 workbook row is counted as emitted, reported or not selected under a reason.
 
-## 2026-10-15 result
-
-- All 350 URLs attempted: 269 responses reviewed and 81 failed retrievals.
-- 246 responses support officer/employer identities; 23 lack usable identity
-  evidence, including blank bodies, unrelated pages, and unnamed subjects.
-- Imported 11 article records and 13 employment associations covering 12 existing
-  officers. All 13 associations were checked against their persisted canonical
-  mappings and database agency/personnel rows.
-- Applied chain entry `000018` in the original workspace: 24 creates,
-  with no personnel creation. Every supplied field was compared with the stored
-  database row after import.
-- Restored the two already-applied migration files from the existing Oregon
-  worktree and regenerated migration metadata. No database reset was needed.
-
-The October 16 acquisition ran under the original source name in `dev-copy`.
-Its command record survives. The retained reviewed input in `dev` is under
-`command/2026-10-18T18-29-48-883Z-zlgtn3oyq037220w2fb1tejt/org/psvproject/arrest-tracker/output`.
-The unresolved report is `$INTAKE_WORKSPACE/state/org/psvproject/arrest-tracker/mapping-report.json`.
-
-## 2026-10-18 reconciliation
-
-Corrected five reviewed agency abbreviations to their existing database names,
-with explicit entries in `review-notes.json`. All five agencies resolve, but
-their named officers are absent from the matched rosters. The mapped coverage
-total remains 11 articles and 13 employment associations. The original 218
-agency failures were individually classified in a source-state file named
-`agency-resolution-audit.json`; no code in this repository writes or reads a
-file of that name. The refreshed mapping report has 213 unresolved
-agency pairs and 15 unresolved officer pairs.
-
 ## Interface
 
 - `intake.source.ts:source` - the `IntakeSource` object:
   `{ description, produces: ["CoverageLinks", "CoverageLinkAgencyPersonnel", "LicensingAuthorities"], acquire, transform }`.
-- `acquire.ts:acquire` - `SourceAcquire`, `async ({ sourceDir, logger })`.
+- `acquire.ts:acquire` - `SourceAcquire`, `async ({ sourceDir, previousSourceDirs, clients, logger })`.
   Downloads each workbook in `spreadsheet.ts:spreadsheets`, fetches the linked
-  articles, and copies `reviewed.json` and `review-notes.json` into `sourceDir`.
+  articles, and writes `read-articles.ts:readArticles` of them to
+  `acquire.ts:FACTS_FILE` (`article-facts.json`) in `sourceDir`, with the facts
+  in `previousSourceDirs` as the earlier ones.
 - `acquire.ts:acquireArticles` -
   `async (urls, dir, request?, log?) => Promise<Article[]>`. Fetches the URLs
   six at a time and returns one `Article` per URL in input order.
@@ -111,13 +95,20 @@ agency pairs and 15 unresolved officer pairs.
   and writes `mapping-report.json` to `state`. The `LicensingAuthorities`
   records are built by `stateAuthorityRecords` from
   [`../../../lib/state-authority-findings.ts`](../../../lib/README.md).
-- `reviewed.json` - array of
-  `{ url, sha256, officers: [{ name, agency, state, passages }] }`, copied by
-  `acquire.ts:acquire`. `transform.ts:Review` (not exported) validates the
-  copy in the folder of the acquired `articles.json`, not the checked-in file.
-- `review-notes.json` - array of `{ url, rows?, reason }` (5 of the 56 entries
-  have no `rows` key), copied by `acquire.ts:acquire`. No code in this folder
-  reads its content.
+- `read-articles.ts:readArticles` -
+  `async (articles, rows, dir, claude, previous?, log?) => Promise<ArticleFacts[]>`.
+  Asks `claude`, an `InferenceClient`, about each article that has text and was
+  not read before, with the URL, the title, and the names, titles and states of
+  the workbook rows that cite it.
+- `read-articles.ts:ArticleFacts` - the Zod object, and its type, of one
+  `article-facts.json` entry:
+  `{ url, sha256, reader, publishedOn, people, agencies }`. `reader` is the
+  SHA-256 of the instructions and the answer's schema.
+- `read-articles.ts:accusedOfficers` - `(facts) => AccusedOfficer[]`, the
+  `{ name, agency, state, passages }` that `transform.ts:transform` matches:
+  each person whose `involvement` is `accused`, at each agency where
+  `duringConduct` is `yes` or, when there is none, at the most recent one where
+  it is `unknown`.
 - `2026-10-15.xlsx` - not read by the code in this folder.
 
 ## Invariants
@@ -149,28 +140,41 @@ agency pairs and 15 unresolved officer pairs.
   `data.resolveAgency`, `Missing acquired spreadsheet.json` and
   `Missing acquired articles.json` when `paths` lacks those files, and
   `Missing spreadsheet URL` when a `spreadsheet.json` has no `url`.
-- `transform.ts:Review` (not exported) requires `reviewed.json` to be an array of strict
-  objects: a URL, a `sha256`, and officers with a non-empty `name` and `agency`,
-  a two-letter upper-case `state`, and at least one non-empty passage. Unknown
-  keys are rejected.
-- `transform.ts:transform` throws `Duplicate reviewed article URL` when two
-  reviews share a URL.
+- `read-articles.ts:ArticleFacts` rejects unknown keys, a state that is not a
+  two-letter upper-case code or `null` (a federal agency), and an entry with no
+  passage.
+- `read-articles.ts:readArticles` drops a passage that is not in the article,
+  an entry with no passage left, and a person whose own passages do not hold
+  their last name, and logs each dropped entry.
+- `read-articles.ts:readArticles` keeps the earlier facts of an article whose
+  `reader` is the same and whose page still holds every passage, with the new
+  `sha256`. Facts that quote nothing are kept only for the same page. It keeps
+  the earlier facts of an article that can no longer be downloaded.
+- `read-articles.ts:readArticles` gives no entry to an article that was never
+  read: one with no text, or one Claude gave no usable answer for. It logs the
+  reason. The transform counts such an article as `article not read`; the next
+  acquisition asks again after an outage.
+- `transform.ts:transform` throws
+  `org/psvproject/arrest-tracker: article-facts.json repeats an article URL` when
+  two entries share a URL.
 - `transform.ts:transform` throws `Article digest changed: <url>` unless the
-  digest of the saved body, `article.sha256`, and `review.sha256` are equal, and
+  digest of the saved body, `article.sha256`, and `facts.sha256` are equal, and
   `Unsupported article passage: <url>` unless every passage is found in
   `acquire.ts:articleText` of the body.
 - `transform.ts:transform` emits a record for an officer only when the agency
-  resolves, `agency.location.state` equals the reviewed state, and the officer
+  resolves in the recorded state and the officer
   resolves at that agency. Every other case emits nothing.
+  A federal agency has no state in `article-facts.json`, so its officers are
+  reported as `agency-state-unknown`.
 - `transform.ts:transform` writes one `mapping-report.json` entry for each
   article that emits nothing as a whole (status `article-unavailable`,
-  `identity-unreviewed` or `no-supported-officer-identity`) and one for each
-  reviewed officer: status `mapped` with the officer's `agencyPersonnelId`, or
-  `agency-unresolved`, `agency-state-unverified` or `officer-unresolved` with
+  `article-not-read` or `no-supported-officer-identity`) and one for each
+  officer to match: status `mapped` with the officer's `agencyPersonnelId`, or
+  `agency-unresolved`, `agency-state-unknown` or `officer-unresolved` with
   `agencyPersonnelId: null`.
 - `transform.ts:transform` throws
-  `org/psvproject/arrest-tracker: reviewed.json entry is not in articles.json: <url>`
-  for a `reviewed.json` entry whose URL is not in `articles.json`,
+  `org/psvproject/arrest-tracker: article-facts.json entry is not in articles.json: <url>`
+  for a `article-facts.json` entry whose URL is not in `articles.json`,
   `org/psvproject/arrest-tracker: articles.json repeats an article URL` when
   two articles share a URL,
   `org/psvproject/arrest-tracker: no workbook row cites the article <url>` for
@@ -185,13 +189,16 @@ agency pairs and 15 unresolved officer pairs.
     its `value`, the workbook URL, sheet and row number as its `evidence`, and
     `<spreadsheet file>#<row>` as its `source_record_id`, where the file is
     the path of `spreadsheet.json` below the folder of `articles.json`.
-  - A row whose `url` is `null` and whose state is empty: throws
+  - A row with text only in its first column that ends in a colon, or in a colon
+    and a number (`Year End: 388`, `Investigation Without Outcome:`): counted as
+    not selected, `total or heading line of the sheet`.
+  - Any other row whose `url` is `null` and whose state is empty: throws
     `org/psvproject/arrest-tracker: <spreadsheet file> GENERAL row <row> has an empty link cell and names no state: <name>`.
   - A row whose article emitted a `CoverageLinks` record: counted as emitted.
   - Any other row: counted as not selected under the reason of its article:
-    `article could not be retrieved`, `article not reviewed` (no
-    `reviewed.json` entry), `article supports no officer identity` (a review
-    with no officers) or `names no officer the database knows` (no reviewed
+    `article could not be retrieved`, `article not read` (no
+    `article-facts.json` entry), `article supports no officer identity` (no
+    accused person with an employer) or `names no officer the database knows` (no
     officer resolves).
 - `transform.ts:transform` returns one `LicensingAuthorities` record for each
   state named by a workbook row, on every run, with an empty `defects` list
@@ -203,7 +210,7 @@ agency pairs and 15 unresolved officer pairs.
     `notes`, which hold each workbook URL with its `GENERAL` row numbers and
     the article SHA-256.
   - `CoverageLinkAgencyPersonnel`: `coverage_link_id`, `agency_personnel_id`,
-    `confidence: "named-in-article"`, and `notes`, which hold the reviewed
+    `confidence: "named-in-article"`, and `notes`, which hold the
     passages followed by the same workbook and digest text.
 - `transform.ts:transform` throws `Article title unavailable: <url>` when a
   mapped article has no title.
@@ -220,15 +227,15 @@ agency pairs and 15 unresolved officer pairs.
 - `acquire.ts:acquire` - files: creates `sourceDir` and `<sourceDir>/<year>`;
   writes `<sourceDir>/<year>/source.xlsx`,
   `<sourceDir>/<year>/spreadsheet.json`, `<sourceDir>/articles.json`,
-  `<sourceDir>/reviewed.json`, and `<sourceDir>/review-notes.json`; reads the
-  checked-in `reviewed.json` and `review-notes.json` beside the module.
+  and `<sourceDir>/article-facts.json`; runs the `claude` program through
+  `clients.claudeCode`.
 - `acquire.ts:acquireArticles` - files: creates `<dir>/articles` and writes
   `<dir>/articles/<digest of URL>.json` for each article. It writes the `.html`
   body only when a response arrived, and the `.txt` text only when that
   response was ok: a failed request leaves only `.json`, and a non-ok response
   leaves `.json` and `.html`.
 - `transform.ts:transform` - files: reads the acquired `spreadsheet.json`,
-  `articles.json`, `reviewed.json`, and article bodies; creates `state` and
+  `articles.json`, `article-facts.json`, and article bodies; creates `state` and
   writes `<state>/mapping-report.json`.
 - `transform.ts:transform` - calls `data.resolveAgency` and
   `data.resolvePersonnel` on the data context it is given.

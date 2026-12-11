@@ -55,6 +55,41 @@ describe("createTransformDataContext.resolveAgency", () => {
     expect(exact).toEqual({ agencyId: "src:agency-7" });
   });
 
+  it("asks only for agencies in the state it is given", async () => {
+    const { client, params } = clientReturning({});
+    const data = createTransformDataContext(client, fakeLedger(), "org.subs");
+    await data.resolveAgency!({
+      agencyName: "Houston Police Department",
+      state: "TX",
+    });
+    await data.resolveAgency!({ agencyName: "Houston Police Department" });
+    expect(params).toEqual([
+      ["houston police department", "TX"],
+      ["houston police department", null],
+    ]);
+  });
+
+  it.each([
+    [
+      "Sanger Independent School District Police Department",
+      "sanger isd police department",
+    ],
+    ["Harris County Constable Precinct 7", "harris co const pct 7"],
+    [
+      "Kaufman County Constable Precinct No. 2's Office",
+      "kaufman co const pct 2",
+    ],
+    [
+      "Hutchinson County Precinct 1 Constable's Office",
+      "hutchinson co const pct 1",
+    ],
+  ])("looks for %s as the records write it", async (agencyName, written) => {
+    const { client, params } = clientReturning({});
+    const data = createTransformDataContext(client, fakeLedger(), "org.subs");
+    await data.resolveAgency!({ agencyName });
+    expect(params[0][0]).toBe(written);
+  });
+
   it("returns null when the name matches no agency or more than one", async () => {
     const { client } = clientReturning({
       "duplicate pd": [{ id: "a" }, { id: "b" }],

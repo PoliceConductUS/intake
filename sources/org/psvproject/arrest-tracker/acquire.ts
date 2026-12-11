@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "node-html-parser";
+import { z } from "zod";
 import type { SourceAcquire } from "../../../../src/cli/transform/source-transform.js";
-import { readSpreadsheet, spreadsheets } from "./spreadsheet.js";
+import { ArticleFacts, readArticles } from "./read-articles.js";
+import {
+  readSpreadsheet,
+  spreadsheets,
+  type SourceRow,
+} from "./spreadsheet.js";
 
 export const digest = (value: string | Buffer) =>
   createHash("sha256").update(value).digest("hex");
@@ -97,9 +103,48 @@ export async function acquireArticles(
   return results;
 }
 
-export const acquire: SourceAcquire = async ({ sourceDir, logger }) => {
+export const FACTS_FILE = "article-facts.json";
+
+/**
+ * The facts in earlier downloads; a later directory's entry wins. Facts whose
+ * shape is no longer the current one are left out, so their articles are read
+ * again.
+ */
+async function previousFacts(
+  dirs: readonly string[],
+  log: (message: string) => void,
+): Promise<ArticleFacts[]> {
+  const byUrl = new Map<string, ArticleFacts>();
+  for (const dir of dirs) {
+    let contents: string;
+    try {
+      contents = await readFile(path.join(dir, FACTS_FILE), "utf8");
+    } catch (error) {
+      // An acquisition that stopped early has no facts file.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    const entries = z.array(z.unknown()).parse(JSON.parse(contents));
+    const current = entries.flatMap(
+      (entry) => ArticleFacts.safeParse(entry).data ?? [],
+    );
+    if (current.length < entries.length)
+      log(
+        `Reading again the articles of ${entries.length - current.length} records with another shape in ${dir}`,
+      );
+    for (const facts of current) byUrl.set(facts.url, facts);
+  }
+  return [...byUrl.values()];
+}
+
+export const acquire: SourceAcquire = async ({
+  sourceDir,
+  previousSourceDirs = [],
+  clients,
+  logger,
+}) => {
   await mkdir(sourceDir, { recursive: true });
-  const articleUrls = new Set<string>();
+  const rowsRead: SourceRow[] = [];
   for (const { year, url, exportUrl } of spreadsheets) {
     const response = await fetch(exportUrl, {
       signal: AbortSignal.timeout(30_000),
@@ -128,22 +173,32 @@ export const acquire: SourceAcquire = async ({ sourceDir, logger }) => {
         2,
       ),
     );
-    for (const row of rows) if (row.url !== null) articleUrls.add(row.url);
+    rowsRead.push(...rows);
   }
+  const log = (message: string) => logger?.info(message);
   const articles = await acquireArticles(
-    [...articleUrls],
+    [...new Set(rowsRead.flatMap((row) => row.url ?? []))],
     sourceDir,
     undefined,
-    (message) => logger?.info(message),
+    log,
   );
   await writeFile(
     path.join(sourceDir, "articles.json"),
     JSON.stringify(articles, null, 2),
   );
-  for (const name of ["reviewed.json", "review-notes.json"]) {
-    await writeFile(
-      path.join(sourceDir, name),
-      await readFile(new URL(`./${name}`, import.meta.url)),
-    );
-  }
+  await writeFile(
+    path.join(sourceDir, FACTS_FILE),
+    JSON.stringify(
+      await readArticles(
+        articles,
+        rowsRead,
+        sourceDir,
+        clients.claudeCode,
+        await previousFacts(previousSourceDirs, log),
+        log,
+      ),
+      null,
+      2,
+    ),
+  );
 };

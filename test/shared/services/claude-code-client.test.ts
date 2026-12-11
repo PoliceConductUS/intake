@@ -1,0 +1,126 @@
+import { describe, expect, test } from "vitest";
+import { z } from "zod";
+import { ServiceUnavailableError } from "../../../src/shared/services/client-base.js";
+import {
+  claudeCodeRequest,
+  createClaudeCodeClient,
+} from "../../../src/shared/services/claude-code-client.js";
+import { harness } from "./harness.js";
+
+const input = {
+  model: "claude-sonnet-5-5",
+  prompt: "Name the officers.",
+  text: "The article.",
+  inputName: "article",
+  schema: z.object({ officers: z.array(z.string()) }).strict(),
+  maxTokens: 4096,
+};
+const login = { loggedIn: true, authMethod: "claude.ai" };
+const answer = (overrides: Record<string, unknown> = {}) => ({
+  subtype: "success",
+  is_error: false,
+  structured_output: { officers: ["John Smith"] },
+  usage: { output_tokens: 12 },
+  modelUsage: { "claude-sonnet-5-5": {} },
+  ...overrides,
+});
+
+async function client(reply: unknown, status: unknown = login) {
+  const h = await harness();
+  const calls: { args: readonly string[]; input: string }[] = [];
+  const claude = createClaudeCodeClient({
+    ...h.deps,
+    maxRetries: 1,
+    runClaude: async (args, text) => {
+      calls.push({ args, input: text });
+      const value = args[0] === "auth" ? status : reply;
+      return typeof value === "string" ? value : JSON.stringify(value);
+    },
+  });
+  return { h, claude, calls };
+}
+
+describe("claude code client", () => {
+  test("answers once for the same text and keeps the answer", async () => {
+    const { h, claude, calls } = await client(answer());
+    const first = await claude.structuredAnswer(input);
+    expect(first).toMatchObject({
+      status: "succeeded",
+      value: { officers: ["John Smith"] },
+      model: "claude-sonnet-5-5",
+    });
+    await claude.structuredAnswer(input);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].input).toBe("The article.");
+    expect(await h.outcomes(claudeCodeRequest(input))).toMatchObject([
+      { status: "succeeded", usage: { output_tokens: 12 } },
+    ]);
+  });
+
+  test("gives Claude no tools, settings or saved session", async () => {
+    const { claude, calls } = await client(answer());
+    await claude.structuredAnswer(input);
+    const { args } = calls[1];
+    expect(args[args.indexOf("--tools") + 1]).toBe("");
+    expect(args[args.indexOf("--setting-sources") + 1]).toBe("");
+    expect(
+      JSON.parse(args[args.indexOf("--json-schema") + 1]),
+    ).not.toHaveProperty("$schema");
+    expect(args).toEqual(
+      expect.arrayContaining([
+        "--safe-mode",
+        "--strict-mcp-config",
+        "--no-session-persistence",
+      ]),
+    );
+  });
+
+  test.each([
+    ["logged out", { loggedIn: false, authMethod: "none" }],
+    ["an API key", { loggedIn: true, authMethod: "api_key" }],
+    ["no answer", "not JSON"],
+  ])("asks nothing with %s", async (_name, status) => {
+    const { claude, calls } = await client(answer(), status);
+    await expect(claude.structuredAnswer(input)).rejects.toThrow(
+      ServiceUnavailableError,
+    );
+    expect(calls).toHaveLength(1);
+  });
+
+  test.each([
+    [
+      "a usage limit",
+      { is_error: true, api_error_status: 429, result: "limit" },
+    ],
+    ["an error with no status", { is_error: true, result: "stopped" }],
+  ])("stops asking after %s and tries again later", async (_name, failure) => {
+    const { h, claude, calls } = await client(answer(failure));
+    expect(await claude.structuredAnswer(input)).toMatchObject({
+      status: "skipped",
+    });
+    expect(
+      await claude.structuredAnswer({ ...input, text: "Another article." }),
+    ).toMatchObject({ status: "skipped" });
+    expect(calls).toHaveLength(3);
+    expect(await h.outcomes(claudeCodeRequest(input))).toMatchObject([
+      { status: "failed", retryAfter: expect.any(String) },
+    ]);
+  });
+
+  test.each([
+    ["does not fit the schema", { structured_output: { officers: [1] } }],
+    ["is missing", { structured_output: undefined }],
+    [
+      "never fitted the schema",
+      { is_error: true, subtype: "error_max_structured_output_retries" },
+    ],
+    ["is a refusal of the text", { is_error: true, api_error_status: 400 }],
+  ])("fails one text when its answer %s", async (_name, failure) => {
+    const { claude } = await client(answer(failure));
+    expect(await claude.structuredAnswer(input)).toMatchObject({
+      status: "failed",
+      error: { kind: "item" },
+    });
+    expect(claude.skips()).toEqual([]);
+  });
+});
