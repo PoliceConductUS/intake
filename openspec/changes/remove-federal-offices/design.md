@@ -19,10 +19,11 @@ Import keeps every valid record (`publish-from-selected-agencies`); publishing s
 
 Done with the CLI after the code change, before generate:
 
-1. `cache unset gov/texas/tcole Agency <n> <field>` for `name`, `address` and `zip_code` on 509500, 509501, 509503 and 509504 (the 12 corrections set on 2026-12-11).
+1. Delete by hand the 12 TCOLE `PropertyCorrection` files for `name`, `address` and `zip_code` on 509500, 509501, 509503 and 509504 (set on 2026-12-11). `cache unset` sets a field to null; no command removes a correction.
 2. `cache canonical-id gov/texas/tcole FederalAgency <source name> <canonical id>` for `federal-bureau-of-investigation`, `united-states-secret-service`, `bureau-of-alcohol-tobacco-firearms-and-explosives` and `drug-enforcement-administration`, with the canonical IDs from the federal source's ledger.
 3. `cache set gov/texas/tcole Agency <n> parent_federal_agency_id <source name>` for those four.
 4. Delete `offices.yaml` from the federal source's state folder; the federal source no longer reads it.
+5. Add the manual `StateFilingPeriod` record `{location_path_id: "/va/", years: 2, citation: "Va. Code § 8.01-243(A)"}`. The TCOLE Drug Enforcement Administration agency is in `/va/` and has only `Former` rows with known ends, so `selected_agency` raises until Virginia has a filing period.
 
 The federal source's `Agency` ledger mappings stay in the workspace. Nothing reads them.
 

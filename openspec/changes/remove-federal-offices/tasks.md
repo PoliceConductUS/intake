@@ -11,16 +11,18 @@
 
 ## 3. Workspace data
 
-- [ ] 3.1 Unset the 12 TCOLE `name`, `address` and `zip_code` corrections on 509500, 509501, 509503 and 509504.
-- [ ] 3.2 Map the four federal agency source names in the TCOLE namespace with `cache canonical-id`, and set `parent_federal_agency_id` on the four agencies with `cache set`.
-- [ ] 3.3 Delete `offices.yaml` from the federal source's state folder.
+- [x] 3.1 Delete by hand the 12 TCOLE `name`, `address` and `zip_code` corrections on 509500, 509501, 509503 and 509504.
+- [x] 3.2 Map the four federal agency source names in the TCOLE namespace with `cache canonical-id`, and set `parent_federal_agency_id` on the four agencies with `cache set`.
+- [x] 3.3 Delete `offices.yaml` from the federal source's state folder.
+- [x] 3.4 Add the manual `StateFilingPeriod` record for `/va/` (2 years, Va. Code § 8.01-243(A)).
 
 ## 4. Generate and verify
 
-- [ ] 4.1 Generate the federal source; confirm no `Agency` mutation.
-- [ ] 4.2 Generate TCOLE; confirm the four agencies return to TCOLE values with their parents set and every field credited to TCOLE; no deletes.
-- [ ] 4.3 Run `data up`; generate both sources again and confirm no mutation for the four rows.
-- [ ] 4.4 Rebuild and redeploy the `pr-58` preview; check the four agency pages and the federal agency pages.
+- [x] 4.1 Generate the federal source; confirm no `Agency` mutation.
+- [x] 4.2 Generate TCOLE; confirm the four agencies return to TCOLE values with their parents set and every field credited to TCOLE; no deletes.
+- [x] 4.3 Run `data up`; generate both sources again and confirm no mutation for the four rows.
+- [x] 4.4 Run `data reset --no-acquire`; confirm exit 0, unchanged agency IDs and slugs except the 7 federal-only office rows, and `selected_agency` returns.
+- [ ] 4.5 Rebuild and redeploy the `pr-58` preview; check the four agency pages and the federal agency pages.
 
 ## 5. Validation
 
