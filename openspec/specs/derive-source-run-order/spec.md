@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change derive-source-run-order. Update Purpose after archive.
+Derive a deterministic run order for multiple sources from the kinds each source declares it produces and the kinds it consumes, constrained to the selected sources, failing loudly on cycles or drift, and explainable.
 
 ## Requirements
 
@@ -12,9 +12,7 @@ A source module MUST export `produces`, a list of `ImportArtifactKind` values �
 the kinds the source emits in its manifest — and MUST NOT hand-declare its
 consumed set. The runtime MUST derive the source's consumed set as the
 foreign-key targets of its produced kinds (per `FK_REFERENCES`) minus its
-produced kinds. Every `produces` entry MUST be a member of
-`IMPORT_ARTIFACT_KINDS`; the runtime MUST fail at source load otherwise.
-`produces` MUST name entity kinds only — never another source or namespace.
+produced kinds.
 
 #### Scenario: Source declares produced kinds and its consumed set is derived
 
@@ -26,6 +24,12 @@ produced kinds. Every `produces` entry MUST be a member of
 - **WHEN** a source produces `CivilCasePersonnel`, whose only officer FK targets `AgencyPersonnel`
 - **THEN** the derived consumed set includes `AgencyPersonnel` but not `Agency` or `Personnel` (which are FK targets of `AgencyPersonnel`, resolved transitively by the sort)
 
+### Requirement: Produced kinds are known entity kinds
+
+Every `produces` entry MUST be a member of
+`IMPORT_ARTIFACT_KINDS`; the runtime MUST fail at source load otherwise.
+`produces` MUST name entity kinds only — never another source or namespace.
+
 #### Scenario: Unknown kind in produces fails at load
 
 - **WHEN** a source declares a `produces` entry that is not an `ImportArtifactKind`
@@ -36,11 +40,8 @@ produced kinds. Every `produces` entry MUST be a member of
 When `intake run` selects more than one source, the runtime MUST compute the run
 order by topologically sorting the selected sources over the entity-kind graph
 their declarations imply: source A MUST precede source B when B's `consumes`
-intersects A's `produces`. Sources with no ordering constraint between them MUST
-be ordered by a stable, deterministic tiebreak: descending out-degree in the
-source graph, then source id. The runtime MUST NOT rely on a hardcoded
-per-source ordering special case. The same selected set MUST always yield the
-same order.
+intersects A's `produces`. The runtime MUST NOT rely on a hardcoded
+per-source ordering special case.
 
 #### Scenario: Producer precedes its consumers
 
@@ -51,6 +52,13 @@ same order.
 
 - **WHEN** a run selects `gov/texas/tcole` / `com/site/my/mnitservices/post-license-search` (produce `AgencyPersonnel`) and `com/courtlistener/www/api` / `net/clearinghouse/api` (consume `AgencyPersonnel`)
 - **THEN** both roster sources run before both civil-case sources
+
+### Requirement: Run order ties break deterministically
+
+Sources with no ordering constraint between them MUST
+be ordered by a stable, deterministic tiebreak: descending out-degree in the
+source graph, then source id. The same selected set MUST always yield the
+same order.
 
 #### Scenario: Order is stable and independent of glob match order
 

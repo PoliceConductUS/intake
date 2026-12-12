@@ -4,7 +4,7 @@ import {
 } from "../database/index.js";
 import { readLocationPathById } from "../database/location-paths.js";
 import { z } from "zod";
-import { RECORD_KINDS_IN_DEPENDENCY_ORDER } from "../../shared/io/generated/entity-specs.js";
+import { RECORD_KINDS_IN_DEPENDENCY_ORDER } from "../../shared/io/entity-specs.js";
 import { SourceNameToCanonicalId } from "../state/source-name-to-canonical-id/SourceNameToCanonicalId.js";
 import {
   correctionPropertySchema,
@@ -182,6 +182,108 @@ export const registerCliCommand: RegisterCliCommand = (
           dependencies.setResult({
             exitCode: 0,
             stdout: `${JSON.stringify({ canonicalId, reverseSourceName, provenancePath: provenance.path }, null, 2)}\n`,
+          });
+        } catch (error) {
+          if (commandLog !== undefined)
+            recordCommandError(commandLog.logger, error);
+          dependencies.setResult({
+            exitCode: 1,
+            stderr: `${error instanceof Error ? error.message : String(error)}\n`,
+          });
+        } finally {
+          commandLog?.close();
+        }
+      },
+    );
+  cache
+    .command("canonical-id")
+    .description(
+      "Map a source name to a canonical ID, for a record another source created.",
+    )
+    .argument("<namespace>")
+    .argument("<kind>")
+    .argument("<source-id>")
+    .argument("<canonical-id>")
+    .requiredOption(
+      "--evidence <reference>",
+      "reference to the evidence that the source name is this record",
+    )
+    .addHelpText(
+      "after",
+      "\nThe source name then resolves to the canonical ID through the source-name mapping, for example as a reference value set with cache set. Replaying the same mapping changes nothing. No database rows change.\n",
+    )
+    .action(
+      async (
+        namespace: string,
+        kind: string,
+        sourceId: string,
+        canonicalId: string,
+        options: { evidence: string },
+      ) => {
+        let commandLog: IntakeLog | undefined;
+        try {
+          const nonEmpty = z.string().trim().min(1);
+          namespace = nonEmpty.parse(namespace);
+          kind = z.enum(RECORD_KINDS_IN_DEPENDENCY_ORDER).parse(kind);
+          sourceId = nonEmpty.parse(sourceId);
+          canonicalId = nonEmpty.parse(canonicalId);
+          const evidence = nonEmpty.parse(options.evidence);
+          const ledger = createSourceNameToCanonicalIdLedger({
+            rootDir: intakeWorkspace(process.env),
+          });
+          const entityKind = kind as LedgerEntityKind;
+          const mapped = await ledger.read(namespace, entityKind, sourceId);
+          if (mapped !== undefined && mapped !== canonicalId)
+            throw new Error(
+              `Source ${namespace}/${kind}/${sourceId} already maps to ${mapped}, not ${canonicalId}.`,
+            );
+          const named = await ledger.readSourceName(
+            namespace,
+            entityKind,
+            canonicalId,
+          );
+          if (named !== undefined && named !== sourceId)
+            throw new Error(
+              `Canonical ID ${canonicalId} already has the source name ${named} in ${namespace}/${kind}.`,
+            );
+          const command = await createCommandDirectory(process.env, {
+            args: [
+              "cache",
+              "canonical-id",
+              namespace,
+              kind,
+              sourceId,
+              canonicalId,
+              "--evidence",
+              evidence,
+            ],
+          });
+          const { commandName, outputDirectory } = command;
+          commandLog = createCommandLog(command, process.env, false);
+          const provenance = await SourceNameToCanonicalId.write(
+            outputDirectory,
+            SourceNameToCanonicalId.new({
+              metadata: {
+                name: sourceId,
+                namespace,
+                annotations: {
+                  operation: "canonical-id",
+                  evidence,
+                  commandId: commandName,
+                },
+              },
+              spec: { kind, canonicalId },
+            }),
+          );
+          await ledger.findOrCreate(
+            namespace,
+            entityKind,
+            sourceId,
+            async () => canonicalId,
+          );
+          dependencies.setResult({
+            exitCode: 0,
+            stdout: `${JSON.stringify({ canonicalId, provenancePath: provenance.path }, null, 2)}\n`,
           });
         } catch (error) {
           if (commandLog !== undefined)

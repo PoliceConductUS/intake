@@ -8,6 +8,7 @@ import {
   createSourceNameToCanonicalIdLedger,
   resolveSourceNameToCanonicalIdPath,
 } from "../../../src/cli/state/source-name-to-canonical-id/index.js";
+import { SourceNameToCanonicalId } from "../../../src/cli/state/source-name-to-canonical-id/SourceNameToCanonicalId.js";
 
 async function createTempRoot(): Promise<string> {
   return mkdtemp(path.join(tmpdir(), "intake-mappings-"));
@@ -215,13 +216,13 @@ describe("SourceNameToCanonicalId records", () => {
         "agency-1",
       ),
     ).rejects.toThrow(
-      `SourceNameToCanonicalId YAML is malformed: ${mappingPath}`,
+      `SourceNameToCanonicalId does not have the layout its writer produces: ${mappingPath}`,
     );
   });
 
   test("rejects SourceNameToCanonicalId records with type-specific properties", async () => {
     const rootDir = await createTempRoot();
-    await writeMappingRecord(
+    const mappingPath = await writeMappingRecord(
       rootDir,
       "com/site/my/mnitservices/post-license-search",
       "Agency",
@@ -236,6 +237,7 @@ describe("SourceNameToCanonicalId records", () => {
         "  kind: Agency",
         "  canonicalId: agency-canonical-1",
         "  slug: agency-one",
+        "",
       ].join("\n"),
     );
     const ledger = createSourceNameToCanonicalIdLedger({ rootDir });
@@ -246,7 +248,9 @@ describe("SourceNameToCanonicalId records", () => {
         "Agency",
         "agency-1",
       ),
-    ).rejects.toThrow("SourceNameToCanonicalId is malformed at spec.slug.");
+    ).rejects.toThrow(
+      `SourceNameToCanonicalId does not have the layout its writer produces: ${mappingPath}`,
+    );
   });
 
   test("rejects mapping files with mismatched metadata namespace", async () => {
@@ -265,6 +269,7 @@ describe("SourceNameToCanonicalId records", () => {
         "spec:",
         "  kind: Agency",
         "  canonicalId: agency-canonical-1",
+        "",
       ].join("\n"),
     );
     const ledger = createSourceNameToCanonicalIdLedger({ rootDir });
@@ -277,6 +282,181 @@ describe("SourceNameToCanonicalId records", () => {
       ),
     ).rejects.toThrow(
       `SourceNameToCanonicalId namespace other-source does not match expected namespace com/site/my/mnitservices/post-license-search: ${mappingPath}`,
+    );
+  });
+});
+
+describe("SourceNameToCanonicalId fixed-layout lookup", () => {
+  const namespace = "gov/texas/tcole";
+
+  test.each([
+    ["plain", "agency-1", "agency-canonical-1"],
+    ["numeric", "1439659", "123"],
+    ["boolean-looking", "true", "null"],
+    [
+      "folded long",
+      "1726049|491207|Telecommunications Operator|Telecommunications Operator License|2024-08-28|",
+      "a3wlnioe1snd26ld3e1if265",
+    ],
+    ["quoted", "it's: #1", "x"],
+    [
+      "single-quoted folded",
+      "Sheriff's Office: Patrol Division of the County of Multnomah, Oregon, United States of America",
+      "x",
+    ],
+    [
+      "double-quoted folded",
+      '@Patrol Division of the County of Multnomah, Oregon, United States of America\\ "Sheriff"',
+      "x",
+    ],
+    [
+      "double-quoted folded escapes",
+      '- Patrol Division:\tof the County of Multnomah, Oregon, United States of America "Sheriff" é',
+      "x",
+    ],
+    ["url", "https://example.test/a b?c=d", "u1"],
+    ["yes", "yes", "on"],
+    ["literal with a blank line", "Sheriff\n\nPatrol", "x"],
+    ["literal with an indented line", "Sheriff\n  Patrol\n    Unit", "x"],
+    ["literal with a whitespace-only line", "Sheriff\n  \nPatrol", "x"],
+    ["literal with a line separator", "Sheriff\u2028\nPatrol", "x"],
+    ["quoted with a carriage return", "Sheriff\r\nPatrol", "x"],
+    [
+      "multi-line",
+      "AuthorityLicense\nlicensing_authority_id=authority-id\nname=Peace Officer",
+      "f7h2fdtb0tn2a1ja7srpa1sm",
+    ],
+  ])(
+    "reads the %s record its writer produces",
+    async (_label, sourceName, canonicalId) => {
+      const rootDir = await createTempRoot();
+      const directory = path.join(
+        resolveSourceNameToCanonicalIdPath(namespace, { rootDir }),
+        "Agency",
+      );
+      await SourceNameToCanonicalId.write(
+        directory,
+        SourceNameToCanonicalId.new({
+          metadata: { name: sourceName, namespace },
+          spec: { kind: "Agency", canonicalId },
+        }),
+      );
+      const ledger = createSourceNameToCanonicalIdLedger({ rootDir });
+
+      await expect(ledger.read(namespace, "Agency", sourceName)).resolves.toBe(
+        canonicalId,
+      );
+    },
+  );
+
+  test("reads a record the writer produced with annotations", async () => {
+    const rootDir = await createTempRoot();
+    const directory = path.join(
+      resolveSourceNameToCanonicalIdPath(namespace, { rootDir }),
+      "Personnel",
+    );
+    await SourceNameToCanonicalId.write(
+      directory,
+      SourceNameToCanonicalId.new({
+        metadata: {
+          name: "1439659",
+          namespace,
+          annotations: {
+            "identity-correction/reason":
+              "Confirmed True-name boolean decoding error; restore original production identity",
+            "identity-correction/retired-id": "q54ikqgnh8gq4a4jvjupy206",
+          },
+        },
+        spec: { kind: "Personnel", canonicalId: "cm7a0bgvd19zfewvg6hx6mu6g" },
+      }),
+    );
+    const ledger = createSourceNameToCanonicalIdLedger({ rootDir });
+
+    await expect(ledger.read(namespace, "Personnel", "1439659")).resolves.toBe(
+      "cm7a0bgvd19zfewvg6hx6mu6g",
+    );
+  });
+
+  test.each([
+    [
+      "reordered keys",
+      [
+        `apiVersion: ${INTAKE_API_VERSION}`,
+        "kind: SourceNameToCanonicalId",
+        "metadata:",
+        "  namespace: gov/texas/tcole",
+        "  name: agency-1",
+        "spec:",
+        "  kind: Agency",
+        "  canonicalId: agency-canonical-1",
+        "",
+      ],
+    ],
+    [
+      "flow mapping",
+      [
+        `apiVersion: ${INTAKE_API_VERSION}`,
+        "kind: SourceNameToCanonicalId",
+        "metadata: { name: agency-1, namespace: gov/texas/tcole }",
+        "spec: { kind: Agency, canonicalId: agency-canonical-1 }",
+        "",
+      ],
+    ],
+    [
+      "needlessly quoted value",
+      [
+        `apiVersion: ${INTAKE_API_VERSION}`,
+        "kind: SourceNameToCanonicalId",
+        "metadata:",
+        "  name: agency-1",
+        "  namespace: gov/texas/tcole",
+        "spec:",
+        "  kind: Agency",
+        '  canonicalId: "agency-canonical-1"',
+        "",
+      ],
+    ],
+    [
+      "comment",
+      [
+        `apiVersion: ${INTAKE_API_VERSION}`,
+        "kind: SourceNameToCanonicalId",
+        "metadata:",
+        "  name: agency-1",
+        "  namespace: gov/texas/tcole",
+        "spec:",
+        "  kind: Agency",
+        "  canonicalId: agency-canonical-1 # minted",
+        "",
+      ],
+    ],
+    [
+      "unquoted number",
+      [
+        `apiVersion: ${INTAKE_API_VERSION}`,
+        "kind: SourceNameToCanonicalId",
+        "metadata:",
+        "  name: agency-1",
+        "  namespace: gov/texas/tcole",
+        "spec:",
+        "  kind: Agency",
+        "  canonicalId: 123",
+        "",
+      ],
+    ],
+  ])("rejects a record with a %s", async (_label, lines) => {
+    const rootDir = await createTempRoot();
+    const mappingPath = await writeMappingRecord(
+      rootDir,
+      namespace,
+      "Agency",
+      "agency-1",
+      lines.join("\n"),
+    );
+    const ledger = createSourceNameToCanonicalIdLedger({ rootDir });
+
+    await expect(ledger.read(namespace, "Agency", "agency-1")).rejects.toThrow(
+      `SourceNameToCanonicalId does not have the layout its writer produces: ${mappingPath}`,
     );
   });
 });

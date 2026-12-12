@@ -15,15 +15,14 @@ own: `src/cli/data/source-pipeline.ts:generateOneSource` calls it for
 facade per source record, resolves IDs, slugs and annotations, and emits the
 ordered mutations. `resolver-kit.ts` holds the resolver building blocks the
 facades use. The remaining files cover agency coordinates and
-`location_path` lookup, the agency graph selection, current-row reads, the
+`location_path` lookup, current-row reads, the
 slug allocator, and text helpers.
 
 ## Interface
 
 - `index.ts:runImportArtifactsCommand` - `(artifactsRef, dependencies?)`
   returns a `CommandResult` with `databaseMutationsPath`. Options:
-  `importArtifacts`, `env`, `terminal`, `dryImport`, `useInitialAgencyRoots`,
-  `excludedRecords`, `keepCachedCallResults`, `args`, `now`,
+  `importArtifacts`, `env`, `terminal`, `dryImport`, `excludedRecords`, `keepCachedCallResults`, `args`, `now`,
   `createCommandName`. `env` defaults to `process.env`. The result also has
   `serviceSkips`: one line for each service that went down during the import,
   which are also the last lines of `stdout`.
@@ -32,13 +31,13 @@ slug allocator, and text helpers.
   `{ ok: true, counts, databaseMutationsPath, serviceSkips }` or
   `{ ok: false, error }`.
 - `config.ts:ImportArtifactsCommandInput` - `artifactsPath`, `env`,
-  `dryImport`, `useInitialAgencyRoots`, `logger`, `resolveAgencyCoordinates`,
+  `dryImport`, `logger`, `resolveAgencyCoordinates`,
   `excludedRecords`, `commandDirectory`, `commandName`, `clientFactory`,
   `keepCachedCallResults`, `serviceClients`. Without `serviceClients` the
   import builds them with `buildServiceClients` for the `Artifacts`
   namespace and its own command name.
 - `data-context.ts:DataContext` - class; `facadeFromSource(kind, input)`,
-  `selectAgencyGraph`, `toMutations`, `toDatabaseMutationItems`,
+  `toMutations`, `toDatabaseMutationItems`,
   `toDatabaseMutations(metadata)`, `resolveAddress`, `getCachedLocation`,
   `cacheLocation`, `databaseClient`; members `locations`, `locationPaths`,
   `logger`.
@@ -103,15 +102,6 @@ slug allocator, and text helpers.
   `location-resolution.ts:LocationResolution`,
   `location-resolution.ts:ResolveAddressInput` - the address request, the
   coordinates, the resolved location and the input type.
-- `agency-graph.ts:selectAgencyGraph` -
-  `(existing, incoming, additionalAgencyRootIds?, explicitPersonnelIds?)`
-  returns the set of selected graph keys.
-- `agency-graph.ts:AGENCY_GRAPH_EDGES`, `agency-graph.ts:AGENCY_GRAPH_ROOT`,
-  `agency-graph.ts:AGENCY_CASE_ROOT`, `agency-graph.ts:AGENCY_GRAPH_COLUMNS`,
-  `agency-graph.ts:overlayAgencyGraph`, `agency-graph.ts:graphKey` - the graph
-  constants and helpers.
-- `agency-graph.ts:InclusionEdge`, `agency-graph.ts:AgencyGraphRecord` - the
-  edge type and the record type of the graph.
 - `artifacts-reader.ts:readImportArtifacts` -
   `(artifactsPath, { includeKinds? })` returns
   `{ artifacts, artifactMutation }`.
@@ -132,8 +122,7 @@ slug allocator, and text helpers.
   parent comes before its children.
 - `mutation-plan.ts:isCheckOnlyUpdateItem` - `(item)` is true for an update
   whose operations are all `check`.
-- `current-row-reader.ts:CurrentRowReader` - `getById`, `getByColumns`,
-  `getRowsByColumns`.
+- `current-row-reader.ts:CurrentRowReader` - `getById`, `getRowsByColumns`.
 - `batch-loader.ts:BatchLoader` - `load(input)`; gathers pending loads into
   one `batchLoad` call.
 - `slug.ts:SlugAllocator` - `register(kind, slug, canonicalId)`,
@@ -235,8 +224,6 @@ slug allocator, and text helpers.
   contains the point, and
   `Missing location resolution class for <subject>` when no match has a
   resolution class of `primary`, `county_subdivision` or `consolidated_city`.
-- `agency-graph.ts:selectAgencyGraph` - throws when a selected record has a
-  foreign key to a known but unselected record.
 - `artifact-mutation.ts:applyOptionalArtifactMutation` - throws unless the
   mutation file's `metadata.namespace` is `manual`, its `metadata.name` equals
   the `Artifacts` name, and every target names that `Artifacts` namespace and
@@ -282,11 +269,8 @@ slug allocator, and text helpers.
   `commandInput.env` or else `process.env`. `importArtifacts` returns that
   function's error as `{ ok: false, error }`.
 - `config.ts:writeDatabaseMutationsStage` - reads `DATABASE_URL`; opens a
-  database client and reads the schema metadata, the agency graph and
-  `location_path` rows; reads the property corrections
-  (`loadPropertyCorrections`); reads whether the `agency` table is empty
-  (`agencyTableIsEmpty`) when `useInitialAgencyRoots` is not given, and the
-  initial agency roots (`loadInitialAgencyRoots`); creates the command
+  database client and reads the schema metadata and `location_path` rows;
+  reads the property corrections (`loadPropertyCorrections`); creates the command
   directory and writes the `DatabaseMutations` envelope to it; applies it to
   the database through `replayDatabaseMutations` only when `dryImport` is not
   true.
@@ -337,9 +321,8 @@ slug allocator, and text helpers.
   thrown. Not exported.
 - `current-row-reader.ts:CurrentRowReader.readBatch` - database `select`
   across the tables in `TABLE_BY_KIND`.
-- `current-row-reader.ts:CurrentRowReader.getByColumns`,
-  `current-row-reader.ts:CurrentRowReader.getRowsByColumns` - one database
-  read per call; they are not batched.
+- `current-row-reader.ts:CurrentRowReader.getRowsByColumns` - one database
+  read per call; it is not batched.
 
 ## Verification
 

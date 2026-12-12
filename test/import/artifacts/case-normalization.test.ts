@@ -21,6 +21,11 @@ describe("titleCase", () => {
     ["1ST AVENUE", "1st Avenue"],
     ["203 2ND ST.", "203 2nd St."],
     ["3RD AND MAIN", "3rd and Main"],
+    // Addresses: two-letter compass directions stay upper.
+    ["99 New York Avenue, NE", "99 New York Avenue, NE"],
+    ["1300 PENNSYLVANIA AVENUE, NW", "1300 Pennsylvania Avenue, NW"],
+    ["100 MAIN ST SE", "100 Main St SE"],
+    ["20 OAK RD. SW", "20 Oak Rd. SW"],
   ])("cases %j -> %j", (input, expected) => {
     expect(titleCase(input)).toBe(expected);
   });
@@ -41,6 +46,7 @@ describe("titleCase", () => {
       "Texas Department of Public Safety",
       "U.S. Marshals Service",
       "105 N.W. 4th Street",
+      "99 New York Avenue, NE",
       "(FBI)",
     ]) {
       expect(titleCase(value)).toBe(value);

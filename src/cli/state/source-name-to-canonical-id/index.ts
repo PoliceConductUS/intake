@@ -5,6 +5,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { SourceNameToCanonicalId } from "./SourceNameToCanonicalId.js";
 import { CanonicalIdToSourceName } from "./CanonicalIdToSourceName.js";
 import { ledgerRecordPath } from "./ledger-record-path.js";
+import { intakeStateRoot } from "../../../shared/workspace-layout.js";
 
 export type AgencyMapping = {
   kind?: "Agency";
@@ -85,7 +86,7 @@ export type LedgerEntityKind =
   (typeof sourceNameKinds)[keyof typeof sourceNameKinds];
 
 export function sourceLedgerRoot(options: MappingPathOptions): string {
-  return path.join(options.rootDir, "state", "intake", "namespaces");
+  return intakeStateRoot(options.rootDir);
 }
 
 export function resolveSourceNameToCanonicalIdPath(
@@ -221,15 +222,7 @@ export function createSourceNameToCanonicalIdLedger(
     if (!(await mappingRecordExists(filePath))) {
       return undefined;
     }
-    const envelope = await SourceNameToCanonicalId.read(filePath, {
-      expectedNamespace: namespace,
-    });
-    if (envelope.spec.kind !== kind) {
-      throw new Error(
-        `SourceNameToCanonicalId kind ${envelope.spec.kind} does not match expected kind ${kind}: ${filePath}`,
-      );
-    }
-    return envelope.spec.canonicalId;
+    return SourceNameToCanonicalId.readRecord(filePath, { namespace, kind });
   }
 
   async function readReverse(

@@ -200,10 +200,6 @@ export type CanonicalIdBackend = {
 export type BusinessKeyIdBackend = {
   /** Same-run memoization over durable identity lookup/persistence. */
   businessKeyId(key: string, resolve: () => Promise<string>): Promise<string>;
-  /** Db: the existing row's id whose columns hold these values, or undefined. */
-  findIdByBusinessKey(
-    values: Record<string, string>,
-  ): Promise<string | undefined>;
   /** Mint terminal: a fresh canonical id. */
   mintId(): string;
 };
@@ -211,7 +207,6 @@ export type BusinessKeyIdBackend = {
 type BusinessKeyContext = {
   backend: BusinessKeyIdBackend;
   key: string;
-  values: Record<string, string>;
 };
 
 /** One link in the identity chain of responsibility: resolve the id or defer to `next`. */
@@ -220,18 +215,14 @@ type BusinessKeyIdLink = (
   next: () => Promise<string>,
 ) => Promise<string>;
 
-// The standard identity chain, in order. cache/same-run wraps the rest (memoize via
-// `next`) and durable mappings so same-key facades converge across resets;
-// db handles-or-defers; mint is the terminal that always resolves.
+// The standard identity chain, in order (ADR 0043): same run and the source-name
+// mapping, then mint. ID assignment never queries the database.
 const CACHE_LINK: BusinessKeyIdLink = (context, next) =>
   context.backend.businessKeyId(context.key, next);
-const DB_LINK: BusinessKeyIdLink = async (context, next) =>
-  (await context.backend.findIdByBusinessKey(context.values)) ?? next();
 const MINT_LINK: BusinessKeyIdLink = (context) =>
   Promise.resolve(context.backend.mintId());
 const BUSINESS_KEY_ID_CHAIN: readonly BusinessKeyIdLink[] = [
   CACHE_LINK,
-  DB_LINK,
   MINT_LINK,
 ];
 
@@ -248,8 +239,8 @@ function runBusinessKeyIdChain(
 
 /**
  * An entity's own id, keyed by its business key (its unique columns from the
- * model): resolve the key columns, then walk the identity chain (cache/same-run →
- * durable mapping → db → mint) so records with the same business key converge
+ * model): resolve the key columns, then walk the identity chain (same run →
+ * durable mapping → mint) so records with the same business key converge
  * on one persisted id across commands and resets.
  */
 export function facadeBusinessKeyIdResolver<Row>(
@@ -271,7 +262,7 @@ export function facadeBusinessKeyIdResolver<Row>(
       kind,
       ...columns.map((column) => `${column}=${values[column]}`),
     ].join("\n");
-    return runBusinessKeyIdChain({ backend, key, values });
+    return runBusinessKeyIdChain({ backend, key });
   });
 }
 
@@ -384,7 +375,7 @@ export function composedResolver<T, Row>(
 type LocationPathByPathBackend = {
   getLocationPathByPath(
     path: string,
-  ): Promise<{ location_path_id: string } | undefined>;
+  ): Promise<{ location_path_id: string; level: string } | undefined>;
 };
 
 // --- The reference-resolution chain (Chain of Responsibility, ADR 0016/0023) --
@@ -589,6 +580,45 @@ export function facadeStateLocationPathResolver<Row>(
       return state === undefined ? undefined : `/${state.toLowerCase()}/`;
     },
   );
+}
+
+/**
+ * A state's path as given (e.g. "/tx/"), resolved against the imported hierarchy.
+ * Resolve-or-fail: the path must resolve to a location_path whose level is state.
+ */
+export function facadeStatePathResolver<Row>(
+  entityKind: string,
+): Resolver<string, ResolverContext<Row, ReferenceBackend>> {
+  const resolve = referenceResolver<Row, string>(
+    entityKind,
+    "location_path_id",
+    "LocationPath",
+    ({ facade }) => valueAsString(facade.raw("location_path_id" as keyof Row)),
+  );
+  return new Resolver(async (context) => {
+    const { source, facade, backend } = context;
+    const reference = valueAsString(
+      facade.raw("location_path_id" as keyof Row),
+    );
+    const id = await resolve.resolve(context, () => "");
+    if (reference === undefined) {
+      throw new Error(
+        `${entityKind} ${source.namespace}/${source.name} has no location_path_id.`,
+      );
+    }
+    const row = await backend.getLocationPathByPath(reference);
+    if (row === undefined) {
+      throw new Error(
+        `${entityKind} ${source.namespace}/${source.name} references ${JSON.stringify(reference)}, but there is no state LocationPath for that path in the database.`,
+      );
+    }
+    if (row.level !== "state") {
+      throw new Error(
+        `${entityKind} ${source.namespace}/${source.name} references LocationPath ${JSON.stringify(reference)}, which is not a state.`,
+      );
+    }
+    return id;
+  });
 }
 
 // An entity's own id: the ledger mint (find-or-create). Not the reference chain —

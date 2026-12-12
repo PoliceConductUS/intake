@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change declare-manual-coverage-kinds. Update Purpose after archive.
+Define how the manual source declares its coverage output.
 
 ## Requirements
 

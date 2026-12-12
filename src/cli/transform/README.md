@@ -91,7 +91,8 @@ transform access to personnel and agencies in the database.
   end to its own date.
 - `employment.ts:EmploymentEventInput`, `EmploymentAffiliation`,
   `EmploymentEpisode`, `EmploymentRowOutcome` - the input and result types of
-  `reconstructEmployment`.
+  `reconstructEmployment`. An `EmploymentEpisode` carries `active`, true when an
+  affiliation of the agency is active.
 - `state.ts:sourceStateDir` - `(env, sourceId)` returns
   `<workspace>/state/<sourceId>` and creates it.
 - [parse](./parse/README.md) - readers for shapefiles, GeoJSON and ZIP
@@ -135,7 +136,10 @@ transform access to personnel and agencies in the database.
     floor, within `AMBIGUITY_BAND` (0.03) of the best, that the best does not
     beat on uncertainty. Neither constant is exported.
   - `resolveAgency` returns `null` unless exactly one agency matches the
-    normalized name, and for a normalized name shorter than 3 characters.
+    normalized name, in `state` when it is given, and for a normalized name
+    shorter than 3 characters. The normalized name writes `Independent School
+District` as `ISD`, and a county constable's precinct as `Co Const PCT <n>`,
+    as the Texas licensing records do.
 - `source-order.ts:topologicalOrder` - throws
   `Source dependency cycle among ...`.
 - `read-xlsx.ts:readXlsx` - throws when the named worksheet is absent, and

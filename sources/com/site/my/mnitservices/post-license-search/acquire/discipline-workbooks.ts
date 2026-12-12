@@ -101,20 +101,31 @@ export function parseHistoryRows(
   }
   return result;
 }
-async function readRows(
+export async function readRows(
   file: string,
   headers: Record<number, string>,
 ): Promise<WorkbookRow[]> {
+  // ExcelJS's streaming reader resolves a shared string only if
+  // xl/sharedStrings.xml was read before the worksheet is parsed. When the
+  // worksheet is stored first, that order is not guaranteed, and the cell holds
+  // a `{ sharedString: N }` placeholder instead of its text. So the strings
+  // table is read to completion first, the worksheet is read with every string
+  // left as a placeholder, and each placeholder is resolved from the table.
+  const strings = await readSharedStrings(file);
   const rows: WorkbookRow[] = [];
   const workbook = new ExcelJS.stream.xlsx.WorkbookReader(file, {
     worksheets: "emit",
-    sharedStrings: "cache",
+    sharedStrings: "ignore",
     styles: "cache",
     hyperlinks: "ignore",
   });
   for await (const sheet of workbook) {
     for await (const row of sheet) {
-      const values = (row.values as unknown[]).slice(1);
+      const values = resolveSharedStrings(
+        (row.values as unknown[]).slice(1),
+        strings,
+        row.number,
+      );
       if (row.number === 1) {
         validateWorkbookHeader(values, headers);
         continue;
@@ -124,6 +135,50 @@ async function readRows(
     }
   }
   return rows;
+}
+
+async function readSharedStrings(file: string): Promise<unknown[]> {
+  const workbook = new ExcelJS.stream.xlsx.WorkbookReader(file, {
+    worksheets: "ignore",
+    sharedStrings: "cache",
+    styles: "ignore",
+    hyperlinks: "ignore",
+  });
+  for await (const sheet of workbook) void sheet;
+  return (
+    (workbook as unknown as { sharedStrings?: unknown[] }).sharedStrings ?? []
+  );
+}
+
+/**
+ * Replaces each `{ sharedString: N }` placeholder with entry N of the
+ * workbook's strings table. A null entry leaves the cell empty, as ExcelJS
+ * does for an empty shared string. An index outside the table fails.
+ */
+export function resolveSharedStrings(
+  values: unknown[],
+  strings: readonly unknown[],
+  row: number,
+): unknown[] {
+  const resolved: unknown[] = [];
+  values.forEach((value, index) => {
+    if (
+      typeof value === "object" &&
+      value !== null &&
+      "sharedString" in value
+    ) {
+      const stringIndex = (value as { sharedString: number }).sharedString;
+      if (!(stringIndex >= 0 && stringIndex < strings.length))
+        throw new Error(
+          `Unresolved shared string ${stringIndex} at workbook row ${row}, column ${index + 1}`,
+        );
+      const text = strings[stringIndex];
+      if (text != null) resolved[index] = text;
+      return;
+    }
+    resolved[index] = value;
+  });
+  return resolved;
 }
 export async function readDisciplineWorkbooks(
   directory: string,

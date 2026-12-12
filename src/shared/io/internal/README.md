@@ -3,8 +3,8 @@
 ## Overview
 
 YAML document reading, parsing, writing, and digesting shared by every
-envelope IO. The envelope IO modules in [`../`](../README.md), the generated
-artifact IO in `../generated/`, and the envelope IO
+envelope IO. The envelope IO modules in [`../`](../README.md), both
+hand-written and generated, and the envelope IO
 under `src/cli/` (state and mutation envelopes) call these functions to read,
 parse, and write YAML files. Two modules in `../` also do file work of their
 own: `../excluded-records.ts` uses `yaml` and `node:fs/promises` directly for
@@ -19,6 +19,10 @@ document; the calling IO validates it against that kind's schema.
 - `yaml-document.ts:readYamlDocumentFile(filePath, label)` reads a file as
   UTF-8 and returns `{ contents, document }`: the raw text and the parsed
   document.
+- `yaml-document.ts:withPreReadYamlDocumentFile(filePath, file, fn)` runs `fn`
+  with `file` (a `{ contents, document }` already read from `filePath`) served
+  by `readYamlDocumentFile` for that path, so a typed reader parses the
+  caller's text instead of reading the file again.
 - `yaml-document.ts:writeYamlDocumentFile(filePath, value)` serializes `value`
   to YAML, writes it, and returns the written text.
 - `yaml-document.ts:readYamlDocumentDigest(filePath, label)` reads and parses

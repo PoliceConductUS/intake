@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-tx-post-tcole. Update Purpose after archive.
+Define how the TCOLE source emits all six kinds from its single workbook: Agency and Personnel field mappings, assignments with a title and a license reference, and cross-references that resolve.
 
 ## Requirements
 
@@ -48,11 +48,20 @@ via the Census geocoder). Personnel records MUST be keyed by `PUBLIC_GUID`.
 
 An emitted Assignment (AgencyPersonnel) record MUST store the `APPOINTMENT` value
 in `title` (the role — NOT the license), and MUST carry a `license` reference to
-the officer's License (the source `LICENSE`, resolved via the ledger). It MUST be
-keyed by the synthetic tuple
-`PUBLIC_GUID|DEPARTMENT_NUMBER|APPOINTMENT|LICENSE|ST_DATE|END_DATE` (dates
-`YYYY-MM-DD`, empty segment when null) to match the prior identity map. `agency_id`
+the officer's License (the source `LICENSE`, resolved via the ledger). `agency_id`
 carries `DEPARTMENT_NUMBER` and `personnel_id` carries `PUBLIC_GUID`.
+
+#### Scenario: An assignment's title and license
+
+- **WHEN** a Services row has an `APPOINTMENT` and a `LICENSE`
+- **THEN** the Assignment's `title` is the `APPOINTMENT` value and its `license` references the officer's License for that `LICENSE`
+- **AND** `agency_id` carries `DEPARTMENT_NUMBER` and `personnel_id` carries `PUBLIC_GUID`
+
+### Requirement: Assignment key matches the prior identity map
+
+An emitted Assignment MUST be keyed by the synthetic tuple
+`PUBLIC_GUID|DEPARTMENT_NUMBER|APPOINTMENT|LICENSE|ST_DATE|END_DATE` (dates
+`YYYY-MM-DD`, empty segment when null) to match the prior identity map.
 
 #### Scenario: open-ended service maps title, license ref, and key
 

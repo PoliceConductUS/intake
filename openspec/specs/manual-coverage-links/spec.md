@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change enable-manual-coverage-links. Update Purpose after archive.
+Define the manual coverage article records intake imports.
 
 ## Requirements
 

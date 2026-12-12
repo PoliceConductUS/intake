@@ -26,12 +26,22 @@ The generated site SHALL provide `/data-annotations/` with pagination and filter
 
 ### Requirement: Complete filtered CSV download
 
-Every annotation listing SHALL offer a CSV download of all matching entries across all pages. CSV SHALL contain `source_provider,source_record_id,record_url,field,reported_value,type,message,replacement_value,evidence`. Correction entries SHALL include their replacement value and supplied evidence; those columns SHALL be empty for annotations without those values. Original values SHALL survive CSV serialization, including quotes, commas and newlines. Downloads SHALL be generated from the same data and filters as the listing without a runtime API.
+Every annotation listing SHALL offer a CSV download of all matching entries across all pages. Downloads SHALL be generated from the same data and filters as the listing without a runtime API.
 
 #### Scenario: Download exceeds visible page
 
 - **WHEN** a filtered listing contains 125 annotations and the visible page shows 50
 - **THEN** its download SHALL contain all 125 matching annotations and the column header
+
+### Requirement: Annotation CSV columns
+
+CSV SHALL contain `source_provider,source_record_id,record_url,field,reported_value,type,message,replacement_value,evidence`. Correction entries SHALL include their replacement value and supplied evidence; those columns SHALL be empty for annotations without those values. Original values SHALL survive CSV serialization, including quotes, commas and newlines.
+
+#### Scenario: A reported value contains CSV punctuation
+
+- **WHEN** a downloaded warning's reported value contains quotes, commas and a newline
+- **THEN** the CSV row carries that exact value under the listed column header
+- **AND** its replacement_value and evidence columns are empty
 
 ### Requirement: Licensing authority annotation subpage
 

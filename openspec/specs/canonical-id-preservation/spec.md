@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-tx-post-tcole. Update Purpose after archive.
+Preserve established canonical IDs when the identity ledger is reconstructed: seed it from external source-key maps, reuse seeded IDs, mint only for new entities, and keep identities whose TCOLE names were boolean-encoded.
 
 ## Requirements
 
@@ -11,10 +11,8 @@ TBD - created by archiving change add-tx-post-tcole. Update Purpose after archiv
 A one-time ledger-seed step SHALL transcribe the prior TCOLE identity maps
 (`agencies.yaml` keyed by `DEPARTMENT_NUMBER`, `personnel.yaml` keyed by
 `PUBLIC_GUID`, `agency-officers.yaml` keyed by the service tuple) into the intake
-`SourceNameToCanonicalId` ledger for namespace `gov/texas/tcole`, using the existing
-`persistSourceNameToCanonicalIds` writer so that record naming and encoding match
-what the loader reads. The ledger entry name MUST equal the source key and its
-`canonicalId` MUST equal the mapped existing ID.
+`SourceNameToCanonicalId` ledger for namespace `gov/texas/tcole`. The ledger entry
+name MUST equal the source key and its `canonicalId` MUST equal the mapped existing ID.
 
 #### Scenario: a mapped department number seeds its existing agency ID
 
@@ -23,6 +21,11 @@ what the loader reads. The ledger entry name MUST equal the source key and its
 - **THEN** the ledger contains an Agency `SourceNameToCanonicalId` record whose
   `metadata.name` is `101100` and whose `spec.canonicalId` is
   `cm76wpxb601c7vrvgow6oyt53` under namespace `gov/texas/tcole`
+
+### Requirement: The ledger seed uses the existing ledger writer
+
+The ledger-seed step SHALL use the existing `persistSourceNameToCanonicalIds`
+writer so that record naming and encoding match what the loader reads.
 
 #### Scenario: seeded map round-trips through the loader
 

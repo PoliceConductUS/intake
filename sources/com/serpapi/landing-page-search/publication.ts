@@ -16,20 +16,15 @@ import {
   type NewsAliases,
 } from "./aliases.js";
 
+import {
+  parseNews,
+  releaseRoster,
+  type Person,
+  type Roster,
+} from "./release-pages.js";
+
 export type { ReleaseArticle } from "../../../lib/news.js";
-type PageEntity = {
-  id: string;
-  name: string;
-  path: string | null;
-  firstName?: string | null;
-  lastName?: string | null;
-  displayName?: string;
-};
-export type Roster = {
-  agencies: PageEntity[];
-  personnel: PageEntity[];
-  assignments: { id: string; agencyId: string; personnelId: string }[];
-};
+export type { Roster } from "./release-pages.js";
 export type Ranking = {
   windowEnd: string;
   placements: (ReleaseIdentity & { position: number; clicks: number })[];
@@ -203,8 +198,7 @@ function indexRoster(roster: Roster) {
 type Index = ReturnType<typeof indexRoster>;
 const indexed = new WeakMap<Roster, Index>();
 function storyAt(article: ReleaseArticle, path: string, index: Index) {
-  const relationships: Array<{ rel: ReleaseRelationship; person: PageEntity }> =
-    [];
+  const relationships: Array<{ rel: ReleaseRelationship; person: Person }> = [];
   if (path !== "/")
     for (const rel of article.relationships) {
       const assignment = index.assignments.get(rel.agencyPersonnelId);
@@ -318,6 +312,7 @@ function renderNews(
         person.path ? "<a></a>" : "<span></span>",
       ).firstElementChild!;
       tag(link, rel);
+      link.setAttribute("data-agency-assignment-id", rel.agencyPersonnelId);
       if (person.path) link.setAttribute("href", person.path);
       link.textContent = name;
       officers.appendChild(link);
@@ -326,13 +321,13 @@ function renderNews(
   }
 }
 export function renderPage(
-  original: string,
+  html: string,
   page: PageObject,
   path: string,
   roster: Roster,
   aliases: NewsAliases = {},
 ) {
-  const doc = parse(original, { comment: true });
+  const doc = parse(html, { comment: true });
   let index = indexed.get(roster);
   if (!index) {
     index = indexRoster(roster);
@@ -374,10 +369,37 @@ export async function publishPage(
   aliases: NewsAliases = {},
 ) {
   const key = pageKey(releaseId, "data", path);
-  async function readPage() {
+  async function readPage(): Promise<{
+    value: PageObject;
+    etag: string | null;
+  }> {
     const saved = await storage.readJson<PageObject>(key);
-    if (!saved) throw new Error("Missing release page data: " + key);
-    return saved;
+    if (!saved) {
+      // The first update of a page starts from the news the page already shows.
+      const known = new Set(
+        (roster.news[path] ?? []).map((article) => article.normalizedUrl),
+      );
+      const page = await storage.readPage(releaseId, path);
+      for (const { occurrence } of parseNews(page.value))
+        if (!known.has(normalizeCoverageUrl(occurrence.url)))
+          throw new Error(
+            `News on ${path} names only officers without a page: ${occurrence.url}`,
+          );
+    }
+    return (
+      saved ?? {
+        etag: null,
+        value: {
+          news: {
+            target: "[data-page-part='news']",
+            template: {
+              fromOriginal: "template[data-template='coverage-item']",
+            },
+            data: { articles: roster.news[path] ?? [] },
+          },
+        } satisfies PageObject,
+      }
+    );
   }
   const changedParts = new Set(Object.keys(update.parts ?? {}));
   if (update.articles || update.ranking) changedParts.add("news");
@@ -407,7 +429,8 @@ export async function publishPage(
       }
     }
     if (
-      JSON.stringify(saved.value) === JSON.stringify(next) ||
+      (saved.etag !== null &&
+        JSON.stringify(saved.value) === JSON.stringify(next)) ||
       (await storage.writeJson(key, next, saved.etag))
     )
       break;
@@ -415,16 +438,10 @@ export async function publishPage(
   // Capture the output version before reading the input. A concurrent publication
   // either blocks this write or follows it using data at least as recent.
   for (;;) {
-    const previous = await storage.readOverrideEtag(releaseId, path);
+    const current = await storage.readPage(releaseId, path);
     const saved = await readPage();
-    const html = renderPage(
-      await storage.readOriginal(releaseId, path),
-      saved.value,
-      path,
-      roster,
-      aliases,
-    );
-    if (!(await storage.writeOverride(releaseId, path, html, previous)))
+    const html = renderPage(current.value, saved.value, path, roster, aliases);
+    if (!(await storage.writePage(releaseId, path, html, current.etag)))
       continue;
     if ((await readPage()).etag !== saved.etag) continue;
     await storage.makeVisible(releaseId, path);
@@ -453,14 +470,10 @@ export async function publishDestinations(
   }
   const batch = entry.value;
   if (batch.complete) return batch.visible;
-  let pinnedRoster = roster;
-  if (batch.releaseId !== initial.releaseId) {
-    const saved = await storage.readJson<Roster>(
-      `builds/${batch.releaseId}/data/dynamic.json`,
-    );
-    if (!saved) throw new Error("Missing pinned release roster");
-    pinnedRoster = saved.value;
-  }
+  const pinnedRoster =
+    batch.releaseId === initial.releaseId
+      ? roster
+      : await releaseRoster(storage, batch.releaseId);
   const aliases = await saveNewsAliases(storage, batch.releaseId, [
     ...new Set(batch.destinations.flatMap((d) => d.update.articles ?? [])),
   ]);

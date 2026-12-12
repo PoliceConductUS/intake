@@ -8,7 +8,6 @@ Each of Phases 1 to 5 ends with `npm run validate` passing.
 ## Phase 1: state paths
 
 - [ ] Move `RecordsRequest` to `state/intake/namespaces/<namespace>/RecordsRequest/` in `src/cli/requests/lifecycle.ts`; tests: a saved request is at the new path and nothing is written under `intake/state/`.
-- [ ] Move `InitialAgencyRoots` to `state/intake/namespaces/<namespace>/InitialAgencyRoots/` in `src/shared/io/initial-agency-roots.ts`, and fail, naming it, when `intake/state/namespaces/<namespace>/InitialAgencyRoots/` exists (design, decision 2); tests: loading `gov/texas/tcole`'s roots reads the new path, and an old folder fails. No CLI command writes the envelope yet; one is added when it is first needed.
 - [ ] Move `ResolvedProperty` to `state/intake/ResolvedProperty/` in `src/cli/state/resolved-property/index.ts`, and fail, naming it, when `state/intake/namespaces/intake/ResolvedProperty/` exists; tests for both.
 - [ ] Reject a value with a segment named `namespaces`, or of more than one segment whose first segment is `intake`, in `sourceNamespacePattern` (`src/shared/source-namespace.ts`); tests: `namespaces/example`, `gov/namespaces/example` and `intake/example` rejected through `assertValidSourceId` and `RecordsRequest` IO; `intake` accepted by `commandOutputDir` (`data reset`'s command folder), by the source-name mapping, and by the identity restore walk (`src/cli/state/source-name-to-canonical-id/restore.ts`).
 - [ ] Remove `npm run publish:import-schemas`: `scripts/publish-import-schemas.ts` and its `package.json` script (design, decision 10a).

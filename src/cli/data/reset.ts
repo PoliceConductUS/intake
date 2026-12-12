@@ -25,6 +25,7 @@ import {
   type CommandLogger,
   type TerminalStream,
 } from "../../logging.js";
+import { sourceStatePath } from "../../shared/workspace-layout.js";
 
 type ResetOptions = { acquire: boolean };
 type ResetDependencies = {
@@ -36,10 +37,7 @@ type ResetDependencies = {
   resetDatabase?: (env: Record<string, string | undefined>) => Promise<void>;
   runDataCommand?: (
     args: readonly string[],
-    context?: {
-      useInitialAgencyRoots: boolean;
-      keepCachedCallResults: boolean;
-    },
+    context?: { keepCachedCallResults: boolean },
   ) => Promise<CommandResult>;
   prepareManualLocations?: () => Promise<CommandResult>;
 };
@@ -118,7 +116,6 @@ export async function resetData(
       phase = args.join(" ");
       logger.info(`data reset: ${phase}`);
       const result = await runDataCommand(args, {
-        useInitialAgencyRoots: true,
         keepCachedCallResults: !options.acquire,
       });
       if (result.exitCode !== 0)
@@ -131,26 +128,6 @@ export async function resetData(
         (await loadSourceStandalone(id, path.join(process.cwd(), "sources")))
           ? null
           : retainedAcquiredInputs(workspace, id));
-
-    for (const source of sources) {
-      phase = `inventory acquisitions ${source}`;
-      const state = path.join(workspace, "state", source);
-      const pointer = await readCommandPointer(state, "acquire");
-      if (options.acquire && pointer.latest === undefined) continue;
-      const inputs = await acquiredInputs(source);
-      if (inputs === null) continue;
-      try {
-        for (const input of inputs) {
-          await writeCommandPointer(state, "acquire", {
-            ...pointer,
-            latest: input,
-          });
-          await executePhase(["data", "transform", source]);
-        }
-      } finally {
-        await writeCommandPointer(state, "acquire", pointer);
-      }
-    }
 
     phase = "schema reset";
     logger.info(
@@ -170,7 +147,7 @@ export async function resetData(
     const rebuildSource = async (source: string) => {
       phase = `inventory acquisitions ${source}`;
       const inputs = await acquiredInputs(source);
-      const state = path.join(workspace, "state", source);
+      const state = sourceStatePath(workspace, source);
       const pointer =
         inputs === null ? null : await readCommandPointer(state, "acquire");
       try {
@@ -215,7 +192,12 @@ export async function resetData(
               "org/policeconduct/manual",
               env,
               dependencies.terminal,
-              ["LocationPaths", "LocationPathAliases"],
+              [
+                "LocationPaths",
+                "LocationPathAliases",
+                "StateFilingPeriods",
+                "LicensingAuthorities",
+              ],
             );
             return "error" in result ? result.error : { exitCode: 0 };
           })

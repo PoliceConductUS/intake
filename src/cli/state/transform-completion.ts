@@ -5,6 +5,7 @@ import path from "node:path";
 import { z } from "zod";
 import { Artifacts } from "../../shared/io/index.js";
 import { readCommandPointer } from "./command-pointer.js";
+import { sourceStatePath } from "../../shared/workspace-layout.js";
 
 const Snapshot = z.strictObject({
   directory: z.string().min(1),
@@ -89,14 +90,21 @@ export async function completeTransform(
     outputDigest: await Artifacts.integrityDigest(artifactsPath),
   });
 }
-/** Single handoff gate shared by generation and its internal import entry point. */
-export async function requireTransformCompletion(
+/** The Artifacts path of the source's recorded successful transform, without
+ * verifying its input or output; `requireTransformCompletion` verifies both. */
+export async function recordedTransformArtifactsPath(
   workspace: string,
   sourceId: string,
-  artifactsPath?: string,
 ): Promise<string> {
+  return (await completedTransform(workspace, sourceId)).artifactsPath;
+}
+
+async function completedTransform(
+  workspace: string,
+  sourceId: string,
+): Promise<Extract<Completion, { status: "complete" }>> {
   assertValidSourceId(sourceId);
-  const state = path.join(workspace, "state", sourceId);
+  const state = sourceStatePath(workspace, sourceId);
   let record: Completion;
   try {
     record = Completion.parse(
@@ -111,6 +119,17 @@ export async function requireTransformCompletion(
     throw new Error(
       `No recorded successful transform for ${sourceId}; latest attempt did not complete.`,
     );
+  return record;
+}
+
+/** Single handoff gate shared by generation and its internal import entry point. */
+export async function requireTransformCompletion(
+  workspace: string,
+  sourceId: string,
+  artifactsPath?: string,
+): Promise<string> {
+  const record = await completedTransform(workspace, sourceId);
+  const state = sourceStatePath(workspace, sourceId);
   if (
     artifactsPath !== undefined &&
     path.resolve(artifactsPath) !== record.artifactsPath

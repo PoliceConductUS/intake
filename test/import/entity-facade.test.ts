@@ -4,7 +4,7 @@ import {
   isRegistryKind,
   identityColumnForKind,
 } from "../../src/cli/import/artifacts/facades/resolver-registry.js";
-import { RECORD_KINDS_IN_DEPENDENCY_ORDER } from "../../src/shared/io/generated/entity-specs.js";
+import { RECORD_KINDS_IN_DEPENDENCY_ORDER } from "../../src/shared/io/entity-specs.js";
 import type { EntityFacadeBackend } from "../../src/cli/import/artifacts/facades/entity-facade.js";
 
 // A backend whose canonical id is derived from the source id so assertions are
@@ -21,7 +21,6 @@ function backend(
       findCanonicalId: async () => undefined,
       findOrCreateCanonicalId: async ({ sourceId }) => `canon:${sourceId}`,
       businessKeyId: (_key, resolve) => resolve(),
-      findIdByBusinessKey: async () => undefined,
       mintId: () => "minted-id",
       existingRow: async (id) => current?.[id],
       findForeignKeyTarget: ({ kind, sourceId }) => ({
@@ -29,6 +28,7 @@ function backend(
       }),
       getLocationPathByPath: async (path) => ({
         location_path_id: `lp:${path}`,
+        level: "state",
       }),
       findRowsByColumns: async (kind, constraints) =>
         (rowsByKind?.[kind] ?? []).filter((row) =>
@@ -592,7 +592,7 @@ describe("unrepresentable reported dates", () => {
     facade.merge(values);
     facade.recordSourceContribution(values, []);
     const { AgencyPersonnelCreate } =
-      await import("../../src/cli/import/artifacts/io/generated-mutations/AgencyPersonnelCreate.js");
+      await import("../../src/cli/import/artifacts/io/AgencyPersonnelCreate.js");
     const mutation = AgencyPersonnelCreate.schema.parse(
       await facade.toMutation(),
     );

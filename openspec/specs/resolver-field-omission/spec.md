@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change federal-agency-office-parent. Update Purpose after archive.
+Make resolvers preserve the difference between an omitted source field and an explicit null.
 
 ## Requirements
 

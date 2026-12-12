@@ -666,7 +666,7 @@ there are no records or that the data is not maintained. If you do not know the
 columns, an availability entry without a file is enough. Do not use a redaction
 marker for data you do not have.
 
-**Format version: `20261114000000`.** If you use the Simplified Export Format,
+**Format version: `20261212000000`.** If you use the Simplified Export Format,
 include this number as `spec_version` in the file list described below.
 
 ## File naming and layout
@@ -697,7 +697,7 @@ which record type each file holds. It carries:
 `manifest.json`:
 
     {
-      "spec_version": "20261114000000",
+      "spec_version": "20261212000000",
       "request_id": "az-post-2026-06",
       "files": [
         { "file": "az-post-2026-06.Agency.csv", "kind": "Agency", "rows": 1234 },
@@ -743,6 +743,15 @@ from ours: prefix the field name with **`x-`** (e.g. `x-rank`, `x-badge_issued_o
 them, and we never guess their meaning.
 
 ## Simplified record types
+
+### StateFilingPeriod
+
+One row per StateFilingPeriod.
+
+| Field      | Type    | Required | Constraints | Relationship / notes |
+| ---------- | ------- | -------- | ----------- | -------------------- |
+| `years`    | integer | yes      | —           | —                    |
+| `citation` | text    | yes      | —           | —                    |
 
 ### Agency
 
@@ -790,16 +799,17 @@ An assignment: one person serving at one agency over a period (their appointment
 
 One row per AgencyPersonnel.
 
-| Field          | Type                | Required | Constraints                                                 | Relationship / notes                                                           |
-| -------------- | ------------------- | -------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `id`           | text                | yes      | unique within your export; stable across exports; non-empty | A stable id you assign to this record and reuse next time.                     |
-| `agency_id`    | text                | yes      | non-empty                                                   | → **Agency**: your id for the linked Agency, present in the same export.       |
-| `personnel_id` | text                | yes      | non-empty                                                   | → **Personnel**: your id for the linked Personnel, present in the same export. |
-| `badge_number` | text                | optional | non-empty                                                   | —                                                                              |
-| `start_date`   | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                              |
-| `end_date`     | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                              |
-| `title`        | text                | yes      | non-empty                                                   | —                                                                              |
-| `license_id`   | text                | optional | non-empty                                                   | → **License**: your id for the linked License, present in the same export.     |
+| Field                 | Type                               | Required | Constraints                                                 | Relationship / notes                                                           |
+| --------------------- | ---------------------------------- | -------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `id`                  | text                               | yes      | unique within your export; stable across exports; non-empty | A stable id you assign to this record and reuse next time.                     |
+| `agency_id`           | text                               | yes      | non-empty                                                   | → **Agency**: your id for the linked Agency, present in the same export.       |
+| `personnel_id`        | text                               | yes      | non-empty                                                   | → **Personnel**: your id for the linked Personnel, present in the same export. |
+| `badge_number`        | text                               | optional | non-empty                                                   | —                                                                              |
+| `start_date`          | date (`YYYY-MM-DD`)                | optional | format `YYYY-MM-DD`                                         | —                                                                              |
+| `end_date`            | date (`YYYY-MM-DD`)                | optional | format `YYYY-MM-DD`                                         | —                                                                              |
+| `title`               | text                               | yes      | non-empty                                                   | —                                                                              |
+| `license_id`          | text                               | optional | non-empty                                                   | → **License**: your id for the linked License, present in the same export.     |
+| `reported_employment` | one of: `employed`, `not_employed` | optional | one of `employed`, `not_employed`                           | —                                                                              |
 
 ### LicensingAuthority
 

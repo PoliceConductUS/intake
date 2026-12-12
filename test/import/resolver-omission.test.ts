@@ -1,7 +1,10 @@
 import { expect, test } from "vitest";
 import { z } from "zod";
-import { referenceResolver } from "../../src/cli/import/artifacts/resolver-kit.js";
-import * as entitySpecs from "../../src/shared/io/generated/entity-specs.js";
+import {
+  facadeStatePathResolver,
+  referenceResolver,
+} from "../../src/cli/import/artifacts/resolver-kit.js";
+import * as entitySpecs from "../../src/shared/io/entity-specs.js";
 import {
   buildFacadeForKind,
   isRegistryKind,
@@ -27,7 +30,6 @@ function testBackend() {
     findOrCreateCanonicalId: async () => "canonical-id",
     businessKeyId: async (_key: string, resolve: () => Promise<string>) =>
       resolve(),
-    findIdByBusinessKey: async () => undefined,
     mintId: () => "canonical-id",
     existingRow: async () => undefined,
     findForeignKeyTarget: () => undefined,
@@ -97,3 +99,26 @@ test.each([undefined, null])(
     expect(value).toBe(raw);
   },
 );
+
+test("a state path resolved in the run but absent from the database says there is no state LocationPath", async () => {
+  const resolver =
+    facadeStatePathResolver<Record<string, unknown>>("StateFilingPeriod");
+  const backend = {
+    ...testBackend(),
+    findForeignKeyTarget: () => ({ value: () => "same-run-id" }),
+  };
+  await expect(
+    resolver.resolve(
+      {
+        facade: { raw: () => "/tx/", value: async () => "/tx/" },
+        source: { namespace: "test", name: "record" },
+        backend,
+        report: () => {},
+        keepFindings: () => {},
+      } as never,
+      () => "",
+    ),
+  ).rejects.toThrow(
+    'references "/tx/", but there is no state LocationPath for that path in the database.',
+  );
+});

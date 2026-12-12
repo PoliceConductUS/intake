@@ -24,7 +24,7 @@ artifact kind. The source is declared `standalone: true`.
   `{ spec: entry.record }`, and one row accounting entry for the input
   `manual records`. An empty manual output returns `artifacts: []` and an
   accounting entry of zero rows.
-- `kinds.ts:HANDLED_RECORD_KINDS` - the 13 record kinds the interview offers.
+- `kinds.ts:HANDLED_RECORD_KINDS` - the 15 record kinds the interview offers.
 - `kinds.ts:artifactKindFor` - `(recordKind: string) => ImportArtifactKind`. The
   import artifact kind whose `importTypeMetadata` record kind matches.
 - `kinds.ts:PRODUCES` - `HANDLED_RECORD_KINDS` mapped through `artifactKindFor`,
@@ -111,4 +111,4 @@ artifact kind. The source is declared `standalone: true`.
 
 ## Verification
 
-- Run: `npx vitest run test/sources/org.policeconduct.manual`
+- Run: `npx vitest run test/sources/org/policeconduct/manual`

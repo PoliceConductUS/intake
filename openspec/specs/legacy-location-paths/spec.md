@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change restore-legacy-location-aliases. Update Purpose after archive.
+Resolve confirmed legacy spelling paths to existing places, and send geographic conflicts to review without guessing.
 
 ## Requirements
 

@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed
+Proposed, partly built
+
+> **Status corrected 2026-11-30:** `CallResult`, `BinaryFile` and the service clients exist; only CourtListener uses them. `cache-call-results-and-files` is 10/36 tasks.
 
 > Proposed with the OpenSpec change `cache-call-results-and-files`. Extends
 > **ADR 0019**, which stays in force for resolved properties. Replaces the

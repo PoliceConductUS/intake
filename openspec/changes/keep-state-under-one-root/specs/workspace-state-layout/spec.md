@@ -11,7 +11,7 @@ Intake SHALL write in the workspace only under `command/`, `state/` and `data/`,
 
 ### Requirement: All state is under one root
 
-Every state file SHALL be under `$INTAKE_WORKSPACE/state/`. No command SHALL read from or write to `$INTAKE_WORKSPACE/intake/state/`, except that the readers of initial agency roots and records requests SHALL fail, naming their old folder under `intake/state/namespaces/<namespace>/`, when it exists.
+Every state file SHALL be under `$INTAKE_WORKSPACE/state/`. No command SHALL read from or write to `$INTAKE_WORKSPACE/intake/state/`, except that the reader of records requests SHALL fail, naming its old folder under `intake/state/namespaces/<namespace>/`, when it exists.
 
 #### Scenario: A command writes state
 
@@ -21,12 +21,7 @@ Every state file SHALL be under `$INTAKE_WORKSPACE/state/`. No command SHALL rea
 #### Scenario: Code names the old root
 
 - **WHEN** a `.ts` file under `src/`, `sources/` or `scripts/` names `intake/state`, or passes `"intake"` directly followed by `"state"` to a path call
-- **THEN** the architecture test fails naming that file, unless the file is one of those two readers checking its old folder
-
-#### Scenario: A workspace that was not moved
-
-- **WHEN** intake loads the initial agency roots of `gov/texas/tcole` and `intake/state/namespaces/gov/texas/tcole/InitialAgencyRoots/` exists
-- **THEN** the command exits non-zero naming that folder
+- **THEN** the architecture test fails naming that file, unless the file is that reader checking its old folder
 
 ### Requirement: A namespace owns its own state folder
 
@@ -39,17 +34,12 @@ Every state file SHALL be under `$INTAKE_WORKSPACE/state/`. No command SHALL rea
 
 ### Requirement: Intake keeps its state about a namespace under its own folder
 
-State the root intake module keeps about a namespace across commands SHALL be at `state/intake/namespaces/<namespace>/<Kind>/`, one folder per exact kind: the mapped entity's kind for the source-name mapping (such as `Agency` or `Personnel`), the record's own kind for `PropertyCorrection`, `RecordsRequest` and `InitialAgencyRoots`, and `BinaryFile` for the bytes of the namespace's files.
+State the root intake module keeps about a namespace across commands SHALL be at `state/intake/namespaces/<namespace>/<Kind>/`, one folder per exact kind: the mapped entity's kind for the source-name mapping (such as `Agency` or `Personnel`), the record's own kind for `PropertyCorrection` and `RecordsRequest`, and `BinaryFile` for the bytes of the namespace's files.
 
 #### Scenario: A records request
 
 - **WHEN** intake saves a records request for `gov/sc/sccja`
 - **THEN** the file is under `state/intake/namespaces/gov/sc/sccja/RecordsRequest/`
-
-#### Scenario: Initial agency roots
-
-- **WHEN** intake loads the initial agency roots of `gov/texas/tcole`
-- **THEN** it reads `state/intake/namespaces/gov/texas/tcole/InitialAgencyRoots/`
 
 ### Requirement: A namespaces folder separates a parent's state by namespace
 

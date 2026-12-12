@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change enforce-agency-place-containment. Update Purpose after archive.
+Define how intake resolves an agency's address to coordinates and a containing place: places follow spatial evidence, cached resolutions depend only on input data, failures identify the request and the command that can correct it, Census requests share a bounded queue, and specific source city names are not rewritten.
 
 ## Requirements
 
@@ -32,15 +32,12 @@ Multiple containing places within the preferred class SHALL fail.
 
 ### Requirement: Cached resolutions depend on input data, not code-policy versions
 
-Coordinate cache fingerprints SHALL contain only normalized address inputs.
 Location assignment fingerprints SHALL contain latitude, longitude, normalized
-city, and normalized state. Neither fingerprint SHALL contain a policy/version
-marker. ZIP SHALL NOT be a separate location-assignment input now that postal
-exceptions have been removed. Unchanged inputs SHALL reuse cached values;
-changed inputs SHALL resolve again on a cache miss. Source-provided values and
-explicit manual overrides retain their existing precedence under ADR 0019.
-Incorrect existing assignments require explicit data corrections, not bulk
-invalidation through code-policy markers.
+city, and normalized state, and SHALL NOT contain a policy/version marker. ZIP
+SHALL NOT be a separate location-assignment input now that postal exceptions have
+been removed. Unchanged inputs SHALL reuse cached values; changed inputs SHALL
+resolve again on a cache miss. Incorrect existing assignments require explicit data
+corrections, not bulk invalidation through code-policy markers.
 
 #### Scenario: Reuse an existing location assignment
 
@@ -53,6 +50,13 @@ invalidation through code-policy markers.
 - **WHEN** the point changes and the resulting input has no cached assignment
 - **THEN** preparation resolves the containing place using the coordinates
 - **AND** a missing containing place fails instead of retaining the old assignment
+
+### Requirement: Coordinate cache fingerprints contain only normalized address inputs
+
+Coordinate cache fingerprints SHALL contain only normalized address inputs and
+SHALL NOT contain a policy/version marker. Unchanged inputs SHALL reuse cached
+values; changed inputs SHALL resolve again on a cache miss. Source-provided values
+and explicit manual overrides retain their existing precedence under ADR 0019.
 
 #### Scenario: Reuse coordinates for an unchanged address
 
@@ -151,18 +155,31 @@ All callers of one import's Census coordinate resolver SHALL share a queue.
 This SHALL reuse CurrentRowReader's coalescing mechanism through a shared
 batch-loader, as specified in ADR 0016 decision 10. Geocoding loads SHALL be
 memoized by normalized address, mapping results back to each caller's identity.
+Each caller SHALL receive only its own results.
+
+#### Scenario: Callers share one resolver queue
+
+- **WHEN** several callers of one import's resolver ask for the same normalized address
+- **THEN** the address is geocoded once
+- **AND** each caller receives only its own result
+
+### Requirement: Census requests are batched and run one at a time
+
 Pending addresses SHALL be combined into batches of at most 1,000 addresses.
 Only one Census request SHALL run at a time, including single-address attempts
-after a batch miss. Each caller SHALL receive only its own results. A failed
-request SHALL reject pending work and stop that resolver from issuing further
-requests, preserving the original request diagnostics. Cache behavior and
-address-resolution rules remain unchanged.
+after a batch miss.
 
 #### Scenario: Thousands of agencies need coordinates concurrently
 
 - **WHEN** 2,949 single-agency calls arrive before the queue starts
 - **THEN** the resolver submits three batches of 1,000, 1,000, and 949 addresses
 - **AND** requests do not overlap
+
+### Requirement: A failed Census request stops its resolver
+
+A failed request SHALL reject pending work and stop that resolver from issuing
+further requests, preserving the original request diagnostics. Cache behavior and
+address-resolution rules remain unchanged.
 
 #### Scenario: A Census request fails with work pending
 

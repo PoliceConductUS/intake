@@ -43,18 +43,21 @@ it("matches concurrent periods by position independently of hire order", () => {
         startDate: "2020-02-01",
         endDate: "2020-05-01",
         title: "Deputy",
+        active: true,
       },
       {
         agencyId: "agency",
         startDate: "2020-03-01",
         endDate: "2020-06-01",
         title: "Dispatcher",
+        active: true,
       },
       {
         agencyId: "agency",
         startDate: "2020-01-01",
         endDate: "2020-07-01",
         title: "Officer",
+        active: true,
       },
     ],
     issues: [],
@@ -101,6 +104,7 @@ it("honors supplied sequence instead of sorting by date", () => {
         startDate: "2020-01-01",
         endDate: null,
         title: "Lieutenant",
+        active: true,
       },
     ],
     issues: [],
@@ -214,15 +218,6 @@ it.each([
     rows: ["untitled-period", "left-out-period"],
   },
   {
-    name: "an open period at an agency where the person is not active",
-    events: [
-      event("2020-01-01", "start", "Officer"),
-      event("2020-02-01", "continue", "Officer"),
-    ],
-    affiliations: [{ ...affiliation, active: false }],
-    rows: ["open-period", "left-out-period"],
-  },
-  {
     name: "an agency name with two source identities",
     events: [event("2020-01-01", "start", "Officer")],
     agencyAffiliations: [affiliation, { ...affiliation, agencyId: "other" }],
@@ -230,9 +225,9 @@ it.each([
   },
 ])(
   "states the outcome of each row: $name",
-  ({ events, affiliations = [affiliation], agencyAffiliations, rows }) => {
+  ({ events, agencyAffiliations, rows }) => {
     expect(
-      reconstructEmployment(events, affiliations, agencyAffiliations).rows,
+      reconstructEmployment(events, [affiliation], agencyAffiliations).rows,
     ).toEqual(rows);
   },
 );
@@ -255,12 +250,14 @@ it("ends the one period on leave that a separation's position matches", () => {
         startDate: "2020-02-01",
         endDate: "2020-05-01",
         title: "Deputy",
+        active: true,
       },
       {
         agencyId: "agency",
         startDate: "2020-01-01",
         endDate: "2020-03-01",
         title: "Officer",
+        active: true,
       },
     ],
     issues: [],
@@ -284,12 +281,43 @@ it("ends a period on its leave date when a new start follows the leave", () => {
       startDate: "2020-01-01",
       endDate: "2020-02-01",
       title: "Officer",
+      active: true,
     },
     {
       agencyId: "agency",
       startDate: "2020-03-01",
       endDate: "2020-04-01",
       title: "Officer",
+      active: true,
     },
   ]);
 });
+
+it.each([
+  { active: false, name: "an Inactive affiliation" },
+  { active: true, name: "an Active affiliation" },
+])(
+  "keeps an open period with $name and reports its affiliation",
+  ({ active }) => {
+    const result = reconstructEmployment(
+      [
+        event("2020-01-01", "start", "Officer"),
+        event("2020-02-01", "continue", "Officer"),
+      ],
+      [{ ...affiliation, active }],
+    );
+    expect(result).toEqual({
+      assignments: [
+        {
+          agencyId: "agency",
+          startDate: "2020-01-01",
+          endDate: null,
+          title: "Officer",
+          active,
+        },
+      ],
+      issues: [],
+      rows: ["assigned", "assigned"],
+    });
+  },
+);

@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 import { DataContext } from "../../../src/cli/import/artifacts/data-context.js";
 import { INTAKE_API_VERSION } from "../../../src/shared/io/import-types.js";
 
-for (const stage of ["graph", "identity", "mutation"] as const) {
+for (const stage of ["identity", "mutation"] as const) {
   test(`${stage} bounds deferred resolutions and preserves registration order`, async () => {
     const ledger = fakeSourceNameLedger();
     for (let index = 0; index < 2001; index++) {
@@ -72,21 +72,11 @@ for (const stage of ["graph", "identity", "mutation"] as const) {
       }
     }
     let ids: string[] = [];
-    const operation =
-      stage === "graph"
-        ? context.selectAgencyGraph(async (incoming) => {
-            ids = incoming
-              .filter((record) => record.kind === "PersonnelEducation")
-              .map((record) => record.id);
-            return [];
-          })
-        : context.toMutations().then((mutations) => {
-            ids = mutations
-              .filter((mutation) =>
-                mutation.kind.startsWith("PersonnelEducation"),
-              )
-              .map((mutation) => String(mutation.spec.id));
-          });
+    const operation = context.toMutations().then((mutations) => {
+      ids = mutations
+        .filter((mutation) => mutation.kind.startsWith("PersonnelEducation"))
+        .map((mutation) => String(mutation.spec.id));
+    });
     while (started === 0) await setImmediate();
     const initial = started;
     // Completing all but one record must not admit the next batch.
@@ -204,7 +194,7 @@ test("identities recurring across batches converge in registration order", async
   ]);
 });
 
-for (const stage of ["graph", "identity", "mutation"] as const) {
+for (const stage of ["identity", "mutation"] as const) {
   test(`${stage} propagates resolution failure without admitting another batch`, async () => {
     const context = new DataContext({ client: new EmptyDatabaseClient() });
     const failure = new Error("resolution failed");
@@ -226,11 +216,7 @@ for (const stage of ["graph", "identity", "mutation"] as const) {
         facade.value = fail;
       }
     }
-    await expect(
-      stage === "graph"
-        ? context.selectAgencyGraph(async () => [])
-        : context.toMutations(),
-    ).rejects.toBe(failure);
+    await expect(context.toMutations()).rejects.toBe(failure);
     expect(started).toBe(1000);
   });
 }

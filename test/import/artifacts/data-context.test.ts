@@ -9,11 +9,13 @@ import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { SourceNameToCanonicalId } from "../../../src/cli/state/source-name-to-canonical-id/SourceNameToCanonicalId.js";
+import type { ResolvedPropertyCacheInput } from "../../../src/cli/state/resolved-property/index.js";
 import { resolveSourceNameToCanonicalIdPath } from "../../../src/cli/state/source-name-to-canonical-id/index.js";
 import { INTAKE_API_VERSION } from "../../../src/shared/io/import-types.js";
 import { countDatabaseMutations } from "../../../src/cli/import/artifacts/io/DatabaseMutationCounts.js";
 import {
   createSourceNameToCanonicalIdLedger,
+  type LedgerEntityKind,
   type SourceNameToCanonicalIdLedger,
   type SourceNameToCanonicalIds,
 } from "../../../src/cli/state/source-name-to-canonical-id/index.js";
@@ -60,23 +62,8 @@ class CurrentRowClient extends EmptyDatabaseClient {
         ),
       };
     }
-    // Business-key lookup: select * from <table> where col1=$1 and col2=$2 limit 1
-    const byColumns = /select \* from (\S+) where (.+) limit 1/.exec(text);
-    if (byColumns !== null) {
-      const conditions = [...byColumns[2].matchAll(/(\w+) = \$(\d+)/g)].map(
-        (match) => ({
-          column: match[1],
-          value: values[Number(match[2]) - 1],
-        }),
-      );
-      return {
-        rows: (this.rowsByTable[byColumns[1]] ?? []).filter((row) =>
-          conditions.every(
-            (condition) =>
-              String(row[condition.column]) === String(condition.value),
-          ),
-        ),
-      };
+    if (/ limit 1$/.test(text)) {
+      throw new Error(`ID assignment queried the database: ${text}`);
     }
     if (/join public\.location_path_geometry\b/i.test(text)) {
       return {
@@ -1053,6 +1040,7 @@ describe("DataContext", () => {
     databaseLicenses?: Record<string, unknown>[];
     databaseLicenseActions?: Record<string, unknown>[];
     ledger?: SourceNameToCanonicalIdLedger;
+    mapped?: ReadonlyArray<readonly [LedgerEntityKind, string, string]>;
   }): DataContext {
     return new DataContext({
       client: new CurrentRowClient(
@@ -1066,22 +1054,34 @@ describe("DataContext", () => {
       commandName: "command-name",
       ledger:
         options?.ledger ??
-        fakeSourceNameLedger({
-          agencies: {},
-          personnel: { "1000038": { canonicalId: "personnel-canonical-id" } },
-          agencyPersonnel: {},
-          locationPaths: {},
-          licensingAuthorities: {
-            tcole: { canonicalId: "authority-canonical-id" },
+        fakeSourceNameLedger(
+          {
+            agencies: {},
+            personnel: { "1000038": { canonicalId: "personnel-canonical-id" } },
+            agencyPersonnel: {},
+            locationPaths: {},
+            licensingAuthorities: {
+              tcole: { canonicalId: "authority-canonical-id" },
+            },
+            licenseActions: options?.licenseActions ?? {},
           },
-          licenseActions: options?.licenseActions ?? {},
-        }),
+          options?.mapped,
+        ),
     });
   }
 
-  // A seeded authority_license row so the AuthorityLicense find-or-mint resolves
-  // to a KNOWN id (its (licensing_authority_id, name) business key), keeping the
-  // downstream License assertions deterministic.
+  // Root intake's mapping entries that give the AuthorityLicense and License
+  // known ids, keeping the downstream assertions deterministic.
+  const mappedAuthorityLicense = [
+    "AuthorityLicense",
+    "AuthorityLicense\nlicensing_authority_id=authority-canonical-id\nname=Peace Officer",
+    "authority-license-canonical-id",
+  ] as const;
+  const mappedLicense = [
+    "License",
+    "License\npersonnel_id=personnel-canonical-id\nauthority_license_id=authority-license-canonical-id",
+    "license-canonical-id",
+  ] as const;
   const seededAuthorityLicense = {
     id: "authority-license-canonical-id",
     licensing_authority_id: "authority-canonical-id",
@@ -1163,10 +1163,11 @@ describe("DataContext", () => {
   });
 
   test("LicenseFacade emits a LicenseCreate resolving its officer and authority foreign keys", async () => {
-    // The authority_license exists (its id is known); the license itself does not,
-    // so its business-key identity mints a fresh cuid and it emits a Create.
+    // The authority_license is mapped (its id is known); the license is not, so
+    // its id is a freshly minted cuid and it emits a Create.
     const context = licenseClusterContext({
       databaseAuthorityLicenses: [seededAuthorityLicense],
+      mapped: [mappedAuthorityLicense],
     });
     registerLicenseCluster(context);
     const facade = context.facadeFromSource("License", {
@@ -1191,9 +1192,10 @@ describe("DataContext", () => {
   });
 
   test("LicenseFacade emits a LicenseUpdate diff when a current DB row exists", async () => {
-    // Both the authority_license and the license already exist: the license's
-    // business key finds the existing id and it emits an Update diff.
+    // Both are mapped and exist: the license's mapped id reads its row and it
+    // emits an Update diff.
     const context = licenseClusterContext({
+      mapped: [mappedAuthorityLicense, mappedLicense],
       databaseAuthorityLicenses: [seededAuthorityLicense],
       databaseLicenses: [
         {
@@ -1294,9 +1296,10 @@ describe("DataContext", () => {
   });
 
   test("LicenseActionFacade emits a LicenseActionCreate resolving its license foreign key", async () => {
-    // Seed the license so its business key resolves to a known id that the
-    // LicenseAction's license_id foreign key resolves to.
+    // Map the license to a known id that the LicenseAction's license_id
+    // foreign key resolves to.
     const context = licenseClusterContext({
+      mapped: [mappedAuthorityLicense, mappedLicense],
       databaseAuthorityLicenses: [seededAuthorityLicense],
       databaseLicenses: [
         {
@@ -1674,6 +1677,7 @@ describe("AgencyPersonnelFacade", () => {
     databaseAgencyPersonnel?: Record<string, unknown>[];
     databaseAuthorityLicenses?: Record<string, unknown>[];
     databaseLicenses?: Record<string, unknown>[];
+    mapped?: ReadonlyArray<readonly [LedgerEntityKind, string, string]>;
   }): DataContext {
     return new DataContext({
       client: new CurrentRowClient({
@@ -1682,17 +1686,20 @@ describe("AgencyPersonnelFacade", () => {
         "public.license": options?.databaseLicenses ?? [],
       }),
       commandName: "command-name",
-      ledger: fakeSourceNameLedger({
-        agencies: options?.agencies ?? {},
-        personnel: options?.personnel ?? {},
-        agencyPersonnel: options?.agencyPersonnel ?? {},
-        locationPaths: {},
-        licensingAuthorities: {
-          "mn-post": { canonicalId: "mn-authority-id" },
+      ledger: fakeSourceNameLedger(
+        {
+          agencies: options?.agencies ?? {},
+          personnel: options?.personnel ?? {},
+          agencyPersonnel: options?.agencyPersonnel ?? {},
+          locationPaths: {},
+          licensingAuthorities: {
+            "mn-post": { canonicalId: "mn-authority-id" },
+          },
+          licenses: options?.licenses ?? {},
+          licenseActions: {},
         },
-        licenses: options?.licenses ?? {},
-        licenseActions: {},
-      }),
+        options?.mapped,
+      ),
     });
   }
 
@@ -1727,7 +1734,19 @@ describe("AgencyPersonnelFacade", () => {
     });
   }
 
-  // Seeded rows so the AuthorityLicense/License business keys resolve to known ids.
+  // Root intake's mapping entries that give the AuthorityLicense and License known ids.
+  const foreignKeyMapped = [
+    [
+      "AuthorityLicense",
+      "AuthorityLicense\nlicensing_authority_id=mn-authority-id\nname=Peace Officer",
+      "authority-license-id",
+    ],
+    [
+      "License",
+      "License\npersonnel_id=personnel-canonical-id\nauthority_license_id=authority-license-id",
+      "license-canonical-id",
+    ],
+  ] as const;
   const foreignKeyAuthorityLicenses = [
     {
       id: "authority-license-id",
@@ -1756,6 +1775,7 @@ describe("AgencyPersonnelFacade", () => {
   test("resolves its agency, personnel, and license foreign keys to canonical ids", async () => {
     const context = agencyPersonnelContext({
       ...foreignKeyLedger,
+      mapped: foreignKeyMapped,
       databaseAuthorityLicenses: foreignKeyAuthorityLicenses,
       databaseLicenses: foreignKeyLicenses,
     });
@@ -2027,6 +2047,193 @@ describe("Census substrate facades", () => {
           }),
         ]),
       },
+    });
+  });
+
+  describe("a later Census edition that renames a place or moves its parent", () => {
+    const rows: Record<string, Record<string, unknown>> = {
+      state: {
+        location_path_id: "sd-id",
+        path: "/sd/",
+        level: "state",
+        display_name: "South Dakota",
+        parent_location_path_id: null,
+      },
+      turner: {
+        location_path_id: "turner-id",
+        path: "/sd/turner-county/",
+        level: "administrative_area",
+        display_name: "Turner County",
+        parent_location_path_id: "sd-id",
+      },
+      clay: {
+        location_path_id: "clay-id",
+        path: "/sd/clay-county/",
+        level: "administrative_area",
+        display_name: "Clay County",
+        parent_location_path_id: "sd-id",
+      },
+      irene: {
+        location_path_id: "irene-id",
+        path: "/sd/turner-county/irene/",
+        level: "place",
+        display_name: "Irene",
+        parent_location_path_id: "turner-id",
+        segment: "irene",
+        resolution_class: "primary",
+      },
+    };
+
+    class LocationClient extends EmptyDatabaseClient {
+      constructor(private readonly stored: Record<string, unknown>[]) {
+        super();
+      }
+      async query(text = "", values: readonly unknown[] = []) {
+        if (!/from public\.location_path where location_path_id/.test(text))
+          return { rows: [] };
+        const ids = values.flat();
+        return {
+          rows: this.stored.filter((row) => ids.includes(row.location_path_id)),
+        };
+      }
+    }
+
+    function edition(options: {
+      displayName: string;
+      parent: "turner" | "clay";
+      aliasParent?: "turner" | "clay";
+      stored?: Record<string, unknown>[];
+      cache?: Map<string, unknown>;
+    }) {
+      const cache = options.cache ?? new Map<string, unknown>();
+      const key = (input: ResolvedPropertyCacheInput) =>
+        JSON.stringify([
+          input.subject,
+          input.targetProperty,
+          input.inputFingerprint,
+        ]);
+      const context = new DataContext({
+        client: new LocationClient(options.stored ?? Object.values(rows)),
+        commandName: "command-name",
+        ledger: fakeSourceNameLedger({
+          agencies: {},
+          personnel: {},
+          agencyPersonnel: {},
+          locationPaths: Object.fromEntries(
+            Object.entries(rows).map(([name, row]) => [
+              name,
+              { canonicalId: String(row.location_path_id) },
+            ]),
+          ),
+        }),
+        resolvedPropertyStore: {
+          read: async (input) => cache.get(key(input)),
+          write: async (input) => {
+            cache.set(key(input), input.value);
+          },
+        },
+      });
+      const add = (kind: string, name: string, spec: object) =>
+        context.facadeFromSource(kind as "LocationPath", {
+          apiVersion: INTAKE_API_VERSION,
+          namespace: "census",
+          name,
+          spec: spec as Record<string, unknown>,
+        });
+      add("LocationPath", "state", {
+        path: "/sd/",
+        level: "state",
+        resolution_class: "primary",
+        display_name: "South Dakota",
+        parent_location_path_id: null,
+      });
+      for (const [name, label] of [
+        ["turner", "Turner County"],
+        ["clay", "Clay County"],
+      ] as const)
+        add("LocationPath", name, {
+          level: "administrative_area",
+          resolution_class: "primary",
+          display_name: label,
+          parent_location_path_id: "state",
+        });
+      const place = add("LocationPath", "irene", {
+        level: "place",
+        resolution_class: "primary",
+        display_name: options.displayName,
+        parent_location_path_id: options.parent,
+      });
+      if (options.aliasParent !== undefined)
+        add("LocationPathAlias", `irene:${options.aliasParent}`, {
+          location_path_id: "irene",
+          parent_location_path_id: options.aliasParent,
+        });
+      return { context, place, cache };
+    }
+
+    async function values(facade: ReturnType<typeof edition>["place"]) {
+      const { resolved } = await facade.resolvedRow();
+      return [
+        resolved.path,
+        resolved.segment,
+        resolved.parent_location_path_id,
+        resolved.display_name,
+      ];
+    }
+
+    test("keeps the path when the name changes and stores the new name", async () => {
+      const { place } = edition({ displayName: "I-Rene", parent: "turner" });
+      expect(await values(place)).toEqual([
+        "/sd/turner-county/irene/",
+        "irene",
+        "turner-id",
+        "I-Rene",
+      ]);
+    });
+
+    test("keeps the path and its parent when the main county changes", async () => {
+      const { place } = edition({ displayName: "Irene", parent: "clay" });
+      expect(await values(place)).toEqual([
+        "/sd/turner-county/irene/",
+        "irene",
+        "turner-id",
+        "Irene",
+      ]);
+    });
+
+    test("does not take a path the cache derived before the place was established", async () => {
+      const first = edition({
+        displayName: "Irene",
+        parent: "clay",
+        stored: [],
+      });
+      expect(await values(first.place)).toEqual([
+        "/sd/clay-county/irene/",
+        "irene",
+        "clay-id",
+        "Irene",
+      ]);
+      const { place } = edition({
+        displayName: "Irene",
+        parent: "clay",
+        cache: first.cache,
+      });
+      expect((await values(place))[0]).toBe("/sd/turner-county/irene/");
+    });
+
+    test("writes no alias for the path the place keeps", async () => {
+      const aliases = async (aliasParent: "turner" | "clay") =>
+        (
+          await edition({
+            displayName: "Irene",
+            parent: "clay",
+            aliasParent,
+          }).context.toMutations()
+        )
+          .filter((mutation) => mutation.kind === "LocationPathAliasCreate")
+          .map((mutation) => mutation.metadata.name);
+      expect(await aliases("turner")).toEqual([]);
+      expect(await aliases("clay")).toEqual(["/sd/clay-county/irene/"]);
     });
   });
 
@@ -2479,7 +2686,7 @@ describe("durable business-key identities", () => {
 
   for (const fixture of cases) {
     for (const recoverExisting of [false, true]) {
-      test(`${fixture.kind} preserves ${recoverExisting ? "recovered" : "minted"} identity across a fresh context and empty database`, async () => {
+      test(`${fixture.kind} preserves its minted identity across a fresh context and empty database${recoverExisting ? ", ignoring an unmapped database row" : ""}`, async () => {
         const rootDir = await workspace();
         const first = new DataContext({
           ledger: createSourceNameToCanonicalIdLedger({ rootDir }),
@@ -2503,7 +2710,7 @@ describe("durable business-key identities", () => {
             .value("id"),
         ]);
         expect(ids[1]).toBe(ids[0]);
-        if (recoverExisting) expect(ids[0]).toBe(fixture.row.id);
+        expect(ids[0]).not.toBe(fixture.row.id);
 
         // Reopen the actual on-disk ledger, discard all command memory and DB rows.
         const second = new DataContext({

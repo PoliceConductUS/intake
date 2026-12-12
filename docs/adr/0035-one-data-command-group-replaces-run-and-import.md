@@ -4,6 +4,9 @@
 
 Accepted
 
+> **Status corrected 2026-11-30:** The manual-source step that §5 adds to reset names one namespace,
+> against the `AGENTS.md` rule on special cases; it is not yet decided. `data exclude` and `data restore-identity` exist without an ADR.
+
 > Implements the generate/apply split proposed in ADR 0033 and the workspace-coupled
 > chain of ADR 0034, but **supersedes the command surface** they and earlier ADRs
 > describe. The pipeline is now a single `data` command group; the top-level `run`

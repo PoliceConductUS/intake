@@ -55,6 +55,17 @@ const ORGANIZATION_ACRONYMS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Two-letter compass directions in addresses, kept uppercase. NE and SE carry a
+ * vowel, so the all-consonant heuristic alone would title-case them to Ne/Se.
+ */
+const COMPASS_DIRECTIONS: ReadonlySet<string> = new Set([
+  "NE",
+  "NW",
+  "SE",
+  "SW",
+]);
+
+/**
  * Consonant-only street/title abbreviations that must be TITLE-cased even though
  * the all-consonant heuristic would otherwise treat them as acronyms (e.g. `ST`
  * -> `St`, not `ST`). Extension point: add abbreviations here.
@@ -118,7 +129,7 @@ function caseOrganizationCore(core: string, isFirstWord: boolean): string {
     return `${ordinal[1]}${ordinal[2].toLowerCase()}`;
   }
   const upper = core.toUpperCase();
-  if (ORGANIZATION_ACRONYMS.has(upper)) {
+  if (ORGANIZATION_ACRONYMS.has(upper) || COMPASS_DIRECTIONS.has(upper)) {
     return upper;
   }
   const lower = core.toLowerCase();

@@ -1,8 +1,11 @@
-> # ADR 0016: Resolve Entity Properties with Composable Per-Property Resolvers
+# ADR 0016: Resolve Entity Properties with Composable Per-Property Resolvers
 
 ## Status
 
-Accepted
+Accepted, amended
+
+> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
+> takes effect when that ADR is accepted. §4 is superseded by [ADR 0043](0043-cuid2-ids-from-one-resolver-chain.md): ID assignment never queries the database. §5 (one durable cache) was never built; [ADR 0019](0019-cache-resolved-properties-validate-at-the-mutation-boundary.md) and [ADR 0039](0039-the-cache-holds-call-results-and-files.md) keep separate stores.
 
 > Framed by [ADR 0017](0017-intake-persistence-is-a-bespoke-orm.md): these
 > per-property resolvers are the ORM's Lazy Load + Foreign-Key Mapping; facades

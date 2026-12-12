@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-officer-reporting-spreadsheet. Update Purpose after archive.
+Import the officer reporting spreadsheet: preserve the spreadsheet and article evidence and associate coverage with supported officer identities.
 
 ## Requirements
 

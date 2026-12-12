@@ -1,6 +1,7 @@
 import { mkdtemp, rm, readFile, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { sourceStatePath } from "../../src/shared/workspace-layout.js";
 import { afterEach, expect, test } from "vitest";
 import { RecordsRequest } from "../../src/shared/io/RecordsRequest.js";
 import {
@@ -12,6 +13,10 @@ import {
 import { describeSources } from "../../src/cli/describe-sources.js";
 import { matchSourceIds } from "../../src/cli/source-glob.js";
 const dirs: string[] = [];
+async function tempStore() {
+  const workspace = await temp();
+  return new RequestStore((source) => sourceStatePath(workspace, source));
+}
 async function temp() {
   const dir = await mkdtemp(path.join(os.tmpdir(), "requests-"));
   dirs.push(dir);
@@ -53,7 +58,7 @@ const options = {
   send: async () => ({ id: "provider-1" }),
 };
 test("historical imports retain identity and canonical IO rejects extra fields", async () => {
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   await store.importHistory("gov/test/records", source);
   await store.importHistory("gov/test/records", source);
   const rows = await store.list("gov/test/records");
@@ -87,7 +92,7 @@ test("date-only eligibility uses end of day and force overrides interval", () =>
   );
 });
 test("reservation blocks concurrent submission and preserves exact payload", async () => {
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   let release!: () => void;
   const wait = new Promise<void>((resolve) => {
     release = resolve;
@@ -116,7 +121,7 @@ test("reservation blocks concurrent submission and preserves exact payload", asy
   expect(await store.list("gov.test")).toHaveLength(2);
 });
 test("uncertain transport is durable and force cannot send another copy", async () => {
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   await expect(
     submit(store, {
       ...options,
@@ -160,7 +165,7 @@ test("request-only sources appear in catalog but never default transform selecti
 });
 test("sync keeps acknowledgment pending, saves final records and repeat sync is no-op", async () => {
   const { syncMessages } = await import("../../src/cli/requests/responses.js");
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   await store.importHistory("gov.test", source);
   const make = (
     id: string,
@@ -247,7 +252,7 @@ test("sync keeps acknowledgment pending, saves final records and repeat sync is 
 });
 test("older denial arriving after a final production cannot overwrite the newer disposition", async () => {
   const { syncMessages } = await import("../../src/cli/requests/responses.js");
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   await store.importHistory("gov.test", source);
   const row = (await store.list("gov.test"))[0];
   row.spec.fulfillment = "fulfilled";
@@ -302,7 +307,7 @@ test("older denial arriving after a final production cannot overwrite the newer 
 });
 test("final wording and a signature attachment do not prove returned records", async () => {
   const { syncMessages } = await import("../../src/cli/requests/responses.js");
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   await store.importHistory("gov.test", source);
   await syncMessages(
     store,
@@ -343,7 +348,7 @@ test("final wording and a signature attachment do not prove returned records", a
 test("definitive rejection can retry the exact payload with the same request identity", async () => {
   const { SubmissionRejectedError } =
     await import("../../src/cli/requests/lifecycle.js");
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   await expect(
     submit(store, {
       ...options,
@@ -366,7 +371,7 @@ test("definitive rejection can retry the exact payload with the same request ide
 });
 test("correlated acknowledgment reconciles uncertain submission and explicit association resolves missing identifiers", async () => {
   const { syncMessages } = await import("../../src/cli/requests/responses.js");
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   const { SubmissionRejectedError } =
     await import("../../src/cli/requests/lifecycle.js");
   await expect(
@@ -435,7 +440,7 @@ test("correlated acknowledgment reconciles uncertain submission and explicit ass
 });
 test("a final completion notice can fulfill records already saved from partial production", async () => {
   const { syncMessages } = await import("../../src/cli/requests/responses.js");
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   await store.importHistory("gov.test", source);
   const row = (await store.list("gov.test"))[0];
   row.spec.responses = [
@@ -487,7 +492,7 @@ test("a final completion notice can fulfill records already saved from partial p
   expect((await store.list("gov.test"))[0].spec.fulfillment).toBe("fulfilled");
 });
 test("changed historical source fields fail visibly instead of being existence-skipped", async () => {
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   await store.importHistory("gov.test", source);
   await expect(
     store.importHistory("gov.test", {
@@ -497,7 +502,7 @@ test("changed historical source fields fail visibly instead of being existence-s
   ).rejects.toThrow(/Historical request changed/);
 });
 test("submission records the attempt timestamp before transport and uses the configured reply contact", async () => {
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   const row = await submit(store, {
     ...options,
     send: async (id) => {
@@ -517,7 +522,7 @@ test.each([false, true])(
   async (hasCurrentAttachment) => {
     const { syncMessages } =
       await import("../../src/cli/requests/responses.js");
-    const store = new RequestStore(await temp());
+    const store = await tempStore();
     await store.importHistory("gov.test", source);
     const row = (await store.list("gov.test"))[0];
     row.spec.responses = [
@@ -582,7 +587,7 @@ test.each([false, true])(
 );
 test("first sync processes a newest-first backlog in chronological order so final analysis sees prior saved records", async () => {
   const { syncMessages } = await import("../../src/cli/requests/responses.js");
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   await store.importHistory("gov.test", source);
   const messages = {
     partial: {
@@ -656,7 +661,7 @@ test("first sync processes a newest-first backlog in chronological order so fina
 test("retrying a failed portal request without a portal adapter leaves it failed", async () => {
   const { SubmissionRejectedError } =
     await import("../../src/cli/requests/lifecycle.js");
-  const store = new RequestStore(await temp());
+  const store = await tempStore();
   const portal = {
     ...options,
     definition: {

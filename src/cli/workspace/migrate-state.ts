@@ -18,11 +18,7 @@ import {
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import {
-  InitialAgencyRoots,
-  PropertyCorrection,
-  Artifacts,
-} from "../../shared/io/index.js";
+import { PropertyCorrection, Artifacts } from "../../shared/io/index.js";
 import { assertValidSourceId } from "../../shared/source-namespace.js";
 import type { AgencyLocationPathLookup } from "../../shared/agency-location-path.js";
 import { yamlDigest, yamlResourceFileName } from "../../shared/io/resource.js";
@@ -428,15 +424,6 @@ export async function migrateState(options: MigrationOptions) {
         }),
         options,
       );
-    } else if (source.endsWith(".InitialAgencyRoots.yaml")) {
-      const record = await InitialAgencyRoots.read(source, options);
-      written = await InitialAgencyRoots.write(
-        stage,
-        InitialAgencyRoots.new({
-          ...record,
-          metadata: metadata(record.metadata, ns),
-        }),
-      );
     } else if (path.basename(source) === ".DS_Store")
       return copy(source, dest, stage);
     else throw Error("Unsupported state envelope: " + source);
@@ -557,8 +544,7 @@ export async function migrateState(options: MigrationOptions) {
         ),
         stage,
       );
-    } else if (scope === "ledger" || base.endsWith(".InitialAgencyRoots.yaml"))
-      await ledger(job, stage);
+    } else if (scope === "ledger") await ledger(job, stage);
     else if (
       scope === "phase" &&
       ["acquire.yaml", "import.yaml"].includes(base)

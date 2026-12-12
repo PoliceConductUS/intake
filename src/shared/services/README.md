@@ -3,8 +3,8 @@
 ## Overview
 
 One client for each outside service intake calls through the cache of call
-results and files (ADR 0039): CourtListener, the Anthropic API, file
-downloads, and the programs that read a PDF's text. A client builds the request, looks in the cache, calls the service
+results and files (ADR 0039): CourtListener, the Anthropic API, the `claude`
+program, file downloads, and the programs that read a PDF's text. A client builds the request, looks in the cache, calls the service
 only when no outcome stands, records the outcome, and returns a result, a
 failure of the one item asked for, or `skipped` when the service has gone
 down.
@@ -31,7 +31,7 @@ Clients:
 
 - `index.ts:createServiceClients` - `(deps)` returns
   `index.ts:ServiceClients`:
-  `{ courtListener, inference, download, pdfText, skips() }`.
+  `{ courtListener, inference, claudeCode, download, pdfText, skips() }`.
   `deps` is `client-base.ts:ClientDeps` plus `fetch`, `env` and the optional
   `runCommand` of the PDF text client; the
   CourtListener client reads `env.COURTLISTENER_API_TOKEN` and the inference
@@ -65,6 +65,18 @@ Clients:
   `parameters: { maxTokens, effort?, outputSchema }`, `prompt`, and
   `inputs: [{ name: inputName, sha256 }]` with the SHA-256 of `text`. It does
   not hold `model`.
+- `inference-client.ts:inferenceClient` - `(base, requestOf, ask)` returns the
+  `InferenceClient` both clients share.
+- `claude-code-client.ts:createClaudeCodeClient` - `(deps)` with the optional
+  `runClaude`; returns an `InferenceClient` that asks through the `claude`
+  program and the Claude subscription it is logged in to. `maxTokens` is not
+  used: the program has no such option.
+- `claude-code-client.ts:claudeCodeRequest` - the `CallRequest`:
+  `service: "claude-code"`, `operation: "print"`,
+  `parameters: { effort?, outputSchema }`, `prompt`, and `inputs` as in
+  `structuredAnswerRequest`.
+- `claude-code-client.ts:ClaudeRunner` - type; `(args, input)` returns what
+  the command printed.
 - `download-client.ts:createDownloadClient` - `(deps)` with `fetch` and
   optional `timeoutMs`; returns `download-client.ts:DownloadClient`:
   - `download(url, { fetch?, refreshAfterMs? }?)` - succeeded: `{ file }`, the
@@ -176,6 +188,15 @@ The base:
   blank is an item failure (`The response names no model.`). `structuredAnswer`
   throws `A succeeded anthropic outcome does not name the model that answered.`
   for a succeeded outcome with no `model`.
+- `claude-code-client.ts:createClaudeCodeClient` - the check is
+  `claude auth status`: a program that cannot run, no login, or a login that is
+  not a Claude subscription reports the service down. `ANTHROPIC_API_KEY` and
+  `ANTHROPIC_AUTH_TOKEN` are taken out of the program's environment, so a key
+  is never charged. Claude gets the prompt and the text with no tools, settings
+  files, MCP servers or saved session. An answer that does not fit `schema`, or
+  a text the API refuses with a 400, is an item failure. Every other error,
+  such as a usage limit, is an outage attempt. The model is not part of the
+  request, as for the inference client.
 - `download-client.ts:createDownloadClient` - each host is its own service,
   named `download <host>`, with its own check and its own down mark. The
   check is a `GET` of the host's root; any HTTP answer passes and no answer

@@ -48,17 +48,8 @@ const employmentFindings = {
     code: "employment-without-position",
     reason: "the records give no rank or position for it",
   },
-  "open-period": {
-    code: "employment-without-end",
-    reason:
-      "the records give no end date for it and do not show the officer as active at the agency",
-  },
 };
-const periodOutcomes = new Set([
-  "ambiguous-period",
-  "untitled-period",
-  "open-period",
-]);
+const periodOutcomes = new Set(["ambiguous-period", "untitled-period"]);
 function input(name: string): InputAccounting {
   return { input: name, read: 0, emitted: 0, reported: 0, notSelected: {} };
 }
@@ -98,6 +89,21 @@ function person(name: string) {
     middle_name: names.slice(1).join(" ") || null,
     suffix,
   };
+}
+// DPSST lists certificates per officer, not per employment. Each employment
+// links to the officer's newest certificate awarded on or before its end date;
+// an open employment takes the newest award of all. On a same-day award, the
+// certificate listed last in the certificate table wins. No award by then: null.
+type Award = { date: string; license: string };
+function licenseAt(awards: Award[], endDate: string | null): string | null {
+  let pick: Award | null = null;
+  for (const award of awards)
+    if (
+      (endDate === null || award.date <= endDate) &&
+      (!pick || award.date >= pick.date)
+    )
+      pick = award;
+  return pick?.license ?? null;
 }
 
 export const transform: SourceTransform = async ({ paths, logger }) => {
@@ -369,20 +375,9 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
         );
       }
     }
-    for (const episode of episodes.assignments)
-      put(
-        assignments,
-        `${officer.id}|${episode.agencyId}|${episode.startDate}`,
-        {
-          agency_id: episode.agencyId,
-          personnel_id: officer.id,
-          start_date: episode.startDate,
-          end_date: episode.endDate,
-          title: episode.title,
-        },
-      );
     const holdings = new Map<string, Certificate[]>();
     const seenCertificates = new Set<string>();
+    const awards: Award[] = [];
     for (const { certificate: c, at } of certificates) {
       certificateRows.read++;
       const content = JSON.stringify(c);
@@ -408,7 +403,31 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
       const group = holdings.get(type) ?? [];
       group.push(c);
       holdings.set(type, group);
+      if (c.certificateDate)
+        awards.push({
+          date: sourceDate(c.certificateDate),
+          license: `${officer.id}|${type}`,
+        });
     }
+    for (const episode of episodes.assignments)
+      put(
+        assignments,
+        `${officer.id}|${episode.agencyId}|${episode.startDate}`,
+        {
+          agency_id: episode.agencyId,
+          personnel_id: officer.id,
+          start_date: episode.startDate,
+          end_date: episode.endDate,
+          title: episode.title,
+          reported_employment:
+            episode.endDate !== null
+              ? null
+              : episode.active
+                ? "employed"
+                : "not_employed",
+          license_id: licenseAt(awards, episode.endDate),
+        },
+      );
     for (const [type, rows] of holdings) {
       const authorityKey = `dpsst|${type}`,
         holdingKey = `${officer.id}|${type}`;
@@ -416,7 +435,7 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
         licensing_authority_id: "dpsst",
         name: type,
       });
-      const awards = rows
+      const licenseAwards = rows
         .map((c) => (c.certificateDate ? sourceDate(c.certificateDate) : null))
         .filter((d): d is string => d !== null)
         .sort();
@@ -449,25 +468,12 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
       put(licenses, holdingKey, {
         personnel_id: officer.id,
         authority_license_id: authorityKey,
-        first_awarded: awards[0] ?? null,
+        first_awarded: licenseAwards[0] ?? null,
         status: statuses.get(latest),
       });
     }
   }
-  // Only agencies with a retained employment relationship belong to this output.
-  const retainedAgencies = new Set(
-    Object.values(assignments).map(
-      (record) => (record.spec as { agency_id: string }).agency_id,
-    ),
-  );
-  for (const id of Object.keys(agencies)) {
-    if (retainedAgencies.has(id)) agencyPages.emitted++;
-    else {
-      delete agencies[id];
-      delete phones[`${id}|Phone`];
-      notSelected(agencyPages, "no AgencyPersonnel");
-    }
-  }
+  agencyPages.emitted += Object.keys(agencies).length;
   const artifacts = [
     {
       kind: "LicensingAuthorities" as const,

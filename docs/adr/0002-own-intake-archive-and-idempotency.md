@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Partly superseded
+
+> **Status corrected 2026-11-30:** Reset no longer replays an archive: [ADR 0035](0035-one-data-command-group-replaces-run-and-import.md) §5 regenerates from sources. The S3 archive was never built.
 
 ## Context
 

@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted
+Superseded
+
+> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
+> takes effect when that ADR is accepted. Superseded by [ADR 0043](0043-cuid2-ids-from-one-resolver-chain.md): every ID is a cuid2, with no natural or composed IDs.
 
 > Adds a third identity strategy alongside the two ADR 0023 already defines
 > (minted-cuid via the ledger; referenced-cuid via `sourceIdFor`). Introduced for

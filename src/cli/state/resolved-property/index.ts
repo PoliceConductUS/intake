@@ -8,6 +8,7 @@ import {
   ResolvedProperty,
   type ResolvedPropertyEnvelope,
 } from "./ResolvedProperty.js";
+import { intakeStatePath } from "../../../shared/workspace-layout.js";
 
 export type ResolvedPropertySubject = {
   apiVersion: typeof INTAKE_API_VERSION;
@@ -52,14 +53,7 @@ export function resolvedPropertyCacheName(
 }
 
 function resolvedPropertyDirectory(rootDir: string): string {
-  return path.join(
-    rootDir,
-    "state",
-    "intake",
-    "namespaces",
-    "intake",
-    "ResolvedProperty",
-  );
+  return intakeStatePath(rootDir, "intake", "ResolvedProperty");
 }
 
 function resolvedPropertyPath(

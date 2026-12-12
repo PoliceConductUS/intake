@@ -7,7 +7,6 @@ export const SOURCE_ID = "org/wikipedia/en/us-federal-law-enforcement-agencies";
 
 export const ORGS_FILE = "federal-agencies.yaml";
 export const CANDIDATES_FILE = "federal-agencies.candidates.yaml";
-export const OFFICES_FILE = "offices.yaml";
 
 const filled = z
   .string()
@@ -15,23 +14,9 @@ const filled = z
 
 const OrgSchema = z.strictObject({ slug: filled, name: filled });
 
-const OfficeSchema = z.strictObject({
-  federal_agency: filled,
-  slug: filled,
-  name: filled,
-  state: filled,
-  city: filled,
-  address: filled,
-  zip_code: filled,
-});
-
 export const OrgsFileSchema = z.strictObject({ agencies: z.array(OrgSchema) });
-export const OfficesFileSchema = z.strictObject({
-  offices: z.array(OfficeSchema),
-});
 
 export type Org = z.infer<typeof OrgSchema>;
-export type Office = z.infer<typeof OfficeSchema>;
 
 export async function readCuratedFile<T>(
   stateDir: string,

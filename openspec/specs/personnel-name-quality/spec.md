@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change enforce-shared-personnel-name-quality. Update Purpose after archive.
+Preserve personnel source values through the original schema contract, with auditable exclusions.
 
 ## Requirements
 

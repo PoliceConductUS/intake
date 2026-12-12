@@ -5,8 +5,8 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { INTAKE_API_VERSION } from "../../../src/shared/io/import-types.js";
 import { Artifacts } from "../../../src/shared/io/Artifacts.js";
-import { read as readLocationPathAliases } from "../../../src/shared/io/generated/LocationPathAliases.js";
-import { read as readLocationPaths } from "../../../src/shared/io/generated/LocationPaths.js";
+import { read as readLocationPathAliases } from "../../../src/shared/io/LocationPathAliases.js";
+import { read as readLocationPaths } from "../../../src/shared/io/LocationPaths.js";
 
 async function createTempArtifactsDirectory(): Promise<string> {
   return await mkdtemp(path.join(tmpdir(), "intake-artifacts-"));
@@ -533,30 +533,4 @@ describe("Artifacts shared IO", () => {
       "Artifacts is malformed at spec.entities.",
     );
   });
-});
-
-test("roundtrips explicit personnel source roots through artifact references and kind filtering", async () => {
-  const directory = await createTempArtifactsDirectory();
-  const envelope = Artifacts.new({
-    metadata: { name: "person-roots", namespace: "test-source" },
-    spec: {
-      personnelSourceNames: ["license-person"],
-      artifacts: [
-        {
-          kind: "Personnel",
-          spec: {
-            records: { "license-person": { spec: { first_name: "Jane" } } },
-          },
-        },
-      ],
-    },
-  });
-  const written = await Artifacts.write(directory, envelope);
-  expect(
-    (await Artifacts.read(written.path)).spec.personnelSourceNames,
-  ).toEqual(["license-person"]);
-  expect(
-    (await Artifacts.read(written.path, { includeKinds: [] })).spec
-      .personnelSourceNames,
-  ).toEqual(["license-person"]);
 });

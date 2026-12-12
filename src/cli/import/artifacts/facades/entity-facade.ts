@@ -1,4 +1,4 @@
-import { DATE_PROPERTIES } from "../../../../shared/io/generated/entity-specs.js";
+import { DATE_PROPERTIES } from "../../../../shared/io/entity-specs.js";
 import { representableDate } from "../../../../shared/inspect-data-annotations.js";
 import {
   Finding,
@@ -43,7 +43,7 @@ export type EntityFacadeBackend = CanonicalIdBackend &
     existingRow(id: string): Promise<Record<string, unknown> | undefined>;
     getLocationPathByPath(
       path: string,
-    ): Promise<{ location_path_id: string } | undefined>;
+    ): Promise<{ location_path_id: string; level: string } | undefined>;
   };
 
 /** Per-property resolvers for a facade's row (ADR 0016). */

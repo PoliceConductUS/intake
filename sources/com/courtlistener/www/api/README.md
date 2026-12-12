@@ -48,10 +48,10 @@ Every docket row the transform reads ends in one of four outcomes:
 ## Side Effects
 
 - `acquire.ts:acquire` - reads `COURTLISTENER_MIN_YEAR` from `env`. `COURTLISTENER_API_TOKEN` is read by the CourtListener client.
-- `acquire.ts:acquire` - pages agencies with `data.agencies({ states: Object.keys(STATE_COURTS), minOfficers: 1, limit: 50 })`.
+- `acquire.ts:acquire` - pages agencies with `data.agencies({ states: Object.keys(STATE_COURTS), selectedOn, limit: 50 })` (`selectedOn` is today's date as `YYYY-MM-DD`).
 - `acquire.ts:acquire` - searches through `clients.courtListener.searchDockets`, which reads and writes the cache of call results; writes `<sourceDir>/<encodeURIComponent(agency ID)>.dockets.json` and no other file; logs one line for each agency and the counts.
 - `transform.ts:transform` - reads the `*.dockets.json` files; calls `data.resolvePersonnel` for each person-named party; logs each docket left out and the counts. No writes.
 
 ## Verification
 
-- Run: `npx vitest run test/sources/courtlistener test/import/artifacts/complaint-summary-resolvers.test.ts test/import/complaint-summary.integration.test.ts`
+- Run: `npx vitest run test/sources/com/courtlistener/www/api test/import/artifacts/complaint-summary-resolvers.test.ts test/import/complaint-summary.integration.test.ts`

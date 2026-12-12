@@ -23,7 +23,7 @@ An annotation today is a `DataAnnotation` record with one flat `spec`: a type, a
 None in `openspec/specs/` today. These specs describe the flat shape and are reconciled with this change before it is archived:
 
 - In intake, once the changes this one depends on are archived: `record-findings` and `courtlistener-complaint-summaries` (`move-complaint-summaries-to-generate`), and `source-left-out-records` and `oregon-dpsst` (`report-every-left-out-source-record`).
-- In intake, the pending change `publish-source-data-annotations`: `source-data-annotations`, `public-data-annotations`, `artifacts-database-import` (the operator's message carried into the annotation), `agency-record-selection`, `intake-date-validation` and `oregon-dpsst`.
+- In intake, the pending change `publish-source-data-annotations`: `source-data-annotations`, `public-data-annotations`, `artifacts-database-import` (the operator's message carried into the annotation), `intake-date-validation` and `oregon-dpsst`.
 - In policeconduct.org: the `public-data-annotations` spec (archived from its own `publish-source-data-annotations` on branch `feat-news-role-reads-secrets`) and the pending change `fix-licensing-authority-annotations`.
 - `data-request-document`: the new `DataAnnotationMessage` record type is left out of the Simplified Export Format, as `DataAnnotation` is. `cache-call-results-and-files` also changes that requirement.
 

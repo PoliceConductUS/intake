@@ -6,13 +6,6 @@ import {
   type Finding,
 } from "../../../shared/data-annotations.js";
 import type { AgencyLocationPathLookup } from "../../../shared/agency-location-path.js";
-import type { InitialAgencyRootsEnvelope } from "../../../shared/io/index.js";
-import {
-  AGENCY_GRAPH_COLUMNS,
-  graphKey,
-  selectAgencyGraph,
-  type AgencyGraphRecord,
-} from "./agency-graph.js";
 import type { ApplyPropertyCorrections } from "../../../shared/io/property-corrections.js";
 import type { ServiceClients } from "../../../shared/services/index.js";
 import { createId } from "@paralleldrive/cuid2";
@@ -21,11 +14,9 @@ import {
   type PropertyCache,
   type ForeignKeyIdSource,
 } from "./resolver-kit.js";
-import type {
-  EntityFacade,
-  EntityFacadeBackend,
-} from "./facades/entity-facade.js";
+import type { EntityFacade } from "./facades/entity-facade.js";
 import {
+  type AnnotationBackend,
   buildFacadeForKind,
   identityColumnForKind,
   urlOwnershipForKind,
@@ -33,7 +24,7 @@ import {
 import {
   BUSINESS_KEYS,
   RECORD_KINDS_IN_DEPENDENCY_ORDER,
-} from "../../../shared/io/generated/entity-specs.js";
+} from "../../../shared/io/entity-specs.js";
 import { INTAKE_API_VERSION } from "../../../shared/io/import-types.js";
 import type { DatabaseClient } from "../../database/index.js";
 import { SlugAllocator } from "./slug.js";
@@ -166,7 +157,7 @@ type RegistryFacade = EntityFacade<
 // The single backend the resolver builder injects: the generic facade backend
 // plus the slug and agency-geocode capabilities the Personnel/Agency resolvers
 // reach through. Inert for kinds whose resolvers never call them.
-type UnifiedFacadeBackend = EntityFacadeBackend & {
+type UnifiedFacadeBackend = AnnotationBackend & {
   getLocationPathById: AgencyLocationPathLookup;
   ensureUniqueSlug(input: {
     kind: string;
@@ -347,7 +338,6 @@ export class DataContext {
       findCanonicalId: (input) => this.findCanonicalId(input),
       findOrCreateCanonicalId: (input) => this.findOrCreateCanonicalId(input),
       businessKeyId: (key, resolve) => this.businessKeyId(kind, key, resolve),
-      findIdByBusinessKey: (values) => this.findIdByBusinessKey(kind, values),
       mintId: () => createId(),
       existingRow: (id) => {
         const emitted = this.emittedRows.get(DataContext.emittedKey(kind, id));
@@ -372,6 +362,30 @@ export class DataContext {
         )
           return Promise.resolve([emitted]);
         return this.rows.getRowsByColumns(targetKind, columnValues);
+      },
+      findRowsByColumnsWithEmitted: async (targetKind, columnValues) => {
+        // Stored rows overlaid by this run's emitted rows: an emitted row
+        // replaces its stored version and is kept only when it still matches.
+        const identityColumn = identityColumnForKind(targetKind);
+        const rows = new Map<string, Record<string, unknown>>();
+        for (const row of await this.rows.getRowsByColumns(
+          targetKind,
+          columnValues,
+        ))
+          rows.set(String(row[identityColumn]), row);
+        const prefix = DataContext.emittedKey(targetKind, "");
+        for (const [key, row] of this.emittedRows) {
+          if (!key.startsWith(prefix)) continue;
+          const identity = key.slice(prefix.length);
+          if (
+            Object.entries(columnValues).every(
+              ([column, value]) => row[column] === value,
+            )
+          )
+            rows.set(identity, row);
+          else rows.delete(identity);
+        }
+        return [...rows.values()];
       },
       ensureUniqueSlug: (input) =>
         this.slugs.ensureUnique(input.kind, {
@@ -516,18 +530,6 @@ export class DataContext {
     return pending;
   }
 
-  // Db tier: the existing row's id whose business-key columns hold these values.
-  private async findIdByBusinessKey(
-    kind: string,
-    values: Record<string, string>,
-  ): Promise<string | undefined> {
-    if (this.client === undefined) {
-      return undefined;
-    }
-    const row = await this.rows.getByColumns(kind, values);
-    return row === undefined ? undefined : String(row.id);
-  }
-
   // Find a seeded/existing id before minting, so ids stay stable (ADR 0016 #4).
   private async findOrCreateCanonicalId(input: {
     resolve?: () => Promise<string>;
@@ -578,94 +580,6 @@ export class DataContext {
     };
   }
 
-  /** Resolve only selection identities/edges, then retain reached source facades. */
-  async selectAgencyGraph(
-    readExisting: (
-      incoming: readonly AgencyGraphRecord[],
-    ) => Promise<AgencyGraphRecord[]>,
-    initialRoots?: InitialAgencyRootsEnvelope,
-    personnelRoots?: {
-      namespace: string;
-      personnelSourceNames: readonly string[];
-    },
-  ): Promise<Record<string, number>> {
-    const candidates: Array<{ record: AgencyGraphRecord; sourceKey: string }> =
-      [];
-    for (const [kind, columns] of AGENCY_GRAPH_COLUMNS) {
-      const facades = this.facadesByKind.get(kind);
-      if (facades === undefined) continue;
-      const identified = await resolveInBatches(
-        facades,
-        async ([sourceKey, facade]) => {
-          const id = String(await facade.value(identityColumnForKind(kind)));
-          const values: Record<string, unknown> = {};
-          for (const column of columns) {
-            // Omitted fields inherit the stored graph row. Do not invoke a required
-            // FK resolver for an untouched PATCH field or invent a null end date.
-            if (facade.raw(column) !== undefined)
-              values[column] = await facade.value(column);
-          }
-          return { record: { kind, id, values }, sourceKey };
-        },
-      );
-      for (const candidate of identified) candidates.push(candidate);
-    }
-    if (candidates.length === 0) return {};
-    const incoming = candidates.map((candidate) => candidate.record);
-    const rootSourceKeys = new Set(
-      initialRoots?.spec.agencySourceNames.map((name) =>
-        [
-          INTAKE_API_VERSION,
-          initialRoots.metadata.namespace,
-          "Agency",
-          name,
-        ].join(":"),
-      ),
-    );
-    const rootIds = candidates
-      .filter(
-        ({ record, sourceKey }) =>
-          record.kind === "Agency" && rootSourceKeys.has(sourceKey),
-      )
-      .map(({ record }) => record.id);
-    if (initialRoots !== undefined) {
-      this.logger?.debug?.(
-        {
-          namespace: initialRoots.metadata.namespace,
-          configuredRoots: rootSourceKeys.size,
-          matchedRoots: rootIds.length,
-        },
-        "Initial agency roots resolved against incoming candidates.",
-      );
-    }
-    const personnelSourceKeys = new Set(
-      personnelRoots?.personnelSourceNames.map((name) =>
-        [INTAKE_API_VERSION, personnelRoots.namespace, "Personnel", name].join(
-          ":",
-        ),
-      ),
-    );
-    const personnelIds = candidates
-      .filter(
-        ({ record, sourceKey }) =>
-          record.kind === "Personnel" && personnelSourceKeys.has(sourceKey),
-      )
-      .map(({ record }) => record.id);
-    const included = selectAgencyGraph(
-      await readExisting(incoming),
-      incoming,
-      rootIds,
-      personnelIds,
-    );
-    const omitted: Record<string, number> = {};
-    for (const { record, sourceKey } of candidates) {
-      if (included.has(graphKey(record))) continue;
-      this.facadesByKind.get(record.kind)!.delete(sourceKey);
-      omitted[record.kind] = (omitted[record.kind] ?? 0) + 1;
-    }
-    return omitted;
-  }
-
   async toMutations(): Promise<DatabaseMutationEnvelope[]> {
     const mutations: DatabaseMutationEnvelope[] = [];
     await this.visitMutations((mutation) => mutations.push(mutation));
@@ -702,6 +616,9 @@ export class DataContext {
         DataContext.emittedKey(kind, identityValue),
         facade.inspectionValues,
       );
+      // existingRow now answers from the emitted row, so the stored row read
+      // for this mutation is no longer needed; keeping it doubles the heap.
+      this.rows.forgetById(kind, identityValue, identityColumnForKind(kind));
       const contribution = facade.contribution(resolved);
       const reported = [
         {
@@ -814,7 +731,10 @@ export class DataContext {
         }
       }
     };
-    const urlOwners = new Map<string, { owner: string; sourceKey: string }>();
+    const urlOwners = new Map<
+      string,
+      { owner: string; sourceKey: string; kind: string }
+    >();
     for (const kind of RECORD_KINDS_IN_DEPENDENCY_ORDER) {
       const facades = this.facadesByKind.get(kind);
       if (facades === undefined) {
@@ -856,6 +776,7 @@ export class DataContext {
         }
       }
       const urlOwnership = urlOwnershipForKind(kind);
+      const ownAddress = new Set<RegistryFacade>();
       if (urlOwnership !== undefined) {
         for (const item of identifiedFacades) {
           const url = String(await item.facade.value(urlOwnership.property));
@@ -866,12 +787,17 @@ export class DataContext {
               `URL ${url} is already owned by ${existing.sourceKey}; conflicting owner ${item.sourceKey}.`,
             );
           }
-          urlOwners.set(url, { owner, sourceKey: item.sourceKey });
+          // A location that keeps its established path can be offered that path
+          // as an alias. It already answers there, so no alias is written.
+          if (existing?.kind === "LocationPath" && kind === "LocationPathAlias")
+            ownAddress.add(item.facade);
+          else urlOwners.set(url, { owner, sourceKey: item.sourceKey, kind });
         }
       }
       // Batches preserve registration order; lookup completion order must
       // not decide which source's values win for a shared identity.
       for (const { identity, facade } of identifiedFacades) {
+        if (ownAddress.has(facade)) continue;
         const group = groups.get(identity);
         if (group === undefined) {
           groups.set(identity, [facade]);

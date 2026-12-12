@@ -41,8 +41,8 @@ const SOURCE = moduleSourceNamespace(import.meta.url);
  *                          `licenseType`, `status`, and `originalLicenseIssueDate`.
  *   - `discipline-personnel.json` — exact license-search rows and supplied
  *                          employment histories for the discipline workbook.
- *   - `*.detail.json`    — per-officer detail: `activeEmployment[].rosterId`
- *                          identifies assignments; `licenses.POSTLicenseList`
+ *   - `*.detail.json`    — per-officer detail: `activeEmployment` is counted
+ *                          against the rosters; `licenses.POSTLicenseList`
  *                          identifies their contact, and `disciplinaryActions`
  *                          drives the discipline records.
  *   - `*.document.json`  — one per disciplinary order document (the PDF the
@@ -52,8 +52,9 @@ const SOURCE = moduleSourceNamespace(import.meta.url);
  *
  * Entities (TCOLE-shaped): a single `LicensingAuthorities` (MN POST), `Agencies`
  * (keyed by the a2j id), `Personnel` (keyed by `contactId`), `Licenses` (keyed by
- * `licenseId`), and `AgencyPersonnel` (an officer's assignment at the roster's
- * agency). Cross-references carry source keys the import resolves to canonical
+ * `licenseId`), and `AgencyPersonnel` (a roster job row keyed
+ * `${agency.id}|${licenseId}`, one per license on the roster's agency roster,
+ * with no end date and `reported_employment` `employed`). Cross-references carry source keys the import resolves to canonical
  * ids. `title` holds the `licenseType` (the closest role MN provides);
  * `start_date` is `originalLicenseIssueDate` (the roster is a current snapshot
  * with no assignment dates). Deterministic: no network, clock, or randomness.
@@ -83,7 +84,7 @@ type OfficerDetail = {
       originalLicenseIssueDate?: string;
     }>;
   };
-  activeEmployment?: Array<{ rosterId?: string; agencyName?: string }>;
+  activeEmployment?: Array<{ agencyName?: string }>;
   disciplinaryActions?: unknown;
   education?: unknown;
 };
@@ -260,7 +261,6 @@ export const transform: SourceTransform = async ({ paths }) => {
   }
 
   const details: Array<{ file: string; detail: OfficerDetail }> = [];
-  const assignmentsByContact = new Map<string, Map<string, Set<string>>>();
   const employmentRows: Array<{ file: string; keys: string[] }> = [];
   for (const file of paths.filter((p) =>
     p.toLowerCase().endsWith(".detail.json"),
@@ -287,11 +287,10 @@ export const transform: SourceTransform = async ({ paths }) => {
     ).entries()) {
       accounting.employment.read += 1;
       const employment = (rawEmployment ?? {}) as Record<string, unknown>;
-      const rosterId = nullIfBlank(asString(employment.rosterId));
       const name = nullIfBlank(asString(employment.agencyName));
-      if (rosterId === null || name === null) {
+      if (name === null) {
         throw new Error(
-          `${SOURCE} detail ${path.basename(file)} activeEmployment row ${index + 1}: blank rosterId or agencyName.`,
+          `${SOURCE} detail ${path.basename(file)} activeEmployment row ${index + 1}: blank agencyName.`,
         );
       }
       const key = slugify(name);
@@ -299,14 +298,6 @@ export const transform: SourceTransform = async ({ paths }) => {
         file: path.basename(file),
         keys: [...contactIds].map((contactId) => `${contactId}|${key}`),
       });
-      for (const contactId of contactIds) {
-        const agencies =
-          assignmentsByContact.get(contactId) ?? new Map<string, Set<string>>();
-        const assignments = agencies.get(key) ?? new Set<string>();
-        assignments.add(rosterId);
-        agencies.set(key, assignments);
-        assignmentsByContact.set(contactId, agencies);
-      }
     }
   }
 
@@ -515,34 +506,35 @@ export const transform: SourceTransform = async ({ paths }) => {
         continue;
       }
 
-      // Preserve POST's assignment identity; multiple jobs at one agency are distinct.
-      // The existing role and license-issue-date interpretation is unchanged.
-      const rosterIds = assignmentsByContact
-        .get(contactId)
-        ?.get(slugify(agency.name));
-      if (rosterIds === undefined || rosterIds.size === 0) {
-        throw new Error(
-          `com/site/my/mnitservices/post-license-search: no activeEmployment rosterId for contact ${contactId} at ${agency.name} (${agency.id}); check the acquired officer details.`,
-        );
+      // One roster job row per license on this agency's roster. The officer is
+      // on the current roster, so the job has no end date and is reported as
+      // employed. The role and license-issue-date interpretation is unchanged.
+      const jobKey = `${agency.id}|${licenseId}`;
+      const job = {
+        agency_id: agency.id,
+        personnel_id: contactId,
+        start_date: startDate,
+        end_date: null,
+        title: licenseType,
+        license_id: licenseHoldingKey,
+        reported_employment: "employed",
+      };
+      const previousJob = agencyPersonnel[jobKey]?.spec;
+      if (previousJob !== undefined) {
+        if (!isDeepStrictEqual(previousJob, job)) {
+          throw new Error(
+            `${SOURCE}: conflicting roster job ${jobKey} (${where})`,
+          );
+        }
+        count(accounting.roster, "repeated row");
+        continue;
       }
-      for (const rosterId of rosterIds) {
-        agencyPersonnel[rosterId] = {
-          spec: {
-            agency_id: agency.id,
-            personnel_id: contactId,
-            start_date: startDate,
-            end_date: null,
-            title: licenseType,
-            license_id: licenseHoldingKey,
-          },
-        };
-      }
+      agencyPersonnel[jobKey] = { spec: job };
       accounting.roster.emitted += 1;
       rosterOutcomes.set(outcomeKey, "emitted");
     }
   }
 
-  const personnelSourceNames = new Set<string>();
   if (inventory !== undefined) {
     const unresolvedPath = paths.find(
       (file) => path.basename(file) === "discipline-unresolved-agencies.json",
@@ -589,7 +581,6 @@ export const transform: SourceTransform = async ({ paths }) => {
         );
       }
       personnel[contactId] = { spec };
-      personnelSourceNames.add(contactId);
       addLicense(
         contactId,
         row.licenseType,
@@ -1067,9 +1058,6 @@ export const transform: SourceTransform = async ({ paths }) => {
   }
 
   return {
-    ...(disciplinePeoplePath === undefined
-      ? {}
-      : { personnelSourceNames: [...personnelSourceNames].sort() }),
     artifacts: [
       { kind: "LicensingAuthorities", records: licensingAuthorities },
       { kind: "AuthorityLicenses", records: authorityLicenses },
