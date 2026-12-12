@@ -12,7 +12,7 @@ On the `pr-58` preview, the Texas licensing (TCOLE) agencies for the FBI, Secret
 
 - The federal source reads a hand-curated `offices.yaml` and emits one `agency` row per office. The 11 offices came from the original seed's federal office rows, kept on 2026-09-30 so their IDs survived when the branch join table was replaced by `parent_federal_agency_id`. No source lists them; 7 of the 11 have no personnel, phone numbers, arrest profiles or annotations.
 - On 2026-09-27 (`reconcile-production-agency-roots`) the federal source names `fbi-headquarters`, `usss-headquarters`, `atf-headquarters` and `dea-headquarters` were pointed at TCOLE agencies 509500, 509501, 509503 and 509504. The requirement "Confirmed cross-source federal agency identities" records it. From then on, two sources wrote the same name, city, state, address and ZIP fields of those four rows, and whichever generated last took the credit.
-- The selection rule makes any agency with `parent_federal_agency_id` a root. It existed so the offices, which have no assignments, were imported.
+- `public.selected_agency(as_of)` selects any agency with `parent_federal_agency_id`, so the offices, which have no assignments, were published. Once TCOLE agencies got federal parents, the same clause published them regardless of their officers' dates: the reason the Postal Inspection Service page appeared.
 
 ## Decision (owner, 2026-12-11)
 

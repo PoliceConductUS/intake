@@ -77,7 +77,7 @@ Rows of `state_filing_period` SHALL come only from the manual source's record ki
 
 ### Requirement: One agency rule selects agencies
 
-`public.selected_agency(as_of date) returns setof public.agency` SHALL return federal offices (`parent_federal_agency_id` set), agencies with an `agency_personnel` row of status `Current`, and agencies with a `Former` row whose `employment_end` is on or after `as_of - make_interval(years => years)` for the agency's state, the `location_path` ancestor of level `state`. An `Unknown` row, or a `Former` row with an unknown end, SHALL NOT select. `site_agency_page_selection` SHALL be dropped.
+`public.selected_agency(as_of date) returns setof public.agency` SHALL return agencies with an `agency_personnel` row of status `Current`, and agencies with a `Former` row whose `employment_end` is on or after `as_of - make_interval(years => years)` for the agency's state, the `location_path` ancestor of level `state`. An `Unknown` row, or a `Former` row with an unknown end, SHALL NOT select. `parent_federal_agency_id` SHALL NOT select. `site_agency_page_selection` SHALL be dropped.
 
 #### Scenario: End on the cutoff
 
@@ -94,14 +94,14 @@ Rows of `state_filing_period` SHALL come only from the manual source's record ki
 - **WHEN** a Minnesota agency's only row ended 2021-01-01 and as-of is 2026-12-03
 - **THEN** the agency is selected
 
-#### Scenario: Federal office with no rows
+#### Scenario: Agency with a federal parent and no rows
 
-- **WHEN** a federal office has no `agency_personnel` row
-- **THEN** it is selected
+- **WHEN** an agency has `parent_federal_agency_id` set and no `agency_personnel` row
+- **THEN** it is not selected
 
 ### Requirement: Selection raises on a missing filing period
 
-For an agency that is not a federal office, has no `Current` row, and has a `Former` row with a known end, `selected_agency` SHALL raise naming the agency when the agency has no state, and naming the state when the state has no `state_filing_period` row.
+For an agency that has no `Current` row and has a `Former` row with a known end, `selected_agency` SHALL raise naming the agency when the agency has no state, and naming the state when the state has no `state_filing_period` row.
 
 #### Scenario: Missing filing period
 

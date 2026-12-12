@@ -11,7 +11,7 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 //             review r-reached names ap-s; review r-unreached names no one
 //   q-place/  agency-c: selected (p-c Current, no cases)
 //             agency-b: aged out (p-b Former, ended 2015)
-//             agency-f: federal office of fa1 with no staff
+//             agency-f: federal parent fa1, no staff, not selected
 // Civil case cq links ap-s (agency-s) and ap-b (aged-out agency-b at q-place),
 // so q-place reaches it only through an aged-out agency.
 // /fl/f-county/f-place/  agency-g: federal office of fa1 (p-g Current), named
@@ -265,7 +265,7 @@ describe("annotations", () => {
 });
 
 describe("federal branches", () => {
-  test("a federal office with no staff has a branch row", async () => {
+  test("an agency with a federal parent and no staff is listed without a page", async () => {
     expect(
       await rows(`
         select agency_id, federal_agency_path, agency_path,
@@ -276,7 +276,7 @@ describe("federal branches", () => {
       {
         agency_id: "agency-f",
         federal_agency_path: "/federal/federal-one/",
-        agency_path: "/tx/test-county/q-place/agency-f/",
+        agency_path: null,
         current_personnel_count: 0,
       },
     ]);

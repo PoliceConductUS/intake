@@ -13,7 +13,7 @@
 
 ## Selection
 
-`AGENCY_GRAPH_EDGES` drops the `FederalAgency` → `Agency` edge on `parent_federal_agency_id`. An agency with a federal parent is then a root only through open assignments or linked civil cases. `FederalAgency` has no incoming inclusion edge, so it stays an independent root kind and is retained as reference data. The selection tests for federal offices change to assert the ordinary rule.
+Import keeps every valid record (`publish-from-selected-agencies`); publishing selects agencies with `public.selected_agency(as_of)`. Migration `20261212000000_select_federal_parent_agencies_like_others.sql` replaces the function without `parent_federal_agency_id`: an agency with a federal parent is selected by a `Current` row or a `Former` row that ended within its state's filing period, and needs a filing period like any other agency. `federal_agency` rows stay published as reference data. `site_federal_branch` still lists every agency with that parent; an unselected one has no `agency_path`.
 
 ## Workspace data
 

@@ -2,12 +2,14 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 
 // public.selected_agency and public.aged_out_agency
-// (20261121000200_selected_agency.sql) for synthetic agencies.
+// (20261121000200_selected_agency.sql, selected_agency replaced by
+// 20261212000000_select_federal_parent_agencies_like_others.sql) for
+// synthetic agencies.
 //
 // /tx/ 2 years: tx-cutoff (end 2024-12-03), tx-before (end 2024-12-02),
 //   tx-leap (end 2026-02-28), tx-leap-before (end 2026-02-27),
 //   tx-current (no end), tx-unknown-end (Former, unknown end),
-//   tx-unknown (Unknown only), tx-federal (federal office, no rows)
+//   tx-unknown (Unknown only), tx-federal (federal parent, no rows)
 // /mn/ 6 years: mn-old (end 2021-01-01)
 // /wa/ no filing period; /no-state-place/ has no state ancestor.
 let database: IntakeDatabase;
@@ -106,10 +108,10 @@ test("Minnesota uses six years", async () => {
   expect(await ids("selected_agency", "2026-12-03")).toContain("mn-old");
 });
 
-test("a Current row and a federal office with no rows select", async () => {
+test("a Current row selects; a federal parent alone does not", async () => {
   const selected = await ids("selected_agency", "2026-12-03");
   expect(selected).toContain("tx-current");
-  expect(selected).toContain("tx-federal");
+  expect(selected).not.toContain("tx-federal");
 });
 
 test("Former with an unknown end and Unknown-only are in neither", async () => {
@@ -126,7 +128,6 @@ test("the full sets at 2026-12-03", async () => {
     "mn-old",
     "tx-current",
     "tx-cutoff",
-    "tx-federal",
     "tx-leap",
     "tx-leap-before",
   ]);

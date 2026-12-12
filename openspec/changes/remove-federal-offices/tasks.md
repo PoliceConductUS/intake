@@ -1,12 +1,13 @@
 ## 1. Federal source emits federal agencies only
 
-- [ ] 1.1 Remove `offices.yaml` reading and the `Agencies` artifact from `transform.ts`; remove `OFFICES_FILE`, `OfficesFileSchema` and `Office` from `model.ts`; set `produces: ["FederalAgencies"]` in `intake.source.ts`.
-- [ ] 1.2 Update the source's tests and `README.md` to match.
+- [x] 1.1 Remove `offices.yaml` reading and the `Agencies` artifact from `transform.ts`; remove `OFFICES_FILE`, `OfficesFileSchema` and `Office` from `model.ts`; set `produces: ["FederalAgencies"]` in `intake.source.ts`.
+- [x] 1.2 Update the source's tests and `README.md` to match.
 
-## 2. A federal parent is a reference, not a selection root
+## 2. A federal parent does not select an agency
 
-- [ ] 2.1 Remove the `FederalAgency` → `Agency` edge from `AGENCY_GRAPH_EDGES` in `src/cli/import/artifacts/agency-graph.ts`.
-- [ ] 2.2 Update the selection tests: an agency with a federal parent and no open assignment or linked civil case is not a root; its federal agency is retained as reference data.
+- [x] 2.1 Add a migration that replaces `public.selected_agency` without the `parent_federal_agency_id` clause.
+- [x] 2.2 Update `test/cli/database/selected-agency.integration.test.ts`: an agency with a federal parent and no rows is not selected.
+- [x] 2.3 Update the `publish-from-selected-agencies` spec's "One agency rule selects agencies" and "Selection raises on a missing filing period".
 
 ## 3. Workspace data
 

@@ -9,7 +9,8 @@ import {
 
 // The selected_agency fixture (test/cli/database/selected-agency.integration.test.ts)
 // at 2026-12-03 selects tx-current (3 people), tx-leap-before, tx-leap, tx-cutoff,
-// mn-old (1 person each) and tx-federal (none); tx-before is aged out.
+// mn-old (1 person each); tx-before is aged out, and tx-federal (a federal
+// parent, no people) is not selected.
 let database: IntakeDatabase;
 
 beforeAll(async () => {
@@ -75,7 +76,6 @@ const SELECTED_IN_ORDER = [
   "src:tx-leap",
   "src:tx-cutoff",
   "src:mn-old",
-  "src:tx-federal",
 ];
 
 test("agencies returns the selected agencies, not the aged-out one, by officer count then id descending", async () => {
