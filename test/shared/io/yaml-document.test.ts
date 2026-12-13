@@ -52,9 +52,35 @@ it("writes the same text as the in-thread serializer for a large document", asyn
 
   const contents = await writeYamlDocumentFile(filePath, value);
 
-  expect(contents).toBe(stringify(value));
+  expect(contents).toBe(stringify(value, { aliasDuplicateObjects: false }));
   expect(await readFile(filePath, "utf8")).toBe(contents);
 });
+
+it.each([
+  ["a small document", 10],
+  ["a large document", 6000],
+])(
+  "writes an object shared by many records in full, so %s reads back",
+  async (_size, count) => {
+    const label = { text: "Adverse Action", tone: "warning" };
+    const value = {
+      records: Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [
+          `record-${index}`,
+          { labels: [label] },
+        ]),
+      ),
+    };
+    const filePath = path.join(directory, "shared.yaml");
+
+    const contents = await writeYamlDocumentFile(filePath, value);
+
+    expect(contents).not.toMatch(/[&*]a\d/);
+    expect((await readYamlDocumentFile(filePath, "Shared")).document).toEqual(
+      value,
+    );
+  },
+);
 
 it("reads the same document as the in-thread parser for a large file", async () => {
   const filePath = path.join(directory, "large.yaml");

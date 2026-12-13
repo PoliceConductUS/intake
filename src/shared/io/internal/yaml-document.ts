@@ -8,6 +8,10 @@ import { parseDocument, stringify } from "yaml";
 import { yamlDigest } from "../resource.js";
 
 const PARSE_OPTIONS = { prettyErrors: false, uniqueKeys: false } as const;
+// Every record is written in full. With aliases, an object shared by many
+// records (such as one label) becomes anchors and aliases that the reader
+// rejects past its alias limit.
+const STRINGIFY_OPTIONS = { aliasDuplicateObjects: false } as const;
 
 export function parseYamlDocument(
   filePath: string,
@@ -56,7 +60,7 @@ parentPort.on("message", ({ operation, input }) => {
       if (document.errors.length > 0) throw document.errors[0];
       parentPort.postMessage({ ok: true, value: document.toJSON() });
     } else {
-      parentPort.postMessage({ ok: true, value: stringify(input) });
+      parentPort.postMessage({ ok: true, value: stringify(input, workerData.stringifyOptions) });
     }
   } catch (error) {
     parentPort.postMessage({
@@ -120,6 +124,7 @@ class YamlWorkerPool {
       workerData: {
         yamlPath: createRequire(import.meta.url).resolve("yaml"),
         parseOptions: PARSE_OPTIONS,
+        stringifyOptions: STRINGIFY_OPTIONS,
       },
     });
     const entry: PoolWorker = { worker };
@@ -229,7 +234,7 @@ export async function writeYamlDocumentFile(
   await mkdir(path.dirname(filePath), { recursive: true });
   const contents = hasAtLeastNodes(value, WORKER_THRESHOLD_NODES)
     ? ((await yamlWorkerPool().run("stringify", value)) as string)
-    : stringify(value);
+    : stringify(value, STRINGIFY_OPTIONS);
   await writeFile(filePath, contents, "utf8");
   return contents;
 }
