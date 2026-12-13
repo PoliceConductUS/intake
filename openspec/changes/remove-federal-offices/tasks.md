@@ -29,4 +29,4 @@
 
 ## 5. Validation
 
-- [ ] 5.1 Run `npx openspec validate remove-federal-offices` and `npm run validate`.
+- [x] 5.1 Run `npx openspec validate remove-federal-offices` and `npm run validate`.
