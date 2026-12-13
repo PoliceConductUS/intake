@@ -58,15 +58,15 @@ beforeAll(async () => {
     values ('al1','la1','Peace Officer');
     insert into public.license(id,personnel_id,authority_license_id,status)
     values ('l-held','p-sx','al1','Active');
-    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,license_id)
+    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,license_id,labels)
     values
-      ('ap-s-sx','agency-s','p-sx','Officer','2016-01-01',null,'l-held'),
-      ('ap-x-sx','agency-x','p-sx','Officer','2010-01-01','2015-01-01',null),
-      ('ap-x','agency-x','p-x','Officer','2010-01-01','2015-01-01',null),
-      ('ap-u','agency-u','p-u','Officer','2030-01-01',null,null),
-      ('ap-c','agency-c','p-c','Officer','2020-01-01',null,null),
-      ('ap-b','agency-b','p-b','Officer','2010-01-01','2015-01-01',null),
-      ('ap-m-sx','agency-m','p-sx','Officer','2020-01-01',null,null);
+      ('ap-s-sx','agency-s','p-sx','Officer','2016-01-01',null,'l-held','[]'),
+      ('ap-x-sx','agency-x','p-sx','Officer','2010-01-01','2015-01-01',null,'[]'),
+      ('ap-x','agency-x','p-x','Officer','2010-01-01','2015-01-01',null,'[]'),
+      ('ap-u','agency-u','p-u','Officer','2030-01-01',null,null,'[]'),
+      ('ap-c','agency-c','p-c','Officer','2020-01-01',null,null,'[]'),
+      ('ap-b','agency-b','p-b','Officer','2010-01-01','2015-01-01',null,'[]'),
+      ('ap-m-sx','agency-m','p-sx','Officer','2020-01-01',null,null,'[]');
     insert into public.civil_cases(id,title,cause_number,filed_date,claims_summary,slug,location_path_id)
     values
       ('cc-shared','Doe v. S and U','1:01','2020-01-01','Claims.','doe-v-s-and-u','lp-u'),
@@ -841,12 +841,12 @@ async function withFederalOffices(fn: () => Promise<void>): Promise<void> {
         ('office-3','Office Three','S Place','TX','9 St','00009',1,1,'office-three','lp-s','fa3');
       insert into public.personnel(id,first_name,slug)
       values ('p-f1','Fay','p-f1'), ('p-f2','Flo','p-f2'), ('p-f3','Fin','p-f3');
-      insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date)
+      insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,labels)
       values
-        ('ap-f1','office-1','p-f1','Agent','2020-01-01',null),
-        ('ap-f2','office-2','p-f1','Agent','2021-01-01',null),
-        ('ap-f3','office-2','p-f2','Agent','2010-01-01','2015-01-01'),
-        ('ap-f4','office-3','p-f3','Agent','2020-01-01',null);
+        ('ap-f1','office-1','p-f1','Agent','2020-01-01',null,'[]'),
+        ('ap-f2','office-2','p-f1','Agent','2021-01-01',null,'[]'),
+        ('ap-f3','office-2','p-f2','Agent','2010-01-01','2015-01-01','[]'),
+        ('ap-f4','office-3','p-f3','Agent','2020-01-01',null,'[]');
       insert into public.reviews(id,title,slug,location_path_id,incident_date,address)
       values ('r-fed','Federal stop','federal-stop','lp-s','2025-04-01T15:00:00Z','3 Main St');
       insert into public.review_personnel(id,review_id,agency_personnel_id)

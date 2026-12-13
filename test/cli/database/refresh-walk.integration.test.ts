@@ -42,12 +42,12 @@ beforeAll(async () => {
     values ('al1','la1','Peace Officer'), ('al2','la1','Jailer');
     insert into public.license(id,personnel_id,authority_license_id,status)
     values ('l-held','p-sx','al1','Active'), ('l-unheld','p-sx','al2','Active');
-    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,license_id)
+    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,license_id,labels)
     values
-      ('ap-s-sx','agency-s','p-sx','Officer','2016-01-01',null,'l-held'),
-      ('ap-x-sx','agency-x','p-sx','Officer','2010-01-01','2015-01-01',null),
-      ('ap-x','agency-x','p-x','Officer','2010-01-01','2015-01-01',null),
-      ('ap-u','agency-u','p-u','Officer','2030-01-01',null,null);
+      ('ap-s-sx','agency-s','p-sx','Officer','2016-01-01',null,'l-held','[]'),
+      ('ap-x-sx','agency-x','p-sx','Officer','2010-01-01','2015-01-01',null,'[]'),
+      ('ap-x','agency-x','p-x','Officer','2010-01-01','2015-01-01',null,'[]'),
+      ('ap-u','agency-u','p-u','Officer','2030-01-01',null,null,'[]');
     insert into public.civil_cases(id,title,cause_number,filed_date,claims_summary,slug,location_path_id)
     values ('cc-shared','Doe v. S and U','1:01','2020-01-01','Claims.','doe-v-s-and-u','lp-u');
     insert into public.civil_case_personnel(id,civil_case_id,agency_personnel_id)

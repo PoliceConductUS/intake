@@ -129,7 +129,7 @@ describe("import loads every valid record", () => {
       "insert into public.personnel (id,first_name,slug) values ('p-close','Stored','person-close')",
     );
     await db.query(
-      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title) values ('job-close','a-close','p-close','2020-01-01',null,'Officer')",
+      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title,labels) values ('job-close','a-close','p-close','2020-01-01',null,'Officer','[]')",
     );
     await persistSourceNameToCanonicalIds(
       "graph-close",
@@ -278,7 +278,7 @@ describe("import loads every valid record", () => {
       "insert into public.personnel (id,first_name,slug) values ('former-federal-person','Former','former-federal-person')",
     );
     await db.query(
-      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title) values ('ended-federal-job','stored-office','former-federal-person','2020-01-01','2021-01-01','Agent')",
+      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title,labels) values ('ended-federal-job','stored-office','former-federal-person','2020-01-01','2021-01-01','Agent','[]')",
     );
     await persistSourceNameToCanonicalIds(
       namespace,

@@ -20,41 +20,41 @@ beforeAll(async () => {
   `);
   // The comment above each person names the expected row and headline_basis.
   await database.query(`
-    insert into public.agency_personnel(id,agency_id,personnel_id,title,badge_number,start_date,end_date,data_source_values)
+    insert into public.agency_personnel(id,agency_id,personnel_id,title,badge_number,start_date,end_date,data_source_values,labels)
     values
       -- p1 Current: the latest-started Current row, not the later Former row.
-      ('ap1-former','agency-a','p1','Officer',null,'2021-01-01','2022-01-01','{}'),
-      ('ap1-old','agency-a','p1','Officer','11','2015-01-01',null,'{}'),
-      ('ap1-new','agency-b','p1','Sergeant','12','2018-01-01',null,'{}'),
+      ('ap1-former','agency-a','p1','Officer',null,'2021-01-01','2022-01-01','{}','[]'),
+      ('ap1-old','agency-a','p1','Officer','11','2015-01-01',null,'{}','[]'),
+      ('ap1-new','agency-b','p1','Sergeant','12','2018-01-01',null,'{}','[]'),
       -- p2 Recorded: the Unknown row (end before start) started last.
-      ('ap2-former','agency-a','p2','Officer',null,'2010-01-01','2015-01-01','{}'),
-      ('ap2-unknown','agency-b','p2','Detective',null,'2016-01-01','2015-06-01','{}'),
+      ('ap2-former','agency-a','p2','Officer',null,'2010-01-01','2015-01-01','{}','[]'),
+      ('ap2-unknown','agency-b','p2','Detective',null,'2016-01-01','2015-06-01','{}','[]'),
       -- p3 Recorded: the latest-started row is Former.
-      ('ap3-unknown','agency-a','p3','Officer',null,'2010-01-01','2009-01-01','{}'),
-      ('ap3-former','agency-b','p3','Officer',null,'2016-01-01','2017-01-01','{}'),
+      ('ap3-unknown','agency-a','p3','Officer',null,'2010-01-01','2009-01-01','{}','[]'),
+      ('ap3-former','agency-b','p3','Officer',null,'2016-01-01','2017-01-01','{}','[]'),
       -- p4 Most recent: the latest end date, not the latest start date.
-      ('ap4-late-end','agency-a','p4','Officer',null,'2000-01-01','2015-01-01','{}'),
-      ('ap4-late-start','agency-b','p4','Officer',null,'2010-01-01','2012-01-01','{}'),
+      ('ap4-late-end','agency-a','p4','Officer',null,'2000-01-01','2015-01-01','{}','[]'),
+      ('ap4-late-start','agency-b','p4','Officer',null,'2010-01-01','2012-01-01','{}','[]'),
       -- p5 Most recent: same end date, so the later start date.
-      ('ap5-early','agency-a','p5','Officer',null,'2001-01-01','2015-01-01','{}'),
-      ('ap5-late','agency-b','p5','Officer',null,'2005-01-01','2015-01-01','{}'),
+      ('ap5-early','agency-a','p5','Officer',null,'2001-01-01','2015-01-01','{}','[]'),
+      ('ap5-late','agency-b','p5','Officer',null,'2005-01-01','2015-01-01','{}','[]'),
       -- p6 Current: same start date, so the greater id.
-      ('ap6-a','agency-a','p6','Officer',null,'2020-01-01',null,'{}'),
-      ('ap6-b','agency-b','p6','Officer',null,'2020-01-01',null,'{}'),
+      ('ap6-a','agency-a','p6','Officer',null,'2020-01-01',null,'{}','[]'),
+      ('ap6-b','agency-b','p6','Officer',null,'2020-01-01',null,'{}','[]'),
       -- p7 Current: an absent start date sorts before 1960.
-      ('ap7-1960','agency-a','p7','Officer',null,'1960-01-01',null,'{}'),
-      ('ap7-none','agency-b','p7','Officer',null,null,null,'{}'),
+      ('ap7-1960','agency-a','p7','Officer',null,'1960-01-01',null,'{}','[]'),
+      ('ap7-none','agency-b','p7','Officer',null,null,null,'{}','[]'),
       -- p8 has no assignment and no row.
       -- p9 Current: a source start date counts when the column is null.
-      ('ap9-stored','agency-a','p9','Officer',null,'2020-01-01',null,'{}'),
-      ('ap9-source','agency-b','p9','Officer',null,null,null,'{"start_date":{"effective_value":"2022-01-01"}}'),
+      ('ap9-stored','agency-a','p9','Officer',null,'2020-01-01',null,'{}','[]'),
+      ('ap9-source','agency-b','p9','Officer',null,null,null,'{"start_date":{"effective_value":"2022-01-01"}}','[]'),
       -- p10 Most recent: a source end date counts when the column is null.
-      ('ap10-stored','agency-a','p10','Officer',null,'2000-01-01','2015-01-01','{}'),
-      ('ap10-source','agency-b','p10','Officer',null,'2000-01-01',null,'{"end_date":{"effective_value":"2019-01-01"}}'),
+      ('ap10-stored','agency-a','p10','Officer',null,'2000-01-01','2015-01-01','{}','[]'),
+      ('ap10-source','agency-b','p10','Officer',null,'2000-01-01',null,'{"end_date":{"effective_value":"2019-01-01"}}','[]'),
       -- p11 Recorded: a source start date that is not a calendar date counts
       -- as absent and sorts first.
-      ('ap11-bad','agency-a','p11','Officer',null,null,null,'{"start_date":{"effective_value":"2024-02-30"}}'),
-      ('ap11-good','agency-b','p11','Officer',null,'2010-01-01','2011-01-01','{}');
+      ('ap11-bad','agency-a','p11','Officer',null,null,null,'{"start_date":{"effective_value":"2024-02-30"}}','[]'),
+      ('ap11-good','agency-b','p11','Officer',null,'2010-01-01','2011-01-01','{}','[]');
   `);
   await database.query("select public.refresh_site_projections('2026-12-03')");
 }, 180_000);

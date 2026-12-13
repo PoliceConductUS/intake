@@ -92,6 +92,12 @@ alter table public.license_action
 add column labels jsonb not null default '[]'::jsonb
 constraint license_action_labels_valid check (public.labels_valid(labels));
 
+-- The default fills existing rows only; every new row states its labels.
+alter table public.license_action alter column labels drop default;
+
 alter table public.agency_personnel
 add column labels jsonb not null default '[]'::jsonb
 constraint agency_personnel_labels_valid check (public.labels_valid(labels));
+
+-- The default fills existing rows only; every new row states its labels.
+alter table public.agency_personnel alter column labels drop default;

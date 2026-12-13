@@ -56,12 +56,12 @@ beforeAll(async () => {
       ('al-unreached','la-unreached','Peace Officer');
     insert into public.license(id,personnel_id,authority_license_id,status)
     values ('l-held','p-s','al-held','Active');
-    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,license_id)
+    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,license_id,labels)
     values
-      ('ap-s','agency-s','p-s','Officer','2016-01-01',null,'l-held'),
-      ('ap-c','agency-c','p-c','Officer','2020-01-01',null,null),
-      ('ap-b','agency-b','p-b','Officer','2010-01-01','2015-01-01',null),
-      ('ap-g','agency-g','p-g','Agent','2020-01-01',null,null);
+      ('ap-s','agency-s','p-s','Officer','2016-01-01',null,'l-held','[]'),
+      ('ap-c','agency-c','p-c','Officer','2020-01-01',null,null,'[]'),
+      ('ap-b','agency-b','p-b','Officer','2010-01-01','2015-01-01',null,'[]'),
+      ('ap-g','agency-g','p-g','Agent','2020-01-01',null,null,'[]');
     insert into public.civil_cases(id,title,cause_number,filed_date,claims_summary,slug,location_path_id)
     values
       ('cq','Roe v. S and B','1:02','2021-01-01','Claims.','roe-v-s-and-b','lp-q'),

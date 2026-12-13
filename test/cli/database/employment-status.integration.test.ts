@@ -35,8 +35,8 @@ async function insertAssignment(row: Assignment): Promise<string> {
   nextId += 1;
   const id = `ap${nextId}`;
   await database.query(
-    `insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,reported_employment,data_source_values)
-     values ($1,'agency-a','p1','Officer',$2,$3,$4,$5)`,
+    `insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,reported_employment,data_source_values,labels)
+     values ($1,'agency-a','p1','Officer',$2,$3,$4,$5,'[]')`,
     [
       id,
       row.start_date ?? null,
@@ -144,8 +144,8 @@ test("source value fallback", async () => {
 test("reported_employment accepts only employed or not_employed", async () => {
   await expect(
     database.query(
-      `insert into public.agency_personnel(id,agency_id,personnel_id,title,reported_employment,data_source_values)
-       values ('ap-bad','agency-a','p1','Officer','active','{}')`,
+      `insert into public.agency_personnel(id,agency_id,personnel_id,title,reported_employment,data_source_values,labels)
+       values ('ap-bad','agency-a','p1','Officer','active','{}','[]')`,
     ),
   ).rejects.toThrow(/reported_employment/);
 });

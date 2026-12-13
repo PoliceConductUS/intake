@@ -46,16 +46,16 @@ beforeAll(async () => {
       ('tx-federal','TX Federal','Test City','TX','1 St','00001',1,1,'tx-federal','lp-tx-place','fa1'),
       ('mn-old','MN Old','Test City','MN','1 St','00001',1,1,'mn-old','lp-mn-place',null);
     insert into public.personnel(id,first_name,slug) values ('p1','Person','person-1');
-    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,reported_employment,data_source_values)
+    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,reported_employment,data_source_values,labels)
     values
-      ('ap-cutoff','tx-cutoff','p1','Officer','2010-01-01','2024-12-03',null,'{}'),
-      ('ap-before','tx-before','p1','Officer','2010-01-01','2024-12-02',null,'{}'),
-      ('ap-leap','tx-leap','p1','Officer','2010-01-01','2026-02-28',null,'{}'),
-      ('ap-leap-before','tx-leap-before','p1','Officer','2010-01-01','2026-02-27',null,'{}'),
-      ('ap-current','tx-current','p1','Officer','2010-01-01',null,null,'{}'),
-      ('ap-unknown-end','tx-unknown-end','p1','Officer','2010-01-01',null,'not_employed','{}'),
-      ('ap-unknown','tx-unknown','p1','Officer','2030-01-01',null,null,'{}'),
-      ('ap-mn-old','mn-old','p1','Officer','2010-01-01','2021-01-01',null,'{}');
+      ('ap-cutoff','tx-cutoff','p1','Officer','2010-01-01','2024-12-03',null,'{}','[]'),
+      ('ap-before','tx-before','p1','Officer','2010-01-01','2024-12-02',null,'{}','[]'),
+      ('ap-leap','tx-leap','p1','Officer','2010-01-01','2026-02-28',null,'{}','[]'),
+      ('ap-leap-before','tx-leap-before','p1','Officer','2010-01-01','2026-02-27',null,'{}','[]'),
+      ('ap-current','tx-current','p1','Officer','2010-01-01',null,null,'{}','[]'),
+      ('ap-unknown-end','tx-unknown-end','p1','Officer','2010-01-01',null,'not_employed','{}','[]'),
+      ('ap-unknown','tx-unknown','p1','Officer','2030-01-01',null,null,'{}','[]'),
+      ('ap-mn-old','mn-old','p1','Officer','2010-01-01','2021-01-01',null,'{}','[]');
   `);
 }, 180_000);
 
@@ -138,8 +138,8 @@ test("a state with no filing period raises naming the state", async () => {
   await withRolledBack(
     `insert into public.agency(id,name,city,state,address,zip_code,latitude,longitude,slug,location_path_id)
        values ('wa-old','WA Old','Test City','WA','1 St','00001',1,1,'wa-old','lp-wa-place');
-     insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,data_source_values)
-       values ('ap-wa-old','wa-old','p1','Officer','2010-01-01','2020-01-01','{}');`,
+     insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,data_source_values,labels)
+       values ('ap-wa-old','wa-old','p1','Officer','2010-01-01','2020-01-01','{}','[]');`,
     async () => {
       await expect(ids("selected_agency", "2026-12-03")).rejects.toThrow(
         /\/wa\//,
@@ -152,8 +152,8 @@ test("an agency with no state that needs a period raises naming it", async () =>
   await withRolledBack(
     `insert into public.agency(id,name,city,state,address,zip_code,latitude,longitude,slug,location_path_id)
        values ('stateless-old','Stateless Old','Nowhere','ZZ','1 St','00001',1,1,'stateless-old','lp-no-state');
-     insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,data_source_values)
-       values ('ap-stateless-old','stateless-old','p1','Officer','2010-01-01','2020-01-01','{}');`,
+     insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,data_source_values,labels)
+       values ('ap-stateless-old','stateless-old','p1','Officer','2010-01-01','2020-01-01','{}','[]');`,
     async () => {
       await expect(ids("selected_agency", "2026-12-03")).rejects.toThrow(
         /stateless-old/,
@@ -167,10 +167,10 @@ test("agencies that need no period do not raise", async () => {
     `insert into public.agency(id,name,city,state,address,zip_code,latitude,longitude,slug,location_path_id)
        values ('wa-current','WA Current','Test City','WA','1 St','00001',1,1,'wa-current','lp-wa-place'),
               ('stateless-unknown-end','Stateless','Nowhere','ZZ','1 St','00001',1,1,'stateless-unknown-end','lp-no-state');
-     insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,reported_employment,data_source_values)
-       values ('ap-wa-current','wa-current','p1','Officer','2010-01-01',null,null,'{}'),
-              ('ap-wa-current-old','wa-current','p1','Officer','2005-01-01','2008-01-01',null,'{}'),
-              ('ap-stateless','stateless-unknown-end','p1','Officer','2010-01-01',null,'not_employed','{}');`,
+     insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,reported_employment,data_source_values,labels)
+       values ('ap-wa-current','wa-current','p1','Officer','2010-01-01',null,null,'{}','[]'),
+              ('ap-wa-current-old','wa-current','p1','Officer','2005-01-01','2008-01-01',null,'{}','[]'),
+              ('ap-stateless','stateless-unknown-end','p1','Officer','2010-01-01',null,'not_employed','{}','[]');`,
     async () => {
       const selected = await ids("selected_agency", "2026-12-03");
       expect(selected).toContain("wa-current");

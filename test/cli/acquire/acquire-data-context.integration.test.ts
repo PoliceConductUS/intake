@@ -40,16 +40,16 @@ beforeAll(async () => {
       ('mn-old','MN Old','Test City','MN','1 St','00001',1,1,'mn-old','lp-mn-place',null);
     insert into public.personnel(id,first_name,slug)
     values ('p1','Person','person-1'),('p2','Person','person-2'),('p3','Person','person-3');
-    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,reported_employment,data_source_values)
+    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,reported_employment,data_source_values,labels)
     values
-      ('ap-cutoff','tx-cutoff','p1','Officer','2010-01-01','2024-12-03',null,'{}'),
-      ('ap-before','tx-before','p1','Officer','2010-01-01','2024-12-02',null,'{}'),
-      ('ap-leap','tx-leap','p1','Officer','2010-01-01','2026-02-28',null,'{}'),
-      ('ap-leap-before','tx-leap-before','p1','Officer','2010-01-01','2026-02-27',null,'{}'),
-      ('ap-current-1','tx-current','p1','Officer','2010-01-01',null,null,'{}'),
-      ('ap-current-2','tx-current','p2','Officer','2010-01-01',null,null,'{}'),
-      ('ap-current-3','tx-current','p3','Officer','2010-01-01',null,null,'{}'),
-      ('ap-mn-old','mn-old','p1','Officer','2010-01-01','2021-01-01',null,'{}');
+      ('ap-cutoff','tx-cutoff','p1','Officer','2010-01-01','2024-12-03',null,'{}','[]'),
+      ('ap-before','tx-before','p1','Officer','2010-01-01','2024-12-02',null,'{}','[]'),
+      ('ap-leap','tx-leap','p1','Officer','2010-01-01','2026-02-28',null,'{}','[]'),
+      ('ap-leap-before','tx-leap-before','p1','Officer','2010-01-01','2026-02-27',null,'{}','[]'),
+      ('ap-current-1','tx-current','p1','Officer','2010-01-01',null,null,'{}','[]'),
+      ('ap-current-2','tx-current','p2','Officer','2010-01-01',null,null,'{}','[]'),
+      ('ap-current-3','tx-current','p3','Officer','2010-01-01',null,null,'{}','[]'),
+      ('ap-mn-old','mn-old','p1','Officer','2010-01-01','2021-01-01',null,'{}','[]');
   `);
 }, 180_000);
 

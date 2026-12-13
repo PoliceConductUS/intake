@@ -32,14 +32,27 @@ const labelled = (labels: unknown) =>
     [`action-${Math.random()}`, JSON.stringify(labels)],
   );
 
-test("labels default to an empty list", async () => {
-  await database.query(
+test.each([
+  [
+    "license_action",
     "insert into public.license_action(id,license_id,action) values ('plain','license','Granted')",
+  ],
+  [
+    "agency_personnel",
+    "insert into public.agency_personnel(id,agency_id,personnel_id,title) values ('plain','agency','p','Officer')",
+  ],
+])("%s rejects a row without labels", async (_table, sql) => {
+  await expect(database.query(sql)).rejects.toThrow(
+    /null value in column "labels"/,
   );
+});
+
+test("an empty list of labels is stored", async () => {
+  await labelled([]);
   const { rows } = await database.query(
-    "select labels from public.license_action where id = 'plain'",
+    "select count(*)::int as n from public.license_action where labels = '[]'::jsonb",
   );
-  expect(rows[0].labels).toEqual([]);
+  expect(rows[0].n).toBeGreaterThan(0);
 });
 
 test("a warning label, with or without an explanation, is stored", async () => {

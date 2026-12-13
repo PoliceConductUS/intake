@@ -46,14 +46,14 @@ beforeAll(async () => {
       ('p1','Pat','One','pat-one',null,null,null),
       ('p2','Sam','Two','sam-two',null,null,null),
       ('p3','Lee','Three','lee-three','2020-02-01','news','Reported deceased.');
-    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date)
+    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,labels)
     values
-      ('ap-a1','agency-a','p1','Officer','2015-01-01',null),
-      ('ap-d1','agency-d','p1','Officer','2005-01-01','2010-01-01'),
-      ('ap-a2','agency-a','p2','Officer','2016-01-01',null),
-      ('ap-b2','agency-b','p2','Sergeant','2018-01-01',null),
-      ('ap-c3','agency-c','p3','Agent','2010-01-01','2019-06-30'),
-      ('ap-c3b','agency-c','p3','Agent','2012-01-01',null);
+      ('ap-a1','agency-a','p1','Officer','2015-01-01',null,'[]'),
+      ('ap-d1','agency-d','p1','Officer','2005-01-01','2010-01-01','[]'),
+      ('ap-a2','agency-a','p2','Officer','2016-01-01',null,'[]'),
+      ('ap-b2','agency-b','p2','Sergeant','2018-01-01',null,'[]'),
+      ('ap-c3','agency-c','p3','Agent','2010-01-01','2019-06-30','[]'),
+      ('ap-c3b','agency-c','p3','Agent','2012-01-01',null,'[]');
     insert into public.reviews(id,title,slug,location_path_id,incident_date,address)
     values ('r1','Traffic stop','traffic-stop','lp-alpha','2025-03-04T15:00:00Z','1 Main St');
     insert into public.review_personnel(id,review_id,agency_personnel_id)
@@ -70,8 +70,8 @@ beforeAll(async () => {
     values ('al1','la1','Peace Officer');
     insert into public.license(id,personnel_id,authority_license_id,status)
     values ('l1','p1','al1','Active');
-    insert into public.license_action(id,license_id,action,action_date)
-    values ('lact1','l1','Suspended','2011-01-01');
+    insert into public.license_action(id,license_id,action,action_date,labels)
+    values ('lact1','l1','Suspended','2011-01-01','[]');
     insert into public.discipline(id,action,personnel_id,licensing_authority_id)
     values ('d1','Reprimand','p1','la1');
     insert into public.data_annotation_type(type,label)

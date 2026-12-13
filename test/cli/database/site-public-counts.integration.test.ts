@@ -31,53 +31,53 @@ beforeAll(async () => {
   // One agency-a row per employment rule. The comment names the expected
   // employment_status.
   await database.query(`
-    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,data_source_values)
+    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,data_source_values,labels)
     values
       -- Current: no end date, past start date.
-      ('ap1','agency-a','p1','Officer','2020-01-01',null,'{}'),
+      ('ap1','agency-a','p1','Officer','2020-01-01',null,'{}','[]'),
       -- Current: no dates and no source values.
-      ('ap2','agency-a','p2','Officer',null,null,'{}'),
+      ('ap2','agency-a','p2','Officer',null,null,'{}','[]'),
       -- Former: past end date.
-      ('ap3','agency-a','p3','Officer','2010-01-01','2015-01-01','{}'),
+      ('ap3','agency-a','p3','Officer','2010-01-01','2015-01-01','{}','[]'),
       -- Current: end date on the as-of date.
-      ('ap4','agency-a','p4','Officer','2010-01-01','2026-12-03','{}'),
+      ('ap4','agency-a','p4','Officer','2010-01-01','2026-12-03','{}','[]'),
       -- Current: future end date.
-      ('ap5','agency-a','p5','Officer','2010-01-01','2999-01-01','{}'),
+      ('ap5','agency-a','p5','Officer','2010-01-01','2999-01-01','{}','[]'),
       -- Unknown: source end date that is not a date.
-      ('ap6','agency-a','p6','Officer','2010-01-01',null,'{"end_date":{"effective_value":"unreadable"}}'),
+      ('ap6','agency-a','p6','Officer','2010-01-01',null,'{"end_date":{"effective_value":"unreadable"}}','[]'),
       -- Current: explicit null source end date.
-      ('ap7','agency-a','p7','Officer','2010-01-01',null,'{"end_date":{"effective_value":null}}'),
+      ('ap7','agency-a','p7','Officer','2010-01-01',null,'{"end_date":{"effective_value":null}}','[]'),
       -- Unknown: end date before start date.
-      ('ap8','agency-a','p8','Officer','2024-01-01','2023-01-01','{}'),
+      ('ap8','agency-a','p8','Officer','2024-01-01','2023-01-01','{}','[]'),
       -- Unknown: future start date.
-      ('ap9','agency-a','p9','Officer','2999-01-01',null,'{}'),
+      ('ap9','agency-a','p9','Officer','2999-01-01',null,'{}','[]'),
       -- Unknown: source start date that is not a calendar date.
-      ('ap10','agency-a','p10','Officer',null,null,'{"start_date":{"effective_value":"2024-02-30"}}'),
+      ('ap10','agency-a','p10','Officer',null,null,'{"start_date":{"effective_value":"2024-02-30"}}','[]'),
       -- Current: valid past source start date with no stored start date.
-      ('ap11','agency-a','p11','Officer',null,null,'{"start_date":{"effective_value":"2020-01-01"}}'),
+      ('ap11','agency-a','p11','Officer',null,null,'{"start_date":{"effective_value":"2020-01-01"}}','[]'),
       -- Former: valid past source end date with no stored end date.
-      ('ap12','agency-a','p12','Officer','2010-01-01',null,'{"end_date":{"effective_value":"2015-01-01"}}'),
+      ('ap12','agency-a','p12','Officer','2010-01-01',null,'{"end_date":{"effective_value":"2015-01-01"}}','[]'),
       -- Current: a second current row for p1 at agency-a.
-      ('ap13','agency-a','p1','Sergeant','2019-01-01',null,'{}'),
+      ('ap13','agency-a','p1','Sergeant','2019-01-01',null,'{}','[]'),
       -- Federal branch rows.
-      ('ap-b1','agency-b','p1','Agent','2021-01-01',null,'{}'),
-      ('ap-b2','agency-b','p2','Agent','2021-01-01',null,'{}'),
-      ('ap-c1','agency-c','p1','Agent','2022-01-01',null,'{}'),
-      ('ap-c3','agency-c','p3','Agent','2010-01-01','2015-01-01','{}'),
+      ('ap-b1','agency-b','p1','Agent','2021-01-01',null,'{}','[]'),
+      ('ap-b2','agency-b','p2','Agent','2021-01-01',null,'{}','[]'),
+      ('ap-c1','agency-c','p1','Agent','2022-01-01',null,'{}','[]'),
+      ('ap-c3','agency-c','p3','Agent','2010-01-01','2015-01-01','{}','[]'),
       -- agency-d: people with rows of more than one status. The comment
       -- names the person's status at agency-d.
       -- p3 Unknown: a Former row and an Unknown row (end before start).
-      ('ap-d1','agency-d','p3','Officer','2010-01-01','2015-01-01','{}'),
-      ('ap-d2','agency-d','p3','Officer','2016-01-01','2015-06-01','{}'),
+      ('ap-d1','agency-d','p3','Officer','2010-01-01','2015-01-01','{}','[]'),
+      ('ap-d2','agency-d','p3','Officer','2016-01-01','2015-06-01','{}','[]'),
       -- p4 Current: a Former row and a Current row.
-      ('ap-d3','agency-d','p4','Officer','2010-01-01','2015-01-01','{}'),
-      ('ap-d4','agency-d','p4','Officer','2016-01-01',null,'{}'),
+      ('ap-d3','agency-d','p4','Officer','2010-01-01','2015-01-01','{}','[]'),
+      ('ap-d4','agency-d','p4','Officer','2016-01-01',null,'{}','[]'),
       -- p5 Current: a Current row and an Unknown row.
-      ('ap-d5','agency-d','p5','Officer','2016-01-01',null,'{}'),
-      ('ap-d6','agency-d','p5','Officer','2999-01-01',null,'{}'),
+      ('ap-d5','agency-d','p5','Officer','2016-01-01',null,'{}','[]'),
+      ('ap-d6','agency-d','p5','Officer','2999-01-01',null,'{}','[]'),
       -- p6 Former: two Former rows.
-      ('ap-d7','agency-d','p6','Officer','2000-01-01','2005-01-01','{}'),
-      ('ap-d8','agency-d','p6','Officer','2006-01-01','2009-01-01','{}');
+      ('ap-d7','agency-d','p6','Officer','2000-01-01','2005-01-01','{}','[]'),
+      ('ap-d8','agency-d','p6','Officer','2006-01-01','2009-01-01','{}','[]');
     insert into public.civil_cases(id,title,cause_number,filed_date,claims_summary,slug,location_path_id,date_terminated)
       values ('case-open','Open case','TEST-OPEN','2020-01-01','Synthetic claims','case-open','lp-zz-place',null),
              ('case-closed','Closed case','TEST-CLOSED','2020-01-01','Synthetic claims','case-closed','lp-zz-place','2021-01-01');

@@ -86,7 +86,7 @@ describe("manual report updates through the data CLI", () => {
       "insert into public.personnel (id, first_name, last_name, slug) values ('report-person', 'Test', 'Officer', 'test-officer')",
     );
     await db.query(
-      "insert into public.agency_personnel (id, agency_id, personnel_id, start_date, end_date, title) values ('report-assignment', 'report-agency', 'report-person', '2020-01-01', null, 'Officer')",
+      "insert into public.agency_personnel (id, agency_id, personnel_id, start_date, end_date, title,labels) values ('report-assignment', 'report-agency', 'report-person', '2020-01-01', null, 'Officer','[]')",
     );
     await persistSourceNameToCanonicalIds(
       source,
