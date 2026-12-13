@@ -8,9 +8,7 @@ const MIGRATIONS_DIR = fileURLToPath(
 
 const INTAKE_TABLES = [
   "public.coverage_link_agency_personnel",
-  "public.discipline_agency_personnel",
   "public.coverage_links",
-  "public.discipline",
   "public.agency_personnel",
   "public.license_action",
   "public.license",

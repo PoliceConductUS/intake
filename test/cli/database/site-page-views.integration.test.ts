@@ -70,10 +70,10 @@ beforeAll(async () => {
     values ('al1','la1','Peace Officer');
     insert into public.license(id,personnel_id,authority_license_id,status)
     values ('l1','p1','al1','Active');
+    -- The authority is reached through the assignment's license, as in the graph walk.
+    update public.agency_personnel set license_id = 'l1' where id = 'ap-a1';
     insert into public.license_action(id,license_id,action,action_date,labels)
-    values ('lact1','l1','Suspended','2011-01-01','[]');
-    insert into public.discipline(id,action,personnel_id,licensing_authority_id)
-    values ('d1','Reprimand','p1','la1');
+    values ('lact1','l1','Suspended','2011-01-01','[{"text":"Adverse Action","tone":"warning"}]');
     insert into public.data_annotation_type(type,label)
     values ('warning','Warning'), ('error','Data error'), ('correction','Correction');
     insert into public.data_annotation(id,subject_kind,subject_id,producer_namespace,producer_record_id,source_namespace,source_record_id,type,field,value,message,status,personnel_id,agency_id,licensing_authority_id,links,display_value)
@@ -418,7 +418,7 @@ describe("personnel pages", () => {
       await rows(`
         select path, full_name, headline_agency_name, headline_agency_path,
                headline_basis, works_for_agency_name, state_code,
-               agency_count, report_count, civil_case_count, discipline_count,
+               agency_count, report_count, civil_case_count, adverse_action_count,
                page_title, page_description
         from public.site_personnel_page where personnel_id in ('p1', 'p3')
         order by path
@@ -435,7 +435,7 @@ describe("personnel pages", () => {
         agency_count: 1,
         report_count: 0,
         civil_case_count: 1,
-        discipline_count: 0,
+        adverse_action_count: 0,
         page_title:
           "Deceased: Personnel Lee Three | Agency C | PoliceConduct.org",
         page_description:
@@ -452,7 +452,7 @@ describe("personnel pages", () => {
         agency_count: 2,
         report_count: 1,
         civil_case_count: 1,
-        discipline_count: 1,
+        adverse_action_count: 1,
         page_title: "Personnel Pat One | Agency A | PoliceConduct.org",
         page_description:
           "Pat One personnel profile with current agency Agency A, agency assignments, public reports, coverage, and civil litigation records.",
@@ -619,7 +619,7 @@ describe("federal and licensing authority pages", () => {
   test("the licensing authority page and its counts", async () => {
     expect(
       await rows(
-        "select path, state_code, license_count, license_action_count, discipline_count, annotation_count from public.site_licensing_authority_page",
+        "select path, state_code, license_count, license_action_count, adverse_action_count, annotation_count from public.site_licensing_authority_page",
       ),
     ).toEqual([
       {
@@ -627,7 +627,7 @@ describe("federal and licensing authority pages", () => {
         state_code: "ZZ",
         license_count: 1,
         license_action_count: 1,
-        discipline_count: 1,
+        adverse_action_count: 1,
         annotation_count: 1,
       },
     ]);

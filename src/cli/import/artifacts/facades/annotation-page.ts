@@ -353,26 +353,6 @@ async function subjectTargets(
         read,
         text(await read(kind, id), "agency_personnel_id", kind),
       );
-    case "DisciplineAgencyPersonnel":
-      return assignmentTargets(
-        read,
-        text(await read(kind, id), "agency_personnel_id", kind),
-        "discipline",
-      );
-    case "Discipline": {
-      const discipline = await read(kind, id);
-      return [
-        await personTarget(
-          read,
-          text(discipline, "personnel_id", kind),
-          "discipline",
-        ),
-        await authorityTarget(
-          read,
-          text(discipline, "licensing_authority_id", kind),
-        ),
-      ];
-    }
     case "License":
       return licenseTargets(read, id);
     case "LicenseAction":

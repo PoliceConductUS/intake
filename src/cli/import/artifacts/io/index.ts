@@ -41,12 +41,6 @@ import { PersonnelEducationUpdate } from "./PersonnelEducationUpdate.js";
 import { PersonnelPhotoCreate } from "./PersonnelPhotoCreate.js";
 import { PersonnelPhotoRead } from "./PersonnelPhotoRead.js";
 import { PersonnelPhotoUpdate } from "./PersonnelPhotoUpdate.js";
-import { DisciplineCreate } from "./DisciplineCreate.js";
-import { DisciplineRead } from "./DisciplineRead.js";
-import { DisciplineUpdate } from "./DisciplineUpdate.js";
-import { DisciplineAgencyPersonnelCreate } from "./DisciplineAgencyPersonnelCreate.js";
-import { DisciplineAgencyPersonnelRead } from "./DisciplineAgencyPersonnelRead.js";
-import { DisciplineAgencyPersonnelUpdate } from "./DisciplineAgencyPersonnelUpdate.js";
 import { CoverageHomepageWindowCreate } from "./CoverageHomepageWindowCreate.js";
 import { CoverageHomepageWindowRead } from "./CoverageHomepageWindowRead.js";
 import { CoverageHomepageWindowUpdate } from "./CoverageHomepageWindowUpdate.js";
@@ -139,12 +133,6 @@ export const importMutationEnvelopeTypes = {
   PersonnelPhotoCreate,
   PersonnelPhotoRead,
   PersonnelPhotoUpdate,
-  DisciplineCreate,
-  DisciplineRead,
-  DisciplineUpdate,
-  DisciplineAgencyPersonnelCreate,
-  DisciplineAgencyPersonnelRead,
-  DisciplineAgencyPersonnelUpdate,
   CoverageHomepageWindowCreate,
   CoverageHomepageWindowRead,
   CoverageHomepageWindowUpdate,

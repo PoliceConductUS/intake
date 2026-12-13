@@ -59,11 +59,6 @@ export {
   PersonnelEducations,
   PersonnelEducationSpec,
 } from "./PersonnelEducations.js";
-export { Disciplines, DisciplineSpec } from "./Disciplines.js";
-export {
-  DisciplineAgencyPersonnel,
-  DisciplineAgencyPersonnelSpec,
-} from "./DisciplineAgencyPersonnel.js";
 export { CoverageLinks, CoverageLinkSpec } from "./CoverageLinks.js";
 export {
   CoverageLinkAgencyPersonnel,

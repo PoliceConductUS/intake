@@ -67,8 +67,6 @@ const sourceNameKinds = {
   authorityLicense: "AuthorityLicense",
   arrestProfile: "ArrestProfile",
   licenseAction: "LicenseAction",
-  discipline: "Discipline",
-  disciplineAgencyOfficer: "DisciplineAgencyPersonnel",
   coverageLink: "CoverageLink",
   coverageLinkAgencyOfficer: "CoverageLinkAgencyPersonnel",
   agencyPhoneNumber: "AgencyPhoneNumber",

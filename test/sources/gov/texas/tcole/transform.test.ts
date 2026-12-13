@@ -1147,6 +1147,35 @@ describe("gov/texas/tcole source-set labels", () => {
     ).toMatchObject({ labels: [] });
   });
 
+  it.each([
+    ["1st Reprimand", true],
+    ["***SUSPENDED***", true],
+    ["Permanent Voluntary Surrender", true],
+    ["Inactive – Out of Compliance", true],
+    ["Noncompliant 2019-2021 Unit - Peace Officer", true],
+    ["Reprimand Rescinded", false],
+    ["Reinstate From Suspension", false],
+    ["Expired - Time limit exceeded", false],
+  ])("labels %s as adverse: %s", async (text, adverse) => {
+    const { records } = (
+      await run(
+        [],
+        [
+          {
+            ...action("Peace Officer License", "2001-05-24"),
+            ACTION_DATE: "2020-03-01",
+            LICENSE_ACTION: text,
+          },
+        ],
+      )
+    ).artifacts.find((a) => a.kind === "LicenseActions")!;
+    expect(
+      records[`1000038|Peace Officer|${text}|2020-03-01`].spec,
+    ).toMatchObject({
+      labels: adverse ? [{ text: "Adverse Action", tone: "warning" }] : [],
+    });
+  });
+
   it("labels an assignment that started 31 days before the license", async () => {
     expect(
       await labelsOf(

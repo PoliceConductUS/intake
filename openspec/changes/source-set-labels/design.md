@@ -57,3 +57,40 @@ In PR #58:
 
 - About 27,100 assignments get a wait label (about 10,300 TCOLE, about 16,800 Oregon); most TCOLE peace officer ones started before 2010. The label states the dates as recorded.
 - A source text change (for example TCOLE renaming "Administrative Hold") drops the label silently; the logged count shows it.
+
+## One design for license actions (owner, approved 2026-12-13)
+
+Every action a licensing authority takes on a person's license is one `license_action` row, in all states: every licensing source, now and later, writes its authority's actions this way (owner: "in ALL STATES"). Texas and Oregon already write their actions this way; Minnesota writes its disciplinary orders to `discipline` today. This section brings Minnesota in.
+
+### Stored shape
+
+Migration `20261214000000_license_action_order_details.sql`:
+
+- `license_action` gains the order details, all nullable and non-blank when set: `case_number`, `document_url`, `end_date date`, `allegation`, `violation`, `finding`, `chief_action`, `sanction`. A source fills them only when its records have them; Texas and Oregon leave them null.
+- `discipline` and `discipline_agency_personnel` are dropped (the link table holds no rows), with their `meta.catalog` rows and approved graph edges; the record kinds `Discipline` and `DisciplineAgencyPersonnel` are removed from the generator.
+- The counts views replace `discipline_count` with `adverse_action_count`: the person's or authority's license actions whose `labels` hold a label with text `Adverse Action`. The agency page's own `discipline_count` counted only orders linked through `discipline_agency_personnel`, which holds no rows, so it is dropped with that table; the agency roster keeps each person's count (`person_adverse_action_count`, from the personnel page view).
+
+### Minnesota
+
+- Each order becomes a `LicenseAction` keyed by its complaint ID, on the officer's Minnesota license: `action` is the order name as published (`SACO`, `Revocation Order`, `Board Order`, `Court Order`, `Other Document`), `action_date` the effective date, `end_date` the expiration date, the order details from the document review, and `labels: [{text: "Adverse Action", tone: "warning"}]`.
+- An officer with two Minnesota licenses (7 people): see Open questions.
+- A document URL shared by several orders is one coverage link. Its title and date come from the order whose case number is printed in the stored PDF (`documents/<stem>.pdf`); `documentName` in `document.json` is not used for this, because acquire copies it from the first record that cites the URL. Every other order that points at that URL gets no `document_url` and a `document-belongs-to-another-order` finding on the licensing authority. One URL in the current data is cited by two different orders: the PDF prints "PB 21-011", names Gerald Lee Agin and is dated 11 March 2021, so the link keeps "Revocation Order PB 21-011", 2021-03-11, and Dean Albers' 2005 SACO, which Minnesota POST links to that PDF, gets the finding. The other 6 shared URLs are one order cited twice and need nothing.
+
+### Labels
+
+`ADVERSE_ACTION_TEXTS` per source, matched on the trimmed action text:
+
+- TCOLE: `Administrative Hold`, `1st Reprimand`, `2nd Reprimand`, `3rd Reprimand`, `Reprimanded`, `***SUSPENDED***`, `Probated Suspension`, `Service Time Suspension`, `Felony Arrest Suspension`, `Revoked`, `Permanent Voluntary Surrender`, `Temporary Voluntary Surrender`, `Inactive – Out of Compliance`, and every text starting `Noncompliant `.
+- Oregon: `REVOKED`, `Suspended`, `SuspendMnt`, `SuspenMUR`, `Denied`, `Relinquish`.
+- Minnesota: every order.
+
+### Website (PR #58)
+
+- The personnel page shows one "License history" timeline for every state. An action with order details opens to show them (case number, document, allegation, rule broken, finding, chief's action, penalty, end date). `PersonnelDiscipline.astro` and the Discipline section are removed.
+- The licensing authority page's license actions table covers all three states; the order list becomes the list of actions with order details, with the same filter and paging.
+- Metric labels that said "Discipline" say "Adverse actions" and read `adverse_action_count`.
+
+### Decisions
+
+1. A Minnesota officer with two Minnesota licenses (7 people) gets the order on each license, since a Board order acts on the person (owner, approved 2026-12-13).
+2. `adverse_action_count` counts actions carrying the label text "Adverse Action" (owner, approved 2026-12-13).

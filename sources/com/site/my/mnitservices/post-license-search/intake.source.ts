@@ -13,7 +13,7 @@ export const source = {
     "PersonnelEducations",
     "Licenses",
     "AgencyPersonnel",
-    "Disciplines",
+    "LicenseActions",
     "CoverageLinks",
   ],
   acquire,

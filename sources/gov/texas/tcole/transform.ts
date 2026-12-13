@@ -30,9 +30,27 @@ function licenseHoldingKey(publicGuid: string, license: string): string {
 const WORKING_BEFORE_LICENSE = `${TCOLE_AUTHORITY}|working-before-license`;
 
 // License actions labeled "Adverse Action" (owner, 2026-12-13).
+// Adverse actions (owner, 2026-12-13): reprimands, suspensions, revocation,
+// voluntary surrenders, Administrative Hold and missed training.
 const ADVERSE_ACTION_TEXTS: ReadonlySet<string> = new Set([
   "Administrative Hold",
+  "1st Reprimand",
+  "2nd Reprimand",
+  "3rd Reprimand",
+  "Reprimanded",
+  "***SUSPENDED***",
+  "Probated Suspension",
+  "Service Time Suspension",
+  "Felony Arrest Suspension",
+  "Revoked",
+  "Permanent Voluntary Surrender",
+  "Temporary Voluntary Surrender",
+  "Inactive – Out of Compliance",
 ]);
+/** Missed-training texts name the cycle and license: "Noncompliant 2019-2021 Unit - Peace Officer". */
+const ADVERSE_ACTION_PREFIX = "Noncompliant ";
+const isAdverseAction = (action: string): boolean =>
+  ADVERSE_ACTION_TEXTS.has(action) || action.startsWith(ADVERSE_ACTION_PREFIX);
 const ADVERSE_ACTION: Label = { text: "Adverse Action", tone: "warning" };
 
 // The licenses an assignment's wait is measured against: the license the job
@@ -826,7 +844,7 @@ function buildLicenseActions(
       action,
       action_date: actionDate === "" ? null : actionDate,
       status: status === "" ? null : status,
-      labels: ADVERSE_ACTION_TEXTS.has(action) ? [ADVERSE_ACTION] : [],
+      labels: isAdverseAction(action) ? [ADVERSE_ACTION] : [],
     };
     assertNoConflict(seen, input, index, key, spec);
     records[key] ??= { spec };

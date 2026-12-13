@@ -124,6 +124,8 @@ describe("discipline workbook rows", () => {
     ).toThrow(/date/i));
 });
 
+// Parses the three supplied workbooks; under the full parallel suite this
+// takes over the default 5 s, alone under 1 s.
 it("reads all 571 supplied discipline licenses and their 153 former employment rows", async () => {
   const { readDisciplineWorkbooks } =
     await import("../../../../../../../../sources/com/site/my/mnitservices/post-license-search/acquire/discipline-workbooks.js");
@@ -138,7 +140,7 @@ it("reads all 571 supplied discipline licenses and their 153 former employment r
   expect(
     people.reduce((count, person) => count + person.history.length, 0),
   ).toBe(153);
-});
+}, 30_000);
 
 it("rejects discipline rows without an affirmative source flag", () => {
   for (const flag of [undefined, false, "true"])

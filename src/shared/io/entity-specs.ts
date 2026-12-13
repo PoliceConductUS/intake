@@ -79,9 +79,10 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261211000000",
   "20261212000000",
   "20261213000000",
+  "20261214000000",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "e77ec7e1b2b7d3b3af3397f9cb4d4e6102a041e3ad78871806bb9f5736675d34";
+  "8a66bf39de87acfbae017ac76ad42f85226ab27d51d1fcd8fa85044264137300";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations
@@ -102,8 +103,6 @@ export const RECORD_KINDS_IN_DEPENDENCY_ORDER = [
   "LicenseAction",
   "PersonnelEducation",
   "PersonnelPhoto",
-  "Discipline",
-  "DisciplineAgencyPersonnel",
   "CoverageHomepageWindow",
   "CoverageLink",
   "CoverageHomepagePlacement",
@@ -162,14 +161,6 @@ export const FK_REFERENCES: Record<
   LicenseAction: [{ field: "license_id", targetKind: "License" }],
   PersonnelEducation: [{ field: "personnel_id", targetKind: "Personnel" }],
   PersonnelPhoto: [{ field: "personnel_id", targetKind: "Personnel" }],
-  Discipline: [
-    { field: "licensing_authority_id", targetKind: "LicensingAuthority" },
-    { field: "personnel_id", targetKind: "Personnel" },
-  ],
-  DisciplineAgencyPersonnel: [
-    { field: "agency_personnel_id", targetKind: "AgencyPersonnel" },
-    { field: "discipline_id", targetKind: "Discipline" },
-  ],
   CoverageHomepagePlacement: [
     { field: "coverage_link_id", targetKind: "CoverageLink" },
     { field: "window_id", targetKind: "CoverageHomepageWindow" },
@@ -227,7 +218,6 @@ export const BUSINESS_KEYS: Record<string, readonly string[]> = {
   AuthorityLicense: ["licensing_authority_id", "name"],
   License: ["personnel_id", "authority_license_id"],
   PersonnelPhoto: ["personnel_id"],
-  DisciplineAgencyPersonnel: ["discipline_id", "agency_personnel_id"],
   CoverageHomepageWindow: ["window_end"],
   CoverageHomepagePlacement: ["window_id", "position"],
   CoverageLink: ["source_namespace", "source_id"],
@@ -267,8 +257,6 @@ export const RESOLVED_PROPERTIES: Record<string, readonly string[]> = {
   LicenseAction: ["id"],
   PersonnelEducation: ["id"],
   PersonnelPhoto: ["id"],
-  Discipline: ["id"],
-  DisciplineAgencyPersonnel: ["id"],
   CoverageHomepageWindow: ["id"],
   CoverageHomepagePlacement: ["id"],
   CoverageLink: ["id"],
@@ -302,8 +290,6 @@ export const JSON_REQUIRED_PROPERTIES: Record<string, readonly string[]> = {
   LicenseAction: ["data_source_values", "labels"],
   PersonnelEducation: ["data_source_values"],
   PersonnelPhoto: ["data_source_values"],
-  Discipline: ["data_source_values"],
-  DisciplineAgencyPersonnel: ["data_source_values"],
   CoverageHomepageWindow: [],
   CoverageHomepagePlacement: [],
   CoverageLink: ["data_source_values"],
@@ -337,8 +323,6 @@ export const JSON_PROPERTIES: Record<string, readonly string[]> = {
   LicenseAction: ["data_source_values", "labels"],
   PersonnelEducation: ["data_source_values"],
   PersonnelPhoto: ["data_source_values"],
-  Discipline: ["data_source_values"],
-  DisciplineAgencyPersonnel: ["data_source_values"],
   CoverageHomepageWindow: [],
   CoverageHomepagePlacement: [],
   CoverageLink: ["data_source_values", "occurrences"],
@@ -373,11 +357,9 @@ export const DATE_PROPERTIES: Record<string, readonly string[]> = {
   LicensingAuthorityExplanation: [],
   AuthorityLicense: [],
   License: ["first_awarded"],
-  LicenseAction: ["action_date"],
+  LicenseAction: ["action_date", "end_date"],
   PersonnelEducation: ["completion_date"],
   PersonnelPhoto: [],
-  Discipline: ["effective_date", "expiration_date"],
-  DisciplineAgencyPersonnel: [],
   CoverageHomepageWindow: ["window_end"],
   CoverageHomepagePlacement: [],
   CoverageLink: ["published_at"],
@@ -418,8 +400,6 @@ export const TABLE_BY_KIND: Record<string, string> = {
   LicenseAction: "public.license_action",
   PersonnelEducation: "public.personnel_education",
   PersonnelPhoto: "public.personnel_photo",
-  Discipline: "public.discipline",
-  DisciplineAgencyPersonnel: "public.discipline_agency_personnel",
   CoverageHomepageWindow: "public.coverage_homepage_windows",
   CoverageHomepagePlacement: "public.coverage_homepage_placements",
   CoverageLink: "public.coverage_links",
@@ -456,8 +436,6 @@ export type SupportedTableName =
   | "public.license_action"
   | "public.personnel_education"
   | "public.personnel_photo"
-  | "public.discipline"
-  | "public.discipline_agency_personnel"
   | "public.coverage_homepage_windows"
   | "public.coverage_homepage_placements"
   | "public.coverage_links"
@@ -493,8 +471,6 @@ export const PRIMARY_KEY_BY_KIND: Record<string, string> = {
   LicenseAction: "id",
   PersonnelEducation: "id",
   PersonnelPhoto: "id",
-  Discipline: "id",
-  DisciplineAgencyPersonnel: "id",
   CoverageHomepageWindow: "id",
   CoverageHomepagePlacement: "id",
   CoverageLink: "id",
@@ -615,20 +591,6 @@ export const importTypeMetadata = {
     entityName: "personnelPhotos",
     targetTable: "public.personnel_photo",
     dependsOn: ["Personnel"],
-  },
-  Disciplines: {
-    kind: "Disciplines",
-    recordKind: "Discipline",
-    entityName: "disciplines",
-    targetTable: "public.discipline",
-    dependsOn: ["Personnel", "LicensingAuthorities"],
-  },
-  DisciplineAgencyPersonnel: {
-    kind: "DisciplineAgencyPersonnel",
-    recordKind: "DisciplineAgencyPersonnel",
-    entityName: "disciplineAgencyPersonnel",
-    targetTable: "public.discipline_agency_personnel",
-    dependsOn: ["AgencyPersonnel", "Disciplines"],
   },
   CoverageHomepageWindows: {
     kind: "CoverageHomepageWindows",
@@ -771,8 +733,6 @@ export const IMPORT_ARTIFACT_KINDS = [
   "LicenseActions",
   "PersonnelEducations",
   "PersonnelPhotos",
-  "Disciplines",
-  "DisciplineAgencyPersonnel",
   "CoverageHomepageWindows",
   "CoverageHomepagePlacements",
   "CoverageLinks",
@@ -1069,6 +1029,14 @@ export const LicenseActionSpec = z
     status: nullableNonEmptyString.optional(),
     data_source_values: SourceValues.optional(),
     labels: Labels,
+    case_number: z.string().nullable().optional(),
+    document_url: z.string().nullable().optional(),
+    end_date: z.string().nullable().optional(),
+    allegation: z.string().nullable().optional(),
+    violation: z.string().nullable().optional(),
+    finding: z.string().nullable().optional(),
+    chief_action: z.string().nullable().optional(),
+    sanction: z.string().nullable().optional(),
   })
   .strict();
 
@@ -1115,43 +1083,6 @@ export const PersonnelPhotoSpec = z
 export const PersonnelPhotoCreateSpec = PersonnelPhotoSpec.safeExtend({
   id: z.string(),
 });
-
-export const DisciplineSpec = z
-  .object({
-    id: z.string().optional(),
-    action: nonEmptyString,
-    effective_date: z.string().nullable().optional(),
-    expiration_date: z.string().nullable().optional(),
-    case_number: nullableNonEmptyString.optional(),
-    allegation: nullableNonEmptyString.optional(),
-    violation: nullableNonEmptyString.optional(),
-    finding: nullableNonEmptyString.optional(),
-    chief_action: nullableNonEmptyString.optional(),
-    sanction: nullableNonEmptyString.optional(),
-    personnel_id: z.string(),
-    licensing_authority_id: z.string(),
-    document_url: z.string().nullable().optional(),
-    data_source_values: SourceValues.optional(),
-  })
-  .strict();
-
-export const DisciplineCreateSpec = DisciplineSpec.safeExtend({
-  id: z.string(),
-});
-
-export const DisciplineAgencyPersonnelSpec = z
-  .object({
-    id: z.string().optional(),
-    discipline_id: z.string(),
-    agency_personnel_id: z.string(),
-    data_source_values: SourceValues.optional(),
-  })
-  .strict();
-
-export const DisciplineAgencyPersonnelCreateSpec =
-  DisciplineAgencyPersonnelSpec.safeExtend({
-    id: z.string(),
-  });
 
 export const CoverageHomepageWindowSpec = z
   .object({

@@ -110,7 +110,6 @@ The 29 record kinds, each with a Create, Read and Update module (87 modules):
 - `CoverageHomepagePlacement`, `CoverageHomepageWindow`, `CoverageLink`,
   `CoverageLinkAgencyPersonnel`
 - `DataAnnotation`
-- `Discipline`, `DisciplineAgencyPersonnel`
 - `FederalAgency`
 - `License`, `LicenseAction`, `LicensingAuthority`
 - `LocationPath`, `LocationPathAlias`, `LocationPathGeometry`

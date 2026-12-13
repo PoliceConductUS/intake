@@ -94,18 +94,6 @@ import {
   write as writePersonnelPhotos,
 } from "./PersonnelPhotos.js";
 import {
-  Disciplines,
-  DisciplineSpec,
-  read as readDisciplines,
-  write as writeDisciplines,
-} from "./Disciplines.js";
-import {
-  DisciplineAgencyPersonnel,
-  DisciplineAgencyPersonnelSpec,
-  read as readDisciplineAgencyPersonnel,
-  write as writeDisciplineAgencyPersonnel,
-} from "./DisciplineAgencyPersonnel.js";
-import {
   CoverageHomepageWindows,
   CoverageHomepageWindowSpec,
   read as readCoverageHomepageWindows,
@@ -287,18 +275,6 @@ export const ARTIFACT_MODULES = {
     recordSpec: PersonnelPhotoSpec,
     read: readPersonnelPhotos,
     write: writePersonnelPhotos,
-  },
-  Disciplines: {
-    envelope: Disciplines,
-    recordSpec: DisciplineSpec,
-    read: readDisciplines,
-    write: writeDisciplines,
-  },
-  DisciplineAgencyPersonnel: {
-    envelope: DisciplineAgencyPersonnel,
-    recordSpec: DisciplineAgencyPersonnelSpec,
-    read: readDisciplineAgencyPersonnel,
-    write: writeDisciplineAgencyPersonnel,
   },
   CoverageHomepageWindows: {
     envelope: CoverageHomepageWindows,

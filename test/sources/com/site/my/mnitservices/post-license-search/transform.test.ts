@@ -15,7 +15,7 @@ import {
   AgencyPersonnelSpec,
   LicensingAuthoritySpec,
   LicenseSpec,
-  DisciplineSpec,
+  LicenseActionSpec,
   PersonnelEducationSpec,
   CoverageLinkSpec,
 } from "../../../../../../../src/shared/io/index.js";
@@ -320,8 +320,16 @@ describe("com/site/my/mnitservices/post-license-search document completion", () 
             kind: "pdf" as const,
             bytes: Buffer.from("pdf"),
           }),
+          // The shared document prints the earlier case, so it belongs to
+          // that order.
           extractText: async () => ({
-            pages: [{ page: 1, method: "text" as const, text: "order" }],
+            pages: [
+              {
+                page: 1,
+                method: "text" as const,
+                text: "Stipulation and consent order in case OLD",
+              },
+            ],
           }),
           analyzer: {
             model: "test",
@@ -393,8 +401,42 @@ describe("com/site/my/mnitservices/post-license-search document completion", () 
           return;
         }
         const result = await pending;
-        expect(Object.keys(recordsOf(result, "Disciplines"))).toEqual([
-          "0031|new-complaint",
+        const actions = recordsOf(result, "LicenseActions");
+        expect(Object.keys(actions)).toEqual([
+          "0031|Peace Officer|new-complaint",
+          "0031|Part Time Peace Officer|new-complaint",
+          "0031|Peace Officer|cmp-001",
+          "0031|Part Time Peace Officer|cmp-001",
+        ]);
+        for (const license of ["Peace Officer", "Part Time Peace Officer"]) {
+          expect(actions[`0031|${license}|cmp-001`]).toMatchObject({
+            metadata: { defects: [] },
+            spec: {
+              case_number: "OLD",
+              document_url: "https://example.mn/orders/PB24-1-01.pdf",
+            },
+          });
+          expect(actions[`0031|${license}|new-complaint`]).toMatchObject({
+            metadata: {
+              defects: [
+                {
+                  code: "document-belongs-to-another-order",
+                  type: "warning",
+                  field: "document_url",
+                  value: "https://example.mn/orders/PB24-1-01.pdf",
+                  source_record_id: "new-complaint",
+                },
+              ],
+            },
+            spec: {
+              case_number: "NEW",
+              document_url: null,
+              allegation: null,
+              sanction: null,
+            },
+          });
+        }
+        expect(Object.keys(recordsOf(result, "CoverageLinks"))).toEqual([
           "0031|cmp-001",
         ]);
       } finally {
@@ -443,6 +485,25 @@ describe("com/site/my/mnitservices/post-license-search document completion", () 
       ).rejects.toThrow();
     },
   );
+  it("throws when orders with different case numbers cite one document that prints neither case", async () => {
+    await expect(
+      runDocumentFixture((files) => {
+        const detail = JSON.parse(files["a2jofficer0031.detail.json"]);
+        detail.disciplinaryActions.push({
+          ...detail.disciplinaryActions[0],
+          caseNumber: "PB24-1-02",
+          complaintId: "cmp-002",
+        });
+        files["a2jofficer0031.detail.json"] = JSON.stringify(detail);
+        const name = "pb24-1-01-abcdef012345.document.json";
+        const doc = JSON.parse(files[name]);
+        doc.actions.push({ contactId: "0031", caseNumber: "PB24-1-02" });
+        files[name] = JSON.stringify(doc);
+      }),
+    ).rejects.toThrow(
+      "https://example.mn/orders/PB24-1-01.pdf is cited by cases PB24-1-01, PB24-1-02 and prints none of them",
+    );
+  });
   it("rejects a stale unavailable report when its PDF remains unfinished", async () => {
     await expect(
       runDocumentFixture((files) => {
@@ -503,7 +564,7 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
       "PersonnelEducations",
       "Licenses",
       "AgencyPersonnel",
-      "Disciplines",
+      "LicenseActions",
       "CoverageLinks",
     ]);
   });
@@ -794,11 +855,22 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
           (row) => LicenseSpec.parse(row.spec).personnel_id === "0031",
         ),
       ).toHaveLength(2);
+      const actions = recordsOf(result, "LicenseActions");
       expect(
-        recordsOf(result, "Disciplines")["0031|cmp-001"].spec,
+        Object.keys(actions).filter((key) => key.startsWith("0031|")),
+      ).toEqual([
+        "0031|Peace Officer|cmp-001",
+        "0031|Part Time Peace Officer|cmp-001",
+      ]);
+      expect(actions["0031|Peace Officer|cmp-001"].spec).toMatchObject({
+        license_id: "0031|Peace Officer",
+        case_number: "PB24-1-01",
+      });
+      expect(
+        actions["0031|Part Time Peace Officer|cmp-001"].spec,
       ).toMatchObject({
-        personnel_id: "0031",
-        licensing_authority_id: "mn-post",
+        license_id: "0031|Part Time Peace Officer",
+        case_number: "PB24-1-01",
       });
       const assignments = recordsOf(result, "AgencyPersonnel");
       expect(assignments["a2jALPHA|a2jLIC31"].spec).toEqual({
@@ -870,51 +942,66 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
     });
   });
 
-  it("emits person and issuer discipline with stable coverage links", async () => {
+  it("emits each order as a license action on every Minnesota license the person holds, with stable coverage links", async () => {
     const manifest = await runFixture();
-    const discipline = recordsOf(manifest, "Disciplines");
+    const actions = recordsOf(manifest, "LicenseActions");
     const coverage = recordsOf(manifest, "CoverageLinks");
 
-    // 0031 and 0099 have one order each; 0032's sentinel string yields nothing.
-    expect(Object.keys(discipline).sort()).toEqual([
-      "0031|cmp-001",
-      "0099|complaint99",
+    // 0031 holds two licenses and 0099 one, with one order each; 0032's
+    // sentinel string yields nothing.
+    expect(Object.keys(actions).sort()).toEqual([
+      "0031|Part Time Peace Officer|cmp-001",
+      "0031|Peace Officer|cmp-001",
+      "0099|Peace Officer|complaint99",
     ]);
     // 0031's order document was acquired and analyzed: its fields come through.
-    expect(discipline["0031|cmp-001"].spec).toEqual({
-      personnel_id: "0031",
-      licensing_authority_id: "mn-post",
-      document_url: "https://example.mn/orders/PB24-1-01.pdf",
+    const order0031 = {
       action: "SACO",
-      effective_date: "2024-03-01",
-      expiration_date: "2026-03-01",
+      action_date: "2024-03-01",
+      status: null,
+      labels: [{ text: "Adverse Action", tone: "warning" }],
       case_number: "PB24-1-01",
+      document_url: "https://example.mn/orders/PB24-1-01.pdf",
+      end_date: "2026-03-01",
       allegation: "engaging in sexual harassment",
       violation: "Minn. R. 6700.1600, subp. 1.A(4) (2023)",
       finding:
         "Smith engaged in sexual harassment as defined by Minn. Stat. § 363A.03",
       chief_action: "placed on unpaid leave for 6 days",
       sanction: "license REVOKED, stayed 6 years; SUSPENDED 25 days; CENSURED",
+    };
+    expect(actions["0031|Peace Officer|cmp-001"].spec).toEqual({
+      license_id: "0031|Peace Officer",
+      ...order0031,
     });
-    // 0099's document is unavailable: absent analysis does not clear stored fields.
-    expect(discipline["0099|complaint99"].spec).toEqual({
-      personnel_id: "0099",
-      licensing_authority_id: "mn-post",
-      document_url: "https://example.mn/orders/PB20-1-09.pdf",
+    expect(actions["0031|Part Time Peace Officer|cmp-001"].spec).toEqual({
+      license_id: "0031|Part Time Peace Officer",
+      ...order0031,
+    });
+    // 0099's document is unavailable: the analysis fields are null.
+    expect(actions["0099|Peace Officer|complaint99"].spec).toEqual({
+      license_id: "0099|Peace Officer",
       action: "SACO",
-      effective_date: "2020-06-01",
-      expiration_date: null,
+      action_date: "2020-06-01",
+      status: null,
+      labels: [{ text: "Adverse Action", tone: "warning" }],
       case_number: "PB20-1-09",
+      document_url: "https://example.mn/orders/PB20-1-09.pdf",
+      end_date: null,
     });
 
+    expect(Object.keys(coverage).sort()).toEqual([
+      "0031|cmp-001",
+      "0099|complaint99",
+    ]);
     expect(coverage["0031|cmp-001"].spec).toMatchObject({
       url: "https://example.mn/orders/PB24-1-01.pdf",
       title: "SACO PB24-1-01",
       source_name: "Minnesota POST",
       published_at: "2024-03-01",
     });
-    for (const record of Object.values(discipline)) {
-      expect(DisciplineSpec.safeParse(record.spec).success).toBe(true);
+    for (const record of Object.values(actions)) {
+      expect(LicenseActionSpec.safeParse(record.spec).success).toBe(true);
     }
     for (const record of Object.values(coverage)) {
       expect(CoverageLinkSpec.safeParse(record.spec).success).toBe(true);
@@ -985,6 +1072,10 @@ describe("com/site/my/mnitservices/post-license-search personnel details", () =>
     sponsorInstructor: null,
   };
   const action = JSON.parse(detail0031).disciplinaryActions[0];
+  // 0031's Peace Officer license, which every order below acts on.
+  const licenses = {
+    POSTLicenseList: [JSON.parse(detail0031).licenses.POSTLicenseList[0]],
+  };
   async function runDetails(
     detail: unknown,
     documents: unknown[] = [],
@@ -1059,15 +1150,23 @@ describe("com/site/my/mnitservices/post-license-search personnel details", () =>
     }
   }
 
-  it("emits discipline without a license or assignment", async () => {
-    const result = await runDetails({ disciplinaryActions: [action] });
-    expect(recordsOf(result, "Disciplines")["0031|cmp-001"].spec).toMatchObject(
-      {
-        personnel_id: "0031",
-        licensing_authority_id: "mn-post",
-        document_url: action.documentURL,
-      },
+  it("throws on an order for a person who holds no Minnesota license", async () => {
+    await expect(runDetails({ disciplinaryActions: [action] })).rejects.toThrow(
+      "order PB24-1-01: contact 0031 holds no Minnesota license",
     );
+  });
+  it("emits an order as a license action without an assignment", async () => {
+    const result = await runDetails({
+      licenses,
+      disciplinaryActions: [action],
+    });
+    expect(recordsOf(result, "AgencyPersonnel")).toEqual({});
+    expect(
+      recordsOf(result, "LicenseActions")["0031|Peace Officer|cmp-001"].spec,
+    ).toMatchObject({
+      license_id: "0031|Peace Officer",
+      document_url: action.documentURL,
+    });
   });
   it.each([
     { contactId: null },
@@ -1184,29 +1283,31 @@ describe("com/site/my/mnitservices/post-license-search personnel details", () =>
       ).rejects.toThrow(/conflict.*0031\|cmp-001|sha256|document actions/i);
     },
   );
-  it("preserves distinct official complaints that reuse the same visible case label", async () => {
+  it("emits distinct license actions for distinct official complaints that reuse the same visible case label", async () => {
     const result = await runDetails({
+      licenses,
       disciplinaryActions: [
         action,
         {
           ...action,
           complaintId: "complaint-second",
+          documentURL: "https://example.mn/orders/PB24-1-01-second.pdf",
           effectiveDate: "2014-04-24",
         },
       ],
     });
-    const rows = recordsOf(result, "Disciplines");
+    const rows = recordsOf(result, "LicenseActions");
     expect(Object.keys(rows).sort()).toEqual([
-      "0031|cmp-001",
-      "0031|complaint-second",
+      "0031|Peace Officer|cmp-001",
+      "0031|Peace Officer|complaint-second",
     ]);
-    expect(rows["0031|complaint-second"].spec).toMatchObject({
+    expect(rows["0031|Peace Officer|complaint-second"].spec).toMatchObject({
       case_number: "PB24-1-01",
-      effective_date: "2014-04-24",
+      action_date: "2014-04-24",
     });
-    expect(rows["0031|cmp-001"].spec).toMatchObject({
+    expect(rows["0031|Peace Officer|cmp-001"].spec).toMatchObject({
       case_number: "PB24-1-01",
-      effective_date: "2024-03-01",
+      action_date: "2024-03-01",
     });
     expect(Object.keys(recordsOf(result, "CoverageLinks")).sort()).toEqual([
       "0031|cmp-001",
@@ -1219,12 +1320,12 @@ describe("com/site/my/mnitservices/post-license-search personnel details", () =>
       ...action,
       documentURL: "https://example.mn/duplicate.pdf",
     };
-    const result = await runDetails({ disciplinaryActions: [action, second] }, [
-      doc,
-      { ...doc, url: second.documentURL },
-    ]);
-    expect(Object.keys(recordsOf(result, "Disciplines"))).toEqual([
-      "0031|cmp-001",
+    const result = await runDetails(
+      { licenses, disciplinaryActions: [action, second] },
+      [doc, { ...doc, url: second.documentURL }],
+    );
+    expect(Object.keys(recordsOf(result, "LicenseActions"))).toEqual([
+      "0031|Peace Officer|cmp-001",
     ]);
     expect(
       recordsOf(result, "CoverageLinks")["0031|cmp-001"].spec,
@@ -1265,14 +1366,14 @@ describe("com/site/my/mnitservices/post-license-search personnel details", () =>
       ...action,
       documentURL: "https://example.mn/unavailable.pdf",
     };
-    const result = await runDetails({ disciplinaryActions: [action, second] }, [
-      doc,
-    ]);
-    expect(recordsOf(result, "Disciplines")["0031|cmp-001"].spec).toMatchObject(
-      {
-        document_url: second.documentURL,
-      },
+    const result = await runDetails(
+      { licenses, disciplinaryActions: [action, second] },
+      [doc],
     );
+    const spec = recordsOf(result, "LicenseActions")[
+      "0031|Peace Officer|cmp-001"
+    ].spec as object;
+    expect(spec).toMatchObject({ document_url: second.documentURL });
     for (const field of [
       "allegation",
       "violation",
@@ -1280,12 +1381,7 @@ describe("com/site/my/mnitservices/post-license-search personnel details", () =>
       "chief_action",
       "sanction",
     ]) {
-      expect(
-        Object.hasOwn(
-          recordsOf(result, "Disciplines")["0031|cmp-001"].spec as object,
-          field,
-        ),
-      ).toBe(false);
+      expect(Object.hasOwn(spec, field)).toBe(false);
     }
     expect(
       recordsOf(result, "CoverageLinks")["0031|cmp-001"].spec,
@@ -1300,12 +1396,13 @@ describe("com/site/my/mnitservices/post-license-search personnel details", () =>
       chief_action: null,
       sanction: null,
     };
-    const result = await runDetails({ disciplinaryActions: [action] }, [
-      { ...doc, analysis },
-    ]);
-    expect(recordsOf(result, "Disciplines")["0031|cmp-001"].spec).toMatchObject(
-      analysis,
+    const result = await runDetails(
+      { licenses, disciplinaryActions: [action] },
+      [{ ...doc, analysis }],
     );
+    expect(
+      recordsOf(result, "LicenseActions")["0031|Peace Officer|cmp-001"].spec,
+    ).toMatchObject({ document_url: action.documentURL, ...analysis });
   });
   it("emits empty education for empty source arrays", async () => {
     expect(
@@ -1414,9 +1511,9 @@ describe("com/site/my/mnitservices/post-license-search discipline workbook perso
       [],
     );
     expect(Object.keys(recordsOf(result, "Personnel"))).toHaveLength(2);
-    expect(recordsOf(result, "Disciplines")).toEqual({});
+    expect(recordsOf(result, "LicenseActions")).toEqual({});
   });
-  it("imports a revoked person and actual discipline without any agency roster or assignment", async () => {
+  it("imports a revoked person and the order on their license without any agency roster or assignment", async () => {
     const result = await runPeople();
     expect(
       recordsOf(result, "Personnel")[officer.contactId].spec,
@@ -1425,8 +1522,14 @@ describe("com/site/my/mnitservices/post-license-search discipline workbook perso
       recordsOf(result, "Licenses")[`${officer.contactId}|Peace Officer`].spec,
     ).toMatchObject({ status: "Revoked" });
     expect(
-      recordsOf(result, "Disciplines")[`${officer.contactId}|complaint1`].spec,
-    ).toMatchObject({ personnel_id: officer.contactId });
+      recordsOf(result, "LicenseActions")[
+        `${officer.contactId}|Peace Officer|complaint1`
+      ].spec,
+    ).toMatchObject({
+      license_id: `${officer.contactId}|Peace Officer`,
+      action: "Revocation",
+      case_number: "PB-1",
+    });
     expect(recordsOf(result, "AgencyPersonnel")).toEqual({});
     expect(recordsOf(result, "Agencies")).toEqual({});
   });
@@ -1514,7 +1617,7 @@ describe("com/site/my/mnitservices/post-license-search discipline workbook perso
       runPeople([{ ...person, history: [history] }, other]),
     ).rejects.toThrow(/conflicting history assignment.*revoked-person/);
   });
-  it("retains personnel and discipline while reporting explicitly unresolved history relationships", async () => {
+  it("retains personnel and license actions while reporting explicitly unresolved history relationships", async () => {
     const result = await runPeople(
       [
         {
@@ -1536,8 +1639,8 @@ describe("com/site/my/mnitservices/post-license-search discipline workbook perso
         },
       ],
     );
-    expect(Object.keys(recordsOf(result, "Disciplines"))).toEqual([
-      "revoked-person|complaint1",
+    expect(Object.keys(recordsOf(result, "LicenseActions"))).toEqual([
+      "revoked-person|Peace Officer|complaint1",
     ]);
     expect(Object.keys(recordsOf(result, "AgencyPersonnel"))).toHaveLength(1);
     expect(
@@ -1824,9 +1927,10 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
     expect(recordsOf(manifest, "Personnel")["0032"].metadata).toEqual({
       defects: [],
     });
-    expect(recordsOf(manifest, "Disciplines")["0032|cmp-9"].metadata).toEqual({
-      defects: [],
-    });
+    expect(
+      recordsOf(manifest, "LicenseActions")["0032|Peace Officer|cmp-9"]
+        .metadata,
+    ).toEqual({ defects: [] });
   });
 
   it.each([
@@ -1957,9 +2061,9 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
     ).rejects.toThrow(message);
   });
 
-  it("reports an unavailable order document on the discipline record", async () => {
-    const discipline = recordsOf(await runFixture(), "Disciplines");
-    expect(discipline["0099|complaint99"].metadata).toEqual({
+  it("reports an unavailable order document on the license action", async () => {
+    const actions = recordsOf(await runFixture(), "LicenseActions");
+    expect(actions["0099|Peace Officer|complaint99"].metadata).toEqual({
       defects: [
         {
           code: "order-document-unavailable",
@@ -1979,7 +2083,12 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
         },
       ],
     });
-    expect(discipline["0031|cmp-001"].metadata).toEqual({ defects: [] });
+    expect(actions["0031|Peace Officer|cmp-001"].metadata).toEqual({
+      defects: [],
+    });
+    expect(actions["0031|Part Time Peace Officer|cmp-001"].metadata).toEqual({
+      defects: [],
+    });
   });
 
   it("reports skipped agencies, unresolved licenses and licenses with no listed action on the Minnesota authority", async () => {

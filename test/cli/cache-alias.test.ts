@@ -20,7 +20,7 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   await rm(workspace, { recursive: true, force: true });
 });
-const args = (kind = "Discipline", newName = "official-action") => [
+const args = (kind = "LicenseAction", newName = "official-action") => [
   "cache",
   "alias",
   "test.source",
@@ -31,7 +31,7 @@ const args = (kind = "Discipline", newName = "official-action") => [
   "verified-mapping.json#row-1",
 ];
 
-test.each(["Discipline", "CoverageLink"] as const)(
+test.each(["LicenseAction", "CoverageLink"] as const)(
   "aliases %s with the existing canonical ID, reverse name, and command evidence",
   async (kind) => {
     const ledger = createSourceNameToCanonicalIdLedger({ rootDir: workspace });
@@ -86,7 +86,7 @@ test("rejects a missing original mapping without creating the new mapping", asyn
   expect(result.stderr).toMatch(/existing.*mapping.*missing/i);
   const ledger = createSourceNameToCanonicalIdLedger({ rootDir: workspace });
   expect(
-    await ledger.read("test.source", "Discipline", "official-action"),
+    await ledger.read("test.source", "LicenseAction", "official-action"),
   ).toBeUndefined();
 });
 
@@ -94,24 +94,24 @@ test("rejects a new key belonging to a different canonical ID without changing e
   const ledger = createSourceNameToCanonicalIdLedger({ rootDir: workspace });
   await ledger.findOrCreate(
     "test.source",
-    "Discipline",
+    "LicenseAction",
     "old-case-label",
     async () => "original-id",
   );
   await ledger.findOrCreate(
     "test.source",
-    "Discipline",
+    "LicenseAction",
     "official-action",
     async () => "different-id",
   );
   const result = await runIntake(args());
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toMatch(/already maps.*different-id/);
-  expect(await ledger.read("test.source", "Discipline", "old-case-label")).toBe(
-    "original-id",
-  );
   expect(
-    await ledger.read("test.source", "Discipline", "official-action"),
+    await ledger.read("test.source", "LicenseAction", "old-case-label"),
+  ).toBe("original-id");
+  expect(
+    await ledger.read("test.source", "LicenseAction", "official-action"),
   ).toBe("different-id");
 });
 
@@ -119,12 +119,14 @@ test("replay is a no-op even after another alias became the preferred reverse na
   const ledger = createSourceNameToCanonicalIdLedger({ rootDir: workspace });
   await ledger.findOrCreate(
     "test.source",
-    "Discipline",
+    "LicenseAction",
     "old-case-label",
     async () => "existing-id",
   );
   expect((await runIntake(args())).exitCode).toBe(0);
-  expect((await runIntake(args("Discipline", "later-name"))).exitCode).toBe(0);
+  expect((await runIntake(args("LicenseAction", "later-name"))).exitCode).toBe(
+    0,
+  );
   const result = await runIntake(args());
   expect(result.exitCode).toBe(0);
   expect(JSON.parse(result.stdout!)).toMatchObject({
@@ -133,21 +135,21 @@ test("replay is a no-op even after another alias became the preferred reverse na
   });
   const fresh = createSourceNameToCanonicalIdLedger({ rootDir: workspace });
   expect(
-    await fresh.sourceIdFor("test.source", "Discipline", "existing-id"),
+    await fresh.sourceIdFor("test.source", "LicenseAction", "existing-id"),
   ).toBe("later-name");
 });
 
 test("replay with forward-only mappings fails without minting a reverse source or writing command output", async () => {
   const directory = path.join(
     resolveSourceNameToCanonicalIdPath("test.source", { rootDir: workspace }),
-    "Discipline",
+    "LicenseAction",
   );
   for (const name of ["old-case-label", "official-action"])
     await SourceNameToCanonicalId.write(
       directory,
       SourceNameToCanonicalId.new({
         metadata: { name, namespace: "test.source" },
-        spec: { kind: "Discipline", canonicalId: "existing-id" },
+        spec: { kind: "LicenseAction", canonicalId: "existing-id" },
       }),
     );
   const before = (await readdir(directory)).sort();
@@ -162,7 +164,7 @@ test("alias writes <command-name>.log in its command folder", async () => {
   const ledger = createSourceNameToCanonicalIdLedger({ rootDir: workspace });
   await ledger.findOrCreate(
     "test.source",
-    "Discipline",
+    "LicenseAction",
     "old-case-label",
     async () => "existing-id",
   );
@@ -176,13 +178,13 @@ test("alias records the error that ended it as the last record of its log", asyn
   const ledger = createSourceNameToCanonicalIdLedger({ rootDir: workspace });
   await ledger.findOrCreate(
     "test.source",
-    "Discipline",
+    "LicenseAction",
     "old-case-label",
     async () => "existing-id",
   );
   const directory = path.join(
     resolveSourceNameToCanonicalIdPath("test.source", { rootDir: workspace }),
-    "Discipline",
+    "LicenseAction",
   );
   await chmod(directory, 0o500);
   let result;

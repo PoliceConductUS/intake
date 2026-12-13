@@ -118,25 +118,25 @@ describe("existing records retain mutable fields", () => {
   );
 });
 
-describe("EntityFacade via the discipline facades", () => {
+describe("EntityFacade via the license action facade", () => {
   it.each(["allegation", "violation", "finding", "chief_action", "sanction"])(
     "preserves omitted %s while permitting explicit null",
     async (field) => {
       const current = {
-        personnel_id: "fk:Personnel:0031",
-        licensing_authority_id: "fk:LicensingAuthority:mn-post",
+        license_id: "fk:License:0031|Peace Officer",
+        labels: [],
         action: "SACO",
         [field]: "Existing analyzed narrative",
       };
       const makeFacade = () =>
-        buildFacadeForKind("Discipline", {
+        buildFacadeForKind("LicenseAction", {
           source: { ...source, commandName: "refresh" },
           ...backend({ "canon:0031|PB24-1-01": current }),
         });
       const retained = makeFacade();
       retained.merge({
-        personnel_id: "0031",
-        licensing_authority_id: "mn-post",
+        license_id: "0031|Peace Officer",
+        labels: [],
         action: "Board Order",
       });
       const retainedMutation = (await retained.toMutation()) as {
@@ -147,8 +147,8 @@ describe("EntityFacade via the discipline facades", () => {
       ).toBe(false);
       const cleared = makeFacade();
       cleared.merge({
-        personnel_id: "0031",
-        licensing_authority_id: "mn-post",
+        license_id: "0031|Peace Officer",
+        labels: [],
         action: "Board Order",
         [field]: null,
       });
@@ -168,13 +168,16 @@ describe("EntityFacade via the discipline facades", () => {
   );
 
   it("emits a create envelope with resolved id and passthrough columns", async () => {
-    const facade = buildFacadeForKind("Discipline", { source, ...backend() });
+    const facade = buildFacadeForKind("LicenseAction", {
+      source,
+      ...backend(),
+    });
     facade.merge({
-      personnel_id: "0031",
-      licensing_authority_id: "mn-post",
+      license_id: "0031|Peace Officer",
+      labels: [],
       action: "SACO",
-      effective_date: "2024-03-01",
-      expiration_date: "2026-03-01",
+      action_date: "2024-03-01",
+      end_date: "2026-03-01",
       case_number: "PB24-1-01",
     });
 
@@ -182,38 +185,38 @@ describe("EntityFacade via the discipline facades", () => {
       kind: string;
       spec: Record<string, unknown>;
     };
-    expect(mutation.kind).toBe("DisciplineCreate");
+    expect(mutation.kind).toBe("LicenseActionCreate");
     expect(mutation.spec).toMatchObject({
       id: "canon:0031|PB24-1-01",
-      personnel_id: "fk:Personnel:0031",
-      licensing_authority_id: "fk:LicensingAuthority:mn-post",
+      license_id: "fk:License:0031|Peace Officer",
+      labels: [],
       action: "SACO",
-      effective_date: "2024-03-01",
-      expiration_date: "2026-03-01",
+      action_date: "2024-03-01",
+      end_date: "2026-03-01",
       case_number: "PB24-1-01",
     });
   });
 
   it("emits an update with check/set operations against the current row", async () => {
-    const facade = buildFacadeForKind("Discipline", {
+    const facade = buildFacadeForKind("LicenseAction", {
       source: { ...source, commandName: "cmd-1" },
       ...backend({
         "canon:0031|PB24-1-01": {
-          personnel_id: "fk:Personnel:0031",
-          licensing_authority_id: "fk:LicensingAuthority:mn-post",
+          license_id: "fk:License:0031|Peace Officer",
+          labels: [],
           action: "SACO",
-          effective_date: "2020-01-01",
-          expiration_date: null,
+          action_date: "2020-01-01",
+          end_date: null,
           case_number: "PB24-1-01",
         },
       }),
     });
     facade.merge({
-      personnel_id: "0031",
-      licensing_authority_id: "mn-post",
+      license_id: "0031|Peace Officer",
+      labels: [],
       action: "SACO",
-      effective_date: "2024-03-01",
-      expiration_date: "2026-03-01",
+      action_date: "2024-03-01",
+      end_date: "2026-03-01",
       case_number: "PB24-1-01",
     });
 
@@ -221,38 +224,38 @@ describe("EntityFacade via the discipline facades", () => {
       kind: string;
       spec: Record<string, unknown>;
     };
-    expect(mutation.kind).toBe("DisciplineUpdate");
+    expect(mutation.kind).toBe("LicenseActionUpdate");
     const ops = (
       mutation.spec as { operations: { action: string; path: string }[] }
     ).operations;
     const byPath = Object.fromEntries(ops.map((o) => [o.path, o.action]));
     // unchanged column → check; changed column → set.
     expect(byPath.action).toBe("check");
-    expect(byPath.effective_date).toBe("set");
-    expect(byPath.expiration_date).toBe("set");
+    expect(byPath.action_date).toBe("set");
+    expect(byPath.end_date).toBe("set");
   });
 
   it("omits a field the source did not provide, never overwriting it", async () => {
-    const facade = buildFacadeForKind("Discipline", {
+    const facade = buildFacadeForKind("LicenseAction", {
       source: { ...source, commandName: "cmd-1" },
       ...backend({
         "canon:0031|PB24-1-01": {
-          personnel_id: "fk:Personnel:0031",
-          licensing_authority_id: "fk:LicensingAuthority:mn-post",
+          license_id: "fk:License:0031|Peace Officer",
+          labels: [],
           action: "SACO",
-          effective_date: "2024-03-01",
-          expiration_date: "2026-03-01",
+          action_date: "2024-03-01",
+          end_date: "2026-03-01",
           case_number: "PB24-1-01",
         },
       }),
     });
-    // expiration_date is absent — this source does not manage it, so it must not
+    // end_date is absent — this source does not manage it, so it must not
     // appear in the update (the existing value is left untouched).
     facade.merge({
-      personnel_id: "0031",
-      licensing_authority_id: "mn-post",
+      license_id: "0031|Peace Officer",
+      labels: [],
       action: "SACO",
-      effective_date: "2024-03-01",
+      action_date: "2024-03-01",
       case_number: "PB24-1-01",
     });
 
@@ -260,29 +263,29 @@ describe("EntityFacade via the discipline facades", () => {
       spec: { operations: { path: string }[] };
     };
     const paths = mutation.spec.operations.map((op) => op.path);
-    expect(paths).not.toContain("expiration_date");
+    expect(paths).not.toContain("end_date");
   });
 
   it("writes an explicit null so a source can clear a field", async () => {
-    const facade = buildFacadeForKind("Discipline", {
+    const facade = buildFacadeForKind("LicenseAction", {
       source: { ...source, commandName: "cmd-1" },
       ...backend({
         "canon:0031|PB24-1-01": {
-          personnel_id: "fk:Personnel:0031",
-          licensing_authority_id: "fk:LicensingAuthority:mn-post",
+          license_id: "fk:License:0031|Peace Officer",
+          labels: [],
           action: "SACO",
-          effective_date: "2024-03-01",
-          expiration_date: "2026-03-01",
+          action_date: "2024-03-01",
+          end_date: "2026-03-01",
           case_number: "PB24-1-01",
         },
       }),
     });
     facade.merge({
-      personnel_id: "0031",
-      licensing_authority_id: "mn-post",
+      license_id: "0031|Peace Officer",
+      labels: [],
       action: "SACO",
-      effective_date: "2024-03-01",
-      expiration_date: null,
+      action_date: "2024-03-01",
+      end_date: null,
       case_number: "PB24-1-01",
     });
 
@@ -290,20 +293,21 @@ describe("EntityFacade via the discipline facades", () => {
       spec: { operations: { path: string; action: string; to?: unknown }[] };
     };
     const op = mutation.spec.operations.find(
-      (candidate) => candidate.path === "expiration_date",
+      (candidate) => candidate.path === "end_date",
     );
     expect(op?.action).toBe("set");
     expect(op?.to).toBeNull();
   });
 
   it("resolves foreign keys through the backend target", async () => {
-    const facade = buildFacadeForKind("DisciplineAgencyPersonnel", {
+    const facade = buildFacadeForKind("LicenseAction", {
       source,
       ...backend(),
     });
     facade.merge({
-      discipline_id: "0031|PB24-1-01",
-      agency_personnel_id: "0031|a2jALPHA",
+      license_id: "0031|Peace Officer",
+      action: "SACO",
+      labels: [],
     });
 
     const mutation = (await facade.toMutation()) as {
@@ -311,8 +315,7 @@ describe("EntityFacade via the discipline facades", () => {
       spec: Record<string, unknown>;
     };
     expect(mutation.spec).toMatchObject({
-      discipline_id: "fk:Discipline:0031|PB24-1-01",
-      agency_personnel_id: "fk:AgencyPersonnel:0031|a2jALPHA",
+      license_id: "fk:License:0031|Peace Officer",
     });
   });
 });

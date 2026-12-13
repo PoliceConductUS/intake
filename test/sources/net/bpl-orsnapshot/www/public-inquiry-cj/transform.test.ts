@@ -1019,6 +1019,28 @@ describe("Oregon transform", () => {
       ),
     ).toHaveLength(4);
   });
+  it.each([
+    ["REVOKED", true],
+    ["Relinquish", true],
+    ["Lapsed", false],
+  ])("labels a %s certificate action as adverse: %s", async (text, adverse) => {
+    const f = await fixture();
+    const certificatePath = join(f.dir, "officer-13177-certificates-1.html");
+    await writeFile(
+      certificatePath,
+      (await readFile(certificatePath, "utf8")).replaceAll("Expired", text),
+    );
+    const actions = (
+      await f.run(new Date("2026-07-01T00:00:00Z"))
+    ).artifacts.find((artifact) => artifact.kind === "LicenseActions")!.records;
+    expect(
+      actions[`13177|Police Officer Advanced|${text}|2026-08-01`],
+    ).toMatchObject({
+      spec: {
+        labels: adverse ? [{ text: "Adverse Action", tone: "warning" }] : [],
+      },
+    });
+  });
   it("retains unrelated future certificate dates for shared defect validation", async () => {
     const f = await fixture();
     const result = await f.run(new Date("2026-07-01T00:00:00Z"));

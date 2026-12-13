@@ -37,3 +37,13 @@
 ## 8. Validation
 
 - [x] 8.1 `npx openspec validate source-set-labels`; `npm run validate` on the final heads of both repos.
+
+## 9. One design for license actions (owner approved 2026-12-13)
+
+- [x] 9.1 Owner answers the open questions in `design.md`, "One design for license actions".
+- [x] 9.2 Migration `20261214000000_license_action_order_details.sql`: order details on `license_action`; drop `discipline` and `discipline_agency_personnel`; `adverse_action_count` replaces `discipline_count` in the counts views; SQL tests. Remove the `Discipline` kinds from the generator and regenerate.
+- [x] 9.3 Minnesota: orders as `LicenseAction` with details and labels; shared document links; tests first; README.
+- [x] 9.4 TCOLE and Oregon adverse lists; tests first; READMEs.
+- [ ] 9.5 `data reset` on the local database; check label counts, the PB 21-011 link, and an empty repeat generate for all three sources.
+- [ ] 9.6 Website (PR #58): schema contract; one license history timeline with order details; authority page action list; "Adverse actions" counts; remove `PersonnelDiscipline`; e2e tests; mark the `surface-license-discipline-data` discipline tasks superseded.
+- [ ] 9.7 `npm run validate` on both heads; redeploy `pr-58`; check a Minnesota, a Texas and an Oregon officer page and the three authority pages.

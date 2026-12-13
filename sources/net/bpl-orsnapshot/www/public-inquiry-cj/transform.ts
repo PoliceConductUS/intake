@@ -10,7 +10,19 @@ import type { InputAccounting } from "../../../../../src/cli/transform/accountin
 import type { Finding } from "../../../../../src/shared/data-annotations.js";
 import { AgencySpec } from "../../../../../src/shared/io/index.js";
 import { canonicalLicenseType } from "../../../../../src/shared/license.js";
-import { waitLabels } from "../../../../../src/shared/labels.js";
+import { waitLabels, type Label } from "../../../../../src/shared/labels.js";
+
+// Adverse actions (owner, 2026-12-13): revocation, suspensions, denial and
+// relinquishment, as DPSST spells them.
+const ADVERSE_ACTION_TEXTS: ReadonlySet<string> = new Set([
+  "REVOKED",
+  "Suspended",
+  "SuspendMnt",
+  "SuspenMUR",
+  "Denied",
+  "Relinquish",
+]);
+const ADVERSE_ACTION: Label = { text: "Adverse Action", tone: "warning" };
 import {
   BASE_URL,
   nextPage,
@@ -543,7 +555,9 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
           action: c.status,
           action_date: date,
           status: c.status,
-          labels: [],
+          labels: ADVERSE_ACTION_TEXTS.has(c.status.trim())
+            ? [ADVERSE_ACTION]
+            : [],
         });
         certificateRows.emitted++;
       }

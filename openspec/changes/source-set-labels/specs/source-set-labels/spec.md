@@ -96,3 +96,35 @@ TCOLE SHALL emit `[{"text": "Adverse Action", "tone": "warning"}]` on a `License
 
 - **WHEN** a TCOLE action row has `LICENSE_ACTION` `Administrative Hold`
 - **THEN** the emitted `LicenseAction` has the "Adverse Action" warning label
+
+### Requirement: Every licensing authority action is a license action
+
+Every source, in every state, that records an action a licensing authority took on a person's license SHALL write it as a `LicenseAction` on that license. Order details (`case_number`, `document_url`, `end_date`, `allegation`, `violation`, `finding`, `chief_action`, `sanction`) SHALL be stored on the action when the source has them. No other table SHALL hold licensing authority actions.
+
+#### Scenario: Minnesota revocation order
+
+- **WHEN** Minnesota POST publishes a Revocation Order effective 2021-03-11 for an officer holding one Minnesota license
+- **THEN** a `license_action` on that license has `action` `Revocation Order`, `action_date` 2021-03-11, the order details, and the label "Adverse Action"
+
+### Requirement: Sources label adverse actions by their own action text
+
+Each source SHALL label an action "Adverse Action" exactly when its trimmed action text is in that source's adverse list (`design.md`, "Labels").
+
+#### Scenario: Texas reprimand
+
+- **WHEN** TCOLE records `1st Reprimand`
+- **THEN** the action carries `{text: "Adverse Action", tone: "warning"}`
+
+#### Scenario: Oregon lapse
+
+- **WHEN** Oregon DPSST records `Lapsed`
+- **THEN** the action carries `labels: []`
+
+### Requirement: A shared document link keeps the title and date of its own order
+
+When several Minnesota orders point at one document URL, the coverage link SHALL take its title and date from the order whose case number is printed in the document, and every other order pointing at it SHALL get no `document_url` and a `document-belongs-to-another-order` finding on the licensing authority.
+
+#### Scenario: Repeated generate
+
+- **WHEN** Minnesota is generated twice with no source change
+- **THEN** the second generate is empty

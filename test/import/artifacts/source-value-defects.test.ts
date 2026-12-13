@@ -52,7 +52,7 @@ test("preserves optional bad email and website without mutating raw input", () =
 test.each([
   ["CivilCase", "primary_source_url"],
   ["Review", "thumbnail_url"],
-  ["Discipline", "document_url"],
+  ["LicenseAction", "document_url"],
   ["CoverageLink", "url"],
   ["CoverageLink", "normalized_url"],
   ["ReviewLink", "url"],
@@ -272,7 +272,7 @@ test.each([
   ["AgencyPersonnel", "start_date"],
   ["AgencyPersonnel", "end_date"],
   ["Agency", "status_date"],
-  ["Discipline", "expiration_date"],
+  ["LicenseAction", "end_date"],
   ["CivilCase", "date_terminated"],
 ])("guards future %s.%s without a paired date", (kind, field) => {
   const raw = { [field]: "2026-10-26" };

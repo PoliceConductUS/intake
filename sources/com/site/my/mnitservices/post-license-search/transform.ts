@@ -21,6 +21,10 @@ import type { Finding } from "../../../../../../src/shared/data-annotations.js";
 import { artifactStem, EXCLUDED_AGENCY_REASON } from "./acquire/collect.js";
 import type { OrderAnalysis } from "./acquire/collect-documents.js";
 import { WORKBOOK_FILES } from "./acquire/discipline-workbooks.js";
+import type { Label } from "../../../../../../src/shared/labels.js";
+
+/** Every POST order is an adverse action on the officer's licenses (owner, 2026-12-13). */
+const ADVERSE_ACTION: Label = { text: "Adverse Action", tone: "warning" };
 
 const SOURCE = moduleSourceNamespace(import.meta.url);
 
@@ -750,12 +754,30 @@ export const transform: SourceTransform = async ({ paths }) => {
     }
   }
 
-  // Discipline: each officer's detail JSON carries a `disciplinaryActions` list
+  // Orders: each officer's detail JSON carries a `disciplinaryActions` list
   // (the string "No POST Disciplinary Actions found" when there are none). Every
   // action is a POST order — read them for all officers, since the roster's
-  // boolean flag can drift from the authoritative list.
-  const discipline: EmittedRecords = {};
+  // boolean flag can drift from the authoritative list. Each order is a
+  // LicenseAction on every Minnesota license the officer holds: a Board order
+  // acts on the person, not on one license type.
+  const licenseActions: EmittedRecords = {};
   const coverageLinks: EmittedRecords = {};
+  type Order = {
+    key: string;
+    contactId: string;
+    caseNumber: string;
+    complaintId: string;
+    documentName: string | null;
+    documentUrl: string | null;
+    effectiveDate: string | null;
+    expirationDate: string | null;
+    defects: Finding[];
+    documents: OrderEvidence[];
+    // What the order's document says. Undefined when its document is not
+    // available: the fields are then left out so stored text stays.
+    analysis: OrderAnalysis | undefined;
+  };
+  const orders = new Map<string, Order>();
 
   // What each order document says, by the URL the action links to. An action
   // whose document the site no longer serves (see acquire's skip report) has no
@@ -764,6 +786,7 @@ export const transform: SourceTransform = async ({ paths }) => {
     sha256: string;
     analysis: OrderAnalysis;
     actions: { contactId: string; caseNumber: string }[];
+    text: string;
   };
   const documentsByUrl = new Map<string, OrderEvidence[]>();
   const documentFiles = new Map<OrderEvidence, string>();
@@ -779,6 +802,7 @@ export const transform: SourceTransform = async ({ paths }) => {
       sha256: document.sha256,
       analysis: document.analysis,
       actions: document.actions,
+      text: document.text,
     };
     const documents = documentsByUrl.get(document.url) ?? [];
     documents.push(evidence);
@@ -866,23 +890,18 @@ export const transform: SourceTransform = async ({ paths }) => {
         }
       }
       for (const document of documents) usedDocuments.add(document);
-      const order = documents.at(-1)?.analysis;
-      const substantive = {
-        case_number: caseNumber,
-        action: documentName ?? "POST Disciplinary Action",
-        effective_date: effectiveDate,
-        expiration_date: expirationDate,
-      };
-      const previous = discipline[disciplineKey]?.spec as
-        typeof substantive | undefined;
+      const previous = orders.get(disciplineKey);
       if (
         previous !== undefined &&
-        !isDeepStrictEqual(substantive, {
-          case_number: previous.case_number,
-          action: previous.action,
-          effective_date: previous.effective_date,
-          expiration_date: previous.expiration_date,
-        })
+        !isDeepStrictEqual(
+          [caseNumber, documentName, effectiveDate, expirationDate],
+          [
+            previous.caseNumber,
+            previous.documentName,
+            previous.effectiveDate,
+            previous.expirationDate,
+          ],
+        )
       ) {
         throw new Error(
           `com/site/my/mnitservices/post-license-search: conflicting discipline complaint ${disciplineKey}`,
@@ -904,42 +923,115 @@ export const transform: SourceTransform = async ({ paths }) => {
         }
         evidenceByComplaint.set(disciplineKey, evidence);
       }
-      discipline[disciplineKey] = {
-        metadata: { defects },
+      orders.set(disciplineKey, {
+        key: disciplineKey,
+        contactId,
+        caseNumber,
+        complaintId,
+        documentName,
+        documentUrl,
+        effectiveDate,
+        expirationDate,
+        defects,
+        documents,
+        analysis: documents.at(-1)?.analysis,
+      });
+      accounting.actions.emitted += 1;
+    }
+  }
+
+  // A document belongs to the order whose case number it prints. When orders
+  // with different case numbers cite one URL, the others lose the link and
+  // carry a finding: the state linked them to a document about another order.
+  const collapse = (value: string) => value.replace(/\s+/g, " ").toLowerCase();
+  const ordersByUrl = new Map<string, Order[]>();
+  for (const order of orders.values()) {
+    if (order.documentUrl === null) continue;
+    const list = ordersByUrl.get(order.documentUrl) ?? [];
+    list.push(order);
+    ordersByUrl.set(order.documentUrl, list);
+  }
+  for (const [url, cited] of ordersByUrl) {
+    if (new Set(cited.map((order) => order.caseNumber)).size === 1) continue;
+    const text = collapse(cited[0].documents.map((d) => d.text).join(" "));
+    const owners = cited.filter((order) =>
+      text.includes(collapse(order.caseNumber)),
+    );
+    if (new Set(owners.map((order) => order.caseNumber)).size !== 1) {
+      throw new Error(
+        `${SOURCE}: ${url} is cited by cases ${cited.map((o) => o.caseNumber).join(", ")} and prints ${owners.length === 0 ? "none of them" : "more than one"}.`,
+      );
+    }
+    const owner = owners[0];
+    for (const order of cited) {
+      if (order.caseNumber === owner.caseNumber) continue;
+      order.defects.push({
+        code: "document-belongs-to-another-order",
+        type: "warning",
+        field: "document_url",
+        value: url,
+        message: `The state links the order for case ${order.caseNumber} to the document for case ${owner.caseNumber}, so no document is shown for this order.`,
+        evidence: [{ url }],
+        source_namespace: SOURCE,
+        source_record_id: order.complaintId,
+      });
+      order.documentUrl = null;
+      order.documents = [];
+      // The analysis described the other order's document: clear it.
+      order.analysis = {
+        allegation: null,
+        violation: null,
+        finding: null,
+        chief_action: null,
+        sanction: null,
+      };
+    }
+  }
+
+  const linkByUrl = new Map<string, Record<string, unknown>>();
+  for (const order of orders.values()) {
+    const licenseKeys = Object.keys(licenses).filter((key) =>
+      key.startsWith(`${order.contactId}|`),
+    );
+    if (licenseKeys.length === 0) {
+      throw new Error(
+        `${SOURCE} order ${order.caseNumber}: contact ${order.contactId} holds no Minnesota license.`,
+      );
+    }
+    for (const licenseKey of licenseKeys) {
+      licenseActions[`${licenseKey}|${order.complaintId}`] = {
+        metadata: { defects: order.defects },
         spec: {
-          personnel_id: contactId,
-          licensing_authority_id: "mn-post",
-          document_url: documentUrl,
-          action: documentName ?? "POST Disciplinary Action",
-          effective_date: effectiveDate,
-          expiration_date: expirationDate,
-          case_number: caseNumber,
-          ...(order === undefined
-            ? {}
-            : {
-                allegation: order.allegation,
-                violation: order.violation,
-                finding: order.finding,
-                chief_action: order.chief_action,
-                sanction: order.sanction,
-              }),
+          license_id: licenseKey,
+          action: order.documentName ?? "POST Disciplinary Action",
+          action_date: order.effectiveDate,
+          status: null,
+          labels: [ADVERSE_ACTION],
+          case_number: order.caseNumber,
+          document_url: order.documentUrl,
+          end_date: order.expirationDate,
+          ...order.analysis,
         },
       };
-      // The order document as a coverage link (when the order URL is present).
-      if (documentUrl !== null) {
-        coverageLinks[disciplineKey] = {
-          spec: {
-            url: documentUrl,
-            normalized_url: normalizeUrl(documentUrl),
-            title: [documentName, caseNumber].filter(Boolean).join(" "),
-            source_name: "Minnesota POST",
-            // published_at is nullable-non-empty: emit null, never "" (a blank
-            // effective date), or the create/update spec rejects it.
-            published_at: effectiveDate || null,
-          },
-        };
-      }
-      accounting.actions.emitted += 1;
+    }
+    // The order document as a coverage link, titled by its own order.
+    if (order.documentUrl !== null) {
+      const spec = {
+        url: order.documentUrl,
+        normalized_url: normalizeUrl(order.documentUrl),
+        title: [order.documentName, order.caseNumber].filter(Boolean).join(" "),
+        source_name: "Minnesota POST",
+        // published_at is nullable-non-empty: emit null, never "".
+        published_at: order.effectiveDate || null,
+      };
+      const existing = linkByUrl.get(order.documentUrl);
+      if (existing === undefined) {
+        linkByUrl.set(order.documentUrl, spec);
+        coverageLinks[order.key] = { spec };
+      } else if (!isDeepStrictEqual(existing, spec))
+        throw new Error(
+          `${SOURCE}: orders for case ${order.caseNumber} give ${order.documentUrl} different titles or dates.`,
+        );
     }
   }
   for (const [document, file] of documentFiles) {
@@ -1068,7 +1160,7 @@ export const transform: SourceTransform = async ({ paths }) => {
       { kind: "PersonnelEducations", records: education },
       { kind: "Licenses", records: licenses },
       { kind: "AgencyPersonnel", records: agencyPersonnel },
-      { kind: "Disciplines", records: discipline },
+      { kind: "LicenseActions", records: licenseActions },
       { kind: "CoverageLinks", records: coverageLinks },
     ],
     accounting: Object.values(accounting),

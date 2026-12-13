@@ -204,12 +204,6 @@ const DESCRIPTORS: EntityDescriptor[] = [
     table: "personnel_photo",
     createRequired: ["id"],
   },
-  { recordKind: "Discipline", table: "discipline", createRequired: ["id"] },
-  {
-    recordKind: "DisciplineAgencyPersonnel",
-    table: "discipline_agency_personnel",
-    createRequired: ["id"],
-  },
   {
     recordKind: "CoverageHomepageWindow",
     table: "coverage_homepage_windows",
@@ -499,8 +493,6 @@ const ENTITY_NAME_BY_RECORD_KIND: Record<string, string> = {
   LicenseAction: "licenseActions",
   PersonnelEducation: "personnelEducations",
   PersonnelPhoto: "personnelPhotos",
-  Discipline: "disciplines",
-  DisciplineAgencyPersonnel: "disciplineAgencyPersonnel",
   CoverageHomepageWindow: "coverageHomepageWindows",
   CoverageHomepagePlacement: "coverageHomepagePlacements",
   CoverageLink: "coverageLinks",
