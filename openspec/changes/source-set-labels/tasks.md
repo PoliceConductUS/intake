@@ -32,8 +32,8 @@
 ## 7. Website (PR #58)
 
 - [x] 7.1 Schema contract; label badges with explanation links on the personnel page; explanations on the licensing authority page. Mark `surface-license-discipline-data` task 4.3b withdrawn.
-- [ ] 7.2 Rebuild and redeploy `pr-58`; check John Wolter's page, an Oregon officer with a wait label, and the TCOLE and Oregon authority pages.
+- [x] 7.2 Rebuild and redeploy `pr-58`; check John Wolter's page, an Oregon officer with a wait label, and the TCOLE and Oregon authority pages.
 
 ## 8. Validation
 
-- [ ] 8.1 `npx openspec validate source-set-labels`; `npm run validate` on the final heads of both repos.
+- [x] 8.1 `npx openspec validate source-set-labels`; `npm run validate` on the final heads of both repos.
