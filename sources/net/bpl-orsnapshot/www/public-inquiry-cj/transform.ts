@@ -10,6 +10,7 @@ import type { InputAccounting } from "../../../../../src/cli/transform/accountin
 import type { Finding } from "../../../../../src/shared/data-annotations.js";
 import { AgencySpec } from "../../../../../src/shared/io/index.js";
 import { canonicalLicenseType } from "../../../../../src/shared/license.js";
+import { waitLabels } from "../../../../../src/shared/labels.js";
 import {
   BASE_URL,
   nextPage,
@@ -95,6 +96,79 @@ function person(name: string) {
 // an open employment takes the newest award of all. On a same-day award, the
 // certificate listed last in the certificate table wins. No award by then: null.
 type Award = { date: string; license: string };
+
+// The explanation of working before certification (source-set-labels), keyed by
+// its source name; wait labels link to it.
+const WORKING_BEFORE_CERTIFICATION = "dpsst|working-before-certification";
+
+// A certification's level is its last word. The job it certifies is the name
+// without the level; the entry certification for that job is its Basic level.
+const CERTIFICATION_LEVELS: ReadonlySet<string> = new Set([
+  "Basic",
+  "Intermediate",
+  "Advanced",
+  "Supervisory",
+  "Management",
+  "Executive",
+]);
+function basicCertification(type: string): string | null {
+  const words = type.split(" ");
+  const level = words.pop();
+  return level !== undefined &&
+    CERTIFICATION_LEVELS.has(level) &&
+    words.length > 0
+    ? `${words.join(" ")} Basic`
+    : null;
+}
+
+/**
+ * The wait label of an employment that started more than 30 days before the
+ * officer's Basic certification for the job its linked certification belongs
+ * to (ORS 181A.490, .520, .530, .560); none otherwise.
+ */
+function employmentLabels(
+  officerId: string,
+  awards: Award[],
+  linked: string | null,
+  startDate: string,
+) {
+  if (linked === null) return [];
+  const basic = basicCertification(linked.slice(officerId.length + 1));
+  if (basic === null) return [];
+  const granted = awards
+    .filter((award) => award.license === `${officerId}|${basic}`)
+    .map((award) => award.date)
+    .sort()[0];
+  return waitLabels(startDate, granted, WORKING_BEFORE_CERTIFICATION);
+}
+
+// DPSST's explanation of working before certification (source-set-labels):
+// what Oregon law allows, with the statutes. Wait labels link here.
+const explanations: EmittedRecords = {
+  [WORKING_BEFORE_CERTIFICATION]: {
+    spec: {
+      licensing_authority_id: "dpsst",
+      heading: "Officers can work before they are certified",
+      body: [
+        "In Oregon, an agency can hire an officer before the state certifies them. How long a person can work without certification:",
+        "- Police officers: 18 months",
+        "- Corrections officers: 1 year",
+        "- Parole and probation officers: 18 months",
+        "- Telecommunicators and emergency medical dispatchers: 18 months",
+        "The state can add up to one more year for good cause. A police or corrections officer must start academy training within 90 days of being hired, or within 120 days if the agency tells the state why.",
+        'An assignment marked "Started ... days before license granted" began more than 30 days before the Basic certification for that job was granted, by the dates in the department\'s records.',
+      ].join("\n\n"),
+      citations: ["181A.490", "181A.520", "181A.530", "181A.560"].map(
+        (section) => ({
+          citation: `ORS ${section}`,
+          url: "https://www.oregonlegislature.gov/bills_laws/ors/ors181A.html",
+        }),
+      ),
+      sort_order: 1,
+    },
+  },
+};
+
 function licenseAt(awards: Award[], endDate: string | null): string | null {
   let pick: Award | null = null;
   for (const award of awards)
@@ -409,7 +483,8 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
           license: `${officer.id}|${type}`,
         });
     }
-    for (const episode of episodes.assignments)
+    for (const episode of episodes.assignments) {
+      const linked = licenseAt(awards, episode.endDate);
       put(
         assignments,
         `${officer.id}|${episode.agencyId}|${episode.startDate}`,
@@ -425,9 +500,16 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
               : episode.active
                 ? "employed"
                 : "not_employed",
-          license_id: licenseAt(awards, episode.endDate),
+          license_id: linked,
+          labels: employmentLabels(
+            officer.id,
+            awards,
+            linked,
+            episode.startDate,
+          ),
         },
       );
+    }
     for (const [type, rows] of holdings) {
       const authorityKey = `dpsst|${type}`,
         holdingKey = `${officer.id}|${type}`;
@@ -461,6 +543,7 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
           action: c.status,
           action_date: date,
           status: c.status,
+          labels: [],
         });
         certificateRows.emitted++;
       }
@@ -489,6 +572,10 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
           },
         },
       },
+    },
+    {
+      kind: "LicensingAuthorityExplanations" as const,
+      records: explanations,
     },
     { kind: "AuthorityLicenses" as const, records: authorityLicenses },
     { kind: "Agencies" as const, records: agencies },

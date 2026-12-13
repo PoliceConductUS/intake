@@ -23,6 +23,9 @@ import { AgencyPersonnelUpdate } from "./AgencyPersonnelUpdate.js";
 import { LicensingAuthorityCreate } from "./LicensingAuthorityCreate.js";
 import { LicensingAuthorityRead } from "./LicensingAuthorityRead.js";
 import { LicensingAuthorityUpdate } from "./LicensingAuthorityUpdate.js";
+import { LicensingAuthorityExplanationCreate } from "./LicensingAuthorityExplanationCreate.js";
+import { LicensingAuthorityExplanationRead } from "./LicensingAuthorityExplanationRead.js";
+import { LicensingAuthorityExplanationUpdate } from "./LicensingAuthorityExplanationUpdate.js";
 import { AuthorityLicenseCreate } from "./AuthorityLicenseCreate.js";
 import { AuthorityLicenseRead } from "./AuthorityLicenseRead.js";
 import { AuthorityLicenseUpdate } from "./AuthorityLicenseUpdate.js";
@@ -118,6 +121,9 @@ export const importMutationEnvelopeTypes = {
   LicensingAuthorityCreate,
   LicensingAuthorityRead,
   LicensingAuthorityUpdate,
+  LicensingAuthorityExplanationCreate,
+  LicensingAuthorityExplanationRead,
+  LicensingAuthorityExplanationUpdate,
   AuthorityLicenseCreate,
   AuthorityLicenseRead,
   AuthorityLicenseUpdate,

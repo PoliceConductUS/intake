@@ -162,6 +162,7 @@ const DESCRIPTORS: EntityDescriptor[] = [
   {
     recordKind: "AgencyPersonnel",
     table: "agency_personnel",
+    override: { labels: "Labels" },
     createRequired: ["id"],
   },
   {
@@ -174,6 +175,14 @@ const DESCRIPTORS: EntityDescriptor[] = [
     createRequired: ["id"],
   },
   {
+    // An explanation of something counterintuitive about one licensing
+    // authority, written by the source that writes the authority record.
+    recordKind: "LicensingAuthorityExplanation",
+    table: "licensing_authority_explanation",
+    override: { citations: "Citations" },
+    createRequired: ["id"],
+  },
+  {
     recordKind: "AuthorityLicense",
     table: "authority_license",
     createRequired: ["id"],
@@ -182,6 +191,7 @@ const DESCRIPTORS: EntityDescriptor[] = [
   {
     recordKind: "LicenseAction",
     table: "license_action",
+    override: { labels: "Labels" },
     createRequired: ["id"],
   },
   {
@@ -482,6 +492,7 @@ const ENTITY_NAME_BY_RECORD_KIND: Record<string, string> = {
   Personnel: "personnel",
   AgencyPersonnel: "agencyPersonnel",
   LicensingAuthority: "licensingAuthorities",
+  LicensingAuthorityExplanation: "licensingAuthorityExplanations",
   AuthorityLicense: "authorityLicenses",
   DataAnnotation: "dataAnnotations",
   License: "licenses",
@@ -814,6 +825,7 @@ import { timestampWithTimezone } from "../timestamp-schema.js";
 import { aiComplaintSummary, complaintSummaryUnavailability } from "../ai-complaint-summary.js";
 import { SourceValues, SourceExclusions } from "../data-annotations.js";
 import { agencyAddressText, agencyZipCode } from "../agency-address-schema.js";
+import { Labels, Citations } from "../labels.js";
 
 // Fingerprint of the applied database migrations these specs were generated
 // against. The importer refuses to run when the live database's migrations

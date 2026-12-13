@@ -518,6 +518,7 @@ export const transform: SourceTransform = async ({ paths }) => {
         title: licenseType,
         license_id: licenseHoldingKey,
         reported_employment: "employed",
+        labels: [],
       };
       const previousJob = agencyPersonnel[jobKey]?.spec;
       if (previousJob !== undefined) {
@@ -628,6 +629,7 @@ export const transform: SourceTransform = async ({ paths }) => {
           end_date: employment.endDate,
           title: row.licenseType,
           license_id: null,
+          labels: [],
         };
         const previousAssignment = agencyPersonnel[key]?.spec;
         if (

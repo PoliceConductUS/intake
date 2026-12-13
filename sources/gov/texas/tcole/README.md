@@ -6,7 +6,7 @@ Source namespace `gov/texas/tcole`: reconstructs Texas agencies, officers, licen
 
 ## Interface
 
-- `intake.source.ts:source` - the `IntakeSource` for this namespace: a `description`, `transform`, and `produces` listing `LicensingAuthorities`, `AuthorityLicenses`, `Agencies`, `Personnel`, `Licenses`, `LicenseActions`, `AgencyPersonnel`, and `AgencyPhoneNumbers`.
+- `intake.source.ts:source` - the `IntakeSource` for this namespace: a `description`, `transform`, and `produces` listing `LicensingAuthorities`, `LicensingAuthorityExplanations`, `AuthorityLicenses`, `Agencies`, `Personnel`, `Licenses`, `LicenseActions`, `AgencyPersonnel`, and `AgencyPhoneNumbers`.
 - `transform.ts:transform` - a `SourceTransform` taking `{ paths, readXlsx, logger }`. It reads the `Departments`, `Services`, `Officers`, and `OfficersLicensesActions` sheets and resolves to `{ artifacts, accounting }`: one `{ kind, records }` entry per kind in `produces`, and one `InputAccounting` entry per sheet in the order `Departments`, `Officers`, `Services`, `OfficersLicensesActions`.
 
 ## Invariants
@@ -52,6 +52,10 @@ Every row a sheet holds ends in one outcome: it is emitted, it is reported as a 
   - `first_awarded` is the first non-blank `DATE_AWARDED` in row order.
   - Both are null when no row supplies a value.
 - `transform.ts:buildLicenseActions` emits one record per `OfficersLicensesActions` row whose officer was emitted and counts it as emitted. A row whose officer was left out is counted as reported and gets no finding of its own.
+- `transform.ts:buildLicenseActions` sets `labels` to `[{ text: "Adverse Action", tone: "warning" }]` when `LICENSE_ACTION` is in `ADVERSE_ACTION_TEXTS` (`Administrative Hold`), else `[]`.
+- `transform.ts:buildAgencyPersonnel` sets `labels` on every record. For a Peace Officer, Jailer or Telecommunications Operator license, an assignment whose `ST_DATE` is more than 30 days before the holding's `first_awarded` gets `Started <n> days before license granted` (tone `warning`) with `explanation_id` `tcole|working-before-license`; every other assignment gets `[]`.
+- `transform.ts:buildLicensingAuthorityExplanations` emits one record, `tcole|working-before-license`: what Texas law allows before licensing, citing Tex. Occ. Code §§ 1701.301, 1701.310, 1701.311 and 1701.405.
+- The transform logs the number of license actions and assignments that carry a label.
 - `transform.ts:nullIfBlank` treats a blank value and the literal `null` in any letter case as null.
 
 ## Side Effects

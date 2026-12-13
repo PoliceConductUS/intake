@@ -7,6 +7,7 @@ import {
 } from "../ai-complaint-summary.js";
 import { SourceValues, SourceExclusions } from "../data-annotations.js";
 import { agencyAddressText, agencyZipCode } from "../agency-address-schema.js";
+import { Labels, Citations } from "../labels.js";
 
 // Fingerprint of the applied database migrations these specs were generated
 // against. The importer refuses to run when the live database's migrations
@@ -77,9 +78,10 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261209000000",
   "20261211000000",
   "20261212000000",
+  "20261213000000",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "d1dfb17d2c2e2ac859b76ebd035f51fa53db717c2f6a53356e91c92438db1c21";
+  "e77ec7e1b2b7d3b3af3397f9cb4d4e6102a041e3ad78871806bb9f5736675d34";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations
@@ -96,6 +98,7 @@ export const RECORD_KINDS_IN_DEPENDENCY_ORDER = [
   "AuthorityLicense",
   "License",
   "AgencyPersonnel",
+  "LicensingAuthorityExplanation",
   "LicenseAction",
   "PersonnelEducation",
   "PersonnelPhoto",
@@ -145,6 +148,9 @@ export const FK_REFERENCES: Record<
   ],
   LicensingAuthority: [
     { field: "location_path_id", targetKind: "LocationPath" },
+  ],
+  LicensingAuthorityExplanation: [
+    { field: "licensing_authority_id", targetKind: "LicensingAuthority" },
   ],
   AuthorityLicense: [
     { field: "licensing_authority_id", targetKind: "LicensingAuthority" },
@@ -255,6 +261,7 @@ export const RESOLVED_PROPERTIES: Record<string, readonly string[]> = {
   Personnel: ["id", "slug"],
   AgencyPersonnel: ["id"],
   LicensingAuthority: ["id"],
+  LicensingAuthorityExplanation: ["id"],
   AuthorityLicense: ["id"],
   License: ["id"],
   LicenseAction: ["id"],
@@ -287,11 +294,12 @@ export const JSON_REQUIRED_PROPERTIES: Record<string, readonly string[]> = {
   StateFilingPeriod: [],
   Agency: ["data_source_values"],
   Personnel: ["data_source_values"],
-  AgencyPersonnel: ["data_source_values"],
+  AgencyPersonnel: ["data_source_values", "labels"],
   LicensingAuthority: ["data_source_values", "source_exclusions"],
+  LicensingAuthorityExplanation: ["citations", "data_source_values"],
   AuthorityLicense: ["data_source_values"],
   License: ["data_source_values"],
-  LicenseAction: ["data_source_values"],
+  LicenseAction: ["data_source_values", "labels"],
   PersonnelEducation: ["data_source_values"],
   PersonnelPhoto: ["data_source_values"],
   Discipline: ["data_source_values"],
@@ -321,11 +329,12 @@ export const JSON_PROPERTIES: Record<string, readonly string[]> = {
   StateFilingPeriod: [],
   Agency: ["data_source_values"],
   Personnel: ["data_source_values"],
-  AgencyPersonnel: ["data_source_values"],
+  AgencyPersonnel: ["data_source_values", "labels"],
   LicensingAuthority: ["data_source_values", "source_exclusions"],
+  LicensingAuthorityExplanation: ["citations", "data_source_values"],
   AuthorityLicense: ["data_source_values"],
   License: ["data_source_values"],
-  LicenseAction: ["data_source_values"],
+  LicenseAction: ["data_source_values", "labels"],
   PersonnelEducation: ["data_source_values"],
   PersonnelPhoto: ["data_source_values"],
   Discipline: ["data_source_values"],
@@ -361,6 +370,7 @@ export const DATE_PROPERTIES: Record<string, readonly string[]> = {
   Personnel: ["deceased_on"],
   AgencyPersonnel: ["start_date", "end_date"],
   LicensingAuthority: [],
+  LicensingAuthorityExplanation: [],
   AuthorityLicense: [],
   License: ["first_awarded"],
   LicenseAction: ["action_date"],
@@ -402,6 +412,7 @@ export const TABLE_BY_KIND: Record<string, string> = {
   Personnel: "public.personnel",
   AgencyPersonnel: "public.agency_personnel",
   LicensingAuthority: "public.licensing_authority",
+  LicensingAuthorityExplanation: "public.licensing_authority_explanation",
   AuthorityLicense: "public.authority_license",
   License: "public.license",
   LicenseAction: "public.license_action",
@@ -439,6 +450,7 @@ export type SupportedTableName =
   | "public.personnel"
   | "public.agency_personnel"
   | "public.licensing_authority"
+  | "public.licensing_authority_explanation"
   | "public.authority_license"
   | "public.license"
   | "public.license_action"
@@ -475,6 +487,7 @@ export const PRIMARY_KEY_BY_KIND: Record<string, string> = {
   Personnel: "id",
   AgencyPersonnel: "id",
   LicensingAuthority: "id",
+  LicensingAuthorityExplanation: "id",
   AuthorityLicense: "id",
   License: "id",
   LicenseAction: "id",
@@ -560,6 +573,13 @@ export const importTypeMetadata = {
     entityName: "licensingAuthorities",
     targetTable: "public.licensing_authority",
     dependsOn: ["LocationPaths"],
+  },
+  LicensingAuthorityExplanations: {
+    kind: "LicensingAuthorityExplanations",
+    recordKind: "LicensingAuthorityExplanation",
+    entityName: "licensingAuthorityExplanations",
+    targetTable: "public.licensing_authority_explanation",
+    dependsOn: ["LicensingAuthorities"],
   },
   AuthorityLicenses: {
     kind: "AuthorityLicenses",
@@ -745,6 +765,7 @@ export const IMPORT_ARTIFACT_KINDS = [
   "Personnel",
   "AgencyPersonnel",
   "LicensingAuthorities",
+  "LicensingAuthorityExplanations",
   "AuthorityLicenses",
   "Licenses",
   "LicenseActions",
@@ -969,6 +990,7 @@ export const AgencyPersonnelSpec = z
       .enum(["employed", "not_employed"])
       .nullable()
       .optional(),
+    labels: Labels,
   })
   .strict();
 
@@ -992,6 +1014,23 @@ export const LicensingAuthoritySpec = z
 export const LicensingAuthorityCreateSpec = LicensingAuthoritySpec.safeExtend({
   id: nonEmptyString,
 });
+
+export const LicensingAuthorityExplanationSpec = z
+  .object({
+    id: nonEmptyString.optional(),
+    licensing_authority_id: z.string(),
+    heading: nonEmptyString,
+    body: nonEmptyString,
+    citations: Citations,
+    sort_order: z.number().int(),
+    data_source_values: SourceValues.optional(),
+  })
+  .strict();
+
+export const LicensingAuthorityExplanationCreateSpec =
+  LicensingAuthorityExplanationSpec.safeExtend({
+    id: nonEmptyString,
+  });
 
 export const AuthorityLicenseSpec = z
   .object({
@@ -1029,6 +1068,7 @@ export const LicenseActionSpec = z
     action_date: z.string().nullable().optional(),
     status: nullableNonEmptyString.optional(),
     data_source_values: SourceValues.optional(),
+    labels: Labels,
   })
   .strict();
 

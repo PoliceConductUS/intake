@@ -588,6 +588,7 @@ describe("unrepresentable reported dates", () => {
       start_date: "2020-01-01",
       end_date: "not a date",
       title: "Officer",
+      labels: [],
     };
     facade.merge(values);
     facade.recordSourceContribution(values, []);

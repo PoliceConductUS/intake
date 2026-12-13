@@ -97,6 +97,7 @@ describe("canonical slug preservation against the current migrated PostgreSQL sc
       agency_id: agencySource,
       personnel_id: "source-person",
       start_date: "2020-01-01",
+      labels: [],
       end_date: null,
       title: "Officer",
     };

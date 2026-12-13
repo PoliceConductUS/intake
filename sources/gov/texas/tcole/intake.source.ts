@@ -6,6 +6,7 @@ export const source = {
     "Texas TCOLE — agencies, officers, licenses, and assignments reconstructed from the TCOLE public-information workbook.",
   produces: [
     "LicensingAuthorities",
+    "LicensingAuthorityExplanations",
     "AuthorityLicenses",
     "Agencies",
     "Personnel",

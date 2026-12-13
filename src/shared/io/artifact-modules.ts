@@ -55,6 +55,12 @@ import {
   write as writeLicensingAuthorities,
 } from "./LicensingAuthorities.js";
 import {
+  LicensingAuthorityExplanations,
+  LicensingAuthorityExplanationSpec,
+  read as readLicensingAuthorityExplanations,
+  write as writeLicensingAuthorityExplanations,
+} from "./LicensingAuthorityExplanations.js";
+import {
   AuthorityLicenses,
   AuthorityLicense,
   AuthorityLicenseSpec,
@@ -245,6 +251,12 @@ export const ARTIFACT_MODULES = {
     recordSpec: LicensingAuthoritySpec,
     read: readLicensingAuthorities,
     write: writeLicensingAuthorities,
+  },
+  LicensingAuthorityExplanations: {
+    envelope: LicensingAuthorityExplanations,
+    recordSpec: LicensingAuthorityExplanationSpec,
+    read: readLicensingAuthorityExplanations,
+    write: writeLicensingAuthorityExplanations,
   },
   AuthorityLicenses: {
     envelope: AuthorityLicenses,

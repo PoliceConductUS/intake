@@ -11,7 +11,10 @@ import {
   AgencyPhoneNumberSpec,
 } from "../../../../../src/shared/io/index.js";
 // AuthorityLicense is not yet re-exported from the io barrel (see report).
-import { AuthorityLicenseSpec } from "../../../../../src/shared/io/entity-specs.js";
+import {
+  AuthorityLicenseSpec,
+  LicensingAuthorityExplanationSpec,
+} from "../../../../../src/shared/io/entity-specs.js";
 
 const sheets: Record<string, Array<Record<string, string>>> = {
   Officers: [
@@ -243,6 +246,7 @@ describe("gov/texas/tcole run", () => {
     const manifest = await transform(deps);
     expect(manifest.artifacts.map((a) => a.kind)).toEqual([
       "LicensingAuthorities",
+      "LicensingAuthorityExplanations",
       "AuthorityLicenses",
       "Agencies",
       "Personnel",
@@ -357,6 +361,7 @@ describe("gov/texas/tcole run", () => {
       end_date: null,
       title: "Jailer",
       license_id: "2000001|Jailer",
+      labels: [],
     });
   });
 
@@ -381,6 +386,7 @@ describe("gov/texas/tcole run", () => {
       end_date: null,
       title: "Jailer",
       license_id: "1000033|Temporary Jailer",
+      labels: [],
     });
     const closed =
       records[
@@ -416,6 +422,7 @@ describe("gov/texas/tcole run", () => {
       end_date: null,
       title: "Unknown",
       license_id: "1000038|Peace Officer",
+      labels: [],
     });
     // the "Unknown" fallback is the column value only — never in the key
     expect(Object.keys(records)).not.toContain(
@@ -507,6 +514,7 @@ describe("gov/texas/tcole run", () => {
       action: "Granted",
       action_date: "1994-06-16",
       status: "ACTIVE",
+      labels: [],
     });
     // a disciplinary action is preserved verbatim, with its resulting status
     expect(
@@ -516,6 +524,7 @@ describe("gov/texas/tcole run", () => {
       action: "Suspended",
       action_date: "2024-10-15",
       status: "INACTIVE",
+      labels: [],
     });
     for (const record of Object.values(records)) {
       expect(LicenseActionSpec.safeParse(record.spec).success).toBe(true);
@@ -1060,5 +1069,145 @@ describe("gov/texas/tcole left-out rows", () => {
     ).rejects.toThrow(
       "gov/texas/tcole expects a single .xlsx workbook input, got 2: /in/a.xlsx, /in/b.XLSX",
     );
+  });
+});
+
+describe("gov/texas/tcole source-set labels", () => {
+  const officer = {
+    PUBLIC_GUID: "1000038",
+    FNAME: "Marc",
+    MNAME: "",
+    LNAME: "Denney",
+    SFX: "",
+  };
+  const department = sheets.Departments[1];
+  const service = (license: string, start: string) => ({
+    PUBLIC_GUID: "1000038",
+    DEPARTMENT_NUMBER: "201217",
+    APPOINTMENT: "Officer",
+    LICENSE: license,
+    ST_DATE: start,
+    END_DATE: "",
+  });
+  const action = (license: string, awarded: string, text = "Granted") => ({
+    PUBLIC_GUID: "1000038",
+    LICENSE: license,
+    DATE_AWARDED: awarded,
+    ACTION_DATE: awarded,
+    LICENSE_ACTION: text,
+    LICENSE_STATUS: "ACTIVE",
+  });
+  const run = (
+    services: Record<string, string>[],
+    actions: Record<string, string>[],
+  ) =>
+    transform({
+      ...deps,
+      readXlsx: async (_file, sheet) =>
+        ({
+          Officers: [officer],
+          Departments: [department],
+          Services: services,
+          OfficersLicensesActions: actions,
+        })[sheet ?? ""] ?? [],
+    });
+  const labelsOf = async (
+    services: Record<string, string>[],
+    actions: Record<string, string>[],
+  ) => {
+    const { records } = (await run(services, actions)).artifacts.find(
+      (a) => a.kind === "AgencyPersonnel",
+    )!;
+    return Object.values(records).map(
+      (record) => (record.spec as { labels: unknown }).labels,
+    );
+  };
+
+  it("labels Administrative Hold as an adverse action and nothing else", async () => {
+    const { records } = (
+      await run(
+        [],
+        [
+          action("Peace Officer License", "2001-05-24"),
+          {
+            ...action("Peace Officer License", "2001-05-24"),
+            ACTION_DATE: "2025-01-14",
+            LICENSE_ACTION: "Administrative Hold",
+          },
+        ],
+      )
+    ).artifacts.find((a) => a.kind === "LicenseActions")!;
+    expect(
+      records["1000038|Peace Officer|Administrative Hold|2025-01-14"].spec,
+    ).toMatchObject({
+      labels: [{ text: "Adverse Action", tone: "warning" }],
+    });
+    expect(
+      records["1000038|Peace Officer|Granted|2001-05-24"].spec,
+    ).toMatchObject({ labels: [] });
+  });
+
+  it("labels an assignment that started 31 days before the license", async () => {
+    expect(
+      await labelsOf(
+        [service("Peace Officer License", "2020-01-01")],
+        [action("Peace Officer License", "2020-02-01")],
+      ),
+    ).toEqual([
+      [
+        {
+          text: "Started 31 days before license granted",
+          tone: "warning",
+          explanation_id: "tcole|working-before-license",
+        },
+      ],
+    ]);
+  });
+
+  it("does not label an assignment that started 30 days before the license", async () => {
+    expect(
+      await labelsOf(
+        [service("Jailer License", "2020-01-01")],
+        [action("Jailer License", "2020-01-31")],
+      ),
+    ).toEqual([[]]);
+  });
+
+  it("does not label an assignment that started after the license", async () => {
+    expect(
+      await labelsOf(
+        [service("Peace Officer License", "2019-10-07")],
+        [action("Peace Officer License", "2001-05-24")],
+      ),
+    ).toEqual([[]]);
+  });
+
+  it("measures only Peace Officer, Jailer and Telecommunications Operator", async () => {
+    expect(
+      await labelsOf(
+        [service("Supervision Officer Firearms Certificate", "2020-01-01")],
+        [action("Supervision Officer Firearms Certificate", "2020-07-19")],
+      ),
+    ).toEqual([[]]);
+  });
+
+  it("emits the explanation the wait labels link to", async () => {
+    const { records } = (await run([], [])).artifacts.find(
+      (a) => a.kind === "LicensingAuthorityExplanations",
+    )!;
+    const explanation = records["tcole|working-before-license"].spec as {
+      licensing_authority_id: string;
+      citations: { citation: string; url: string }[];
+    };
+    expect(explanation.licensing_authority_id).toBe("tcole");
+    expect(explanation.citations.map((c) => c.citation)).toEqual([
+      "Tex. Occ. Code § 1701.301",
+      "Tex. Occ. Code § 1701.310",
+      "Tex. Occ. Code § 1701.311",
+      "Tex. Occ. Code § 1701.405",
+    ]);
+    expect(
+      LicensingAuthorityExplanationSpec.safeParse(explanation).success,
+    ).toBe(true);
   });
 });

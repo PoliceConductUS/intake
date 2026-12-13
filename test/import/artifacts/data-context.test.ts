@@ -1326,6 +1326,7 @@ describe("DataContext", () => {
         action: "Issued",
         action_date: "1994-06-16",
         status: "Active",
+        labels: [],
       },
     });
 
@@ -1363,6 +1364,7 @@ describe("DataContext", () => {
         action: "Issued",
         action_date: "1994-06-16",
         status: "Active",
+        labels: [],
       },
     });
 
@@ -1792,6 +1794,7 @@ describe("AgencyPersonnelFacade", () => {
         start_date: "2020-01-01",
         end_date: null,
         badge_number: "49112",
+        labels: [],
       },
     });
 
@@ -1809,6 +1812,7 @@ describe("AgencyPersonnelFacade", () => {
         start_date: "2020-01-01",
         end_date: null,
         badge_number: "49112",
+        labels: [],
       },
     });
   });
@@ -1826,6 +1830,7 @@ describe("AgencyPersonnelFacade", () => {
         license_id: null,
         title: "Peace Officer",
         start_date: "2020-01-01",
+        labels: [],
       },
     });
 
@@ -1854,6 +1859,7 @@ describe("AgencyPersonnelFacade", () => {
           start_date: "2020-01-01",
           end_date: null,
           badge_number: "49112",
+          labels: [],
         },
       ],
     });
@@ -1871,6 +1877,7 @@ describe("AgencyPersonnelFacade", () => {
         start_date: "2020-01-01",
         end_date: null,
         badge_number: "49112",
+        labels: [],
       },
     });
 

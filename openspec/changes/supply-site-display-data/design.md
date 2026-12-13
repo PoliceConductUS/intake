@@ -58,6 +58,8 @@ This follows owner answer Q19: "pending and other states only when intake actual
 
 ### D4. License action types
 
+Superseded by `source-set-labels` (owner, 2026-12-13): each source sets labels on its own license actions; there are no license action type tables. The original decision follows.
+
 Two manual-records tables:
 
 - `license_action_type`: `id`, `name` (the collapsed public label, shown as "License Action"), `category` with `check in ('discipline','commendation','other')`.

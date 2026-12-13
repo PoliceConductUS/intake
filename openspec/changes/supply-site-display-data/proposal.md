@@ -5,7 +5,7 @@ The owner decided on 2026-11-22 that the website is a generated view of the data
 ## What Changes
 
 - **New fact columns, filled by intake:** `civil_cases.status`, `agency_phone_numbers.kind`, `location_path.state_code`, `location_path.administrative_area_kind_id`. `personnel.deceased_message` becomes required for every deceased person.
-- **License action types:** two manual-records tables, `license_action_type` (the collapsed set, each with a category such as discipline, commendation or other) and `license_action_text` (every exact source action text, linked to one type). `license_action.license_action_type_id` links each action. Intake fails on an action text with no `license_action_text` row.
+- **License action types:** Superseded by `source-set-labels` (owner, 2026-12-13): each source sets labels on its own license actions; there are no license action type tables. Original text: two manual-records tables, `license_action_type` (the collapsed set, each with a category such as discipline, commendation or other) and `license_action_text` (every exact source action text, linked to one type). `license_action.license_action_type_id` links each action. Intake fails on an action text with no `license_action_text` row.
 - **Annotation message codes:** every `data_annotation` row names a `message_code`. The manual-records table `data_annotation_message` maps the code to the public message. The site joins it. This builds on `type-annotation-envelopes`.
 - **Text standardization:** intake standardizes the stored text listed in the corrections queue through manual `StandardValue` records. Each change is recorded as a correction annotation.
 - **Page views:** `site_agency_page`, `site_location_page`, `site_personnel_page`, `site_personnel_listing`, `site_federal_branch`, `site_report_page`, `site_civil_case_page`, `site_topic_page`. Which pages exist comes from `page_path` (`publish-from-selected-agencies`). Current status comes from `employment_status()`.
@@ -20,7 +20,7 @@ The owner decided on 2026-11-22 that the website is a generated view of the data
 ### New Capabilities
 
 - `site-display-facts`: Fact columns intake fills for the site: civil case status, phone kind, state code, administrative-area kind and deceased message.
-- `license-action-types`: Manual license action texts and types, the link from `license_action`, and failure on unknown text.
+- `license-action-types`: Superseded by `source-set-labels` (owner, 2026-12-13): each source sets labels on its own license actions; there are no license action type tables. Original text: Manual license action texts and types, the link from `license_action`, and failure on unknown text.
 - `annotation-message-codes`: The message code on each annotation and the codes the corrections queue needs.
 - `stored-text-standardization`: Manual standard values, their application during `data generate`, and the correction annotation for each change.
 - `site-page-selection-views`: Views that read each page from `page_path` and give the records a page lists, and views for foreign-key chains.

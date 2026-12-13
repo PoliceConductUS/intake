@@ -57,6 +57,18 @@ five years and is updated nightly.
   certificate listed last in the certificate table wins. Certificate type does
   not restrict the pick. No certificate awarded by then, or none with an award
   date: `license_id` is null.
+- Every AgencyPersonnel record has `labels`. The job of the linked certificate
+  is its type without the level (`Basic`, `Intermediate`, `Advanced`,
+  `Supervisory`, `Management`, `Executive`). An employment that started more
+  than 30 days before the officer's first `<job> Basic` award gets
+  `Started <n> days before license granted` (tone `warning`) with
+  `explanation_id` `dpsst|working-before-certification`; otherwise, or with no
+  linked certificate, no level, or no Basic award, `[]`. License actions carry
+  `labels: []`.
+- One LicensingAuthorityExplanations record,
+  `dpsst|working-before-certification`, states how long Oregon law lets a
+  person work before certification, citing ORS 181A.490, 181A.520, 181A.530
+  and 181A.560.
 - Expiration and probation dates remain in raw evidence because existing license
   fields cannot represent them. No schema fields or dates are fabricated.
 - Agency addresses and contacts remain source data; shared intake validation,
@@ -134,7 +146,7 @@ Employments with no end date are emitted with `reported_employment`.
 
 - `intake.source.ts:source` - the `IntakeSource` declaration: `description`,
   `acquire`, `transform`, and `produces` (`LicensingAuthorities`,
-  `AuthorityLicenses`, `Agencies`, `Personnel`, `AgencyPersonnel`, `Licenses`,
+  `LicensingAuthorityExplanations`, `AuthorityLicenses`, `Agencies`, `Personnel`, `AgencyPersonnel`, `Licenses`,
   `LicenseActions`, `AgencyPhoneNumbers`).
 - `acquire.ts:acquire` - `SourceAcquire`, `({ sourceDir, env, logger })`.
   Takes the prefixes from `env.OREGON_DPSST_PREFIXES` (comma-separated) or A–Z

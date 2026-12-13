@@ -666,7 +666,7 @@ there are no records or that the data is not maintained. If you do not know the
 columns, an availability entry without a file is enough. Do not use a redaction
 marker for data you do not have.
 
-**Format version: `20261212000000`.** If you use the Simplified Export Format,
+**Format version: `20261213000000`.** If you use the Simplified Export Format,
 include this number as `spec_version` in the file list described below.
 
 ## File naming and layout
@@ -697,7 +697,7 @@ which record type each file holds. It carries:
 `manifest.json`:
 
     {
-      "spec_version": "20261212000000",
+      "spec_version": "20261213000000",
       "request_id": "az-post-2026-06",
       "files": [
         { "file": "az-post-2026-06.Agency.csv", "kind": "Agency", "rows": 1234 },
@@ -810,6 +810,7 @@ One row per AgencyPersonnel.
 | `title`               | text                               | yes      | non-empty                                                   | —                                                                              |
 | `license_id`          | text                               | optional | non-empty                                                   | → **License**: your id for the linked License, present in the same export.     |
 | `reported_employment` | one of: `employed`, `not_employed` | optional | one of `employed`, `not_employed`                           | —                                                                              |
+| `labels`              | object (JSON)                      | yes      | —                                                           | —                                                                              |
 
 ### LicensingAuthority
 
@@ -823,6 +824,19 @@ One row per LicensingAuthority.
 | `name`         | text | yes      | non-empty                                                   | —                                                          |
 | `abbreviation` | text | optional | non-empty                                                   | —                                                          |
 | `website`      | text | optional | non-empty                                                   | —                                                          |
+
+### LicensingAuthorityExplanation
+
+One row per LicensingAuthorityExplanation.
+
+| Field                    | Type          | Required | Constraints                                                 | Relationship / notes                                                                             |
+| ------------------------ | ------------- | -------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `id`                     | text          | yes      | unique within your export; stable across exports; non-empty | A stable id you assign to this record and reuse next time.                                       |
+| `licensing_authority_id` | text          | yes      | —                                                           | → **LicensingAuthority**: your id for the linked LicensingAuthority, present in the same export. |
+| `heading`                | text          | yes      | non-empty                                                   | —                                                                                                |
+| `body`                   | text          | yes      | non-empty                                                   | —                                                                                                |
+| `citations`              | object (JSON) | yes      | —                                                           | —                                                                                                |
+| `sort_order`             | integer       | yes      | —                                                           | —                                                                                                |
 
 ### AuthorityLicense
 
@@ -861,6 +875,7 @@ One row per LicenseAction.
 | `action`      | text                | yes      | non-empty                                                   | —                                                                          |
 | `action_date` | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                          |
 | `status`      | text                | optional | non-empty                                                   | —                                                                          |
+| `labels`      | object (JSON)       | yes      | —                                                           | —                                                                          |
 
 ### PersonnelEducation
 

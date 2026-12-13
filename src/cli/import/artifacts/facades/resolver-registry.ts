@@ -31,6 +31,7 @@ import {
   facadeLedgerForeignKeyResolver,
   facadeStateLocationPathResolver,
   facadeStatePathResolver,
+  facadeLabelsResolver,
   textWhitespaceResolver,
   agencyNameResolver,
   titleCaseResolver,
@@ -414,6 +415,12 @@ const REGISTRY: Record<string, KindConfig> = {
         "license_id",
         "License",
       ) as AnyResolver,
+      labels: facadeLabelsResolver<Row>("AgencyPersonnel") as AnyResolver,
+    },
+  },
+  LicenseAction: {
+    overrides: {
+      labels: facadeLabelsResolver<Row>("LicenseAction") as AnyResolver,
     },
   },
   AuthorityLicense: {

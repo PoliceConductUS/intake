@@ -1,3 +1,4 @@
+import { LicensingAuthorityExplanationSpec } from "../../../../../../src/shared/io/entity-specs.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -388,6 +389,7 @@ describe("Oregon transform", () => {
         title: "Police Off",
         reported_employment: null,
         license_id: "13177|Police Officer Supervisory",
+        labels: [],
       },
     });
     expect(accounting(result, "employment pages")).toEqual({
@@ -460,6 +462,7 @@ describe("Oregon transform", () => {
         title: "Sergeant",
         reported_employment: "not_employed",
         license_id: "13177|Police Officer Supervisory",
+        labels: [],
       },
     });
     expect(accounting(result, "employment pages")).toMatchObject({
@@ -739,6 +742,7 @@ describe("Oregon transform", () => {
           action: "Expired",
           action_date: "2026-08-01",
           status: "Expired",
+          labels: [],
         },
       });
       expect(result.artifacts.some((a) => a.kind === "DataAnnotations")).toBe(
@@ -1218,5 +1222,55 @@ describe("Oregon transform", () => {
     const f = await fixture();
     await rm(join(f.dir, "agency.html"));
     await expect(f.run()).rejects.toThrow(/ENOENT/);
+  });
+  it("labels an employment that started more than 30 days before the Basic certification of its job", async () => {
+    const result = await (await fixture()).run();
+    const assignments = result.artifacts.find(
+      (a) => a.kind === "AgencyPersonnel",
+    )!.records;
+    // Linked to Police Officer Supervisory; Police Officer Basic was first
+    // awarded 1981-08-24.
+    expect(assignments["13177|ASH|1980-06-03"].spec).toMatchObject({
+      labels: [
+        {
+          text: "Started 447 days before license granted",
+          tone: "warning",
+          explanation_id: "dpsst|working-before-certification",
+        },
+      ],
+    });
+  });
+  it("does not label an employment when the officer holds no Basic certification of its job", async () => {
+    const f = await fixture();
+    const path = join(f.dir, "officer-13177-certificates-1.html");
+    const c = await readFile(path, "utf8");
+    const basic = [...c.matchAll(/<tr class="row(?:Alt)?">[\s\S]*?<\/tr>/g)]
+      .map((m) => m[0])
+      .find((row) => row.includes("Basic"))!;
+    await writeFile(path, c.replace(basic, ""));
+    const assignments = (await f.run()).artifacts.find(
+      (a) => a.kind === "AgencyPersonnel",
+    )!.records;
+    for (const record of Object.values(assignments))
+      expect(record.spec).toMatchObject({ labels: [] });
+  });
+  it("emits the explanation the wait labels link to", async () => {
+    const result = await (await fixture()).run();
+    const explanation = result.artifacts.find(
+      (a) => a.kind === "LicensingAuthorityExplanations",
+    )!.records["dpsst|working-before-certification"].spec as {
+      licensing_authority_id: string;
+      citations: { citation: string; url: string }[];
+    };
+    expect(explanation.licensing_authority_id).toBe("dpsst");
+    expect(explanation.citations.map((c) => c.citation)).toEqual([
+      "ORS 181A.490",
+      "ORS 181A.520",
+      "ORS 181A.530",
+      "ORS 181A.560",
+    ]);
+    expect(
+      LicensingAuthorityExplanationSpec.safeParse(explanation).success,
+    ).toBe(true);
   });
 });

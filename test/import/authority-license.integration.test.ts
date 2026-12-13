@@ -75,6 +75,7 @@ describe("authority_license + license import (real Postgres)", () => {
                       agency_id: "agency",
                       personnel_id: "p1",
                       start_date: "2020-01-01",
+                      labels: [],
                       end_date: null,
                       title: "Officer",
                     },

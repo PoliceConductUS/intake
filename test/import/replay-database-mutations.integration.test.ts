@@ -531,6 +531,7 @@ describe("replay against a real Postgres", () => {
                       personnel_id: "personnel-source-id",
                       badge_number: "49112",
                       start_date: "2020-01-01",
+                      labels: [],
                       end_date: null,
                       title: "Peace Officer",
                     },

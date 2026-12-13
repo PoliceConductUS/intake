@@ -746,6 +746,7 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
       title: "Peace Officer",
       license_id: "0031|Peace Officer",
       reported_employment: "employed",
+      labels: [],
     });
     for (const record of Object.values(assignments)) {
       expect(record.spec).toMatchObject({
@@ -808,6 +809,7 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
         title: "Peace Officer",
         license_id: "0031|Peace Officer",
         reported_employment: "employed",
+        labels: [],
       });
       expect(assignments["a2jALPHA|a2jPT31"].spec).toEqual({
         agency_id: "a2jALPHA",
@@ -817,6 +819,7 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
         title: "Part Time Peace Officer",
         license_id: "0031|Part Time Peace Officer",
         reported_employment: "employed",
+        labels: [],
       });
     } finally {
       await rm(dir, { recursive: true, force: true });

@@ -1,5 +1,6 @@
 import type { Finding } from "../../../shared/data-annotations.js";
 import { normalizeTextWhitespace } from "../../../shared/text.js";
+import { Labels, type Label } from "../../../shared/labels.js";
 import {
   expandAgencyAbbreviations,
   lowerCaseEmail,
@@ -561,6 +562,48 @@ export function referenceResolver<
       );
     },
     options.optional ? { defaultValue: undefined as T } : {},
+  );
+}
+
+/**
+ * A record's labels (source-set-labels): each label's explanation_id is the
+ * explanation's source name, resolved through the standard chain to the
+ * canonical LicensingAuthorityExplanation id. Resolve-or-fail; never mints.
+ * text and tone pass through; omission is preserved for a partial update.
+ */
+export function facadeLabelsResolver<Row>(
+  entityKind: string,
+): Resolver<Label[] | undefined, ResolverContext<Row, ReferenceBackend>> {
+  return new Resolver(
+    async (context) => {
+      const raw = context.facade.raw("labels" as keyof Row);
+      if (raw === undefined) return undefined;
+      const labels = Labels.parse(raw);
+      const resolved: Label[] = [];
+      for (const label of labels) {
+        if (label.explanation_id === undefined) {
+          resolved.push(label);
+          continue;
+        }
+        try {
+          resolved.push({
+            ...label,
+            explanation_id: await resolveReference(
+              "LicensingAuthorityExplanation",
+              label.explanation_id,
+              context,
+            ),
+          });
+        } catch {
+          const { source } = context;
+          throw new Error(
+            `${entityKind} ${source.namespace}/${source.name} has a label linked to LicensingAuthorityExplanation ${JSON.stringify(label.explanation_id)}, which does not exist in namespace ${source.namespace}.`,
+          );
+        }
+      }
+      return resolved;
+    },
+    { defaultValue: undefined },
   );
 }
 
