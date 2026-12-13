@@ -4,68 +4,52 @@
 
 Migration `20261213000000_source_set_labels.sql`:
 
-- `public.labels_valid(value jsonb) returns boolean`, immutable: true when `value` is a JSON array whose every element is an object with exactly the keys `text` and `tone`, `text` a string that is not blank after trimming, and `tone` the string `warning`.
-- `alter table public.license_action add column labels jsonb not null default '[]'::jsonb check (public.labels_valid(labels))`.
-- `alter table public.agency_personnel add column labels jsonb not null default '[]'::jsonb check (public.labels_valid(labels))`.
+- Table `public.licensing_authority_explanation`: `id text primary key`, `licensing_authority_id text not null references public.licensing_authority (id)`, `heading text not null`, `body text not null` (markdown), `citations jsonb not null` (non-empty array of `{citation, url}`, each a non-blank string, `url` starting with `https://`), `sort_order integer not null`, `data_source_values jsonb not null`; unique `(licensing_authority_id, sort_order)`.
+- `public.labels_valid(value jsonb) returns boolean`, immutable: a JSON array of objects with keys `text` (non-blank string) and `tone` (`warning`), and optionally `explanation_id` (non-blank string), and no other keys.
+- `labels jsonb not null default '[]' check (public.labels_valid(labels))` on `license_action` and `agency_personnel`.
+- `agency_personnel.days_to_license integer` (nullable).
+- `site_licensing_authority_page` recreated with `explanations jsonb`: the authority's explanations as `{id, heading, body, citations}` in `sort_order`.
+- Materialized view `site_agency_license_wait`, one row per agency page and entry license name (`authority_license.name` of the assignment's license, or the Basic name for Oregon, as the source recorded through `days_to_license`): `assignment_count`, `licensed_at_start_count` (`days_to_license <= 0`), and `min_days`, `q1_days`, `median_days`, `q3_days`, `max_days` (`percentile_cont`, rounded) over `days_to_license > 0`. Only assignments with a non-null `days_to_license` count. A view check fails the refresh when any label `explanation_id` names no `licensing_authority_explanation` row.
 
-`warning` is the only tone because it is the only one asked for. A new tone is a migration that widens `labels_valid`.
+`LicensingAuthorityExplanation` is a new record kind added like `StateFilingPeriod` (`7903ef3`): an entry in `scripts/lib/entity-spec-generator.ts`, generated I/O modules, a resolver registry entry (canonical ID minted from the source name, `licensing_authority_id` resolved by reference), and its place in `data reset` after `LicensingAuthorities`.
 
-Regenerate `src/shared/io/entity-specs.ts` and `docs/data-request-format.md` (`npm run generate:envelope-types`, `npm run generate:data-request-doc`, then prettier). The `labels` field is written like any other field: the entity facade writes it when the source supplies it, and `data_source_values.labels` credits that source. One source writes each license action and assignment, so the credit does not change between sources.
+## Labels and explanation links
 
-## Setting and removing
+A source writes `explanation_id` as the explanation's source name. The `labels` override resolver in `resolver-registry.ts` resolves each source name through the source's namespace to the canonical `LicensingAuthorityExplanation` ID, resolve-or-fail, as other references resolve. The label's `text` and `tone` pass through unchanged. Label order is the order the source emits.
 
-A source emits `labels` on every `LicenseAction` and `AgencyPersonnel` record it writes: the labels it sets, or `[]`. Removing a label is emitting the record without it. There is no separate remove step and no central list of labels.
+A source emits `labels` on every `LicenseAction` and `AgencyPersonnel` record it writes. Removing a label is emitting the record without it.
 
-Label order is the order the source emits. Each transform emits labels in a fixed order so a repeated generate gives an empty diff.
+## Days to license
 
-## TCOLE rules
+- **TCOLE:** for a Services row whose canonical license type is `Peace Officer`, `Jailer` or `Telecommunications Operator`, `days_to_license` is the person's first `DATE_AWARDED` for that license minus `ST_DATE`, in whole days. Other license types: null. The first-award dates come from one map shared with `License.first_awarded`.
+- **Oregon:** the job type is the linked certification name without its last word when that word is `Basic`, `Intermediate`, `Advanced`, `Supervisory`, `Management` or `Executive`; `days_to_license` is the first award of `<job type> Basic` minus the episode's `start_date`. Null when the person holds no Basic certification of that type.
+- Above 30 days, the source adds `{text: "Started <n> days before license granted", tone: "warning", explanation_id}`, `<n>` in `en-US` digit grouping, pointing to the source's own explanation of working before licensing.
 
-In `sources/gov/texas/tcole/transform.ts`:
+## TCOLE action labels
 
-- `buildLicenseActions`: `labels` is `[{ text: "Adverse Action", tone: "warning" }]` when the trimmed `LICENSE_ACTION` text equals `Administrative Hold`, else `[]`. The texts that get "Adverse Action" are a named constant, `ADVERSE_ACTION_TEXTS`, holding only `Administrative Hold`; the owner adds texts to it.
-- `buildAgencyPersonnel`: for a Services row whose canonical license type (`canonicalLicenseType`) is `Peace Officer`, `Jailer` or `Telecommunications Operator`, compare `ST_DATE` with that person's first `DATE_AWARDED` for the same license, the value `buildLicenses` already stores as `first_awarded`. When the award is more than 30 days after the start, `labels` is `[{ text: "Started <n> days before license granted", tone: "warning" }]`, where `<n>` is the whole number of days, written with `en-US` digit grouping (for example `1,204`). Otherwise, or when either date is missing, `labels` is `[]`.
+`buildLicenseActions` sets `[{text: "Adverse Action", tone: "warning"}]` when the trimmed action text is in `ADVERSE_ACTION_TEXTS` (`Administrative Hold`), else `[]`. The transform logs the count of labeled actions and assignments.
 
-The first-award dates move into one map built before both functions, so the assignment rule and `License.first_awarded` read the same value.
+## Explanations
 
-## Oregon rule
+The source that writes the licensing authority record emits `LicensingAuthorityExplanations` alongside `LicensingAuthorities`. Each explanation covers something counterintuitive, not every rule. The first are:
 
-In `sources/net/bpl-orsnapshot/www/public-inquiry-cj/transform.ts`, an assignment links to the certification held at its end (`licenseAt(awards, episode.endDate)`), often a higher level such as `Police Officer Advanced`. The rule compares with the entry certification of the same job type:
+- TCOLE: jailers and telecommunicators may work before they are licensed, within the period the Texas Occupations Code allows (§ 1701.310, § 1701.405); peace officers must be licensed before appointment (§ 1701.301), which is why a long gap on a peace officer assignment stands out.
+- Oregon DPSST: officers may be employed before certification, within the period ORS 181A.490 allows.
 
-- The job type is the linked certification name without its last word when that word is a level: `Basic`, `Intermediate`, `Advanced`, `Supervisory`, `Management` or `Executive`.
-- The entry certification is `<job type> Basic`. The rule uses the person's first award of it.
-- When that award is more than 30 days after the episode's `start_date`, `labels` is the same "Started <n> days before license granted" label; otherwise, or when the person holds no Basic certification of that type, `[]`.
-
-## Minnesota
-
-`sources/com/site/my/mnitservices/post-license-search/transform.ts` emits `labels: []` on its `AgencyPersonnel` and `LicenseAction` records.
-
-## Licensing authority rules and count
-
-Same migration:
-
-- `public.authority_rules_valid(value jsonb) returns boolean`, immutable: a JSON array whose elements are objects with exactly the keys `text`, `citation` and `url`, each a string that is not blank after trimming, `url` starting with `https://`.
-- `alter table public.licensing_authority add column rules jsonb not null default '[]'::jsonb check (public.authority_rules_valid(rules))`.
-- `site_licensing_authority_page` is recreated with `rules` and `labeled_assignment_count`: the number of `agency_personnel` rows whose `labels` is not `[]` and whose `license_id` reaches the authority through `license` and `authority_license`. Only the "Started <n> days" rule labels assignments today; a second assignment label would need its own count.
-
-The source that writes the authority record sets `rules` in its `LicensingAuthorities` artifact, in a fixed order:
-
-- TCOLE: a peace officer must hold a license before appointment (Tex. Occ. Code § 1701.301); a county jailer may be appointed before licensing and must be licensed within the time the statute sets (Tex. Occ. Code § 1701.310); a telecommunicator likewise (Tex. Occ. Code § 1701.405).
-- Oregon: a police, corrections, parole and probation officer or telecommunicator may be employed before certification and must be certified within the time the statute sets (ORS 181A.490 and the DPSST rules it names).
-
-Each `text` states the rule in plain words at an 8th-grade reading level, including the time limit, and each `url` points to the official statute page (`statutes.capitol.texas.gov` for Texas, `oregonlegislature.gov` for Oregon). Before the text is written, the implementer reads each statute and states the limit exactly as the statute does; the sketches above are not the final text.
+Before writing the text, the implementer reads each statute and states the limits exactly as the statute does; the sketches above are not the final text. Bodies use plain words at an 8th-grade reading level and make no claim about legality, danger or any person.
 
 ## Wording
 
-"Adverse Action" is the owner's text. "Started <n> days before license granted" states two stored dates and nothing else: it makes no claim about legality, duty status or danger (Data Interpretation Standards).
+"Adverse Action" is the owner's text. "Started <n> days before license granted" states two stored dates and nothing else.
 
 ## Website
 
-A separate change in `policeconduct.org`:
+In PR #58:
 
-- `scripts/validate-schema-contract.mjs` requires both columns, not null.
-- `src/lib/data/licensing.ts` reads `license_action.labels` into each timeline entry. `src/components/LicenseTimeline.astro` renders each label's `text` as a badge, with class `label--<tone>`.
-- The assignment loaders for personnel and agency roster pages read `agency_personnel.labels`; the assignment rows render the badges the same way.
-- `label--warning` uses the shared warning color token from `DESIGN.md`. No inline CSS.
+- `scripts/validate-schema-contract.mjs` requires the new columns, table and views.
+- `LicenseTimeline.astro` and the assignment rows on personnel and agency roster pages render each label's `text` as a badge with class `label--<tone>`; a label with an `explanation_id` links to `#explanation-<id>` on its authority's page.
+- The licensing authority page renders each explanation with id `explanation-<id>`, its heading, the markdown body and the citations as links.
+- Agency statistics draw a box plot per entry license from `site_agency_license_wait`, with the counts beside it, as inline SVG with external CSS. No values are computed in the site.
 
 ## Withdrawn
 
@@ -73,5 +57,5 @@ A separate change in `policeconduct.org`:
 
 ## Risks
 
-- About 7,600 TCOLE peace officer labels fall on assignments that started before 2010. The data cannot show whether those dates are accurate; the label states them as recorded.
-- A source text change (for example TCOLE renaming "Administrative Hold") drops the label silently. The TCOLE transform logs the count of labeled actions so a drop to zero shows in the run log.
+- About 7,600 TCOLE peace officer labels fall on assignments that started before 2010. The label states the dates as recorded.
+- A source text change (for example TCOLE renaming "Administrative Hold") drops the label silently; the logged count shows it.

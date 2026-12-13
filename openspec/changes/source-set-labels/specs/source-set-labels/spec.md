@@ -2,7 +2,7 @@
 
 ### Requirement: License actions and assignments store source-set labels
 
-`public.license_action` and `public.agency_personnel` SHALL each have a column `labels jsonb not null default '[]'`. Every value SHALL satisfy `public.labels_valid(labels)`: a JSON array whose elements are objects with exactly the keys `text` and `tone`, where `text` is a string that is not blank after trimming and `tone` is `warning`.
+`public.license_action` and `public.agency_personnel` SHALL each have a column `labels jsonb not null default '[]'` satisfying `public.labels_valid(labels)`: a JSON array of objects with a non-blank string `text`, `tone` equal to `warning`, an optional non-blank string `explanation_id`, and no other keys.
 
 #### Scenario: Valid labels
 
@@ -11,12 +11,12 @@
 
 #### Scenario: Invalid labels
 
-- **WHEN** a row is written with `labels` holding an element with a blank `text`, a `tone` other than `warning`, a missing key or an extra key
+- **WHEN** a row is written with a label whose `text` is blank, whose `tone` is not `warning`, or that has an unknown key
 - **THEN** the database rejects the write
 
 ### Requirement: A source sets and removes its own labels
 
-Every source that writes `LicenseAction` or `AgencyPersonnel` records SHALL emit `labels` on every such record: the labels the source sets, in a fixed order, or `[]`. A label SHALL be removed only by the source emitting the record without it. No table or list outside the source SHALL decide labels.
+Every source that writes `LicenseAction` or `AgencyPersonnel` records SHALL emit `labels` on every such record: the labels it sets, in a fixed order, or `[]`. A label SHALL be removed only by the source emitting the record without it.
 
 #### Scenario: Label removed by the source
 
@@ -26,83 +26,91 @@ Every source that writes `LicenseAction` or `AgencyPersonnel` records SHALL emit
 #### Scenario: Repeated generate
 
 - **WHEN** a source's transform runs twice on the same acquired files
-- **THEN** the second `data generate` gives an empty diff for `labels`
+- **THEN** the second `data generate` gives an empty diff
 
-### Requirement: TCOLE labels Administrative Hold as an adverse action
+### Requirement: A label links to an explanation by source name
 
-The TCOLE source SHALL emit `[{"text": "Adverse Action", "tone": "warning"}]` on a `LicenseAction` whose trimmed action text is in `ADVERSE_ACTION_TEXTS`, which holds `Administrative Hold`, and `[]` on every other `LicenseAction`.
+A label's `explanation_id` SHALL be written by the source as the explanation's source name and resolved to the canonical `LicensingAuthorityExplanation` ID before the database write. An unresolvable name SHALL fail the import.
 
-#### Scenario: Administrative Hold
+#### Scenario: Unknown explanation
 
-- **WHEN** a TCOLE license action row has `LICENSE_ACTION` `Administrative Hold`
-- **THEN** the emitted `LicenseAction` has the "Adverse Action" warning label
+- **WHEN** a source emits a label whose `explanation_id` names no explanation in its namespace
+- **THEN** the import fails naming the record and the source name
 
-#### Scenario: Other action
+### Requirement: Licensing authorities carry explanations written by their source
 
-- **WHEN** a TCOLE license action row has `LICENSE_ACTION` `Granted`
-- **THEN** the emitted `LicenseAction` has `labels: []`
+`public.licensing_authority_explanation` SHALL hold explanations, each with a licensing authority, heading, markdown body, a non-empty list of `{citation, url}` citations and a sort order unique within the authority. The source that writes a licensing authority record SHALL write its explanations. `site_licensing_authority_page` SHALL carry the authority's explanations in sort order.
 
-### Requirement: TCOLE labels assignments that started long before the license
+#### Scenario: TCOLE explanation
 
-For a TCOLE assignment whose canonical license type is `Peace Officer`, `Jailer` or `Telecommunications Operator`, the source SHALL emit `[{"text": "Started <n> days before license granted", "tone": "warning"}]` when the person's first `DATE_AWARDED` for that license is more than 30 days after the assignment's `ST_DATE`, with `<n>` the whole number of days in `en-US` digit grouping. Otherwise the assignment SHALL have `labels: []`.
+- **WHEN** the TCOLE source runs
+- **THEN** the TCOLE licensing authority has an explanation of working before licensing whose citations link to the Texas Occupations Code sections it cites
+
+### Requirement: Assignments record the days from start to license
+
+`public.agency_personnel` SHALL have a nullable integer `days_to_license`: the entry license grant date minus the assignment start date, in whole days, set by the source. It SHALL be null when the source cannot determine it.
+
+#### Scenario: License granted after the start
+
+- **WHEN** a Peace Officer assignment starts 2020-01-01 and the license was first awarded 2020-02-01
+- **THEN** `days_to_license` is 31
+
+#### Scenario: License granted before the start
+
+- **WHEN** a license was first awarded 2001-05-24 and the assignment starts 2019-10-07
+- **THEN** `days_to_license` is negative and the assignment has no wait label
+
+### Requirement: Long waits carry a label
+
+A TCOLE or Oregon assignment whose `days_to_license` is above 30 SHALL carry `{"text": "Started <n> days before license granted", "tone": "warning", "explanation_id": ...}`, with `<n>` in `en-US` digit grouping, linked to the source's explanation of working before licensing. At 30 or below, or when null, it SHALL carry no such label.
 
 #### Scenario: 31 days
 
-- **WHEN** a Peace Officer assignment starts 2020-01-01 and the license was first awarded 2020-02-01
+- **WHEN** `days_to_license` is 31
 - **THEN** the assignment has the label "Started 31 days before license granted"
 
 #### Scenario: 30 days
 
-- **WHEN** a Peace Officer assignment starts 2020-01-01 and the license was first awarded 2020-01-31
+- **WHEN** `days_to_license` is 30
 - **THEN** the assignment has `labels: []`
 
-#### Scenario: License before the assignment
+### Requirement: TCOLE measures against the same license
 
-- **WHEN** a license was first awarded 2001-05-24 and the assignment starts 2019-10-07
-- **THEN** the assignment has `labels: []`
+TCOLE SHALL set `days_to_license` for assignments whose canonical license type is `Peace Officer`, `Jailer` or `Telecommunications Operator`, against the person's first `DATE_AWARDED` of that license, and SHALL leave it null for other license types.
 
 #### Scenario: Other license type
 
-- **WHEN** a Supervision Officer Firearms Certificate assignment starts 200 days before the certificate's first award
-- **THEN** the assignment has `labels: []`
+- **WHEN** an assignment's license is a Supervision Officer Firearms Certificate
+- **THEN** `days_to_license` is null
 
-### Requirement: Licensing authorities store hiring rules set by their source
+### Requirement: Oregon measures against the Basic certification of the job type
 
-`public.licensing_authority` SHALL have a column `rules jsonb not null default '[]'` whose value satisfies `public.authority_rules_valid(rules)`: a JSON array of objects with exactly the keys `text`, `citation` and `url`, each a non-blank string, `url` starting with `https://`. The source that writes the authority record SHALL set `rules`.
-
-#### Scenario: TCOLE rules
-
-- **WHEN** the TCOLE source runs
-- **THEN** the TCOLE authority record has a rule for each of Tex. Occ. Code § 1701.301, § 1701.310 and § 1701.405, each linking to its page on `statutes.capitol.texas.gov`
-
-### Requirement: The licensing authority page counts labeled assignments
-
-`site_licensing_authority_page` SHALL carry `rules` and `labeled_assignment_count`: the number of `agency_personnel` rows with non-empty `labels` whose license belongs to the authority.
-
-#### Scenario: Labeled assignment count
-
-- **WHEN** an authority has 3 assignments with a label and 5 without
-- **THEN** its `site_licensing_authority_page` row has `labeled_assignment_count` 3
-
-### Requirement: Oregon job type of an assignment
-
-The job type of an Oregon DPSST assignment SHALL be its linked certification name without the last word when that word is `Basic`, `Intermediate`, `Advanced`, `Supervisory`, `Management` or `Executive`.
-
-#### Scenario: Job type
-
-- **WHEN** an assignment links to `Corrections Officer Supervisory`
-- **THEN** its job type is `Corrections Officer`
-
-### Requirement: Oregon labels assignments that started long before Basic certification
-
-The Oregon source SHALL emit the "Started <n> days before license granted" warning label on an assignment when the person's first award of `<job type> Basic` is more than 30 days after the assignment's `start_date`, and `labels: []` otherwise, including when the person holds no Basic certification of that type.
+Oregon SHALL take the job type from the linked certification name without its last word when that word is `Basic`, `Intermediate`, `Advanced`, `Supervisory`, `Management` or `Executive`, and SHALL measure `days_to_license` against the person's first award of `<job type> Basic`.
 
 #### Scenario: Linked to a higher level
 
 - **WHEN** an assignment starting 2018-03-01 links to `Police Officer Advanced` and the person's `Police Officer Basic` was first awarded 2019-06-01
-- **THEN** the assignment has the label "Started 457 days before license granted"
+- **THEN** `days_to_license` is 457
 
 #### Scenario: No Basic certification of that type
 
-- **WHEN** an assignment links to `Instructor` and the person holds no `Instructor Basic`
-- **THEN** the assignment has `labels: []`
+- **WHEN** the person holds no Basic certification of the job type
+- **THEN** `days_to_license` is null
+
+### Requirement: TCOLE labels Administrative Hold as an adverse action
+
+TCOLE SHALL emit `[{"text": "Adverse Action", "tone": "warning"}]` on a `LicenseAction` whose trimmed action text is in `ADVERSE_ACTION_TEXTS`, which holds `Administrative Hold`, and `[]` on every other `LicenseAction`.
+
+#### Scenario: Administrative Hold
+
+- **WHEN** a TCOLE action row has `LICENSE_ACTION` `Administrative Hold`
+- **THEN** the emitted `LicenseAction` has the "Adverse Action" warning label
+
+### Requirement: Agency hire-to-license summary
+
+`site_agency_license_wait` SHALL hold, per agency page and entry license, the count of assignments with a non-null `days_to_license`, the count with `days_to_license <= 0`, and the minimum, first quartile, median, third quartile and maximum of `days_to_license` over assignments with `days_to_license > 0`.
+
+#### Scenario: Summary values
+
+- **WHEN** an agency has Peace Officer assignments with `days_to_license` -100, 10, 20, 30, 40 and 50
+- **THEN** its row has 6 assignments, 1 licensed at start, minimum 10, median 30 and maximum 50

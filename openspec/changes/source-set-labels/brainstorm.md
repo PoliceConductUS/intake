@@ -26,10 +26,15 @@ The owner also asked whether an officer can work before being licensed. The data
 - A record can carry any number of labels.
 - Start with TCOLE: "Administrative Hold" gets a yellow warning label, "Adverse Action".
 - Show assignments that started more than 30 days before the license was granted. The label states the dates only.
-- The licensing authority page documents the hiring-before-license rules, links to each statute, and shows how many assignments carry the label (owner, 2026-12-13: most people do not know these gaps are allowed).
+- The licensing authority page explains what is counterintuitive about that authority, such as officers working before being licensed, with links to the statutes. Expected rules are not listed (owner, 2026-12-13: most people do not know these gaps are allowed).
+- A label can link to the explanation behind it, so a reader looking at the officer who wrote their ticket can follow the label to the reason.
+- The source that writes the licensing authority record writes its explanations. Explanations attach to licensing authorities only for now.
+- Agency statistics show a box plot of the days from hire to license.
 
 ## Rejected
 
 - Central `license_action_type` / `license_action_text` tables mapping every source text (the `supply-site-display-data` tasks 3.1-3.3 design).
 - Recording labels as `data_annotation` rows: annotations are findings about data problems and are listed in the `/data-annotations/` index; an Administrative Hold is not a data problem.
+- A `rules` column on `licensing_authority` listing the authority's rules: too tightly coupled to one purpose, and expected rules need no call-out.
+- Arbitrary markdown or HTML attached to any page: HTML carries its own styling and breaks the design system; free text gives a label nothing stable to link to and loses the citations as data.
 - Labeling every assignment that starts before its license: about 1 in 5 linked assignments, most of them short, legal gaps.
