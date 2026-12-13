@@ -26,12 +26,12 @@
 
 ## 6. Data
 
-- [ ] 6.1 Apply the migration; transform, generate and `data up` TCOLE, Oregon and Minnesota; check the label counts and John Wolter's Administrative Hold.
-- [ ] 6.2 Generate the three sources again; confirm an empty diff.
+- [x] 6.1 Apply the migration; transform, generate and `data up` TCOLE, Oregon and Minnesota; check the label counts and John Wolter's Administrative Hold.
+- [ ] 6.2 Generate the three sources again; confirm an empty diff. TCOLE and Oregon: empty. Minnesota: two `CoverageLinkUpdate` mutations that cancel out, because two Minnesota records share one document URL with different titles and dates; this predates this change and waits on the owner's rule for a shared document URL.
 
 ## 7. Website (PR #58)
 
-- [ ] 7.1 Schema contract; label badges with explanation links on the personnel page; explanations on the licensing authority page. Mark `surface-license-discipline-data` task 4.3b withdrawn.
+- [x] 7.1 Schema contract; label badges with explanation links on the personnel page; explanations on the licensing authority page. Mark `surface-license-discipline-data` task 4.3b withdrawn.
 - [ ] 7.2 Rebuild and redeploy `pr-58`; check John Wolter's page, an Oregon officer with a wait label, and the TCOLE and Oregon authority pages.
 
 ## 8. Validation
