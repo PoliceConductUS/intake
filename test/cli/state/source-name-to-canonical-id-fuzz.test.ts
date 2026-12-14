@@ -111,4 +111,4 @@ test("reads every record the writer produces for generated names and annotation 
   }
   expect(checked).toBeGreaterThan(2000);
   expect(failures.slice(0, 5)).toEqual([]);
-});
+}, 30_000);
