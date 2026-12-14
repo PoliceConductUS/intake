@@ -78,7 +78,7 @@ const DESCRIPTIONS: Record<string, string> = {
   License:
     "A license or certification a person holds, issued by a licensing authority.",
   LicenseAction:
-    "An action a licensing authority takes on a license — issuance, renewal, suspension, revocation, or a disciplinary order with its case number, document, allegation, finding, and sanction.",
+    "An action a licensing authority takes on a license — issuance, renewal, suspension, revocation, or a disciplinary action with its case number, document, allegation, finding, and sanction.",
   CoverageLink:
     "A news article, report, or record documenting an incident or person.",
   CoverageLinkAgencyPersonnel:

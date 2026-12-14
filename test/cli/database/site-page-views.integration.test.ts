@@ -67,13 +67,21 @@ beforeAll(async () => {
     insert into public.licensing_authority(id,name,location_path_id)
     values ('la1','Zed Licensing Board','lp-zz');
     insert into public.authority_license(id,licensing_authority_id,name)
-    values ('al1','la1','Peace Officer');
+    values ('al1','la1','Peace Officer'), ('al2','la1','Part Time Peace Officer');
     insert into public.license(id,personnel_id,authority_license_id,status)
-    values ('l1','p1','al1','Active');
+    values ('l1','p1','al1','Active'), ('l2','p1','al2','Active');
     -- The authority is reached through the assignment's license, as in the graph walk.
     update public.agency_personnel set license_id = 'l1' where id = 'ap-a1';
     insert into public.license_action(id,license_id,action,action_date,labels)
     values ('lact1','l1','Suspended','2011-01-01','[{"text":"Adverse Action","tone":"warning"}]');
+    -- One Minnesota license action, written on each license p1 holds.
+    insert into public.license_action(id,license_id,action,action_date,labels,case_number,document_url,sanction)
+    values
+      ('lact2','l1','Revocation Order','2021-03-11','[{"text":"Adverse Action","tone":"warning"}]','PB 21-011','https://example.mn/pb-21-011.pdf','Revoked.'),
+      ('lact3','l2','Revocation Order','2021-03-11','[{"text":"Adverse Action","tone":"warning"}]','PB 21-011','https://example.mn/pb-21-011.pdf','Revoked.'),
+      -- A second source record with the same case, action and date but its
+      -- own document is a second license action.
+      ('lact4','l1','Revocation Order','2021-03-11','[{"text":"Adverse Action","tone":"warning"}]','PB 21-011','https://example.mn/pb-21-011-b.pdf','Revoked.');
     insert into public.data_annotation_type(type,label)
     values ('warning','Warning'), ('error','Data error'), ('correction','Correction');
     insert into public.data_annotation(id,subject_kind,subject_id,producer_namespace,producer_record_id,source_namespace,source_record_id,type,field,value,message,status,personnel_id,agency_id,licensing_authority_id,links,display_value)
@@ -452,7 +460,7 @@ describe("personnel pages", () => {
         agency_count: 2,
         report_count: 1,
         civil_case_count: 1,
-        adverse_action_count: 1,
+        adverse_action_count: 3,
         page_title: "Personnel Pat One | Agency A | PoliceConduct.org",
         page_description:
           "Pat One personnel profile with current agency Agency A, agency assignments, public reports, coverage, and civil litigation records.",
@@ -625,17 +633,23 @@ describe("federal and licensing authority pages", () => {
       {
         path: "/zz/licensing-authority/",
         state_code: "ZZ",
-        license_count: 1,
-        license_action_count: 1,
-        adverse_action_count: 1,
+        license_count: 2,
+        license_action_count: 3,
+        adverse_action_count: 3,
         annotation_count: 1,
       },
     ]);
     expect(
       await rows(
-        "select row_kind, type_name, status, record_count from public.site_licensing_authority_count order by row_kind",
+        "select row_kind, type_name, status, record_count from public.site_licensing_authority_count order by row_kind, type_name",
       ),
     ).toEqual([
+      {
+        row_kind: "license",
+        type_name: "Part Time Peace Officer",
+        status: "Active",
+        record_count: 1,
+      },
       {
         row_kind: "license",
         type_name: "Peace Officer",
@@ -644,9 +658,44 @@ describe("federal and licensing authority pages", () => {
       },
       {
         row_kind: "license_action",
+        type_name: "Revocation Order",
+        status: null,
+        record_count: 2,
+      },
+      {
+        row_kind: "license_action",
         type_name: "Suspended",
         status: null,
         record_count: 1,
+      },
+    ]);
+  });
+
+  test("the licensing authority list takes a license action on several licenses once and keeps a second source record", async () => {
+    expect(
+      await rows(
+        "select licensing_authority_id, personnel_id, id, license_types, action, case_number, document_url, sanction from public.site_licensing_authority_license_action order by id",
+      ),
+    ).toEqual([
+      {
+        licensing_authority_id: "la1",
+        personnel_id: "p1",
+        id: "lact2",
+        license_types: ["Part Time Peace Officer", "Peace Officer"],
+        action: "Revocation Order",
+        case_number: "PB 21-011",
+        document_url: "https://example.mn/pb-21-011.pdf",
+        sanction: "Revoked.",
+      },
+      {
+        licensing_authority_id: "la1",
+        personnel_id: "p1",
+        id: "lact4",
+        license_types: ["Peace Officer"],
+        action: "Revocation Order",
+        case_number: "PB 21-011",
+        document_url: "https://example.mn/pb-21-011-b.pdf",
+        sanction: "Revoked.",
       },
     ]);
   });

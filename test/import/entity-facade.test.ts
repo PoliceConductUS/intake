@@ -137,7 +137,7 @@ describe("EntityFacade via the license action facade", () => {
       retained.merge({
         license_id: "0031|Peace Officer",
         labels: [],
-        action: "Board Order",
+        action: "POST Disciplinary Action",
       });
       const retainedMutation = (await retained.toMutation()) as {
         spec: { operations: Array<{ path: string }> };
@@ -149,7 +149,7 @@ describe("EntityFacade via the license action facade", () => {
       cleared.merge({
         license_id: "0031|Peace Officer",
         labels: [],
-        action: "Board Order",
+        action: "POST Disciplinary Action",
         [field]: null,
       });
       expect(await cleared.toMutation()).toMatchObject({

@@ -91,8 +91,8 @@ const betaRoster = JSON.stringify([
   },
 ]);
 
-// Officer 0031's detail JSON carries a disciplinary order. 0031 is assigned to
-// both agencies, but the order identifies only the person. 0032's detail has the no-discipline
+// Officer 0031's detail JSON carries a POST disciplinary action. 0031 is assigned to
+// both agencies, but the action identifies only the person. 0032's detail has the no-discipline
 // sentinel string and must produce nothing.
 const detail0031 = JSON.stringify({
   disciplinaryActions: [
@@ -154,8 +154,8 @@ const detail0032 = JSON.stringify({
   ],
   disciplinaryActions: "No POST Disciplinary Actions found",
 });
-// 0099's order links to a document the site no longer serves, so acquire wrote
-// no document record for it: its order fields stay null.
+// 0099's license action links to a document the site no longer serves, so
+// acquire wrote no document record for it: its document fields stay null.
 const detail0099 = JSON.stringify({
   licenses: {
     POSTLicenseList: [
@@ -184,7 +184,7 @@ const detail0099 = JSON.stringify({
   ],
 });
 
-// The acquired record of what 0031's order document says (acquire's
+// The acquired record of what 0031's document says (acquire's
 // `documents/<stem>.document.json`), keyed by the action's document URL.
 const document0031 = JSON.stringify({
   url: "https://example.mn/orders/PB24-1-01.pdf",
@@ -321,7 +321,7 @@ describe("com/site/my/mnitservices/post-license-search document completion", () 
             bytes: Buffer.from("pdf"),
           }),
           // The shared document prints the earlier case, so it belongs to
-          // that order.
+          // that license action.
           extractText: async () => ({
             pages: [
               {
@@ -343,12 +343,12 @@ describe("com/site/my/mnitservices/post-license-search document completion", () 
                 sanction: null,
               },
               absenceReasons: {
-                allegation: "The fixture order states no factual basis.",
-                violation: "The fixture order cites no violation.",
-                finding: "The fixture order states no findings.",
+                allegation: "The fixture document states no factual basis.",
+                violation: "The fixture document cites no violation.",
+                finding: "The fixture document states no findings.",
                 chief_action:
-                  "The fixture order describes no employer response.",
-                sanction: "The fixture order states no sanction.",
+                  "The fixture document describes no employer response.",
+                sanction: "The fixture document states no sanction.",
               },
             }),
           },
@@ -420,7 +420,7 @@ describe("com/site/my/mnitservices/post-license-search document completion", () 
             metadata: {
               defects: [
                 {
-                  code: "document-belongs-to-another-order",
+                  code: "document-belongs-to-another-license-action",
                   type: "warning",
                   field: "document_url",
                   value: "https://example.mn/orders/PB24-1-01.pdf",
@@ -485,7 +485,7 @@ describe("com/site/my/mnitservices/post-license-search document completion", () 
       ).rejects.toThrow();
     },
   );
-  it("throws when orders with different case numbers cite one document that prints neither case", async () => {
+  it("throws when license actions with different case numbers cite one downloaded document that prints neither case", async () => {
     await expect(
       runDocumentFixture((files) => {
         const detail = JSON.parse(files["a2jofficer0031.detail.json"]);
@@ -530,10 +530,44 @@ describe("com/site/my/mnitservices/post-license-search document completion", () 
     });
     expect(actions["0031|Peace Officer|cmp-002"]).toMatchObject({
       metadata: {
-        defects: [{ code: "document-belongs-to-another-order" }],
+        defects: [{ code: "document-belongs-to-another-license-action" }],
       },
       spec: { case_number: "PB24-1-0", document_url: null },
     });
+  });
+  it("leaves every license action that cites one undownloadable document without the link, with the reason", async () => {
+    const result = await runDocumentFixture((files) => {
+      const detail = JSON.parse(files["a2jofficer0099.detail.json"]);
+      detail.disciplinaryActions.push({
+        ...detail.disciplinaryActions[0],
+        caseNumber: "PB20-1-10",
+        complaintId: "complaint99b",
+      });
+      files["a2jofficer0099.detail.json"] = JSON.stringify(detail);
+      const skipped = parseYaml(files["skipped.yaml"]);
+      skipped.skippedDocuments[0].actions.push({
+        contactId: "0099",
+        caseNumber: "PB20-1-10",
+      });
+      files["skipped.yaml"] = stringifyYaml(skipped);
+    });
+    const actions = recordsOf(result, "LicenseActions");
+    for (const [complaint, caseNumber] of [
+      ["complaint99", "PB20-1-09"],
+      ["complaint99b", "PB20-1-10"],
+    ]) {
+      expect(actions[`0099|Peace Officer|${complaint}`]).toMatchObject({
+        metadata: {
+          defects: [
+            {
+              code: "license-action-document-unavailable",
+              message: `The document for the license action in case ${caseNumber} could not be downloaded from the state's site (source returned 404), so its details are not shown.`,
+            },
+          ],
+        },
+        spec: { case_number: caseNumber, document_url: null },
+      });
+    }
   });
   it("rejects a stale unavailable report when its PDF remains unfinished", async () => {
     await expect(
@@ -973,19 +1007,19 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
     });
   });
 
-  it("emits each order as a license action on every Minnesota license the person holds, with stable coverage links", async () => {
+  it("emits each POST disciplinary action as a license action on every Minnesota license the person holds, with stable coverage links", async () => {
     const manifest = await runFixture();
     const actions = recordsOf(manifest, "LicenseActions");
     const coverage = recordsOf(manifest, "CoverageLinks");
 
-    // 0031 holds two licenses and 0099 one, with one order each; 0032's
+    // 0031 holds two licenses and 0099 one, with one license action each; 0032's
     // sentinel string yields nothing.
     expect(Object.keys(actions).sort()).toEqual([
       "0031|Part Time Peace Officer|cmp-001",
       "0031|Peace Officer|cmp-001",
       "0099|Peace Officer|complaint99",
     ]);
-    // 0031's order document was acquired and analyzed: its fields come through.
+    // 0031's document was acquired and analyzed: its fields come through.
     const order0031 = {
       action: "SACO",
       action_date: "2024-03-01",
@@ -1103,7 +1137,7 @@ describe("com/site/my/mnitservices/post-license-search personnel details", () =>
     sponsorInstructor: null,
   };
   const action = JSON.parse(detail0031).disciplinaryActions[0];
-  // 0031's Peace Officer license, which every order below acts on.
+  // 0031's Peace Officer license, which every license action below acts on.
   const licenses = {
     POSTLicenseList: [JSON.parse(detail0031).licenses.POSTLicenseList[0]],
   };
@@ -1131,7 +1165,7 @@ describe("com/site/my/mnitservices/post-license-search personnel details", () =>
                   .filter(([, value]) => value === null)
                   .map(([field]) => [
                     field,
-                    `The fixture order heading does not state ${field}.`,
+                    `The fixture document heading does not state ${field}.`,
                   ]),
               ),
             }),
@@ -1181,12 +1215,12 @@ describe("com/site/my/mnitservices/post-license-search personnel details", () =>
     }
   }
 
-  it("throws on an order for a person who holds no Minnesota license", async () => {
+  it("throws on a POST disciplinary action for a person who holds no Minnesota license", async () => {
     await expect(runDetails({ disciplinaryActions: [action] })).rejects.toThrow(
-      "order PB24-1-01: contact 0031 holds no Minnesota license",
+      "license action PB24-1-01: contact 0031 holds no Minnesota license",
     );
   });
-  it("emits an order as a license action without an assignment", async () => {
+  it("emits a POST disciplinary action as a license action without an assignment", async () => {
     const result = await runDetails({
       licenses,
       disciplinaryActions: [action],
@@ -1418,7 +1452,7 @@ describe("com/site/my/mnitservices/post-license-search personnel details", () =>
       recordsOf(result, "CoverageLinks")["0031|cmp-001"].spec,
     ).toMatchObject({ url: second.documentURL });
   });
-  it("preserves explicit nulls in a supplied order analysis", async () => {
+  it("preserves explicit nulls in a supplied document analysis", async () => {
     const doc = JSON.parse(document0031);
     const analysis = {
       allegation: null,
@@ -1544,7 +1578,7 @@ describe("com/site/my/mnitservices/post-license-search discipline workbook perso
     expect(Object.keys(recordsOf(result, "Personnel"))).toHaveLength(2);
     expect(recordsOf(result, "LicenseActions")).toEqual({});
   });
-  it("imports a revoked person and the order on their license without any agency roster or assignment", async () => {
+  it("imports a revoked person and the license action on their license without any agency roster or assignment", async () => {
     const result = await runPeople();
     expect(
       recordsOf(result, "Personnel")[officer.contactId].spec,
@@ -2041,7 +2075,7 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
       /a\.detail\.json education: expected a list or "No Courses found"/,
     ],
     [
-      "an order document that no disciplinary action cites",
+      "a document that no disciplinary action cites",
       { "orphan.document.json": document0031, "orphan.pdf": "pdf" },
       /orphan\.document\.json: no disciplinary action/,
     ],
@@ -2092,17 +2126,17 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
     ).rejects.toThrow(message);
   });
 
-  it("reports an unavailable order document on the license action", async () => {
+  it("reports an unavailable document, with the reason, on the license action", async () => {
     const actions = recordsOf(await runFixture(), "LicenseActions");
     expect(actions["0099|Peace Officer|complaint99"].metadata).toEqual({
       defects: [
         {
-          code: "order-document-unavailable",
+          code: "license-action-document-unavailable",
           type: "warning",
           field: "document_url",
           value: "https://example.mn/orders/PB20-1-09.pdf",
           message:
-            "The order for case PB20-1-09 could not be downloaded from the state's site, so what the order says is not shown.",
+            "The document for the license action in case PB20-1-09 could not be downloaded from the state's site (source returned 404), so its details are not shown.",
           evidence: [
             {
               url: "https://example.mn/orders/PB20-1-09.pdf",

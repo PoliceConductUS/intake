@@ -1030,7 +1030,7 @@ export const LicenseActionSpec = z
     status: nullableNonEmptyString.optional(),
     data_source_values: SourceValues.optional(),
     labels: Labels,
-    case_number: z.string().nullable().optional(),
+    case_number: nullableNonEmptyString.optional(),
     document_url: z.string().nullable().optional(),
     end_date: z.string().nullable().optional(),
     allegation: z.string().nullable().optional(),

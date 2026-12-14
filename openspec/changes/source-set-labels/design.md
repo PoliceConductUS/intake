@@ -60,21 +60,21 @@ In PR #58:
 
 ## One design for license actions (owner, approved 2026-12-13)
 
-Every action a licensing authority takes on a person's license is one `license_action` row, in all states: every licensing source, now and later, writes its authority's actions this way (owner: "in ALL STATES"). Texas and Oregon already write their actions this way; Minnesota writes its disciplinary orders to `discipline` today. This section brings Minnesota in.
+Every action a licensing authority takes on a person's license is one `license_action` row, in all states: every licensing source, now and later, writes its authority's actions this way (owner: "in ALL STATES"). Texas and Oregon already write their actions this way; Minnesota writes its POST disciplinary actions to `discipline` today. This section brings Minnesota in.
 
 ### Stored shape
 
-Migration `20261214000000_license_action_order_details.sql`:
+Migration `20261214000000_license_action_details.sql`:
 
-- `license_action` gains the order details, all nullable and non-blank when set: `case_number`, `document_url`, `end_date date`, `allegation`, `violation`, `finding`, `chief_action`, `sanction`. A source fills them only when its records have them; Texas and Oregon leave them null.
+- `license_action` gains the license action details, all nullable and not blank when set (check `license_action_details_not_blank`): `case_number`, `document_url`, `end_date date`, `allegation`, `violation`, `finding`, `chief_action`, `sanction`. A source fills them only when its records have them; Texas and Oregon leave them null.
 - `discipline` and `discipline_agency_personnel` are dropped (the link table holds no rows), with their `meta.catalog` rows and approved graph edges; the record kinds `Discipline` and `DisciplineAgencyPersonnel` are removed from the generator.
-- The counts views replace `discipline_count` with `adverse_action_count`: the person's or authority's license actions whose `labels` hold a label with text `Adverse Action`. The agency page's own `discipline_count` counted only orders linked through `discipline_agency_personnel`, which holds no rows, so it is dropped with that table; the agency roster keeps each person's count (`person_adverse_action_count`, from the personnel page view).
+- The counts views replace `discipline_count` with `adverse_action_count`: the person's or authority's license actions whose `labels` hold a label with text `Adverse Action`. The agency page's own `discipline_count` counted only disciplinary actions linked through `discipline_agency_personnel`, which holds no rows, so it is dropped with that table; the agency roster keeps each person's count (`person_adverse_action_count`, from the personnel page view).
 
 ### Minnesota
 
-- Each order becomes a `LicenseAction` keyed by its complaint ID, on the officer's Minnesota license: `action` is the order name as published (`SACO`, `Revocation Order`, `Board Order`, `Court Order`, `Other Document`), `action_date` the effective date, `end_date` the expiration date, the order details from the document review, and `labels: [{text: "Adverse Action", tone: "warning"}]`.
-- An officer with two Minnesota licenses (7 people): see Open questions.
-- A document URL shared by several orders is one coverage link. Its title and date come from the order whose case number is printed in the stored PDF (`documents/<stem>.pdf`); `documentName` in `document.json` is not used for this, because acquire copies it from the first record that cites the URL. Every other order that points at that URL gets no `document_url` and a `document-belongs-to-another-order` finding on the licensing authority. One URL in the current data is cited by two different orders: the PDF prints "PB 21-011", names Gerald Lee Agin and is dated 11 March 2021, so the link keeps "Revocation Order PB 21-011", 2021-03-11, and Dean Albers' 2005 SACO, which Minnesota POST links to that PDF, gets the finding. The other 6 shared URLs are one order cited twice and need nothing.
+- Each POST disciplinary action (source field `disciplinaryActions`) becomes a `LicenseAction` keyed by its complaint ID, on the officer's Minnesota license: `action` is the action name as published (`SACO`, `Revocation Order`, `Board Order`, `Court Order`, `Other Document`), `action_date` the effective date, `end_date` the expiration date, the license action details from the document review, and `labels: [{text: "Adverse Action", tone: "warning"}]`.
+- An officer with two Minnesota licenses (7 people): see Decisions 1 and 3.
+- A document URL shared by several license actions is one coverage link. Its title and date come from the license action whose case number is printed as a whole token, not as the start of a longer number, in the stored PDF (`documents/<stem>.pdf`); `documentName` in `document.json` is not used for this, because acquire copies it from the first record that cites the URL. Every other license action that points at that URL gets no `document_url` and a `document-belongs-to-another-license-action` finding on the licensing authority. One URL in the current data is cited by two different license actions: the PDF prints "PB 21-011", names Gerald Lee Agin and is dated 11 March 2021, so the link keeps "Revocation Order PB 21-011", 2021-03-11, and Dean Albers' 2005 SACO, which Minnesota POST links to that PDF, gets the finding. The other 6 shared URLs are one license action cited twice and need nothing.
 
 ### Labels
 
@@ -82,15 +82,18 @@ Migration `20261214000000_license_action_order_details.sql`:
 
 - TCOLE: `Administrative Hold`, `1st Reprimand`, `2nd Reprimand`, `3rd Reprimand`, `Reprimanded`, `***SUSPENDED***`, `Probated Suspension`, `Service Time Suspension`, `Felony Arrest Suspension`, `Revoked`, `Permanent Voluntary Surrender`, `Temporary Voluntary Surrender`, `Inactive – Out of Compliance`, and every text starting `Noncompliant `.
 - Oregon: `REVOKED`, `Suspended`, `SuspendMnt`, `SuspenMUR`, `Denied`, `Relinquish`.
-- Minnesota: every order.
+- Minnesota: every POST disciplinary action.
 
 ### Website (PR #58)
 
-- The personnel page shows one "License history" timeline for every state. An action with order details opens to show them (case number, document, allegation, rule broken, finding, chief's action, penalty, end date). `PersonnelDiscipline.astro` and the Discipline section are removed.
-- The licensing authority page's license actions table covers all three states; the order list becomes the list of actions with order details, with the same filter and paging.
+- The personnel page shows one "License history" timeline for every state. An action with license action details opens to show them under "Details" (case number, document, allegation, rule broken, finding, chief's action, penalty, end date). `PersonnelDiscipline.astro` and the Discipline section are removed.
+- The licensing authority page's license actions table covers all three states; the "License action details" list shows the actions with a case number, document or decision detail, read from `site_licensing_authority_license_action`, with the same filter and paging.
 - Metric labels that said "Discipline" say "Adverse actions" and read `adverse_action_count`.
 
 ### Decisions
 
-1. A Minnesota officer with two Minnesota licenses (7 people) gets the order on each license, since a Board order acts on the person (owner, approved 2026-12-13).
+1. A Minnesota officer with two Minnesota licenses (7 people) gets the license action on each license, since the POST Board acts on the person (owner, approved 2026-12-13).
 2. `adverse_action_count` counts actions carrying the label text "Adverse Action" (owner, approved 2026-12-13).
+3. A Minnesota license action written on several licenses of one person counts and lists once (owner, approved 2026-12-14). The counts `adverse_action_count` (in `site_personnel_page` and `site_licensing_authority_page`), `license_action_count` (in `site_licensing_authority_page`) and `record_count` (in `site_licensing_authority_count`) count a license action with a case number once per person: its copies on the person's licenses match in every published field (action, dates, case number, document and decision details). The plain view `public.site_licensing_authority_license_action` has one row per license action with a case number, document or decision detail, taken once per person: its copies on the person's licenses match in every published field (action, dates, case number, document and decision details), with `license_types text[]` listing the licenses it is on; the licensing authority page lists it once from that view. Each license's history still shows it.
+4. The check `license_action_details_not_blank` rejects only blank text; text with leading or trailing spaces is stored as the source gives it (owner, approved 2026-12-14).
+5. When license actions with different case numbers cite one document that could not be downloaded, the transform does not throw. Every citing action gets no `document_url` and keeps its `license-action-document-unavailable` finding. The finding's message gives the download failure reason, for example: "The document for the license action in case PB20-1-09 could not be downloaded from the state's site (the site returned 404), so its details are not shown." (owner, approved 2026-12-14).

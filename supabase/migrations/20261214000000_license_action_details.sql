@@ -1,9 +1,13 @@
 -- One design for license actions (source-set-labels, design "One design for
 -- license actions"): every action a licensing authority takes on a license is
--- a license_action row in all states. license_action gains the order details
--- Minnesota POST publishes; discipline and discipline_agency_personnel are
--- dropped. The page views count license actions labeled "Adverse Action"
--- (adverse_action_count) in place of discipline rows. A materialized view's
+-- a license_action row in all states. license_action gains the case number,
+-- document and decision details Minnesota POST publishes; discipline and
+-- discipline_agency_personnel are dropped. The page views count license actions
+-- labeled "Adverse Action" (adverse_action_count) in place of discipline rows.
+-- Minnesota writes one license action on each Minnesota license the person
+-- holds, so the counts and the licensing authority list take a license action
+-- with a case number once per person: its copies on the person's licenses
+-- match in every published field. A materialized view's
 -- query cannot change in place, so this drops every view that reads
 -- discipline or one of those views, by name and without cascade, and creates
 -- them again as in 20261209000000_federal_topic_page_path.sql with only the
@@ -37,22 +41,22 @@ alter table public.license_action
     add column finding text,
     add column chief_action text,
     add column sanction text,
-    add constraint license_action_order_details_not_blank check (
-        nullif(btrim(case_number), '') is not distinct from case_number
-        and nullif(btrim(document_url), '') is not distinct from document_url
-        and nullif(btrim(allegation), '') is not distinct from allegation
-        and nullif(btrim(violation), '') is not distinct from violation
-        and nullif(btrim(finding), '') is not distinct from finding
-        and nullif(btrim(chief_action), '') is not distinct from chief_action
-        and nullif(btrim(sanction), '') is not distinct from sanction
+    add constraint license_action_details_not_blank check (
+        char_length(btrim(case_number)) > 0
+        and char_length(btrim(document_url)) > 0
+        and char_length(btrim(allegation)) > 0
+        and char_length(btrim(violation)) > 0
+        and char_length(btrim(finding)) > 0
+        and char_length(btrim(chief_action)) > 0
+        and char_length(btrim(sanction)) > 0
     );
 
 comment on column public.license_action.case_number is
-'The order''s case number as the source publishes it.';
+'The license action''s case number as the source publishes it.';
 comment on column public.license_action.document_url is
-'The order document the source links; null when the source links a document that belongs to another order.';
+'The document the source links for the license action; null when the source links a document that belongs to another license action or the document could not be downloaded.';
 comment on column public.license_action.end_date is
-'The date the order ends, as the source publishes it.';
+'The date the license action ends, as the source publishes it.';
 
 delete from meta.approved_edge
 where from_table in ('public.discipline', 'public.discipline_agency_personnel')
@@ -444,7 +448,12 @@ person_summary as (
 adverse_action_counts as (
     select
         l.personnel_id,
-        count(*)::integer as adverse_action_count
+        count(distinct case
+            when action.case_number is null then action.id
+            else row(action.action, action.action_date, action.end_date, action.case_number,
+            action.document_url, action.allegation, action.violation, action.finding,
+            action.chief_action, action.sanction)::text
+        end)::integer as adverse_action_count
     from public.license_action as action
     inner join public.license as l on action.license_id = l.id
     where action.labels @> '[{"text": "Adverse Action"}]'
@@ -985,8 +994,18 @@ with license_counts as (
     select
         al.licensing_authority_id,
         count(distinct l.id)::integer as license_count,
-        count(action.id)::integer as license_action_count,
-        count(action.id) filter (
+        count(distinct case
+            when action.case_number is null then action.id
+            else row(l.personnel_id, action.action, action.action_date, action.end_date, action.case_number,
+            action.document_url, action.allegation, action.violation, action.finding,
+            action.chief_action, action.sanction)::text
+        end)::integer as license_action_count,
+        count(distinct case
+            when action.case_number is null then action.id
+            else row(l.personnel_id, action.action, action.action_date, action.end_date, action.case_number,
+            action.document_url, action.allegation, action.violation, action.finding,
+            action.chief_action, action.sanction)::text
+        end) filter (
             where action.labels @> '[{"text": "Adverse Action"}]'
         )::integer as adverse_action_count
     from public.authority_license as al
@@ -1038,7 +1057,8 @@ on public.site_licensing_authority_page (state_path);
 -- License counts per (authority, license type, status) and license action
 -- counts per (authority, action), with the latest action date. Actions group
 -- by the source action text until license_action_type exists (tasks.md 3,
--- 9.10).
+-- 9.10). A license action with a case number counts once per person, however
+-- many of the person's licenses carry a copy of it.
 create materialized view public.site_licensing_authority_count as
 select
     authority_page.path as authority_path,
@@ -1058,7 +1078,12 @@ select
     'license_action' as row_kind,
     action.action as type_name,
     null::text as status,
-    count(*)::integer as record_count,
+    count(distinct case
+        when action.case_number is null then action.id
+        else row(l.personnel_id, action.action, action.action_date, action.end_date, action.case_number,
+        action.document_url, action.allegation, action.violation, action.finding,
+        action.chief_action, action.sanction)::text
+    end)::integer as record_count,
     max(action.action_date) as latest_date
 from public.license_action as action
 inner join public.license as l on action.license_id = l.id
@@ -1239,3 +1264,45 @@ on public.site_annotation (licensing_authority_path);
 create index site_annotation_source_namespace_idx
 on public.site_annotation (source_namespace);
 create index site_annotation_type_idx on public.site_annotation (type);
+
+-- The licensing authority page's list of license actions with details: one row
+-- per license action with a case number, document or decision detail, taken
+-- once per person and published fields. Minnesota writes the same
+-- license action on each Minnesota license the person holds; license_types
+-- lists those licenses. id is the first license_action id of the group.
+create view public.site_licensing_authority_license_action as
+select
+    al.licensing_authority_id,
+    l.personnel_id,
+    min(action.id) as id,
+    array_agg(distinct al.name order by al.name) as license_types,
+    action.action,
+    action.action_date,
+    action.end_date,
+    action.case_number,
+    action.document_url,
+    action.allegation,
+    action.violation,
+    action.finding,
+    action.chief_action,
+    action.sanction
+from public.license_action as action
+inner join public.license as l on action.license_id = l.id
+inner join public.authority_license as al on l.authority_license_id = al.id
+where num_nonnulls(
+    action.case_number, action.document_url, action.end_date, action.allegation,
+    action.violation, action.finding, action.chief_action, action.sanction
+) > 0
+group by
+    al.licensing_authority_id,
+    l.personnel_id,
+    action.action,
+    action.action_date,
+    action.end_date,
+    action.case_number,
+    action.document_url,
+    action.allegation,
+    action.violation,
+    action.finding,
+    action.chief_action,
+    action.sanction;

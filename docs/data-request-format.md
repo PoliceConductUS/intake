@@ -864,7 +864,7 @@ One row per License.
 
 ### LicenseAction
 
-An action a licensing authority takes on a license — issuance, renewal, suspension, revocation, or a disciplinary order with its case number, document, allegation, finding, and sanction.
+An action a licensing authority takes on a license — issuance, renewal, suspension, revocation, or a disciplinary action with its case number, document, allegation, finding, and sanction.
 
 One row per LicenseAction.
 
@@ -876,7 +876,7 @@ One row per LicenseAction.
 | `action_date`  | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                          |
 | `status`       | text                | optional | non-empty                                                   | —                                                                          |
 | `labels`       | object (JSON)       | yes      | —                                                           | —                                                                          |
-| `case_number`  | text                | optional | —                                                           | —                                                                          |
+| `case_number`  | text                | optional | non-empty                                                   | —                                                                          |
 | `document_url` | text                | optional | —                                                           | —                                                                          |
 | `end_date`     | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                          |
 | `allegation`   | text                | optional | —                                                           | —                                                                          |
