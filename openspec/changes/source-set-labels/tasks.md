@@ -27,7 +27,7 @@
 ## 6. Data
 
 - [x] 6.1 Apply the migration; transform, generate and `data up` TCOLE, Oregon and Minnesota; check the label counts and John Wolter's Administrative Hold.
-- [ ] 6.2 Generate the three sources again; confirm an empty diff. TCOLE and Oregon: empty. Minnesota: two `CoverageLinkUpdate` mutations that cancel out, because two Minnesota records share one document URL with different titles and dates; this predates this change and waits on the owner's rule for a shared document URL.
+- [x] 6.2 Generate the three sources again; confirm an empty diff. TCOLE and Oregon: empty. Minnesota: two `CoverageLinkUpdate` mutations that cancel out, because two Minnesota records share one document URL with different titles and dates; this predates this change and waits on the owner's rule for a shared document URL. Resolved by the shared document rule (section 9): on 2026-12-13 all three sources, Minnesota included, generated an empty diff.
 
 ## 7. Website (PR #58)
 
