@@ -504,6 +504,37 @@ describe("com/site/my/mnitservices/post-license-search document completion", () 
       "https://example.mn/orders/PB24-1-01.pdf is cited by cases PB24-1-01, PB24-1-02 and prints none of them",
     );
   });
+  it("gives a shared document to the case number it prints whole, not to a prefix of it", async () => {
+    const result = await runDocumentFixture((files) => {
+      const detail = JSON.parse(files["a2jofficer0031.detail.json"]);
+      detail.disciplinaryActions.push({
+        ...detail.disciplinaryActions[0],
+        caseNumber: "PB24-1-0",
+        complaintId: "cmp-002",
+      });
+      files["a2jofficer0031.detail.json"] = JSON.stringify(detail);
+      const name = "pb24-1-01-abcdef012345.document.json";
+      const doc = JSON.parse(files[name]);
+      doc.actions.push({ contactId: "0031", caseNumber: "PB24-1-0" });
+      doc.text = "Stipulation and consent order in case PB24-1-01";
+      doc.pages = [{ page: 1, method: "ocr", text: doc.text }];
+      files[name] = JSON.stringify(doc);
+    });
+    const actions = recordsOf(result, "LicenseActions");
+    expect(actions["0031|Peace Officer|cmp-001"]).toMatchObject({
+      metadata: { defects: [] },
+      spec: {
+        case_number: "PB24-1-01",
+        document_url: "https://example.mn/orders/PB24-1-01.pdf",
+      },
+    });
+    expect(actions["0031|Peace Officer|cmp-002"]).toMatchObject({
+      metadata: {
+        defects: [{ code: "document-belongs-to-another-order" }],
+      },
+      spec: { case_number: "PB24-1-0", document_url: null },
+    });
+  });
   it("rejects a stale unavailable report when its PDF remains unfinished", async () => {
     await expect(
       runDocumentFixture((files) => {

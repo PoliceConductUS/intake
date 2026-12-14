@@ -944,6 +944,13 @@ export const transform: SourceTransform = async ({ paths }) => {
   // with different case numbers cite one URL, the others lose the link and
   // carry a finding: the state linked them to a document about another order.
   const collapse = (value: string) => value.replace(/\s+/g, " ").toLowerCase();
+  // A case number counts only as a whole token: "PB 21-01" is not printed by
+  // a document that prints "PB 21-011".
+  const prints = (text: string, caseNumber: string) =>
+    new RegExp(
+      `(?<![\\p{L}\\p{N}-])${collapse(caseNumber).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}-])`,
+      "u",
+    ).test(text);
   const ordersByUrl = new Map<string, Order[]>();
   for (const order of orders.values()) {
     if (order.documentUrl === null) continue;
@@ -954,9 +961,7 @@ export const transform: SourceTransform = async ({ paths }) => {
   for (const [url, cited] of ordersByUrl) {
     if (new Set(cited.map((order) => order.caseNumber)).size === 1) continue;
     const text = collapse(cited[0].documents.map((d) => d.text).join(" "));
-    const owners = cited.filter((order) =>
-      text.includes(collapse(order.caseNumber)),
-    );
+    const owners = cited.filter((order) => prints(text, order.caseNumber));
     if (new Set(owners.map((order) => order.caseNumber)).size !== 1) {
       throw new Error(
         `${SOURCE}: ${url} is cited by cases ${cited.map((o) => o.caseNumber).join(", ")} and prints ${owners.length === 0 ? "none of them" : "more than one"}.`,
