@@ -239,6 +239,12 @@ export class EntityFacade<
       this.correctedProperties.add(property);
   }
 
+  // The properties a source-property correction set on this record, whether
+  // or not the correction wrote an annotation.
+  get correctedPropertyNames(): ReadonlySet<string> {
+    return this.correctedProperties;
+  }
+
   get sourceIdentity(): Readonly<FacadeSource> {
     return this.source;
   }

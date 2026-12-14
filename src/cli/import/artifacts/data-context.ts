@@ -670,7 +670,12 @@ export class DataContext {
             contribution.source_namespace,
             contribution.source_record_id,
           ],
-          processedFields: new Set(Object.keys(contribution.values)),
+          // A corrected property counts as processed even when its correction
+          // writes no annotation, so an earlier note for it is resolved.
+          processedFields: new Set([
+            ...Object.keys(contribution.values),
+            ...facade.correctedPropertyNames,
+          ]),
           findings: contribution.corrections.map((annotation) => ({
             key: JSON.stringify(["correction", annotation.field]),
             annotation,

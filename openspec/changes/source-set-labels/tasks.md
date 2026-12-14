@@ -54,3 +54,9 @@
 - [x] 10.2 Minnesota transform: a document that could not be downloaded and is cited by license actions with different case numbers leaves every citing action without `document_url` and with a `license-action-document-unavailable` finding whose message gives the download failure reason; finding codes `license-action-document-unavailable` and `document-belongs-to-another-license-action`; "license action" in messages and README; tests first.
 - [x] 10.3 Website (PR #58): the licensing authority page's "License action details" list reads `site_licensing_authority_license_action` and shows each license action once with its license types; the personnel page's summary text "Details"; `LicenseActionDetails` component and loader names; e2e tests.
 - [x] 10.4 `data reset` on the local database; `npm run validate` on both heads; redeploy `pr-58`; check the Minnesota authority page count and list and a Minnesota officer with two licenses live. Done 2026-12-14: intake `754c2d1`, policeconduct.org `d595bb6` published at pr-58; Minnesota counts 532 adverse actions and lists 532 license actions (PB24-049's two source records with their own documents stay two); Texas 11,035 and Oregon 637 unchanged; repeat generate empty for all three sources; `data verify` passes; a license action on two licenses lists once as "Part Time Peace Officer, Peace Officer".
+
+## 11. Corrections to values intake fills in
+
+- [ ] 11.1 `src/shared/io/property-corrections.ts`: a correction to `latitude`, `longitude`, `parent_federal_agency_id` or `location_path_id` applies without a `correction` annotation (owner, 2026-12-14); test first.
+- [ ] 11.2 Regenerate the affected sources; check that their earlier coordinate, parent agency and place notes are resolved and the repeat generate is empty; `data verify`.
+- [ ] 11.3 Redeploy `pr-58`; check that the U.S. Postal Inspection Service page in Chicago shows no coordinate or parent agency note.

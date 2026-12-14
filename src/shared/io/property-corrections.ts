@@ -129,6 +129,17 @@ export async function setPropertyCorrection(input: {
     { getLocationPathById: input.getLocationPathById },
   );
 }
+// Values intake fills in itself rather than reads from a source: geocoded
+// coordinates, the parent federal agency and the agency's place. A correction
+// to one of them fixes intake's own work, so it applies without a public
+// annotation; its PropertyCorrection record keeps the history (owner,
+// 2026-12-14).
+const UNANNOTATED_CORRECTION_PROPERTIES = new Set([
+  "latitude",
+  "longitude",
+  "parent_federal_agency_id",
+  "location_path_id",
+]);
 export type ApplyPropertyCorrections = (
   kind: string,
   sourceId: string,
@@ -188,20 +199,22 @@ export async function loadPropertyCorrections(
         result[correction.targetProperty] = correctionValue(entry);
         applied?.(
           correction.targetProperty,
-          CorrectionAnnotation.parse({
-            field: correction.targetProperty,
-            value: value ?? null,
-            replacement_value: correctionValue(entry),
-            type: "correction",
-            message:
-              entry.message ??
-              "Applied an explicit conditional source correction.",
-            source_namespace: namespace,
-            source_record_id: sourceId,
-            ...(entry.evidence === undefined
-              ? {}
-              : { evidence: entry.evidence }),
-          }),
+          UNANNOTATED_CORRECTION_PROPERTIES.has(correction.targetProperty)
+            ? undefined
+            : CorrectionAnnotation.parse({
+                field: correction.targetProperty,
+                value: value ?? null,
+                replacement_value: correctionValue(entry),
+                type: "correction",
+                message:
+                  entry.message ??
+                  "Applied an explicit conditional source correction.",
+                source_namespace: namespace,
+                source_record_id: sourceId,
+                ...(entry.evidence === undefined
+                  ? {}
+                  : { evidence: entry.evidence }),
+              }),
         );
         log?.(
           `cache: applied ${namespace}/${kind}/${sourceId}.${correction.targetProperty}: ${JSON.stringify(value ?? null)} → ${JSON.stringify(correctionValue(entry))}`,
