@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import path from "node:path";
+import { readZipEntryText } from "../../../../../../../src/cli/transform/parse/zip.js";
 
 export const WORKBOOK_FILES = {
   discipline: "Final Disciplinary Actions item 5 DL 9-26.xlsx",
@@ -109,8 +110,8 @@ export async function readRows(
   // xl/sharedStrings.xml was read before the worksheet is parsed. When the
   // worksheet is stored first, that order is not guaranteed, and the cell holds
   // a `{ sharedString: N }` placeholder instead of its text. So the strings
-  // table is read to completion first, the worksheet is read with every string
-  // left as a placeholder, and each placeholder is resolved from the table.
+  // table is read first with the zip reader, the worksheet is read with every
+  // string left as a placeholder, and each placeholder is resolved from it.
   const strings = await readSharedStrings(file);
   const rows: WorkbookRow[] = [];
   const workbook = new ExcelJS.stream.xlsx.WorkbookReader(file, {
@@ -137,16 +138,35 @@ export async function readRows(
   return rows;
 }
 
-async function readSharedStrings(file: string): Promise<unknown[]> {
-  const workbook = new ExcelJS.stream.xlsx.WorkbookReader(file, {
-    worksheets: "ignore",
-    sharedStrings: "cache",
-    styles: "ignore",
-    hyperlinks: "ignore",
-  });
-  for await (const sheet of workbook) void sheet;
-  return (
-    (workbook as unknown as { sharedStrings?: unknown[] }).sharedStrings ?? []
+/**
+ * Reads the workbook's strings table from xl/sharedStrings.xml with the
+ * project's zip reader. ExcelJS's streaming reader takes this entry from a
+ * streaming unzip, and under load it once returned an empty table. Each
+ * `<si>` entry is the text of its `<t>` elements, without phonetic `<rPh>`
+ * runs.
+ */
+async function readSharedStrings(file: string): Promise<string[]> {
+  const xml = await readZipEntryText(file, "xl/sharedStrings.xml");
+  const strings: string[] = [];
+  for (const entry of xml.matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)) {
+    const body = (entry[1] ?? "").replace(/<rPh\b[\s\S]*?<\/rPh>/g, "");
+    let text = "";
+    for (const run of body.matchAll(/<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g))
+      text += decodeXmlText(run[1] ?? "");
+    strings.push(text);
+  }
+  return strings;
+}
+
+function decodeXmlText(value: string): string {
+  return value.replace(
+    /&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(amp|lt|gt|quot|apos));/g,
+    (_, hex: string, decimal: string, name: string) =>
+      hex
+        ? String.fromCodePoint(parseInt(hex, 16))
+        : decimal
+          ? String.fromCodePoint(parseInt(decimal, 10))
+          : { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[name]!,
   );
 }
 
