@@ -429,20 +429,21 @@ The generated files are:
 
 - `entity-specs.ts`: one zod spec per entity plus per-kind tables derived
   from the database schema.
-- One file per plural artifact kind (29 files), all following one pattern.
+- One file per plural artifact kind (30 files), all following one pattern.
 - `artifact-modules.ts`: a lookup of the per-kind modules keyed by kind,
   and a lookup of the singular record IO objects.
 
-The 29 artifact kinds are `Agencies`, `AgencyArrestProfiles`,
+The 30 artifact kinds are `Agencies`, `AgencyArrestProfiles`,
 `AgencyPersonnel`, `AgencyPhoneNumbers`, `ArrestProfiles`,
 `AuthorityLicenses`, `CivilCaseLinks`, `CivilCasePersonnel`, `CivilCases`,
 `CoverageHomepagePlacements`, `CoverageHomepageWindows`,
 `CoverageLinkAgencyPersonnel`, `CoverageLinks`, `DataAnnotations`,
-`DisciplineAgencyPersonnel`, `Disciplines`, `FederalAgencies`,
-`LicenseActions`, `Licenses`, `LicensingAuthorities`, `LocationPathAliases`,
+`DataAnnotationTypes`, `FederalAgencies`,
+`LicenseActions`, `Licenses`, `LicensingAuthorities`,
+`LicensingAuthorityExplanations`, `LocationPathAliases`,
 `LocationPathGeometries`, `LocationPaths`, `Personnel`,
 `PersonnelEducations`, `PersonnelPhotos`, `ReviewLinks`, `ReviewPersonnel`,
-and `Reviews`.
+`Reviews`, and `StateFilingPeriods`.
 
 ### Generated interface
 
@@ -491,7 +492,7 @@ Eleven kinds also have a singular record envelope (`Agencies`,
   `<Kind>Record`: `Personnel.ts:PersonnelRecord` and
   `AgencyPersonnel.ts:AgencyPersonnelRecord`.
 
-The other eighteen kinds (for example `ReviewLinks.ts:ReviewLinks`) export
+The other nineteen kinds (for example `ReviewLinks.ts:ReviewLinks`) export
 the plural names only.
 
 Other files:
@@ -509,7 +510,7 @@ Other files:
   kind to its IO object.
 - `entity-specs.ts:AgencySpec` and `entity-specs.ts:AgencyCreateSpec`: the
   spec of a record and the spec of its create mutation, repeated for each of
-  the 29 entities.
+  the 30 entities.
 - `entity-specs.ts:importTypeMetadata` gives each plural kind its `kind`,
   `recordKind`, `entityName`, `targetTable`, and `dependsOn`;
   `entity-specs.ts:IMPORT_ARTIFACT_KINDS`,

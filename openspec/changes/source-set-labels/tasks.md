@@ -57,6 +57,6 @@
 
 ## 11. Corrections to values intake fills in
 
-- [ ] 11.1 `src/shared/io/property-corrections.ts`: a correction to `latitude`, `longitude`, `parent_federal_agency_id` or `location_path_id` applies without a `correction` annotation (owner, 2026-12-14); test first.
-- [ ] 11.2 Regenerate the affected sources; check that their earlier coordinate, parent agency and place notes are resolved and the repeat generate is empty; `data verify`.
+- [x] 11.1 `src/shared/io/property-corrections.ts`: a correction to `latitude`, `longitude`, `parent_federal_agency_id` or `location_path_id` applies without a `correction` annotation (owner, 2026-12-14); test first. Implemented in `f06e152`; focused verification on 2026-12-15: 9 tests passed, none skipped.
+- [x] 11.2 Regenerate the affected sources; check that their earlier coordinate, parent agency and place notes are resolved and the repeat generate is empty; `data verify`. Done 2026-12-15: mutation `000021` resolves 51 Oregon notes across 26 agencies; Texas notes were already resolved. No active correction remains for the four intake-filled fields; 172 other active corrections remain. Texas, the full Oregon agency input, and the restored newer Oregon input all generate empty diffs; `data verify` passes. Mutation `000020` updates only one existing future-date warning's validation-day text.
 - [ ] 11.3 Redeploy `pr-58`; check that the U.S. Postal Inspection Service page in Chicago shows no coordinate or parent agency note.

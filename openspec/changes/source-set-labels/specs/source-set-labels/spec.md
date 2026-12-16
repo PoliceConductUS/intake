@@ -2,7 +2,7 @@
 
 ### Requirement: License actions and assignments store source-set labels
 
-`public.license_action` and `public.agency_personnel` SHALL each have a column `labels jsonb not null default '[]'` satisfying `public.labels_valid(labels)`: a JSON array of objects with a non-blank string `text`, `tone` equal to `warning`, an optional non-blank string `explanation_id`, and no other keys.
+`public.license_action` and `public.agency_personnel` SHALL each have a column `labels jsonb not null` satisfying `public.labels_valid(labels)`: a JSON array of objects with a non-blank string `text`, `tone` equal to `warning`, an optional non-blank string `explanation_id`, and no other keys. Existing rows receive `[]` during migration; new rows MUST supply `labels` explicitly.
 
 #### Scenario: Valid labels
 

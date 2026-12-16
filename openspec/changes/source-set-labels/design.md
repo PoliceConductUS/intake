@@ -6,7 +6,7 @@ Migration `20261213000000_source_set_labels.sql`:
 
 - Table `public.licensing_authority_explanation`: `id text primary key`, `licensing_authority_id text not null references public.licensing_authority (id)`, `heading text not null`, `body text not null` (markdown), `citations jsonb not null` (non-empty array of `{citation, url}`, each a non-blank string, `url` starting with `https://`), `sort_order integer not null`, `data_source_values jsonb not null`; unique `(licensing_authority_id, sort_order)`.
 - `public.labels_valid(value jsonb) returns boolean`, immutable: a JSON array of objects with keys `text` (non-blank string) and `tone` (`warning`), and optionally `explanation_id` (non-blank string), and no other keys.
-- `labels jsonb not null default '[]' check (public.labels_valid(labels))` on `license_action` and `agency_personnel`.
+- `labels jsonb not null check (public.labels_valid(labels))` on `license_action` and `agency_personnel`. The migration uses `[]` only to populate existing rows, then drops the default; every new row supplies its labels.
 
 `LicensingAuthorityExplanation` is a new record kind added like `StateFilingPeriod` (`7903ef3`): an entry in `scripts/lib/entity-spec-generator.ts`, generated I/O modules, and `meta.catalog` role `operational` (like `state_filing_period`: outside the graph walk, read directly). Its canonical ID is minted from its source name and `licensing_authority_id` resolves by reference, with no resolver registry entry. TCOLE and Oregon write explanations, so `data reset` needs no change.
 
