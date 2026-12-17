@@ -24,13 +24,21 @@ employment episodes. Rank changes SHALL NOT create another employment episode.
 
 ### Requirement: Unclear Oregon employment is reported, not guessed
 
-Ambiguous duplicate hires and contradictory dates SHALL be reported rather than
-resolved using guessed dates. An employment action the source does not map, in a row at an agency the transform builds, SHALL stop the transform, naming the page file, the row and the action; a row at an agency the transform leaves out is counted as reported under that agency's finding. Incomplete episodes remain in raw evidence.
+An episode without an explicit separation SHALL be emitted with no end date whatever
+the affiliation's `active`, with `reported_employment` `employed` when the affiliation
+is active and `not_employed` when it is inactive. Ambiguous and untitled periods and
+contradictory dates SHALL be reported rather than resolved using guessed dates.
+Incomplete episodes remain in raw evidence.
 
-#### Scenario: An action the source does not map
+#### Scenario: Inactive affiliation with no separation
 
-- **WHEN** an employment row at an agency the transform builds has an action that is not in the source's action map
-- **THEN** the transform exits non-zero naming the page file, the row and the action
+- **WHEN** an officer's episode has no separation event and the affiliation is Inactive
+- **THEN** the transform emits the AgencyPersonnel row with no end date and `reported_employment` `not_employed`
+
+#### Scenario: Active affiliation with no separation
+
+- **WHEN** an officer's episode has no separation event and the affiliation is Active
+- **THEN** the transform emits the AgencyPersonnel row with no end date and `reported_employment` `employed`
 
 #### Scenario: Contradictory employment dates
 
@@ -110,6 +118,18 @@ The transform SHALL use an explicitly supplied UTC validation day. Hired events 
 - **THEN** those rows are eligible for normal transformation without removing an exclusion
 
 ## ADDED Requirements
+
+### Requirement: An unmapped Oregon employment action stops the transform
+
+An employment action the source does not map, in a row at an agency the transform
+builds, SHALL stop the transform, naming the page file, the row and the action. A row
+at an agency the transform leaves out is counted as reported under that agency's
+finding.
+
+#### Scenario: An action the source does not map
+
+- **WHEN** an employment row at an agency the transform builds has an action that is not in the source's action map
+- **THEN** the transform exits non-zero naming the page file, the row and the action
 
 ### Requirement: An employment finding keeps its source record ID when events are added
 

@@ -8,11 +8,11 @@ Keep the canonical identity of records identified by a business key stable acros
 
 ### Requirement: Business-key identities survive database resets
 
-The shared business-key identity resolver SHALL persist IDs in the existing
-source-name ledger under intake-owned derived business keys. It SHALL consult
-that durable mapping before database lookup or ID generation. Recovered and newly
-minted IDs SHALL be persisted before returning; failed persistence SHALL fail
-resolution.
+The shared identity resolver SHALL persist IDs in the existing source-name
+ledger under intake-owned names made from the record's unique columns. It SHALL
+consult that durable mapping and, when the mapping has no entry, mint a new ID.
+It SHALL NOT query the database to find an ID. Newly minted IDs SHALL be persisted
+before returning; failed persistence SHALL fail resolution.
 
 #### Scenario: A new entity is resolved again after reset
 
@@ -23,19 +23,20 @@ resolution.
 
 #### Scenario: An existing database identity has no mapping
 
-- **WHEN** database lookup recovers an existing ID for the business key
-- **THEN** that ID is persisted before resolution completes
-- **AND** a later empty-database command reuses it
+- **WHEN** the mapping has no entry for a record
+- **AND** the database holds a row with the same unique columns
+- **THEN** resolution mints a new ID without reading that row
+- **AND** writing the record fails on the unique constraint
 
 ### Requirement: Business-key identities converge across sources
 
-Same business-key records SHALL converge independently of source namespace or
-source-local name. Historical corrections SHALL be workspace mapping data, never
-per-record code or direct database writes.
+Records with the same unique columns SHALL converge independently of source
+namespace or source-local name. Historical corrections SHALL be workspace mapping
+data, never per-record code or direct database writes.
 
 #### Scenario: Multiple source variants identify one business key
 
-- **WHEN** different source namespaces or names resolve the same business key
+- **WHEN** different source namespaces or names resolve the same unique columns
 - **THEN** concurrent facades and subsequent commands use one durable ID
 
 #### Scenario: A historical ID has been restored in the mapping

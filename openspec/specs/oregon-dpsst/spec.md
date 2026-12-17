@@ -73,10 +73,21 @@ Events such as leave, promotion and reclassification SHALL NOT fabricate hire da
 
 ### Requirement: Unclear Oregon employment is reported, not guessed
 
-An episode without an explicit separation can be open only when the affiliation is
-currently Active; an inactive affiliation with no known end is reported unresolved.
-Ambiguous duplicate hires, contradictory dates or unknown actions SHALL be reported
+An episode without an explicit separation SHALL be emitted with no end date whatever
+the affiliation's `active`, with `reported_employment` `employed` when the affiliation
+is active and `not_employed` when it is inactive. Ambiguous and untitled periods,
+contradictory dates and unknown actions SHALL be reported
 rather than resolved using guessed dates. Incomplete episodes remain in raw evidence.
+
+#### Scenario: Inactive affiliation with no separation
+
+- **WHEN** an officer's episode has no separation event and the affiliation is Inactive
+- **THEN** the transform emits the AgencyPersonnel row with no end date and `reported_employment` `not_employed`
+
+#### Scenario: Active affiliation with no separation
+
+- **WHEN** an officer's episode has no separation event and the affiliation is Active
+- **THEN** the transform emits the AgencyPersonnel row with no end date and `reported_employment` `employed`
 
 #### Scenario: Contradictory employment dates
 
@@ -248,7 +259,7 @@ When multiple periods are open, a separation or continuation SHALL apply only wh
 
 ### Requirement: AgencyPersonnel represents active service
 
-AgencyPersonnel SHALL represent active service at the named agency, not uninterrupted employment. The source SHALL translate LOA, Mil-LOA, and LveNonCert as end actions and Return LOA and Retrn MLOA as start actions. Root intake SHALL close active AgencyPersonnel on the leave date and start new AgencyPersonnel on the return date. A subsequent separation while already inactive SHALL NOT extend the preceding active period or require another hire.
+AgencyPersonnel SHALL represent a period of service at the named agency, not uninterrupted employment. The source SHALL translate LOA, Mil-LOA, and LveNonCert as end actions and Return LOA and Retrn MLOA as start actions. Root intake SHALL close active AgencyPersonnel on the leave date and start new AgencyPersonnel on the return date. A subsequent separation while already inactive SHALL NOT extend the preceding active period or require another hire.
 
 #### Scenario: Transfer during leave and later return
 
@@ -268,7 +279,7 @@ DPSST employment history SHALL be traversed bottom-to-top in its acquired sequen
 
 ### Requirement: Reconstruct service only for available agencies
 
-Employment history for an agency absent from emitted Agency records SHALL NOT enter AgencyPersonnel reconstruction. The transform SHALL report the missing agency and count of retained source rows per Personnel and source agency name. Raw history SHALL remain unchanged. Reconstruction issues for eligible agency history SHALL remain visible, and existing AgencyPersonnel output eligibility checks SHALL remain in place.
+Employment history for an agency absent from emitted Agency records SHALL NOT enter AgencyPersonnel reconstruction. The transform SHALL report the missing agency and count of retained source rows per Personnel and source agency name. Raw history SHALL remain unchanged. Reconstruction issues for available agency history SHALL remain visible, and the checks that report ambiguous and untitled periods SHALL remain in place.
 
 #### Scenario: Out-of-state history without an identified agency
 
@@ -299,3 +310,12 @@ Existing strict parsing, required-field validation and explicitly configured cor
 - **WHEN** a person already imported appears again
 - **THEN** their canonical ID and stored slug are unchanged
 - **AND** strict parsing, required-field validation and configured corrections and exclusions still apply
+
+### Requirement: Oregon emits every valid agency
+
+The transform SHALL emit every valid Oregon agency and its phone numbers, whether or not any AgencyPersonnel row references it.
+
+#### Scenario: Agency with no retained employment
+
+- **WHEN** an agency has no AgencyPersonnel row after reconstruction
+- **THEN** the agency and its phone record are emitted

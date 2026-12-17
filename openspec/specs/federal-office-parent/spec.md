@@ -6,29 +6,36 @@ Model federal offices as ordinary agencies that each have one parent agency.
 
 ## Requirements
 
-### Requirement: Federal offices are ordinary agencies with one parent
+### Requirement: Agencies roll up to a federal agency through one parent
 
-Agency SHALL have a nullable `parent_federal_agency_id` foreign key referencing
-FederalAgency. Each office SHALL retain its ordinary Agency identity, slug, and
-location path. The federal agency page's branch data SHALL be the agencies whose
-parent reference identifies that federal agency; offices SHALL also remain
-available under ordinary place URLs. The former FederalAgencyBranch table and
-envelope SHALL remain retired.
+Agency SHALL have a nullable `parent_federal_agency_id` foreign key referencing FederalAgency. An agency with a federal parent SHALL be an ordinary agency written by the source that lists it. The federal agency page's branch data SHALL be the agencies whose parent identifies that federal agency; those agencies SHALL also remain under ordinary place URLs. The former FederalAgencyBranch table and envelope SHALL remain retired.
 
-#### Scenario: Office belongs to a federal organization
+#### Scenario: A licensing agency belongs to a federal organization
 
-- **WHEN** the federal source emits a complete office for a known organization
-- **THEN** it emits an Agency with `parent_federal_agency_id` set to the parent
-  source name, resolved to its canonical FederalAgency ID before database writing
-- **AND** an existing office retains its canonical Agency ID and slug
+- **WHEN** a TCOLE agency has a `parent_federal_agency_id` cache correction naming a federal organization's source name mapped in the TCOLE namespace
+- **THEN** TCOLE emits the agency with that parent, resolved to the FederalAgency canonical ID through the source-name mapping before database writing
+- **AND** the agency keeps its canonical Agency ID and slug and is written by TCOLE alone
 
 #### Scenario: Agency has no federal parent
 
 - **WHEN** an ordinary agency has no federal parent
 - **THEN** its parent field is null and its existing behavior is unchanged
 
-#### Scenario: Rebuild and import the preserved federal source
+### Requirement: A source sets the federal parent by source name
 
-- **WHEN** the migration chain and the preserved 11-office federal source are applied
-- **THEN** all 11 offices have valid parent foreign keys on their Agency rows
-- **AND** no separate branch relationship rows are required
+A source SHALL set `parent_federal_agency_id` from its own data or through a `parent_federal_agency_id` cache correction. The value SHALL be the federal organization's source name, mapped in that source's namespace to the FederalAgency canonical ID and resolved by the standard reference chain.
+
+#### Scenario: Parent from a cache correction
+
+- **WHEN** a correction sets `parent_federal_agency_id` to `united-states-postal-inspection-service` on a TCOLE agency, and that name is mapped in the TCOLE namespace
+- **THEN** the agency's parent resolves to that FederalAgency canonical ID
+
+### Requirement: The federal source emits federal agencies only
+
+The federal source SHALL emit only FederalAgency records, from `federal-agencies.yaml`, and SHALL NOT emit Agency records.
+
+#### Scenario: Federal source output
+
+- **WHEN** the federal source transforms its curated state
+- **THEN** it returns only FederalAgency records
+- **AND** it neither reads `offices.yaml` nor emits an Agency record

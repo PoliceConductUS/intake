@@ -8,31 +8,38 @@ Define the identity of personnel assignments: POST assignments use their source-
 
 ### Requirement: POST assignments use their source-provided identity
 
-MN POST SHALL join each roster contact and agency to activeEmployment entries in
-that contact's acquired detail data and emit each distinct rosterId as the
-AgencyPersonnel source name. Distinct Primary and Secondary entries at the same
-agency SHALL remain distinct. A roster assignment without a matching nonblank
-rosterId SHALL fail with the contact and agency identified, rather than generate
-a replacement identity. The existing role and date interpretation SHALL remain.
+MN POST SHALL emit one roster job row (AgencyPersonnel) per agency and license held
+by a roster contact, with source name `${agency.id}|${licenseId}`. A person holding
+several licenses at one agency SHALL have one row per license; no roster row SHALL
+overwrite another. History rows SHALL keep their keys. The existing role and date
+interpretation SHALL remain.
 
 #### Scenario: Existing POST assignment retains its canonical ID
 
-- **WHEN** acquired activeEmployment identifies an assignment by rosterId and the
-  durable ledger already maps that rosterId
-- **THEN** the assignment resolves to the existing canonical ID
-- **AND** discipline and coverage references target the rosterId
+- **WHEN** the durable ledger already maps a roster job row's `${agency.id}|${licenseId}` key
+- **THEN** the row resolves to that canonical ID
+- **AND** discipline and coverage references target that key
 
 #### Scenario: Two POST assignments at one agency
 
-- **WHEN** a contact has distinct Primary and Secondary rosterIds at the same agency
-- **THEN** both assignments are emitted without collapsing them
-- **AND** applicable discipline and coverage links reference each assignment
+- **WHEN** a contact holds two licenses on one agency's roster
+- **THEN** the transform emits two AgencyPersonnel rows, one keyed `${agency.id}|${licenseId}` for each license
 
 #### Scenario: No source assignment identity is available
 
-- **WHEN** the acquired details lack a matching rosterId for an emitted roster assignment
-- **THEN** transform fails identifying the contact and agency
-- **AND** no person-and-agency replacement key is invented
+- **WHEN** a roster row has a blank `licenseId`
+- **THEN** transform fails identifying the roster row
+- **AND** no replacement key is invented
+
+### Requirement: POST roster rows report employment
+
+Current roster rows SHALL set `reported_employment` `employed`; a license that leaves
+the roster SHALL keep its row and its `reported_employment` `employed`.
+
+#### Scenario: Current roster row
+
+- **WHEN** a contact is on an agency's current roster
+- **THEN** the row has no end date and `reported_employment` `employed`
 
 ### Requirement: TCOLE synthetic assignment keys normalize text whitespace
 
@@ -51,13 +58,18 @@ whitespace rewritten. License-reference behavior SHALL remain unchanged.
 ### Requirement: Preserve unchanged attribution identities
 
 MN discipline and coverage source names SHALL retain their existing agency-based
-keys for a single assignment per agency. Where multiple rosterIds require
-multiple attributions, source names SHALL distinguish them by rosterId.
+keys. Every discipline and coverage record that points at an MN roster job row
+SHALL point at its `${agency.id}|${licenseId}` key.
 
 #### Scenario: Assignment rekey does not rekey existing single-assignment links
 
-- **WHEN** an existing attribution has exactly one matching assignment at its agency
-- **THEN** its source name remains unchanged and its assignment reference uses rosterId
+- **WHEN** an existing attribution names a roster job row by its `${agency.id}|${licenseId}` key
+- **THEN** its source name remains unchanged and its assignment reference uses the `${agency.id}|${licenseId}` key
+
+#### Scenario: Coverage link to an MN roster job row
+
+- **WHEN** an `org/psvproject/arrest-tracker` coverage link names an officer on an MN roster
+- **THEN** its `coverage_link_agency_personnel` row references the roster job row with the new key
 
 ### Requirement: Shared structured-text whitespace resolution
 
