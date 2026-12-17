@@ -20,6 +20,11 @@ Source namespaces and text:
   source namespace must match.
 - `source-namespace.ts:assertValidSourceId(sourceId)` throws when the id does
   not match it.
+- `workspace-layout.ts` builds every workspace path (ADR 0045):
+  `commandRoot`, `commandOutputDir` (`<command folder>/<namespace>/output`),
+  `stateRoot`, `sourceStatePath` (`state/<namespace>`), `intakeStateRoot` and
+  `intakeStatePath` (`state/intake/namespaces/<namespace>/<kind>`). Each call
+  with a namespace runs `assertValidSourceId`.
 - `text.ts:normalizeTextWhitespace(value)` trims and collapses whitespace
   runs to one space.
 - `license.ts:canonicalLicenseType(rawType)` normalizes whitespace and drops

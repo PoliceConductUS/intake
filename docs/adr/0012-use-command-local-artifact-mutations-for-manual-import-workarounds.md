@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted
+Accepted, under review
+
+> **Status corrected 2026-11-30:** ArtifactMutations are live, and no CLI command writes them.
+> That conflicts with the `AGENTS.md` rule that corrections are workspace data
+> written through the CLI; `cache set` (ADR 0019) does not. To be settled by a later ADR.
 
 ## Context
 

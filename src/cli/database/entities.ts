@@ -27,28 +27,8 @@ export async function readDatabaseRecordByColumn(
   )[0];
 }
 
-// The row whose business-key columns all hold the given values (the entity's
-// unique constraint), or undefined. Column names come from the generated model.
-export async function readDatabaseRecordByColumns(
-  client: DatabaseClient,
-  tableName: SupportedTableName,
-  values: Record<string, string>,
-): Promise<Record<string, unknown> | undefined> {
-  const columns = Object.keys(values);
-  const where = columns
-    .map((column, index) => `${column} = $${index + 1}`)
-    .join(" and ");
-  return rowsFromResult(
-    await client.query(
-      `select ${databaseRecordProjection(tableName)} from ${tableName} where ${where} limit 1`,
-      columns.map((column) => values[column]),
-    ),
-  )[0];
-}
-
-// Every row whose given columns all satisfy the given constraints — like
-// readDatabaseRecordByColumns but without a `limit` (so a selector resolver can see a
-// many-match and fail loud), and where a constraint may be a single value (matched by
+// Every row whose given columns all satisfy the given constraints, with no
+// `limit` (so a selector resolver can see a many-match and fail loud), and where a constraint may be a single value (matched by
 // equality) or a set of candidate values (matched by membership, `= any`). The set
 // form lets a selector's foreign-key hop stay ambiguous while the parent join names
 // exactly one row (ADR 0034).

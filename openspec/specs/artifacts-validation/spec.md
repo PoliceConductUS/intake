@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change preserve-artifacts-validation-message. Update Purpose after archive.
+Define how intake explains an Artifacts validation failure, so the person running an import can find and fix the failing record.
 
 ## Requirements
 

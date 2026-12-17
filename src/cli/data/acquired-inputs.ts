@@ -4,6 +4,11 @@ import { Command } from "../../shared/io/Command.js";
 import { assertValidSourceId } from "../../shared/source-namespace.js";
 import { hasCompletedAcquisition } from "../acquire/acquisition-completion.js";
 import { readCommandPointer } from "../state/command-pointer.js";
+import {
+  commandOutputDir,
+  commandRoot,
+  sourceStatePath,
+} from "../../shared/workspace-layout.js";
 
 async function isDirectory(directory: string): Promise<boolean> {
   try {
@@ -21,7 +26,7 @@ export async function retainedAcquiredInputs(
 ): Promise<string[]> {
   assertValidSourceId(source);
   const { latest } = await readCommandPointer(
-    path.join(workspace, "state", source),
+    sourceStatePath(workspace, source),
     "acquire",
   );
   const chronological = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-/;
@@ -30,7 +35,11 @@ export async function retainedAcquiredInputs(
     if (
       !run ||
       !chronological.test(run) ||
-      latest !== path.join("command", run, source, "output")
+      latest !==
+        path.relative(
+          workspace,
+          commandOutputDir(path.join(commandRoot(workspace), run), source),
+        )
     ) {
       throw Error(`${source}: invalid acquisition path ${latest}.`);
     }
@@ -38,7 +47,7 @@ export async function retainedAcquiredInputs(
       throw Error(`${source}: latest acquired output is missing: ${latest}.`);
   }
   const inputs: string[] = [];
-  const commands = path.join(workspace, "command");
+  const commands = commandRoot(workspace);
   const entries = await readdir(commands, { withFileTypes: true }).catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return [];
@@ -47,14 +56,13 @@ export async function retainedAcquiredInputs(
   );
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isDirectory()) continue;
-    const relative = path.join("command", entry.name, source, "output");
-    const output = path.join(workspace, relative);
+    const directory = path.join(commands, entry.name);
+    const output = commandOutputDir(directory, source);
     if (
       !(await hasCompletedAcquisition(output)) ||
       !(await isDirectory(output))
     )
       continue;
-    const directory = path.join(workspace, "command", entry.name);
     const files = (await readdir(directory)).filter((name) =>
       name.endsWith(".Command.yaml"),
     );
@@ -75,7 +83,7 @@ export async function retainedAcquiredInputs(
       throw new Error(
         `Acquisition has no chronological command name: ${entry.name}.`,
       );
-    inputs.push(relative);
+    inputs.push(path.relative(workspace, output));
   }
   if (latest !== undefined && !inputs.includes(latest))
     throw new Error(

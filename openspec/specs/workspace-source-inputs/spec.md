@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change use-irving-workspace-input. Update Purpose after archive.
+Define the Irving workbook as a workspace acquisition input.
 
 ## Requirements
 

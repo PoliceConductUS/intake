@@ -32,3 +32,6 @@ jobs:
 
       - name: Validate
         run: npm run validate
+
+      - name: Graph approval is current
+        run: npm run cli -- graph approve && test -z "$(git status --porcelain supabase/migrations)"

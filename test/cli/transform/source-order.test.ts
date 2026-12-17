@@ -73,7 +73,7 @@ describe("planSourceOrder", () => {
       },
       {
         id: "org/wikipedia/en/us-federal-law-enforcement-agencies",
-        produces: ["FederalAgencies", "Agencies"],
+        produces: ["FederalAgencies"],
       },
       { id: "gov/az/post/roster", produces: ["Personnel"] },
       {
@@ -84,8 +84,7 @@ describe("planSourceOrder", () => {
           "Personnel",
           "Licenses",
           "AgencyPersonnel",
-          "Disciplines",
-          "DisciplineAgencyPersonnel",
+          "LicenseActions",
           "CoverageLinks",
           "CoverageLinkAgencyPersonnel",
         ],

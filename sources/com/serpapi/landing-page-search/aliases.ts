@@ -51,7 +51,8 @@ async function readFile(store: NewsStorage, release: string) {
   const record = await store.readJson<Record<string, unknown>>(
     releaseKey(release),
   );
-  if (!record) throw Error("Missing release alias file for " + release);
+  // The first run on a release finds no file. The build writes none.
+  if (!record) return { value: {}, etag: null, aliases: {} as NewsAliases };
   return { ...record, aliases: resolveNewsAliases(record.value?.CoverageLink) };
 }
 export async function readNewsAliases(store: NewsStorage, release: string) {

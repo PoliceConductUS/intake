@@ -9,7 +9,7 @@ How each item is built, and the code it changes, is in [design.md](design.md); i
 - The workspace top level is `command/`, `state/` and `data/`. `data/mutations/` stays where it is. No command checks the top of the workspace (owner's ruling, 2026-11-18); a test keeps code from writing `intake/state/` again.
 - **Breaking:** all state is under `$INTAKE_WORKSPACE/state/`. Nothing is read from or written to `$INTAKE_WORKSPACE/intake/state/`.
   - `state/<namespace>/` is the cross-command state folder a command passed to a source gets. A namespace is a source ID (the reversed domain of the source's data, `/`-delimited) or `intake`.
-  - A `namespaces/` folder under a state folder holds that parent namespace's state separated by another namespace (owner's ruling, 2026-11-18). So `state/intake/namespaces/<namespace>/<Kind>/` holds what the root intake module keeps per namespace, for every namespace, `intake` included: the source-name mapping, `PropertyCorrection`, the bytes of its files (`BinaryFile/`) and, moved here from `intake/state/namespaces/<namespace>/`, `RecordsRequest` and `InitialAgencyRoots` (owner's ruling, 2026-11-18; a CLI command writes `InitialAgencyRoots` when one is first needed).
+  - A `namespaces/` folder under a state folder holds that parent namespace's state separated by another namespace (owner's ruling, 2026-11-18). So `state/intake/namespaces/<namespace>/<Kind>/` holds what the root intake module keeps per namespace, for every namespace, `intake` included: the source-name mapping, `PropertyCorrection`, the bytes of its files (`BinaryFile/`) and, moved here from `intake/state/namespaces/<namespace>/`, `RecordsRequest` (owner's ruling, 2026-11-18).
   - `state/intake/<Kind>/` holds intake's state that is not separated by namespace. `ResolvedProperty` moves here from `state/intake/namespaces/intake/ResolvedProperty/` (owner's ruling, 2026-11-18), and a command that finds the old folder fails, naming it.
   - No folder named `namespaces` sits directly under `state/` or below another one: a source ID with a segment named `namespaces`, or of more than one segment whose first segment is `intake`, is rejected; the namespace `intake` itself stays valid.
 - `assets/` and `media/` are no longer used. A file's bytes are at `state/intake/namespaces/<namespace>/BinaryFile/<sha256>.<extension>`, and a `BinaryFile` record points at them, as `cache-call-results-and-files` defines.
@@ -37,9 +37,7 @@ How each item is built, and the code it changes, is in [design.md](design.md); i
 
 ### Modified Capabilities
 
-- `agency-record-selection`: `InitialAgencyRoots` is in `state/intake/namespaces/<namespace>/InitialAgencyRoots/`.
 - `artifacts-database-import`: the requirements that name `$INTAKE_WORKSPACE/intake/state/...` now name `$INTAKE_WORKSPACE/state/intake/...` "Shared Update State" and "Shared Update State Shape" are rewritten as `ResolvedProperty`, which is what the code does, and "Import Type Registry" loses its schema-publishing scenario, because `publish:import-schemas` is removed (design, decision 10a).
-- `current-summary-prompts`: the reset preparation requirement speaks of the acquire list instead of acquisition pointers.
 - `data-reset`: reset rebuilds through `data update` from the acquires `acquire.yaml` lists, and no longer rewrites a pointer.
 - `intake-stage-completion`: generation requires a transform of exactly the acquires it takes as input, not of `latest`.
 - `workspace-source-inputs`: Irving is manual-only and reads its files from its own acquire folder.

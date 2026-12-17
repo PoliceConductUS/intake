@@ -7,6 +7,7 @@ export const source = {
     "Oregon DPSST public roster, employment history and certifications.",
   produces: [
     "LicensingAuthorities",
+    "LicensingAuthorityExplanations",
     "AuthorityLicenses",
     "Agencies",
     "Personnel",

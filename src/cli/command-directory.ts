@@ -1,10 +1,14 @@
-import { assertValidSourceId } from "../shared/source-namespace.js";
 import { statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { createId } from "@paralleldrive/cuid2";
 import { Command } from "../shared/io/Command.js";
 import { assertLogLevel } from "../logging.js";
+import {
+  commandOutputDir,
+  commandRoot,
+  stateRoot,
+} from "../shared/workspace-layout.js";
 
 function timestampForPath(date: Date): string {
   return date.toISOString().replace(/[:.]/g, "-");
@@ -56,8 +60,7 @@ export async function createCommandDirectory(
   const commandName = (options.createCommandName ?? createId)();
   const namespace = options.namespace ?? "intake";
   const commandDirectory = path.join(
-    workspace,
-    "command",
+    commandRoot(workspace),
     `${timestampForPath(options.now ?? new Date())}-${encodeURIComponent(commandName)}`,
   );
   const outputDirectory = commandOutputDir(commandDirectory, namespace);
@@ -76,10 +79,7 @@ export async function createCommandDirectory(
         namespace,
       },
       spec: {
-        statePath: path.relative(
-          commandDirectory,
-          path.join(workspace, "state"),
-        ),
+        statePath: path.relative(commandDirectory, stateRoot(workspace)),
         path: ".",
         sharedIoRoot:
           options.sharedIoRoot ??
@@ -96,12 +96,4 @@ export async function createCommandDirectory(
     commandPath: command.path,
     outputDirectory,
   };
-}
-
-export function commandOutputDir(
-  commandDirectory: string,
-  namespace: string,
-): string {
-  assertValidSourceId(namespace);
-  return path.join(commandDirectory, namespace, "output");
 }

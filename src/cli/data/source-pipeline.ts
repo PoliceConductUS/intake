@@ -1,7 +1,7 @@
 import path from "node:path";
 import { importTypeMetadata } from "../../shared/io/import-type-metadata.js";
 import {
-  requireTransformCompletion,
+  recordedTransformArtifactsPath,
   beginTransform,
 } from "../state/transform-completion.js";
 import type { CommandResult } from "../../shared/cli/types.js";
@@ -23,6 +23,7 @@ import { runImportArtifactsCommand } from "../import/artifacts/index.js";
 import { generateEntry } from "./chain.js";
 import type { ImportArtifactKind } from "../../shared/io/index.js";
 import type { TerminalStream } from "../../logging.js";
+import { sourceStatePath } from "../../shared/workspace-layout.js";
 
 const SOURCES_ROOT = path.join(process.cwd(), "sources");
 
@@ -37,7 +38,7 @@ export async function transformOneSource(
   kinds?: readonly ImportArtifactKind[],
 ): Promise<{ artifactsPath: string } | { error: CommandResult }> {
   assertValidSourceId(sourceId);
-  await beginTransform(path.join(intakeWorkspace(env), "state", sourceId));
+  await beginTransform(sourceStatePath(intakeWorkspace(env), sourceId));
   const standalone = await loadSourceStandalone(sourceId, SOURCES_ROOT);
   const workspace = intakeWorkspace(env);
   const paths = standalone
@@ -83,7 +84,6 @@ export async function transformOneSource(
 export async function generateOneSource(
   sourceId: string,
   env: Record<string, string | undefined>,
-  useInitialAgencyRoots?: boolean,
   keepCachedCallResults?: boolean,
 ): Promise<
   | { version?: string; mutationCount: number; serviceSkips: string[] }
@@ -92,7 +92,10 @@ export async function generateOneSource(
   const workspace = intakeWorkspace(env);
   let artifactsPath: string;
   try {
-    artifactsPath = await requireTransformCompletion(workspace, sourceId);
+    // The import's first stage verifies this transform's input and Artifacts
+    // (requireTransformCompletion); verifying here too would read every
+    // artifact file twice more.
+    artifactsPath = await recordedTransformArtifactsPath(workspace, sourceId);
   } catch (error) {
     return {
       error: {
@@ -103,7 +106,6 @@ export async function generateOneSource(
   }
   const importResult = await runImportArtifactsCommand(artifactsPath, {
     dryImport: true,
-    useInitialAgencyRoots,
     keepCachedCallResults,
     env,
     terminal: false,

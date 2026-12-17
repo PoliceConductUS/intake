@@ -29,8 +29,7 @@ Subcommands registered in `index.ts:registerCliCommand`:
 - `data verify` - recomputes the checksums of applied entries; exit code 1 on
   a difference.
 - `data update` - for each source in dependency order: transform, generate,
-  up. `useInitialAgencyRoots` is the result of `agencyTableIsEmpty`. `up` is
-  not run for a source with an empty diff. Exit code 1 when any source
+  up. `up` is not run for a source with an empty diff. Exit code 1 when any source
   returned an error from transform or generate. Each import is given
   `process.env` wrapped by `withParameterStoreSecrets`, and the summary ends
   with the lines for services that went down, each with its source.
@@ -76,7 +75,7 @@ Subcommands registered in `index.ts:registerCliCommand`:
   `{ error }`. It can also throw: the steps before `transformSource` are not
   caught.
 - `source-pipeline.ts:generateOneSource` -
-  `(sourceId, env, useInitialAgencyRoots?, keepCachedCallResults?)` returns
+  `(sourceId, env, keepCachedCallResults?)` returns
   `{ version?, mutationCount, serviceSkips }` or `{ error }`. `serviceSkips`
   is one line for each service that went down during the import.
 - `source-pipeline.ts:orderedSourceIds` - sources that have a transform and
@@ -176,7 +175,7 @@ Subcommands registered in `index.ts:registerCliCommand`:
   stdout of each `data` subcommand it runs, records a caught error as the
   log's last record and closes the log at the end. It runs the `data`
   subcommands through `runIntake`, each with
-  `{ useInitialAgencyRoots: true, keepCachedCallResults: !acquire }`, in this
+  `{ keepCachedCallResults: !acquire }`, in this
   order:
   1. For each source that is not standalone, `data transform <source>` once
      for each retained acquisition, with the acquire command pointer's

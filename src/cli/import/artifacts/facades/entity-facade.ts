@@ -1,4 +1,4 @@
-import { DATE_PROPERTIES } from "../../../../shared/io/generated/entity-specs.js";
+import { DATE_PROPERTIES } from "../../../../shared/io/entity-specs.js";
 import { representableDate } from "../../../../shared/inspect-data-annotations.js";
 import {
   Finding,
@@ -43,7 +43,7 @@ export type EntityFacadeBackend = CanonicalIdBackend &
     existingRow(id: string): Promise<Record<string, unknown> | undefined>;
     getLocationPathByPath(
       path: string,
-    ): Promise<{ location_path_id: string } | undefined>;
+    ): Promise<{ location_path_id: string; level: string } | undefined>;
   };
 
 /** Per-property resolvers for a facade's row (ADR 0016). */
@@ -237,6 +237,12 @@ export class EntityFacade<
       this.correctedProperties.delete(property);
     for (const property of correctedProperties)
       this.correctedProperties.add(property);
+  }
+
+  // The properties a source-property correction set on this record, whether
+  // or not the correction wrote an annotation.
+  get correctedPropertyNames(): ReadonlySet<string> {
+    return this.correctedProperties;
   }
 
   get sourceIdentity(): Readonly<FacadeSource> {

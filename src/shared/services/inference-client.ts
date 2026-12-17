@@ -9,6 +9,7 @@ import {
   type CallAttempt,
   type ClientDeps,
   type ItemFailure,
+  type ServiceClientBase,
   type ServiceSkips,
 } from "./client-base.js";
 
@@ -218,15 +219,22 @@ export function createInferenceClient(
     return { kind: "response", response: parsed.data, ...facts };
   }
 
+  return inferenceClient(base, structuredAnswerRequest, ask);
+}
+
+/** An InferenceClient that asks through the cache of `base`. */
+export function inferenceClient(
+  base: ServiceClientBase,
+  requestOf: (input: StructuredAnswerInput<z.ZodType>) => CallRequest,
+  ask: (input: StructuredAnswerInput<z.ZodType>) => Promise<CallAttempt>,
+): InferenceClient {
   return {
     async structuredAnswer(input) {
-      const result = await base.cachedCall(structuredAnswerRequest(input), () =>
-        ask(input),
-      );
+      const result = await base.cachedCall(requestOf(input), () => ask(input));
       if (result.status !== "succeeded") return result;
       if (result.outcome.model === undefined)
         throw new Error(
-          "A succeeded anthropic outcome does not name the model that answered.",
+          `A succeeded ${base.service} outcome does not name the model that answered.`,
         );
       return {
         status: "succeeded",

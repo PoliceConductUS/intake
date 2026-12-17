@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted
+Accepted, amended
+
+> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
+> takes effect when that ADR is accepted. The rule that sources import only from `src/shared` is restated and widened, with its
+> enforcement, in [ADR 0044](0044-the-source-module-contract.md).
 
 > **CLI vocabulary superseded by [ADR 0035](0035-one-data-command-group-replaces-run-and-import.md):**
 > the pipeline is now a single `intake data <phase>` group; the top-level `run` and

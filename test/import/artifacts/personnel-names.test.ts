@@ -10,7 +10,6 @@ function personnel(source: Record<string, unknown>) {
     findCanonicalId: unexpected,
     findOrCreateCanonicalId: unexpected,
     businessKeyId: unexpected,
-    findIdByBusinessKey: unexpected,
     mintId: unexpected,
     existingRow: unexpected,
     findForeignKeyTarget: unexpected,

@@ -54,7 +54,7 @@ The build writes original pages in `builds/{release-id}/static/`. The fixed agen
 
 Saved records, including page data and assignment notes, and extracted article bodies are private to the services that discover, render and import coverage. Production and preview serve the rendered pages with their source links, summaries and namespaced IDs. Visitors cannot retrieve the underlying records or extracted bodies through either host.
 
-The [alternatives in the concept brief](brainstorm.md) explain the choice to retain structured data and regenerate from the original. Each saved page object is keyed by page part. Each entry identifies the target, where in the original page to get its template or which template to use, and the data to render. The following example illustrates the object shape. Field names and template representation are proposed.
+The [alternatives in the concept brief](brainstorm.md) explain the choice to retain structured data and regenerate each part in full. Each saved page object is keyed by page part. Each entry identifies the target, where in the original page to get its template or which template to use, and the data to render. The following example illustrates the object shape. Field names and template representation are proposed.
 
 ```json
 {
@@ -70,10 +70,10 @@ Intake's page publisher supplies the targeting and template instructions. Articl
 
 1. Pin the release and canonical path. Load the complete saved page object. For an initial news update, include the release's existing coverage in the baseline.
 2. Merge Action-created articles and their relationship records using each record’s persisted namespace and source ID. Retain previously saved parts, including unrelated ones. Persist that object. Keep the targeted search at its current acquisition position until publication completes for every destination.
-3. Read a fresh copy of this release's original HTML. Resolve each entry's target and template relative to the original or use its specified template. Render the complete object. Agency and personnel pages retain the existing newest-first ordering. The homepage uses the seven-day organic-click ranking.
-4. Write the full HTML under `override/` and make the updated page visible at its canonical URL. On retry after a data write, render from the saved data even if the article itself is already recorded. If a write to the officer page succeeds and the agency page fails, the next acquisition resumes the same search. Retain its matched article’s namespace and source ID, release and full destination list in the existing source checkpoint. Replay all destinations from their latest saved data, including pages already written. Advance only when the full set has been rendered and made visible. A concurrent update must reread and merge the latest data before publishing; a stale HTML write must not become the final served version.
+3. Read the latest HTML of the page. Resolve each entry's target and template in that page or use its specified template. Render the complete object. Agency and personnel pages retain the existing newest-first ordering. The homepage uses the seven-day organic-click ranking.
+4. Write the full HTML over the page and make the updated page visible at its canonical URL. On retry after a data write, render from the saved data even if the article itself is already recorded. If a write to the officer page succeeds and the agency page fails, the next acquisition resumes the same search. Retain its matched article’s namespace and source ID, release and full destination list in the existing source checkpoint. Replay all destinations from their latest saved data, including pages already written. Advance only when the full set has been rendered and made visible. A concurrent update must reread and merge the latest data before publishing; a stale HTML write must not become the final served version.
 
-For example, if the original page contains A and two runs find B and C, the regenerated page contains all three once. A later change to another part retains that news list. Full-page regeneration reads the original HTML and all current entries each time.
+For example, if the original page contains A and two runs find B and C, the regenerated page contains all three once. A later change to another part retains that news list. Each update reads the latest HTML and all current entries each time.
 
 ### Search position after publication
 
@@ -101,4 +101,4 @@ Technical details still to select include the source of valid form-release IDs, 
 
 ## Approved hosting folder correction
 
-The website operator chooses a single deployment folder name, defaulting to the full Git commit. The publisher reads original public HTML at `<folder>/build/<page>/index.html` and writes replacements at `<folder>/override/<page>/index.html`. Private release records retain `builds/<folder>/data/`. Accept named folders such as `prod-temp`; reject separators, traversal and control characters. This is coordinated with the website routing and IAM change in PR #48; both commits must be validated together before cutover.
+The website operator chooses a single deployment folder name, defaulting to the full Git commit. The publisher replaces the page at `<folder>/<page>/index.html` in place. Every update reads the latest page, rebuilds its news section from the saved page data and writes it back only if the page has not changed (owner decision, 2026-12-10). S3 keeps earlier versions as a backup. Private release records retain `builds/<folder>/data/`. Accept named folders such as `prod-temp`; reject separators, traversal and control characters. This is coordinated with the website routing and IAM change in PR #48; both commits must be validated together before cutover.

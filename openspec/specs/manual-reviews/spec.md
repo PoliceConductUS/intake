@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change manual-review-restoration. Update Purpose after archive.
+Let manual intake restore a published review and its personnel links with their established IDs, slugs, narrative, location and evidence links.
 
 ## Requirements
 

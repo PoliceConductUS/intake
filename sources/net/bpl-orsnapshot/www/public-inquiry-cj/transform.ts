@@ -10,6 +10,19 @@ import type { InputAccounting } from "../../../../../src/cli/transform/accountin
 import type { Finding } from "../../../../../src/shared/data-annotations.js";
 import { AgencySpec } from "../../../../../src/shared/io/index.js";
 import { canonicalLicenseType } from "../../../../../src/shared/license.js";
+import { waitLabels, type Label } from "../../../../../src/shared/labels.js";
+
+// Adverse actions (owner, 2026-12-13): revocation, suspensions, denial and
+// relinquishment, as DPSST spells them.
+const ADVERSE_ACTION_TEXTS: ReadonlySet<string> = new Set([
+  "REVOKED",
+  "Suspended",
+  "SuspendMnt",
+  "SuspenMUR",
+  "Denied",
+  "Relinquish",
+]);
+const ADVERSE_ACTION: Label = { text: "Adverse Action", tone: "warning" };
 import {
   BASE_URL,
   nextPage,
@@ -48,17 +61,8 @@ const employmentFindings = {
     code: "employment-without-position",
     reason: "the records give no rank or position for it",
   },
-  "open-period": {
-    code: "employment-without-end",
-    reason:
-      "the records give no end date for it and do not show the officer as active at the agency",
-  },
 };
-const periodOutcomes = new Set([
-  "ambiguous-period",
-  "untitled-period",
-  "open-period",
-]);
+const periodOutcomes = new Set(["ambiguous-period", "untitled-period"]);
 function input(name: string): InputAccounting {
   return { input: name, read: 0, emitted: 0, reported: 0, notSelected: {} };
 }
@@ -98,6 +102,94 @@ function person(name: string) {
     middle_name: names.slice(1).join(" ") || null,
     suffix,
   };
+}
+// DPSST lists certificates per officer, not per employment. Each employment
+// links to the officer's newest certificate awarded on or before its end date;
+// an open employment takes the newest award of all. On a same-day award, the
+// certificate listed last in the certificate table wins. No award by then: null.
+type Award = { date: string; license: string };
+
+// The explanation of working before certification (source-set-labels), keyed by
+// its source name; wait labels link to it.
+const WORKING_BEFORE_CERTIFICATION = "dpsst|working-before-certification";
+
+// A certification's level is its last word. The job it certifies is the name
+// without the level; the entry certification for that job is its Basic level.
+const CERTIFICATION_LEVELS: ReadonlySet<string> = new Set([
+  "Basic",
+  "Intermediate",
+  "Advanced",
+  "Supervisory",
+  "Management",
+  "Executive",
+]);
+function basicCertification(type: string): string | null {
+  const words = type.split(" ");
+  const level = words.pop();
+  return level !== undefined &&
+    CERTIFICATION_LEVELS.has(level) &&
+    words.length > 0
+    ? `${words.join(" ")} Basic`
+    : null;
+}
+
+/**
+ * The wait label of an employment that started more than 30 days before the
+ * officer's Basic certification for the job its linked certification belongs
+ * to (ORS 181A.490, .520, .530, .560); none otherwise.
+ */
+function employmentLabels(
+  officerId: string,
+  awards: Award[],
+  linked: string | null,
+  startDate: string,
+) {
+  if (linked === null) return [];
+  const basic = basicCertification(linked.slice(officerId.length + 1));
+  if (basic === null) return [];
+  const granted = awards
+    .filter((award) => award.license === `${officerId}|${basic}`)
+    .map((award) => award.date)
+    .sort()[0];
+  return waitLabels(startDate, granted, WORKING_BEFORE_CERTIFICATION);
+}
+
+// DPSST's explanation of working before certification (source-set-labels):
+// what Oregon law allows, with the statutes. Wait labels link here.
+const explanations: EmittedRecords = {
+  [WORKING_BEFORE_CERTIFICATION]: {
+    spec: {
+      licensing_authority_id: "dpsst",
+      heading: "Officers can work before they are certified",
+      body: [
+        "In Oregon, an agency can hire an officer before the state certifies them. How long a person can work without certification:",
+        "- Police officers: 18 months",
+        "- Corrections officers: 1 year",
+        "- Parole and probation officers: 18 months",
+        "- Telecommunicators and emergency medical dispatchers: 18 months",
+        "The state can add up to one more year for good cause. A police or corrections officer must start academy training within 90 days of being hired, or within 120 days if the agency tells the state why.",
+        'An assignment marked "Started ... days before license granted" began more than 30 days before the Basic certification for that job was granted, by the dates in the department\'s records.',
+      ].join("\n\n"),
+      citations: ["181A.490", "181A.520", "181A.530", "181A.560"].map(
+        (section) => ({
+          citation: `ORS ${section}`,
+          url: "https://www.oregonlegislature.gov/bills_laws/ors/ors181A.html",
+        }),
+      ),
+      sort_order: 1,
+    },
+  },
+};
+
+function licenseAt(awards: Award[], endDate: string | null): string | null {
+  let pick: Award | null = null;
+  for (const award of awards)
+    if (
+      (endDate === null || award.date <= endDate) &&
+      (!pick || award.date >= pick.date)
+    )
+      pick = award;
+  return pick?.license ?? null;
 }
 
 export const transform: SourceTransform = async ({ paths, logger }) => {
@@ -369,20 +461,9 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
         );
       }
     }
-    for (const episode of episodes.assignments)
-      put(
-        assignments,
-        `${officer.id}|${episode.agencyId}|${episode.startDate}`,
-        {
-          agency_id: episode.agencyId,
-          personnel_id: officer.id,
-          start_date: episode.startDate,
-          end_date: episode.endDate,
-          title: episode.title,
-        },
-      );
     const holdings = new Map<string, Certificate[]>();
     const seenCertificates = new Set<string>();
+    const awards: Award[] = [];
     for (const { certificate: c, at } of certificates) {
       certificateRows.read++;
       const content = JSON.stringify(c);
@@ -408,6 +489,38 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
       const group = holdings.get(type) ?? [];
       group.push(c);
       holdings.set(type, group);
+      if (c.certificateDate)
+        awards.push({
+          date: sourceDate(c.certificateDate),
+          license: `${officer.id}|${type}`,
+        });
+    }
+    for (const episode of episodes.assignments) {
+      const linked = licenseAt(awards, episode.endDate);
+      put(
+        assignments,
+        `${officer.id}|${episode.agencyId}|${episode.startDate}`,
+        {
+          agency_id: episode.agencyId,
+          personnel_id: officer.id,
+          start_date: episode.startDate,
+          end_date: episode.endDate,
+          title: episode.title,
+          reported_employment:
+            episode.endDate !== null
+              ? null
+              : episode.active
+                ? "employed"
+                : "not_employed",
+          license_id: linked,
+          labels: employmentLabels(
+            officer.id,
+            awards,
+            linked,
+            episode.startDate,
+          ),
+        },
+      );
     }
     for (const [type, rows] of holdings) {
       const authorityKey = `dpsst|${type}`,
@@ -416,7 +529,7 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
         licensing_authority_id: "dpsst",
         name: type,
       });
-      const awards = rows
+      const licenseAwards = rows
         .map((c) => (c.certificateDate ? sourceDate(c.certificateDate) : null))
         .filter((d): d is string => d !== null)
         .sort();
@@ -442,6 +555,9 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
           action: c.status,
           action_date: date,
           status: c.status,
+          labels: ADVERSE_ACTION_TEXTS.has(c.status.trim())
+            ? [ADVERSE_ACTION]
+            : [],
         });
         certificateRows.emitted++;
       }
@@ -449,25 +565,12 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
       put(licenses, holdingKey, {
         personnel_id: officer.id,
         authority_license_id: authorityKey,
-        first_awarded: awards[0] ?? null,
+        first_awarded: licenseAwards[0] ?? null,
         status: statuses.get(latest),
       });
     }
   }
-  // Only agencies with a retained employment relationship belong to this output.
-  const retainedAgencies = new Set(
-    Object.values(assignments).map(
-      (record) => (record.spec as { agency_id: string }).agency_id,
-    ),
-  );
-  for (const id of Object.keys(agencies)) {
-    if (retainedAgencies.has(id)) agencyPages.emitted++;
-    else {
-      delete agencies[id];
-      delete phones[`${id}|Phone`];
-      notSelected(agencyPages, "no AgencyPersonnel");
-    }
-  }
+  agencyPages.emitted += Object.keys(agencies).length;
   const artifacts = [
     {
       kind: "LicensingAuthorities" as const,
@@ -483,6 +586,10 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
           },
         },
       },
+    },
+    {
+      kind: "LicensingAuthorityExplanations" as const,
+      records: explanations,
     },
     { kind: "AuthorityLicenses" as const, records: authorityLicenses },
     { kind: "Agencies" as const, records: agencies },

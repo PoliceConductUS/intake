@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change manual-licensing-authorities. Update Purpose after archive.
+Define the manually curated licensing authorities intake imports.
 
 ## Requirements
 

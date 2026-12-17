@@ -48,6 +48,7 @@ const OMITTED_KINDS = new Set([
   "LocationPath",
   "LocationPathGeometry",
   "LocationPathAlias",
+  "DataAnnotationType",
 ]);
 
 // The identity column per record kind (the source's own stable id for the
@@ -77,10 +78,7 @@ const DESCRIPTIONS: Record<string, string> = {
   License:
     "A license or certification a person holds, issued by a licensing authority.",
   LicenseAction:
-    "An event in a license's history — issuance, renewal, suspension, or revocation.",
-  Discipline: "A disciplinary action or finding.",
-  DisciplineAgencyPersonnel:
-    "Ties a disciplinary action to the specific assignment (person at an agency) it concerns.",
+    "An action a licensing authority takes on a license — issuance, renewal, suspension, revocation, or a disciplinary action with its case number, document, allegation, finding, and sanction.",
   CoverageLink:
     "A news article, report, or record documenting an incident or person.",
   CoverageLinkAgencyPersonnel:

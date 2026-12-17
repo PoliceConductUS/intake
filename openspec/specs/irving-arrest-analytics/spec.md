@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change complete-irving-arrest-analytics. Update Purpose after archive.
+Define how intake imports Irving arrest data: complete arrest and charge evidence, distinct arrest geography and residential income, complete public aggregates, visible missing-charge source quality, and interpretation of source polygon classes.
 
 ## Requirements
 

@@ -96,22 +96,24 @@ transforms and resolution rules, run:
 npm run cli -- data reset --no-acquire
 ```
 
-Before clearing the database, reset inventories existing retained automatic inputs
-and transforms them for validation. Invalid inputs or acquisition pointers stop
-the command while the database and active mutation chain remain intact. These
-preparation outputs are not applied; transforms run again against the rebuilt
-database. A fresh source without a completed acquisition can still acquire during
-default reset.
+Reset clears the database first. It does not check acquired files beforehand. It
+loads current migrations into the database identified by `DATABASE_URL`, deleting
+everything in it, and moves the old mutation chain into the reset command's
+output. It then runs transform → generate → apply for each source in dependency
+order, once for each completed acquisition, oldest first. Manual locations, location
+aliases, state filing periods and licensing authorities load right after the last
+source that produces location paths; the complete manual source runs at the end.
 
-After preparation, reset loads current migrations into the database identified by
-`DATABASE_URL`, moves the old mutation chain into the reset command's output, and runs transform
-→ generate → apply for each source in dependency order. Manual locations and
-aliases load immediately after Census; the complete manual source runs at the
-end. It preserves acquired files, canonical identity mappings, slug caches,
-and durable manual records. A failed phase stops the command with a nonzero exit
-status and an incomplete-rebuild message. Plain `data reset` also acquires each
-automatic source before transforming it. `data up` only replays previously
-generated mutations; it does not regenerate imports.
+An invalid input, an invalid acquisition pointer, or (with `--no-acquire`) an
+automatic source with no completed acquisition stops the command when reset reaches
+that source. The database is then left partly rebuilt. The command exits nonzero
+with an incomplete-rebuild message that names the phase. Fix the cause and run
+the reset again. To keep the current data, back up the database before a reset.
+
+Reset preserves acquired files, canonical identity mappings, slug caches, and
+durable manual records. Plain `data reset` also acquires each automatic source
+before transforming it. `data up` only replays previously generated mutations; it
+does not regenerate imports.
 
 The Minnesota disciplinary-order prompt lives in
 [`sources/com/site/my/mnitservices/post-license-search/acquire/order-analysis-prompt.txt`](sources/com/site/my/mnitservices/post-license-search/acquire/order-analysis-prompt.txt).

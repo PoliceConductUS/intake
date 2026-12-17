@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted, not built
+
+> **Status corrected 2026-11-30:** Never built.
 
 ## Context
 

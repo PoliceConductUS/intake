@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed
+Accepted
+
+> **Status corrected 2026-11-30:** Built, with a different syntax: a selector is `metadata.action` plus `metadata.selector`, not `id: {patch: <selector>}`. The chain is at `<workspace>/data/mutations`.
 
 > Amends ADR 0033 (Data Mutations as a Replayable Chain) — specifically its
 > "the chain directory is committed" consequence and its §4 "curated mutations

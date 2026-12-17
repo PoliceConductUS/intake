@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change drop-database-generated-id-defaults. Update Purpose after archive.
+Keep value-generating column defaults out of the database schema.
 
 ## Requirements
 

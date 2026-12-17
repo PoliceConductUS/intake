@@ -40,6 +40,7 @@ import { afterEach, vi } from "vitest";
 import { mkdtemp, mkdir, writeFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { sourceStatePath } from "../../src/shared/workspace-layout.js";
 import * as portal from "../../src/cli/requests/portal.js";
 import * as responses from "../../src/cli/requests/responses.js";
 import { RequestStore } from "../../src/cli/requests/lifecycle.js";
@@ -156,11 +157,13 @@ test("portal CLI saves configured transport receipt without requiring an email s
     exitCode: 0,
   });
   expect(send).toHaveBeenCalledOnce();
-  const row = (await new RequestStore(workspace).list("gov.test")).find(
-    (row) => row.spec.payload,
-  )!;
+  const row = (
+    await new RequestStore((source) => sourceStatePath(workspace, source)).list(
+      "gov.test",
+    )
+  ).find((row) => row.spec.payload)!;
   expect(row.spec.submission).toBe("submitted");
-  expect(row.spec.evidence[0]).toContain("intake/state/namespaces/gov.test/");
+  expect(row.spec.evidence[0]).toContain("state/gov.test/RecordsRequest/");
 });
 test("portal CLI rejects unknown source form fields before transport", async () => {
   await fixture({ unexpected: true });
@@ -228,9 +231,11 @@ test("portal retries retain saved contact even when configured contact changes",
   expect(await run(["submit", "gov.test", "--force"])).toMatchObject({
     exitCode: 1,
   });
-  const saved = (await new RequestStore(workspace).list("gov.test")).find(
-    (row) => row.spec.payload,
-  )!;
+  const saved = (
+    await new RequestStore((source) => sourceStatePath(workspace, source)).list(
+      "gov.test",
+    )
+  ).find((row) => row.spec.payload)!;
   expect(saved.spec.payload?.portalContact?.firstName).toBe("Dale");
   const changed = JSON.parse(process.env.RECORDS_REQUEST_CONTACT!);
   changed.firstName = "Changed";

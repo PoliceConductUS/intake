@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed
+Proposed, not built
+
+> **Status corrected 2026-11-30:** The owner of the `data_annotation` schema is still to be settled.
 
 > Proposed with the OpenSpec change `type-annotation-envelopes`. Not implemented.
 > The CourtListener complaint annotations of `move-complaint-summaries-to-generate`

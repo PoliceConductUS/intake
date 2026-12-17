@@ -197,3 +197,35 @@ test("reports annotations only for corrections that actually match", async () =>
     }),
   ]);
 });
+
+test("applies corrections to values intake fills in without a public annotation", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "correction-internal-"));
+  roots.push(root);
+  const base = {
+    rootDir: root,
+    namespace: "test",
+    kind: "Agency",
+    sourceId: "one",
+    from: null,
+    force: false,
+    commandId: "cmd",
+  };
+  await setPropertyCorrection({ ...base, property: "latitude", value: 41.9 });
+  await setPropertyCorrection({ ...base, property: "longitude", value: -87.6 });
+  await setPropertyCorrection({ ...base, property: "name", value: "New" });
+  const apply = await loadPropertyCorrections(root, "test");
+  const applied: [string, unknown][] = [];
+  expect(
+    apply(
+      "Agency",
+      "one",
+      { name: null, latitude: null, longitude: null },
+      (field, annotation) => applied.push([field, annotation]),
+    ),
+  ).toEqual({ name: "New", latitude: 41.9, longitude: -87.6 });
+  expect(applied).toEqual([
+    ["latitude", undefined],
+    ["longitude", undefined],
+    ["name", expect.objectContaining({ field: "name", type: "correction" })],
+  ]);
+});

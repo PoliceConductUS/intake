@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change mn-post-discipline-orders. Update Purpose after archive.
+Define how intake imports MN POST discipline orders: discipline identifies its person and issuing authority, education completions and every license type attach to personnel, order documents are preserved and read, extracted text and analysis are cached by document hash, and discipline carries what its order says.
 
 ## Requirements
 
@@ -41,10 +41,7 @@ PersonnelEducation MUST store id, personnel_id, name, completion_date, credits,
 sponsor_name, and sponsor_instructor. ID MUST resolve through the source-name
 ledger using courseId. Personnel MUST resolve from contactId. Missing identity
 or conflicting duplicate source IDs MUST fail loudly. Nullable source values
-remain null. Education and discipline MUST be included when their personnel
-is reached through an included agency, without pulling in another agency.
-Course name MUST be nonblank. The source MUST omit unnamed completions and
-report every omitted courseId and reason, preserving their raw source records.
+remain null.
 
 #### Scenario: Education survives repeat import
 
@@ -57,6 +54,19 @@ report every omitted courseId and reason, preserving their raw source records.
 - **WHEN** a completion contactId does not identify source personnel
 - **THEN** transform fails naming the completion and missing person
 
+### Requirement: Education completions follow included personnel and need a name
+
+Education and discipline MUST be included when their personnel
+is reached through an included agency, without pulling in another agency.
+Course name MUST be nonblank. The source MUST omit unnamed completions and
+report every omitted courseId and reason, preserving their raw source records.
+
+#### Scenario: A completion has no course name
+
+- **WHEN** a completion's course name is blank
+- **THEN** the source omits it and reports its courseId and reason
+- **AND** its raw source record is preserved
+
 ### Requirement: Import every MN POST license type for included personnel
 
 MN POST transform MUST import every source license in each included person's
@@ -64,10 +74,7 @@ detail `licenses.POSTLicenseList`, including additional types and non-active
 statuses. It MUST emit one AuthorityLicense per distinct normalized license
 type and one License per person and authority-license type, preserving source
 status and original issue date. It MUST NOT filter cancelled, expired, or other
-non-active statuses. Repeated person/type entries with matching fields MUST
-coalesce; conflicting fields MUST fail loudly. License identity MUST remain
-stable through the existing source-name mapping. These records MUST NOT add an
-agency or assignment beyond the included agency graph.
+non-active statuses.
 
 #### Scenario: Additional license type attaches to an already licensed person
 
@@ -81,6 +88,13 @@ agency or assignment beyond the included agency graph.
 
 - **WHEN** a detail license has Cancelled, Expired, or another non-active status
 - **THEN** the License record retains the source status and original issue date
+
+### Requirement: MN POST license records stay consistent and within the agency graph
+
+Repeated person/type entries with matching fields MUST
+coalesce; conflicting fields MUST fail loudly. License identity MUST remain
+stable through the existing source-name mapping. These records MUST NOT add an
+agency or assignment beyond the included agency graph.
 
 #### Scenario: Duplicate license source rows agree
 
@@ -99,18 +113,9 @@ agency or assignment beyond the included agency graph.
 The `sources/com/site/my/mnitservices/post-license-search/acquire.ts` phase MUST download the document behind every
 disciplinary action's `documentURL`, preserve it unchanged as
 `documents/<stem>.pdf`, extract its text page by page (the embedded text
-layer, or OCR of a page without one), have the text analyzed for what the
-order says, and write one `documents/<stem>.document.json` per distinct
-document URL carrying the URL, the citing actions, the PDF's sha256 and size,
-the per-page text with its extraction method, the joined text, and the
-analysis. A document the site no longer serves MUST be reported in the skip
+layer, or OCR of a page without one), and have the text analyzed for what the
+order says. A document the site no longer serves MUST be reported in the skip
 report and MUST NOT produce a document record.
-
-#### Scenario: an available order becomes a preserved PDF and a document record
-
-- **WHEN** acquire fetches an action's document URL and receives a PDF
-- **THEN** the PDF is written unchanged, its text extracted, its analysis
-  produced, and a document record written keyed by the URL
 
 #### Scenario: an unavailable order is reported, not fabricated
 
@@ -123,6 +128,19 @@ report and MUST NOT produce a document record.
 
 - **WHEN** acquire runs again with a document's PDF and record already present
 - **THEN** it fetches, extracts, and analyzes nothing for that document
+
+### Requirement: Each disciplinary order has one document record
+
+Acquire MUST write one `documents/<stem>.document.json` per distinct
+document URL carrying the URL, the citing actions, the PDF's sha256 and size,
+the per-page text with its extraction method, the joined text, and the
+analysis.
+
+#### Scenario: an available order becomes a preserved PDF and a document record
+
+- **WHEN** acquire fetches an action's document URL and receives a PDF
+- **THEN** the PDF is written unchanged, its text extracted, its analysis
+  produced, and a document record written keyed by the URL
 
 ### Requirement: Extracted text and analysis are cached by document hash
 
@@ -148,7 +166,21 @@ The analysis MUST return `allegation`, `violation`, `finding`, `chief_action`,
 and `sanction`, each a string in the document's own words or null when the
 document does not state it. New automated analysis MUST fail loud on a refused
 or unparsable response, and MUST require `ANTHROPIC_API_KEY` only when a
-document needs analyzing. A manually reviewed Codex result MAY satisfy the
+document needs analyzing.
+
+#### Scenario: a cached-only run needs no API key
+
+- **WHEN** every document's analysis is already cached
+- **THEN** acquire completes without `ANTHROPIC_API_KEY`
+
+#### Scenario: a new document without an API key fails loud
+
+- **WHEN** a document needs analyzing and `ANTHROPIC_API_KEY` is unset
+- **THEN** acquire fails naming the missing key
+
+### Requirement: A reviewed Codex result can satisfy the analysis cache
+
+A manually reviewed Codex result MAY satisfy the
 cache only when it carries the `codex-document-review` method, the current
 prompt version, and page-specific supporting passages for each field; its
 document record MUST preserve that receipt and MUST NOT claim Claude produced
@@ -162,16 +194,6 @@ it.
   automated analyzer
 - **AND** the document record identifies `codex-document-review` as its
   analysis method
-
-#### Scenario: a cached-only run needs no API key
-
-- **WHEN** every document's analysis is already cached
-- **THEN** acquire completes without `ANTHROPIC_API_KEY`
-
-#### Scenario: a new document without an API key fails loud
-
-- **WHEN** a document needs analyzing and `ANTHROPIC_API_KEY` is unset
-- **THEN** acquire fails naming the missing key
 
 ### Requirement: Discipline carries what its order says
 

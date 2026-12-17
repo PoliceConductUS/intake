@@ -7,37 +7,30 @@ import type {
 } from "../../../../src/cli/transform/source-transform.js";
 import { stateAuthorityRecords } from "../../../lib/state-authority-findings.js";
 import type { Finding } from "../../../../src/shared/data-annotations.js";
-import { articleText, digest, type Article } from "./acquire.js";
+import { articleText, digest, FACTS_FILE, type Article } from "./acquire.js";
+import { accusedOfficers, ArticleFacts } from "./read-articles.js";
 import type { SourceRow } from "./spreadsheet.js";
 
 const SOURCE = "org/psvproject/arrest-tracker";
 const EMITTED = "emitted";
 const ARTICLE_UNAVAILABLE = "article could not be retrieved";
-const ARTICLE_NOT_REVIEWED = "article not reviewed";
+const ARTICLE_NOT_READ = "article not read";
 const NO_OFFICER_IDENTITY = "article supports no officer identity";
 const NO_KNOWN_OFFICER = "names no officer the database knows";
+const SHEET_LABEL = "total or heading line of the sheet";
 type Reason =
   | typeof ARTICLE_UNAVAILABLE
-  | typeof ARTICLE_NOT_REVIEWED
+  | typeof ARTICLE_NOT_READ
   | typeof NO_OFFICER_IDENTITY
-  | typeof NO_KNOWN_OFFICER;
+  | typeof NO_KNOWN_OFFICER
+  | typeof SHEET_LABEL;
 
-const Review = z
-  .object({
-    url: z.string().url(),
-    sha256: z.string(),
-    officers: z.array(
-      z
-        .object({
-          name: z.string().min(1),
-          agency: z.string().min(1),
-          state: z.string().regex(/^[A-Z]{2}$/),
-          passages: z.array(z.string().min(1)).min(1),
-        })
-        .strict(),
-    ),
-  })
-  .strict();
+// "Year to Date: 414", "Year End: 388", "Investigation Without Outcome:"
+const isSheetLabel = (row: SourceRow): boolean =>
+  /:(\s*\d+)?$/.test(row.name) &&
+  [row.title, row.state, row.category, row.outcome, row.linkText].every(
+    (cell) => !cell,
+  );
 
 export const transform: SourceTransform = async ({
   paths,
@@ -70,21 +63,19 @@ export const transform: SourceTransform = async ({
       };
     }),
   );
-  const reviews = z
-    .array(Review)
-    .parse(
-      JSON.parse(await readFile(path.join(root, "reviewed.json"), "utf8")),
-    );
-  const byUrl = new Map(reviews.map((review) => [review.url, review]));
-  if (byUrl.size !== reviews.length)
-    throw new Error("Duplicate reviewed article URL");
+  const articleFacts = z
+    .array(ArticleFacts)
+    .parse(JSON.parse(await readFile(path.join(root, FACTS_FILE), "utf8")));
+  const byUrl = new Map(articleFacts.map((facts) => [facts.url, facts]));
+  if (byUrl.size !== articleFacts.length)
+    throw new Error(`${SOURCE}: ${FACTS_FILE} repeats an article URL`);
   const acquired = new Set(articles.map((article) => article.url));
   if (acquired.size !== articles.length)
     throw new Error(`${SOURCE}: articles.json repeats an article URL`);
-  for (const review of reviews)
-    if (!acquired.has(review.url))
+  for (const { url } of articleFacts)
+    if (!acquired.has(url))
       throw new Error(
-        `${SOURCE}: reviewed.json entry is not in articles.json: ${review.url}`,
+        `${SOURCE}: ${FACTS_FILE} entry is not in articles.json: ${url}`,
       );
   const outcomeOf = new Map<string, typeof EMITTED | Reason>();
   const links: EmittedRecords = {};
@@ -103,7 +94,7 @@ export const transform: SourceTransform = async ({
       throw new Error(
         `${SOURCE}: no workbook row cites the article ${article.url}`,
       );
-    const review = byUrl.get(article.url);
+    const facts = byUrl.get(article.url);
     if (article.error || !article.textFile || !article.bodyFile) {
       report.push({
         url: article.url,
@@ -114,46 +105,53 @@ export const transform: SourceTransform = async ({
       outcomeOf.set(article.url, ARTICLE_UNAVAILABLE);
       continue;
     }
-    if (!review) {
+    if (!facts) {
       report.push({
         url: article.url,
         spreadsheets: references,
-        status: "identity-unreviewed",
+        status: "article-not-read",
       });
-      outcomeOf.set(article.url, ARTICLE_NOT_REVIEWED);
+      outcomeOf.set(article.url, ARTICLE_NOT_READ);
       continue;
     }
     const body = await readFile(path.join(root, article.bodyFile));
-    if (digest(body) !== article.sha256 || review.sha256 !== article.sha256)
+    if (digest(body) !== article.sha256 || facts.sha256 !== article.sha256)
       throw new Error(`Article digest changed: ${article.url}`);
     const { text } = articleText(body);
+    const officers = accusedOfficers(facts);
     outcomeOf.set(
       article.url,
-      review.officers.length === 0 ? NO_OFFICER_IDENTITY : NO_KNOWN_OFFICER,
+      officers.length === 0 ? NO_OFFICER_IDENTITY : NO_KNOWN_OFFICER,
     );
-    for (const officer of review.officers) {
+    for (const officer of officers) {
       if (officer.passages.some((passage) => !text.includes(passage)))
         throw new Error(`Unsupported article passage: ${article.url}`);
-      const agency = await data.resolveAgency({ agencyName: officer.agency });
-      const stateMatches = agency?.location?.state === officer.state;
+      const agency =
+        officer.state === null
+          ? null
+          : await data.resolveAgency({
+              agencyName: officer.agency,
+              state: officer.state,
+            });
       const person =
-        agency && stateMatches
-          ? await data.resolvePersonnel({
+        agency === null
+          ? null
+          : await data.resolvePersonnel({
               agencyId: agency.agencyId,
               personnelName: officer.name,
-            })
-          : null;
+            });
       report.push({
         url: article.url,
         spreadsheets: references,
         ...officer,
-        status: !agency
-          ? "agency-unresolved"
-          : !stateMatches
-            ? "agency-state-unverified"
-            : !person
-              ? "officer-unresolved"
-              : "mapped",
+        status:
+          officer.state === null
+            ? "agency-state-unknown"
+            : agency === null
+              ? "agency-unresolved"
+              : person === null
+                ? "officer-unresolved"
+                : "mapped",
         agencyPersonnelId: person?.agencyPersonnelId ?? null,
       });
       if (!person) continue;
@@ -185,7 +183,7 @@ export const transform: SourceTransform = async ({
         },
       };
     }
-    if (review.officers.length === 0)
+    if (officers.length === 0)
       report.push({
         url: article.url,
         spreadsheets: references,
@@ -199,9 +197,10 @@ export const transform: SourceTransform = async ({
   let reported = 0;
   const notSelected: Record<Reason, number> = {
     [ARTICLE_UNAVAILABLE]: 0,
-    [ARTICLE_NOT_REVIEWED]: 0,
+    [ARTICLE_NOT_READ]: 0,
     [NO_OFFICER_IDENTITY]: 0,
     [NO_KNOWN_OFFICER]: 0,
+    [SHEET_LABEL]: 0,
   };
   for (const { file, url, rows } of workbooks) {
     for (const row of rows) {
@@ -209,6 +208,10 @@ export const transform: SourceTransform = async ({
       if (row.state !== "") states.add(row.state);
       const place = `${file} GENERAL row ${row.row}`;
       if (row.url === null) {
+        if (isSheetLabel(row)) {
+          notSelected[SHEET_LABEL] += 1;
+          continue;
+        }
         if (row.state === "")
           throw new Error(
             `${SOURCE}: ${place} has an empty link cell and names no state: ${JSON.stringify(row.name)}`,

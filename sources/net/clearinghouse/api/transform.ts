@@ -16,8 +16,6 @@ import {
 } from "../../../lib/civil-case-id.js";
 
 const SOURCE = "net/clearinghouse/api";
-const DEFAULT_MIN_YEAR = 2022;
-const BEFORE_MIN_YEAR = "filed before the minimum year";
 const AGENCY_NOT_NAMED = "no defendant names the agency";
 const NO_KNOWN_OFFICER = "names no officer the database knows";
 const NO_DISTINCTIVE_WORD = "agency name has no distinctive word";
@@ -158,23 +156,12 @@ function caseIdentity(
 export const transform: SourceTransform = async ({
   paths,
   data,
-  env,
   logger,
 }: TransformDeps) => {
   const log = logger ?? { info() {} };
   if (data === undefined) {
     throw new Error(
       `${SOURCE}: run requires a data context (DATABASE_URL) to resolve officers.`,
-    );
-  }
-  const setting = env?.CLEARINGHOUSE_MIN_YEAR;
-  const minYear = setting === undefined ? DEFAULT_MIN_YEAR : Number(setting);
-  if (
-    setting !== undefined &&
-    (setting.trim() === "" || !Number.isInteger(minYear))
-  ) {
-    throw new Error(
-      `${SOURCE}: CLEARINGHOUSE_MIN_YEAR is not a year: ${JSON.stringify(setting)}.`,
     );
   }
   const envelopePaths = paths.filter((p) => p.endsWith(".cases.json"));
@@ -192,7 +179,6 @@ export const transform: SourceTransform = async ({
   let read = 0;
   let emitted = 0;
   let reported = 0;
-  let beforeMinYear = 0;
   let agencyNotNamed = 0;
   let noKnownOfficer = 0;
   let noDistinctiveWord = 0;
@@ -228,10 +214,6 @@ export const transform: SourceTransform = async ({
       }
       const title = text(civilCase.name);
       const filed = filedDate(civilCase);
-      if (filed !== undefined && filed < `${minYear}-01-01`) {
-        beforeMinYear += 1;
-        continue;
-      }
       const defendants = civilCase.case_defendants ?? [];
       if (!namesAgency(defendants, tokens)) {
         agencyNotNamed += 1;
@@ -368,7 +350,6 @@ export const transform: SourceTransform = async ({
         emitted,
         reported,
         notSelected: {
-          [BEFORE_MIN_YEAR]: beforeMinYear,
           [AGENCY_NOT_NAMED]: agencyNotNamed,
           [NO_KNOWN_OFFICER]: noKnownOfficer,
           [NO_DISTINCTIVE_WORD]: noDistinctiveWord,

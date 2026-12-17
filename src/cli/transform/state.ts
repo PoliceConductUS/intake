@@ -1,15 +1,12 @@
-import { assertValidSourceId } from "../../shared/source-namespace.js";
 import { mkdir } from "node:fs/promises";
-import path from "node:path";
 import { intakeWorkspace } from "../command-directory.js";
+import { sourceStatePath } from "../../shared/workspace-layout.js";
 
 export async function sourceStateDir(
   env: Record<string, string | undefined>,
   sourceId: string,
 ): Promise<string> {
-  assertValidSourceId(sourceId);
-  const workspace = intakeWorkspace(env);
-  const stateDirectory = path.join(workspace, "state", sourceId);
+  const stateDirectory = sourceStatePath(intakeWorkspace(env), sourceId);
 
   try {
     await mkdir(stateDirectory, { recursive: true });

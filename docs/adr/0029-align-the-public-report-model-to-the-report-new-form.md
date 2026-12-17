@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed
+Proposed, intake half built
+
+> **Status corrected 2026-11-30:** Migrations `20260827000000`, `20260829…` and `20260830…` implement the intake schema. The website half is outside this repo.
 
 > Applies the resolve-or-fail discipline of
 > [ADR 0006](0006-allow-artifacts-to-create-known-valid-related-entities.md) /

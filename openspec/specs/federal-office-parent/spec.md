@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change federal-agency-office-parent. Update Purpose after archive.
+Model federal offices as ordinary agencies that each have one parent agency.
 
 ## Requirements
 

@@ -86,6 +86,10 @@ const DESCRIPTORS: EntityDescriptor[] = [
         'z.enum(["primary", "county_subdivision", "consolidated_city"]).default("primary")',
       centroid: "LocationPathCentroidSpec.nullable().optional()",
       bbox: "LocationPathBboxSpec.nullable().optional()",
+      // Derived at import from the resolved path and the parent's path.
+      segment: "z.string().regex(/^[a-z0-9-]+$/).optional()",
+      // The Census source supplies the USPS code on state rows.
+      state_code: "z.string().regex(/^[A-Z]{2}$/).nullable().optional()",
     },
     superRefine: LEVEL_SUPERREFINE,
   },
@@ -111,6 +115,10 @@ const DESCRIPTORS: EntityDescriptor[] = [
       selectedYear: "z.union([z.string(), z.number()]).optional()",
     },
     createOmit: ["selectedYear", "parent_location_path_id"],
+  },
+  {
+    recordKind: "StateFilingPeriod",
+    table: "state_filing_period",
   },
   {
     recordKind: "Agency",
@@ -154,6 +162,7 @@ const DESCRIPTORS: EntityDescriptor[] = [
   {
     recordKind: "AgencyPersonnel",
     table: "agency_personnel",
+    override: { labels: "Labels" },
     createRequired: ["id"],
   },
   {
@@ -166,6 +175,14 @@ const DESCRIPTORS: EntityDescriptor[] = [
     createRequired: ["id"],
   },
   {
+    // An explanation of something counterintuitive about one licensing
+    // authority, written by the source that writes the authority record.
+    recordKind: "LicensingAuthorityExplanation",
+    table: "licensing_authority_explanation",
+    override: { citations: "Citations" },
+    createRequired: ["id"],
+  },
+  {
     recordKind: "AuthorityLicense",
     table: "authority_license",
     createRequired: ["id"],
@@ -174,6 +191,7 @@ const DESCRIPTORS: EntityDescriptor[] = [
   {
     recordKind: "LicenseAction",
     table: "license_action",
+    override: { labels: "Labels" },
     createRequired: ["id"],
   },
   {
@@ -184,12 +202,6 @@ const DESCRIPTORS: EntityDescriptor[] = [
   {
     recordKind: "PersonnelPhoto",
     table: "personnel_photo",
-    createRequired: ["id"],
-  },
-  { recordKind: "Discipline", table: "discipline", createRequired: ["id"] },
-  {
-    recordKind: "DisciplineAgencyPersonnel",
-    table: "discipline_agency_personnel",
     createRequired: ["id"],
   },
   {
@@ -314,8 +326,18 @@ const DESCRIPTORS: EntityDescriptor[] = [
     override: {
       value: "z.json()",
       replacement_value: "z.json().nullable().optional()",
+      // Derived by intake from the subject and the connected records' stored
+      // paths and slugs (resolver-registry annotationPageResolvers).
+      links:
+        "z.array(z.object({ url: z.string().nullable(), label: nonEmptyString }).strict()).min(1).nullable().optional()",
       evidence: "z.array(z.record(z.string(), z.json())).nullable().optional()",
     },
+  },
+  {
+    // Public label of each annotation type (manual records).
+    recordKind: "DataAnnotationType",
+    table: "data_annotation_type",
+    createRequired: ["type"],
   },
 ];
 
@@ -459,18 +481,18 @@ const ENTITY_NAME_BY_RECORD_KIND: Record<string, string> = {
   LocationPath: "locationPaths",
   LocationPathGeometry: "locationPathGeometries",
   LocationPathAlias: "locationPathAliases",
+  StateFilingPeriod: "stateFilingPeriods",
   Agency: "agencies",
   Personnel: "personnel",
   AgencyPersonnel: "agencyPersonnel",
   LicensingAuthority: "licensingAuthorities",
+  LicensingAuthorityExplanation: "licensingAuthorityExplanations",
   AuthorityLicense: "authorityLicenses",
   DataAnnotation: "dataAnnotations",
   License: "licenses",
   LicenseAction: "licenseActions",
   PersonnelEducation: "personnelEducations",
   PersonnelPhoto: "personnelPhotos",
-  Discipline: "disciplines",
-  DisciplineAgencyPersonnel: "disciplineAgencyPersonnel",
   CoverageHomepageWindow: "coverageHomepageWindows",
   CoverageHomepagePlacement: "coverageHomepagePlacements",
   CoverageLink: "coverageLinks",
@@ -485,6 +507,7 @@ const ENTITY_NAME_BY_RECORD_KIND: Record<string, string> = {
   ReviewLink: "reviewLinks",
   ArrestProfile: "arrestProfiles",
   AgencyArrestProfile: "agencyArrestProfiles",
+  DataAnnotationType: "dataAnnotationTypes",
 };
 
 function capitalizeFirst(value: string): string {
@@ -780,7 +803,7 @@ ${createExtends}
 }
 
 /**
- * Renders `generated/entity-specs.ts` from the introspected schema. Column-backed
+ * Renders `entity-specs.ts` from the introspected schema. Column-backed
  * fields are generated and asserted against the database; descriptors add only
  * the non-schema nuance. The applied-migration fingerprint is embedded so the
  * runtime can refuse to run stale specs.
@@ -790,10 +813,11 @@ export function generateEntitySpecsModule(
   header: string,
 ): string {
   const preamble = `${header}import { z } from "zod";
-import { timestampWithTimezone } from "../../timestamp-schema.js";
-import { aiComplaintSummary, complaintSummaryUnavailability } from "../../ai-complaint-summary.js";
-import { SourceValues, SourceExclusions } from "../../data-annotations.js";
-import { agencyAddressText, agencyZipCode } from "../../agency-address-schema.js";
+import { timestampWithTimezone } from "../timestamp-schema.js";
+import { aiComplaintSummary, complaintSummaryUnavailability } from "../ai-complaint-summary.js";
+import { SourceValues, SourceExclusions } from "../data-annotations.js";
+import { agencyAddressText, agencyZipCode } from "../agency-address-schema.js";
+import { Labels, Citations } from "../labels.js";
 
 // Fingerprint of the applied database migrations these specs were generated
 // against. The importer refuses to run when the live database's migrations

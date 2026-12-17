@@ -9,6 +9,7 @@ import type {
 import type { Finding } from "../../../../src/shared/data-annotations.js";
 import { AgencySpec } from "../../../../src/shared/io/index.js";
 import { canonicalLicenseType } from "../../../../src/shared/license.js";
+import { waitLabels, type Label } from "../../../../src/shared/labels.js";
 
 const SOURCE = moduleSourceNamespace(import.meta.url);
 
@@ -23,6 +24,42 @@ function authorityLicenseKey(license: string): string {
 function licenseHoldingKey(publicGuid: string, license: string): string {
   return `${publicGuid}|${canonicalLicenseType(license)}`;
 }
+
+// The explanation of working before licensing (source-set-labels), keyed by
+// its source name; wait labels link to it.
+const WORKING_BEFORE_LICENSE = `${TCOLE_AUTHORITY}|working-before-license`;
+
+// License actions labeled "Adverse Action" (owner, 2026-12-13).
+// Adverse actions (owner, 2026-12-13): reprimands, suspensions, revocation,
+// voluntary surrenders, Administrative Hold and missed training.
+const ADVERSE_ACTION_TEXTS: ReadonlySet<string> = new Set([
+  "Administrative Hold",
+  "1st Reprimand",
+  "2nd Reprimand",
+  "3rd Reprimand",
+  "Reprimanded",
+  "***SUSPENDED***",
+  "Probated Suspension",
+  "Service Time Suspension",
+  "Felony Arrest Suspension",
+  "Revoked",
+  "Permanent Voluntary Surrender",
+  "Temporary Voluntary Surrender",
+  "Inactive – Out of Compliance",
+]);
+/** Missed-training texts name the cycle and license: "Noncompliant 2019-2021 Unit - Peace Officer". */
+const ADVERSE_ACTION_PREFIX = "Noncompliant ";
+const isAdverseAction = (action: string): boolean =>
+  ADVERSE_ACTION_TEXTS.has(action) || action.startsWith(ADVERSE_ACTION_PREFIX);
+const ADVERSE_ACTION: Label = { text: "Adverse Action", tone: "warning" };
+
+// The licenses an assignment's wait is measured against: the license the job
+// itself requires (Tex. Occ. Code §§ 1701.301, 1701.310, 1701.405).
+const WAIT_LICENSE_TYPES: ReadonlySet<string> = new Set([
+  "Peace Officer",
+  "Jailer",
+  "Telecommunications Operator",
+]);
 
 /**
  * TX POST (TCOLE) — reconstructs the Texas rows of the database from a single
@@ -258,7 +295,8 @@ export const transform: SourceTransform = async ({
     actions.rows,
     personnel,
   );
-  const licenses = buildLicenses(services.rows, actions, personnel);
+  const awardDates = licenseAwardDates(actions);
+  const licenses = buildLicenses(services.rows, actions, personnel, awardDates);
   const licenseActions = buildLicenseActions(
     actions,
     personnel,
@@ -272,12 +310,22 @@ export const transform: SourceTransform = async ({
     leftOutDepartments,
     leftOutOfficers,
     leftOutServices,
+    awardDates,
   );
   const licensingAuthorities = buildLicensingAuthorities([
     ...leftOutDepartments.values(),
     ...leftOutOfficers.values(),
     ...leftOutServices.values(),
   ]);
+  const labeled = (records: EmittedRecords) =>
+    Object.values(records).filter(
+      (record) =>
+        ((record.spec as { labels: Label[] }).labels ?? []).length > 0,
+    ).length;
+  log.info(
+    `tcole: ${labeled(licenseActions)} license actions labeled Adverse Action, ` +
+      `${labeled(agencyPersonnel)} assignments labeled as started before the license`,
+  );
   log.info(
     `tcole: ${Object.keys(licenses).length} licenses, ` +
       `${Object.keys(licenseActions).length} license actions, ` +
@@ -288,6 +336,10 @@ export const transform: SourceTransform = async ({
   return {
     artifacts: [
       { kind: "LicensingAuthorities", records: licensingAuthorities },
+      {
+        kind: "LicensingAuthorityExplanations",
+        records: buildLicensingAuthorityExplanations(),
+      },
       { kind: "AuthorityLicenses", records: authorityLicenses },
       { kind: "Agencies", records: agencies },
       { kind: "Personnel", records: personnel },
@@ -482,6 +534,7 @@ function buildAgencyPersonnel(
   leftOutDepartments: LeftOut,
   leftOutOfficers: LeftOut,
   leftOut: LeftOut,
+  awardDates: ReadonlyMap<string, string>,
 ): EmittedRecords {
   const records: EmittedRecords = {};
   const seen = new Map<string, string>();
@@ -561,6 +614,13 @@ function buildAgencyPersonnel(
       end_date: endDate === "" ? null : endDate,
       title: appointment === "" ? "Unknown" : appointment,
       license_id: licenseHoldingKey(publicGuid, license),
+      labels: WAIT_LICENSE_TYPES.has(canonicalLicenseType(license))
+        ? waitLabels(
+            startDate,
+            awardDates.get(licenseHoldingKey(publicGuid, license)),
+            WORKING_BEFORE_LICENSE,
+          )
+        : [],
     };
     assertNoConflict(seen, input, index, key, spec);
     records[key] ??= {
@@ -611,6 +671,40 @@ function buildLicensingAuthorities(defects: Finding[]): EmittedRecords {
 }
 
 /**
+ * TCOLE's explanation of working before licensing (source-set-labels): what
+ * Texas law allows, with links to the statutes. Wait labels on assignments link
+ * here.
+ */
+function buildLicensingAuthorityExplanations(): EmittedRecords {
+  const statute = (section: string) => ({
+    citation: `Tex. Occ. Code § ${section}`,
+    url: `https://statutes.capitol.texas.gov/Docs/OC/htm/OC.1701.htm#${section}`,
+  });
+  return {
+    [WORKING_BEFORE_LICENSE]: {
+      spec: {
+        licensing_authority_id: TCOLE_AUTHORITY,
+        heading: "Some jobs can start before the license",
+        body: [
+          "In Texas, a peace officer must hold a license before an agency appoints them. An agency short of workers can ask for a provisional license.",
+          "County jailers and telecommunicators (911 and dispatch staff) can start work before they are licensed:",
+          "- A jailer appointed on a temporary basis must finish training within one year of the appointment or be removed. The sheriff can ask for one extension of up to six months.",
+          "- A telecommunicator must get a license within one year of being hired.",
+          'An assignment marked "Started ... days before license granted" began more than 30 days before the license for that job was granted, by the dates in the commission\'s records.',
+        ].join("\n\n"),
+        citations: [
+          statute("1701.301"),
+          statute("1701.310"),
+          statute("1701.311"),
+          statute("1701.405"),
+        ],
+        sort_order: 1,
+      },
+    },
+  };
+}
+
+/**
  * One AuthorityLicense per distinct license type TCOLE issues, keyed and named by
  * its canonical (licensing_authority_id, name) — so spelling/suffix variants of a
  * type converge on one row.
@@ -644,24 +738,38 @@ function buildAuthorityLicenses(
  * is the `LICENSE_STATUS` at the latest ACTION_DATE (its current standing); both
  * null for a license seen only in the roster.
  */
+/**
+ * Per holding (`PUBLIC_GUID|<canonical license type>`), the authoritative
+ * `DATE_AWARDED`: the first non-blank one in the action history. Shared by
+ * `License.first_awarded` and the assignment wait labels.
+ */
+function licenseAwardDates(actions: Input): Map<string, string> {
+  const awardDate = new Map<string, string>();
+  for (const [index, row] of actions.rows.entries()) {
+    const publicGuid = (row[ACTION.publicGuid] ?? "").trim();
+    const license = (row[ACTION.license] ?? "").trim();
+    const key = licenseHoldingKey(publicGuid, license);
+    const dateAwarded = toDate(actions, index, ACTION.dateAwarded);
+    if (dateAwarded !== "" && !awardDate.has(key))
+      awardDate.set(key, dateAwarded);
+  }
+  return awardDate;
+}
+
 function buildLicenses(
   serviceRows: Row[],
   actions: Input,
   personnel: EmittedRecords,
+  awardDate: ReadonlyMap<string, string>,
 ): EmittedRecords {
-  // Per holding, in one pass over the action history: the award date and the
-  // current status (LICENSE_STATUS at the latest ACTION_DATE; a later row wins).
-  const awardDate = new Map<string, string>();
+  // Per holding, in one pass over the action history: the current status
+  // (LICENSE_STATUS at the latest ACTION_DATE; a later row wins).
   const latestActionDate = new Map<string, string>();
   const currentStatus = new Map<string, string>();
   for (const [index, row] of actions.rows.entries()) {
     const publicGuid = (row[ACTION.publicGuid] ?? "").trim();
     const license = (row[ACTION.license] ?? "").trim();
     const key = licenseHoldingKey(publicGuid, license);
-
-    const dateAwarded = toDate(actions, index, ACTION.dateAwarded);
-    if (dateAwarded !== "" && !awardDate.has(key))
-      awardDate.set(key, dateAwarded);
 
     const actionDate = toDate(actions, index, ACTION.actionDate);
     const status = (row[ACTION.status] ?? "").trim();
@@ -736,6 +844,7 @@ function buildLicenseActions(
       action,
       action_date: actionDate === "" ? null : actionDate,
       status: status === "" ? null : status,
+      labels: isAdverseAction(action) ? [ADVERSE_ACTION] : [],
     };
     assertNoConflict(seen, input, index, key, spec);
     records[key] ??= { spec };

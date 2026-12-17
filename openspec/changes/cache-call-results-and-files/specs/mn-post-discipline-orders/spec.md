@@ -119,3 +119,15 @@ The `discipline` table MUST have nullable `allegation`, `violation`, `finding`, 
 **Reason**: A refused analysis no longer stops the command, and a hand-reviewed result is no longer accepted as new input.
 
 **Migration**: Replaced by "Order analysis reports the order in its own words" and "The analysis key is read only when a document needs analyzing". Existing reviewed results are kept as call entries that say a document review produced them.
+
+### Requirement: Each disciplinary order has one document record
+
+**Reason**: Split from "Acquire preserves and reads every disciplinary order document"; removed with it, for the same reason.
+
+**Migration**: As for "Acquire preserves and reads every disciplinary order document".
+
+### Requirement: A reviewed Codex result can satisfy the analysis cache
+
+**Reason**: Split from "Analysis reports the order in its own words"; removed with it, for the same reason.
+
+**Migration**: As for "Analysis reports the order in its own words".

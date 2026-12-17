@@ -6,16 +6,15 @@ Intake source for US federal law-enforcement agencies. Acquire saves the
 Wikipedia list page and keeps two YAML lists of agencies in the source's state
 folder: a candidates list rewritten on every acquire, and a curated list that
 is created once and then left to the curator. Transform reads the curated
-agencies and the curated `offices.yaml` from state (no code writes
-`offices.yaml`; the curator creates it) and returns two artifacts:
-kind `FederalAgencies` (one record per agency) and kind `Agencies` (one record
-per office). An office that is incomplete or names an agency that is not in the
-curated list stops the transform with an error.
+agencies from state and returns one artifact, kind `FederalAgencies`, with one
+record per agency. The source writes no agencies: an agency belongs to a
+federal agency through its own `parent_federal_agency_id`, set by the source
+that lists the agency or by a cache correction.
 
 ## Interface
 
 - `intake.source.ts:source` - the `IntakeSource` object:
-  `{ description, produces: ["FederalAgencies", "Agencies"], acquire, transform }`.
+  `{ description, produces: ["FederalAgencies"], acquire, transform }`.
 - `acquire.ts:acquire` - `SourceAcquire`,
   `async ({ sourceDir, state, env, logger }) => Promise<void>`. Ensures the page
   HTML is in `sourceDir`, then maintains the agency YAML files in `state`.
@@ -23,20 +22,15 @@ curated list stops the transform with an error.
   name in `sourceDir`.
 - `transform.ts:transform` - `SourceTransform`, `async ({ state, logger })`.
   Returns
-  `{ artifacts: [{ kind: "FederalAgencies", records }, { kind: "Agencies", records }], accounting }`.
+  `{ artifacts: [{ kind: "FederalAgencies", records }], accounting }`.
 - `model.ts:SOURCE_ID` - `"org/wikipedia/en/us-federal-law-enforcement-agencies"`,
   the prefix of every error this source throws.
 - `model.ts:ORGS_FILE` - `"federal-agencies.yaml"`, the curated agency list.
 - `model.ts:CANDIDATES_FILE` - `"federal-agencies.candidates.yaml"`, every
   agency parsed from the page.
-- `model.ts:OFFICES_FILE` - `"offices.yaml"`, the curated offices.
 - `model.ts:OrgsFileSchema` - strict zod schema `{ agencies: Org[] }` for
   `federal-agencies.yaml`.
-- `model.ts:OfficesFileSchema` - strict zod schema `{ offices: Office[] }` for
-  `offices.yaml`.
 - `model.ts:Org` - type `{ slug: string; name: string }`.
-- `model.ts:Office` - type
-  `{ federal_agency, slug, name, state, city, address, zip_code }`, all strings.
 - `model.ts:readCuratedFile` -
   `(stateDir, file, schema) => Promise<T | undefined>`. Reads and validates one
   curated YAML file; resolves to `undefined` when the file does not exist.
@@ -62,25 +56,18 @@ not exported.
   existing `federal-agencies.yaml` is validated and never modified.
 - `model.ts:readCuratedFile` resolves to `undefined` only for a missing file
   (`ENOENT`) and rethrows any other read error. The parsed YAML must match the
-  strict schema: every field of an agency or office is a string that is not
+  strict schema: every field of an agency is a string that is not
   blank after trimming, and no other key is allowed. Otherwise it throws
-  `<source>: <file> is not valid: <path>: <problem>`. An unquoted
-  `zip_code: 20535` fails this way.
-- `transform.ts:transform` treats a missing curated file as an empty list.
-- `transform.ts:transform` throws
-  `<source>: offices.yaml office <slug> names federal agency <agency>, which is not in federal-agencies.yaml`
-  for an office whose `federal_agency` is not the slug of a listed agency.
-- `transform.ts:transform` keys `FederalAgencies` records by `org.slug` and
-  `Agencies` records by `office.slug`, and sets
-  `parent_federal_agency_id` to `office.federal_agency`. A repeated slug throws
-  `<source>: <file> repeats slug <slug>`.
+  `<source>: <file> is not valid: <path>: <problem>`.
+- `transform.ts:transform` treats a missing `federal-agencies.yaml` as an empty
+  list, and reads no other state file.
+- `transform.ts:transform` keys `FederalAgencies` records by `org.slug`. A
+  repeated slug throws `<source>: federal-agencies.yaml repeats slug <slug>`.
 - `transform.ts:transform` states its row accounting with one entry for
-  `federal-agencies.yaml` and one for `offices.yaml`. Every agency and office
-  read is emitted or the transform throws, so `reported` is 0 and
-  `notSelected` is empty.
-- `transform.ts:transform` always returns the two artifacts in the order
-  `FederalAgencies`, `Agencies`, the same kinds `intake.source.ts:source`
-  declares in `produces`.
+  `federal-agencies.yaml`. Every agency read is emitted or the transform
+  throws, so `reported` is 0 and `notSelected` is empty.
+- `transform.ts:transform` returns one artifact, `FederalAgencies`, the only
+  kind `intake.source.ts:source` declares in `produces`.
 
 ## Side Effects
 
@@ -94,11 +81,10 @@ not exported.
   `<state>/federal-agencies.candidates.yaml` on every acquire and
   `<state>/federal-agencies.yaml` when absent.
 - `model.ts:readCuratedFile` - files: reads `<state>/federal-agencies.yaml`
-  (acquire and transform) and `<state>/offices.yaml` (transform). Transform
-  writes nothing.
+  (acquire and transform). Transform writes nothing.
 - `acquire.ts:acquire`, `acquire.ts:maintainOrgs`, `transform.ts:transform` -
   logging through `logger.info`.
 
 ## Verification
 
-- Run: `npx vitest run test/sources/gov.us.federal-le`
+- Run: `npx vitest run test/sources/org/wikipedia/en/us-federal-law-enforcement-agencies`

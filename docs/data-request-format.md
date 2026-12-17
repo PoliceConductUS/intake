@@ -666,7 +666,7 @@ there are no records or that the data is not maintained. If you do not know the
 columns, an availability entry without a file is enough. Do not use a redaction
 marker for data you do not have.
 
-**Format version: `20261114000000`.** If you use the Simplified Export Format,
+**Format version: `20261214010000`.** If you use the Simplified Export Format,
 include this number as `spec_version` in the file list described below.
 
 ## File naming and layout
@@ -697,7 +697,7 @@ which record type each file holds. It carries:
 `manifest.json`:
 
     {
-      "spec_version": "20261114000000",
+      "spec_version": "20261214010000",
       "request_id": "az-post-2026-06",
       "files": [
         { "file": "az-post-2026-06.Agency.csv", "kind": "Agency", "rows": 1234 },
@@ -743,6 +743,15 @@ from ours: prefix the field name with **`x-`** (e.g. `x-rank`, `x-badge_issued_o
 them, and we never guess their meaning.
 
 ## Simplified record types
+
+### StateFilingPeriod
+
+One row per StateFilingPeriod.
+
+| Field      | Type    | Required | Constraints | Relationship / notes |
+| ---------- | ------- | -------- | ----------- | -------------------- |
+| `years`    | integer | yes      | —           | —                    |
+| `citation` | text    | yes      | —           | —                    |
 
 ### Agency
 
@@ -790,16 +799,18 @@ An assignment: one person serving at one agency over a period (their appointment
 
 One row per AgencyPersonnel.
 
-| Field          | Type                | Required | Constraints                                                 | Relationship / notes                                                           |
-| -------------- | ------------------- | -------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `id`           | text                | yes      | unique within your export; stable across exports; non-empty | A stable id you assign to this record and reuse next time.                     |
-| `agency_id`    | text                | yes      | non-empty                                                   | → **Agency**: your id for the linked Agency, present in the same export.       |
-| `personnel_id` | text                | yes      | non-empty                                                   | → **Personnel**: your id for the linked Personnel, present in the same export. |
-| `badge_number` | text                | optional | non-empty                                                   | —                                                                              |
-| `start_date`   | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                              |
-| `end_date`     | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                              |
-| `title`        | text                | yes      | non-empty                                                   | —                                                                              |
-| `license_id`   | text                | optional | non-empty                                                   | → **License**: your id for the linked License, present in the same export.     |
+| Field                 | Type                               | Required | Constraints                                                 | Relationship / notes                                                           |
+| --------------------- | ---------------------------------- | -------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `id`                  | text                               | yes      | unique within your export; stable across exports; non-empty | A stable id you assign to this record and reuse next time.                     |
+| `agency_id`           | text                               | yes      | non-empty                                                   | → **Agency**: your id for the linked Agency, present in the same export.       |
+| `personnel_id`        | text                               | yes      | non-empty                                                   | → **Personnel**: your id for the linked Personnel, present in the same export. |
+| `badge_number`        | text                               | optional | non-empty                                                   | —                                                                              |
+| `start_date`          | date (`YYYY-MM-DD`)                | optional | format `YYYY-MM-DD`                                         | —                                                                              |
+| `end_date`            | date (`YYYY-MM-DD`)                | optional | format `YYYY-MM-DD`                                         | —                                                                              |
+| `title`               | text                               | yes      | non-empty                                                   | —                                                                              |
+| `license_id`          | text                               | optional | non-empty                                                   | → **License**: your id for the linked License, present in the same export.     |
+| `reported_employment` | one of: `employed`, `not_employed` | optional | one of `employed`, `not_employed`                           | —                                                                              |
+| `labels`              | object (JSON)                      | yes      | —                                                           | —                                                                              |
 
 ### LicensingAuthority
 
@@ -813,6 +824,19 @@ One row per LicensingAuthority.
 | `name`         | text | yes      | non-empty                                                   | —                                                          |
 | `abbreviation` | text | optional | non-empty                                                   | —                                                          |
 | `website`      | text | optional | non-empty                                                   | —                                                          |
+
+### LicensingAuthorityExplanation
+
+One row per LicensingAuthorityExplanation.
+
+| Field                    | Type          | Required | Constraints                                                 | Relationship / notes                                                                             |
+| ------------------------ | ------------- | -------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `id`                     | text          | yes      | unique within your export; stable across exports; non-empty | A stable id you assign to this record and reuse next time.                                       |
+| `licensing_authority_id` | text          | yes      | —                                                           | → **LicensingAuthority**: your id for the linked LicensingAuthority, present in the same export. |
+| `heading`                | text          | yes      | non-empty                                                   | —                                                                                                |
+| `body`                   | text          | yes      | non-empty                                                   | —                                                                                                |
+| `citations`              | object (JSON) | yes      | —                                                           | —                                                                                                |
+| `sort_order`             | integer       | yes      | —                                                           | —                                                                                                |
 
 ### AuthorityLicense
 
@@ -840,17 +864,26 @@ One row per License.
 
 ### LicenseAction
 
-An event in a license's history — issuance, renewal, suspension, or revocation.
+An action a licensing authority takes on a license — issuance, renewal, suspension, revocation, or a disciplinary action with its case number, document, allegation, finding, and sanction.
 
 One row per LicenseAction.
 
-| Field         | Type                | Required | Constraints                                                 | Relationship / notes                                                       |
-| ------------- | ------------------- | -------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `id`          | text                | yes      | unique within your export; stable across exports; non-empty | A stable id you assign to this record and reuse next time.                 |
-| `license_id`  | text                | yes      | non-empty                                                   | → **License**: your id for the linked License, present in the same export. |
-| `action`      | text                | yes      | non-empty                                                   | —                                                                          |
-| `action_date` | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                          |
-| `status`      | text                | optional | non-empty                                                   | —                                                                          |
+| Field          | Type                | Required | Constraints                                                 | Relationship / notes                                                       |
+| -------------- | ------------------- | -------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `id`           | text                | yes      | unique within your export; stable across exports; non-empty | A stable id you assign to this record and reuse next time.                 |
+| `license_id`   | text                | yes      | non-empty                                                   | → **License**: your id for the linked License, present in the same export. |
+| `action`       | text                | yes      | non-empty                                                   | —                                                                          |
+| `action_date`  | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                          |
+| `status`       | text                | optional | non-empty                                                   | —                                                                          |
+| `labels`       | object (JSON)       | yes      | —                                                           | —                                                                          |
+| `case_number`  | text                | optional | non-empty                                                   | —                                                                          |
+| `document_url` | text                | optional | —                                                           | —                                                                          |
+| `end_date`     | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                                         | —                                                                          |
+| `allegation`   | text                | optional | —                                                           | —                                                                          |
+| `violation`    | text                | optional | —                                                           | —                                                                          |
+| `finding`      | text                | optional | —                                                           | —                                                                          |
+| `chief_action` | text                | optional | —                                                           | —                                                                          |
+| `sanction`     | text                | optional | —                                                           | —                                                                          |
 
 ### PersonnelEducation
 
@@ -865,40 +898,6 @@ One row per PersonnelEducation.
 | `credits`            | number              | optional | —                                                | —                                                                              |
 | `sponsor_name`       | text                | optional | —                                                | —                                                                              |
 | `sponsor_instructor` | text                | optional | —                                                | —                                                                              |
-
-### Discipline
-
-A disciplinary action or finding.
-
-One row per Discipline.
-
-| Field                    | Type                | Required | Constraints                                      | Relationship / notes                                                                             |
-| ------------------------ | ------------------- | -------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `id`                     | text                | yes      | unique within your export; stable across exports | A stable id you assign to this record and reuse next time.                                       |
-| `action`                 | text                | yes      | non-empty                                        | —                                                                                                |
-| `effective_date`         | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                              | —                                                                                                |
-| `expiration_date`        | date (`YYYY-MM-DD`) | optional | format `YYYY-MM-DD`                              | —                                                                                                |
-| `case_number`            | text                | optional | non-empty                                        | —                                                                                                |
-| `allegation`             | text                | optional | non-empty                                        | —                                                                                                |
-| `violation`              | text                | optional | non-empty                                        | —                                                                                                |
-| `finding`                | text                | optional | non-empty                                        | —                                                                                                |
-| `chief_action`           | text                | optional | non-empty                                        | —                                                                                                |
-| `sanction`               | text                | optional | non-empty                                        | —                                                                                                |
-| `personnel_id`           | text                | yes      | —                                                | → **Personnel**: your id for the linked Personnel, present in the same export.                   |
-| `licensing_authority_id` | text                | yes      | —                                                | → **LicensingAuthority**: your id for the linked LicensingAuthority, present in the same export. |
-| `document_url`           | text                | optional | non-empty                                        | —                                                                                                |
-
-### DisciplineAgencyPersonnel
-
-Ties a disciplinary action to the specific assignment (person at an agency) it concerns.
-
-One row per DisciplineAgencyPersonnel.
-
-| Field                 | Type | Required | Constraints                                      | Relationship / notes                                                                       |
-| --------------------- | ---- | -------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `id`                  | text | yes      | unique within your export; stable across exports | A stable id you assign to this record and reuse next time.                                 |
-| `discipline_id`       | text | yes      | —                                                | → **Discipline**: your id for the linked Discipline, present in the same export.           |
-| `agency_personnel_id` | text | yes      | —                                                | → **AgencyPersonnel**: your id for the linked AgencyPersonnel, present in the same export. |
 
 ### CoverageHomepageWindow
 

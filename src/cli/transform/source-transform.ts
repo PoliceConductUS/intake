@@ -37,7 +37,6 @@ export function recordOrigin(spec: Record<string, unknown>) {
   return { namespace, name };
 }
 export type SourceManifest = {
-  personnelSourceNames?: string[];
   artifacts: Array<{ kind: ImportArtifactKind; records: EmittedRecords }>;
   accounting: InputAccounting[];
 };
@@ -72,7 +71,11 @@ export type TransformDataContext = {
   }): Promise<ResolvedPersonnel | null>;
   // Resolve an agency name to an EXISTING agency's source id, or null (no unique
   // match). Optional: only sources that name agencies as free text need it.
-  resolveAgency?(input: { agencyName: string }): Promise<ResolvedAgency | null>;
+  resolveAgency?(input: {
+    agencyName: string;
+    /** Two-letter code: only an agency in this state can match. */
+    state?: string;
+  }): Promise<ResolvedAgency | null>;
 };
 
 export type TransformDeps = {
@@ -122,7 +125,7 @@ export type AcquireSearchResult = { sourceId: string; label: string };
 export type AcquireDataContext = {
   agencies(query: {
     states?: string[];
-    minOfficers?: number;
+    selectedOn: string;
     cursor?: string;
     limit?: number;
   }): Promise<AcquireAgencyPage>;
@@ -158,9 +161,6 @@ export function buildArtifactsEnvelope(
   return Artifacts.new({
     metadata: { name: `${sourceId}-${digest}`, namespace: sourceId },
     spec: {
-      ...(manifest.personnelSourceNames === undefined
-        ? {}
-        : { personnelSourceNames: manifest.personnelSourceNames }),
       artifacts: [
         ...manifest.artifacts.map((artifact) => ({
           kind: artifact.kind,

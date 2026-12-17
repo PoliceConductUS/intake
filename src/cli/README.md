@@ -16,6 +16,7 @@ Top-level commands and the subdirectory each comes from:
 | ----------- | ------------ | -------------------------------------------------------------------------------------------------------------- |
 | `cache`     | `cache`      | `alias`, `get`, `set`, `unset`                                                                                 |
 | `data`      | `data`       | `acquire`, `transform`, `generate`, `up`, `status`, `verify`, `update`, `reset`, `exclude`, `restore-identity` |
+| `graph`     | `graph`      | `approve`                                                                                                      |
 | `photo`     | `photo`      | `import`                                                                                                       |
 | `replay`    | `replay`     | `database-mutations`                                                                                           |
 | `requests`  | `requests`   | `submit`, `status`, `sync`                                                                                     |
@@ -42,7 +43,7 @@ Parameter Store.
   `CommandResult`: `{ exitCode, stdout?, stderr? }`. When the action passed a
   `CommandResult` to `setResult`, it returns that one. Otherwise it returns
   exit code 0 with the output `commander` wrote.
-- `run-intake.ts:IntakeCliDependencies` - optional `useInitialAgencyRoots`,
+- `run-intake.ts:IntakeCliDependencies` - optional
   `keepCachedCallResults`, `runImportArtifactsCommand` and
   `runReplayDatabaseMutationsCommand`.
 - `intake-source.ts:IntakeSource` - the contract each `intake.source.ts`
@@ -75,8 +76,6 @@ Parameter Store.
   `INTAKE_WORKSPACE`, an absolute path to an existing folder.
 - `command-directory.ts:createCommandDirectory` - `(env, options?)` returns
   `{ commandDirectory, commandName, commandPath, outputDirectory }`.
-- `command-directory.ts:commandOutputDir` - `(commandDirectory, namespace)`
-  returns `<commandDirectory>/<namespace>/output`.
 - `parameter-store-env.ts:withParameterStoreSecrets` - `(env, read?)` returns
   `env` with the API keys read from Parameter Store on first use.
 - `parameter-store-env.ts:Environment` - `Record<string, string | undefined>`.
@@ -103,6 +102,17 @@ Parameter Store.
 - [database](./database/README.md) - the database client and queries.
 - [import](./import/README.md) - compares `Artifacts` with the database and
   writes `DatabaseMutations`.
+- `graph/approve.ts:approveGraph` - `({ migrationsDir, now })` returns
+  `{ migrationPath, nonEdges }`. `graph approve` calls it with
+  `supabase/migrations` and prints the result. It builds a throwaway database
+  from `migrationsDir` with `database/migrated-postgres.ts:startMigratedDatabase`,
+  never the database in `DATABASE_URL`, and compares `meta.check_graph()`
+  with `meta.approved_edge`. When they differ it writes
+  `<YYYYMMDDHHMMSS>_approve_graph.sql` (UTC `now`) into `migrationsDir` with
+  only the `delete` and `insert` statements that make them equal; otherwise
+  `migrationPath` is `null` and it prints `No change`. `nonEdges` names the
+  foreign keys between `public` tables that `meta.check_graph()` does not
+  return. CI runs `graph approve` and fails when it writes a migration.
 - [photo](./photo/README.md) - `photo import`: stores a personnel portrait.
 - [replay](./replay/README.md) - `replay database-mutations`: runs a
   `DatabaseMutations` file against the database.
@@ -135,8 +145,6 @@ Parameter Store.
   It checks the workspace with `intakeWorkspace` and `LOG_LEVEL` with
   `logging.ts:assertLogLevel` before it creates anything. The namespace
   defaults to `intake`.
-- `command-directory.ts:commandOutputDir` - calls `assertValidSourceId` on
-  the namespace.
 - `source-discovery.ts:loadIntakeSource` - calls `assertValidSourceId` on the
   source ID first. It throws
   `Unknown source id: missing intake.source.ts at <file>` when the marker file

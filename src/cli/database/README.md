@@ -4,7 +4,7 @@
 
 The database access used by the other `src/cli` modules: the `DatabaseClient`
 type and its `pg` factory, generic record reads and writes by table, and the
-queries for `location_path`, the agency graph, the schema migrations, the
+queries for `location_path`, the schema migrations, the
 `public.data_mutation_applied` ledger and identity restoration.
 
 It registers no CLI command.
@@ -20,7 +20,6 @@ It registers no CLI command.
 - `entities.ts:databaseRecordProjection` - `(tableName)` returns the select
   list; spatial columns are read as GeoJSON.
 - `entities.ts:readDatabaseRecordByColumn`,
-  `entities.ts:readDatabaseRecordByColumns`,
   `entities.ts:readDatabaseRecordsByColumn`,
   `entities.ts:readDatabaseRecordsByColumns` - reads by one or more columns.
 - `entities.ts:createDatabaseRecords` -
@@ -29,6 +28,11 @@ It registers no CLI command.
 - `entities.ts:updateDatabaseRecordFields` -
   `(client, tableName, keyColumnName, keyValue, values)`. An empty `values`
   returns without a query.
+- `migrated-postgres.ts:startMigratedDatabase` - `(migrationsDir)` returns
+  `{ connectionString, stop() }` for a throwaway PostGIS container with
+  every migration in `migrationsDir` applied in filename order and recorded
+  in `supabase_migrations.schema_migrations`. It throws
+  `Failed to apply migration <name>: <error>` when a migration fails.
 - `schema.ts:loadDatabaseSchemaMetadata` - `(client)` returns
   `DatabaseSchemaMetadata`: `{ importSchema: { appliedMigrations } }`.
 - `schema.ts:DatabaseSchemaMetadata` - `{ importSchema }`.
@@ -55,9 +59,6 @@ It registers no CLI command.
   one pair of numbers.
 - `location-path-spatial.ts:LocationPathBbox` - a GeoJSON `Polygon` whose
   one ring has five pairs of numbers.
-- `agency-graph.ts:agencyTableIsEmpty` - `(client)` returns a boolean.
-- `agency-graph.ts:readExistingAgencyGraph` - `(client, incoming)` returns the
-  existing graph records.
 - `restore-identity.ts:assertDatabaseIdentityRestorationReady` -
   `(client, event)` returns `{ table, key }`.
 - `restore-identity.ts:restoreDatabaseIdentity` - `(client, event)`.
@@ -94,6 +95,9 @@ It registers no CLI command.
 
 - `index.ts:defaultDatabaseClientFactory` - opens a PostgreSQL connection
   when `connect` is called. The module sets `pg` type parsers when it loads.
+- `migrated-postgres.ts:startMigratedDatabase` - starts a
+  `postgis/postgis:17-3.5` container through Testcontainers; `stop()` stops
+  it. It never connects to the database in `DATABASE_URL`.
 - `entities.ts:createDatabaseRecords` - `insert` into the given table.
 - `entities.ts:updateDatabaseRecordFields` - `update` of the given table.
 - `entities.ts:createDatabaseRecords`,
@@ -101,7 +105,6 @@ It registers no CLI command.
   `location_path.centroid`, `location_path.bbox` and
   `location_path_geometry.boundary` through `ST_GeomFromGeoJSON`.
 - `entities.ts:readDatabaseRecordByColumn`,
-  `entities.ts:readDatabaseRecordByColumns`,
   `entities.ts:readDatabaseRecordsByColumn`,
   `entities.ts:readDatabaseRecordsByColumns` - `select` from the given
   table.
@@ -120,9 +123,6 @@ It registers no CLI command.
   `public.location_path_alias`.
 - `location-paths.ts:readLocationPathsContainingPoint` - `select` joining
   `public.location_path` and `public.location_path_geometry`.
-- `agency-graph.ts:agencyTableIsEmpty` - `select` from `public.agency`.
-- `agency-graph.ts:readExistingAgencyGraph` - `select` from the tables of the
-  agency graph kinds.
 - `restore-identity.ts:assertDatabaseIdentityRestorationReady` - `select`
   from `pg_constraint`, then `select ... for update` on the rows of the
   expected current ID and the original ID.

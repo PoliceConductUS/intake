@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 import { AgencyArrestProfiles } from "../../../src/shared/io/index.js";
-import { selectAgencyGraph } from "../../../src/cli/import/artifacts/agency-graph.js";
 
 test("agency aggregate uses strict canonical IO and retains free-form summary JSON", () => {
   const kind = AgencyArrestProfiles;
@@ -45,26 +44,4 @@ test("agency aggregate uses strict canonical IO and retains free-form summary JS
       kind: "Wrong",
     }).success,
   ).toBe(false);
-});
-
-test("agency selection retains its agency aggregate only", () => {
-  const selected = selectAgencyGraph(
-    [],
-    [
-      { kind: "Agency", id: "agency", values: {} },
-      {
-        kind: "AgencyArrestProfile",
-        id: "profile",
-        values: { agency_id: "agency" },
-      },
-      {
-        kind: "AgencyArrestProfile",
-        id: "other",
-        values: { agency_id: "other-agency" },
-      },
-    ],
-    ["agency"],
-  );
-  expect(selected.has("AgencyArrestProfile:profile")).toBe(true);
-  expect(selected.has("AgencyArrestProfile:other")).toBe(false);
 });

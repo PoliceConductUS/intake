@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change drop-empty-tables. Update Purpose after archive.
+Remove the audited empty database tables and retire intake support for them.
 
 ## Requirements
 

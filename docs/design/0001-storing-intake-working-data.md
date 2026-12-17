@@ -2,6 +2,9 @@
 
 ## Status
 
+> **Closed (2026-11-30).** Chunked artifacts are built and database staging was
+> declined. The workspace layout is [ADR 0045](../adr/0045-workspace-layout.md).
+
 **Partially resolved (no database).** Two of the three stores were fixed on
 `redesign-config-driven-intake`:
 

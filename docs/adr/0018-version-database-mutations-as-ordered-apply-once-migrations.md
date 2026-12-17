@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Superseded
+
+> **Status corrected 2026-11-30:** Superseded by [ADR 0033](0033-data-mutations-as-a-replayable-chain.md), [ADR 0034](0034-manual-updates-by-selector-and-workspace-coupled-chain.md) and [ADR 0035](0035-one-data-command-group-replaces-run-and-import.md). §8 (`cache set`) still holds through ADR 0019.
 
 > **Command surface superseded by [ADR 0033](0033-data-mutations-as-a-replayable-chain.md),
 > [ADR 0035](0035-one-data-command-group-replaces-run-and-import.md), and

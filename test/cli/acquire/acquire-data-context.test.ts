@@ -86,8 +86,8 @@ describe("createAcquireDataContext.search", () => {
   });
 
   it("still throws for a kind it does not support", async () => {
-    await expect(context().search!("Discipline", "x")).rejects.toThrow(
-      /does not support kind Discipline/,
+    await expect(context().search!("AuthorityLicense", "x")).rejects.toThrow(
+      /does not support kind AuthorityLicense/,
     );
   });
 });

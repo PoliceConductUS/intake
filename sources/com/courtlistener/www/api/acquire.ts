@@ -241,7 +241,7 @@ export const acquire: SourceAcquire = async ({
   do {
     const page = await data.agencies({
       states: Object.keys(STATE_COURTS),
-      minOfficers: 1,
+      selectedOn: new Date().toISOString().slice(0, 10),
       cursor,
       limit: 50,
     });

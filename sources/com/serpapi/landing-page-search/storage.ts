@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { glob, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { required } from "./providers.js";
 
@@ -13,21 +13,24 @@ export interface NewsStorage {
     value: unknown,
     previousEtag: string | null,
   ): Promise<boolean>;
-  readOriginal(releaseId: string, path: string): Promise<string>;
-  readOverrideEtag(releaseId: string, path: string): Promise<string | null>;
-  writeOverride(
+  /** Visits every page of a release whose path starts with `prefix`. */
+  eachPage(
+    releaseId: string,
+    prefix: string,
+    visit: (path: string, html: string) => void,
+  ): Promise<void>;
+  /** The page as the website serves it now. */
+  readPage(releaseId: string, path: string): Promise<Stored<string>>;
+  /** Replaces the page unless it changed since it was read. */
+  writePage(
     releaseId: string,
     path: string,
     html: string,
-    previousEtag: string | null,
+    previousEtag: string,
   ): Promise<boolean>;
   makeVisible(releaseId: string, path: string): Promise<void>;
 }
-export function pageKey(
-  id: string,
-  folder: "build" | "override" | "data",
-  path: string,
-) {
+export function pageKey(id: string, kind: "page" | "data", path: string) {
   if (
     !id ||
     id === "." ||
@@ -44,7 +47,9 @@ export function pageKey(
     /[?#\\]/.test(path)
   )
     throw new Error("Invalid release or canonical page path");
-  return `${folder === "data" ? "builds/" : ""}${id}/${folder}${path}index.${folder === "data" ? "json" : "html"}`;
+  return kind === "data"
+    ? `builds/${id}/data${path}index.json`
+    : `${id}${path}index.html`;
 }
 const run = promisify(execFile);
 async function aws(args: string[]) {
@@ -82,7 +87,11 @@ export function createNewsStorage(): NewsStorage {
           key,
           file,
         ]);
-        return { value: await readFile(file, "utf8"), etag: String(meta.ETag) };
+        return {
+          value: await readFile(file, "utf8"),
+          etag: String(meta.ETag),
+          redirect: Boolean(meta.Metadata?.["redirect-location"]),
+        };
       } catch (error) {
         if (awsError(error, ["NoSuchKey", "404"])) return null;
         throw error;
@@ -95,6 +104,7 @@ export function createNewsStorage(): NewsStorage {
     value: string,
     type: string,
     etag: string | null,
+    options: string[] = [],
   ) {
     return withFile(async (file) => {
       await writeFile(file, value);
@@ -110,6 +120,7 @@ export function createNewsStorage(): NewsStorage {
           type,
           "--body",
           file,
+          ...options,
           ...(etag === null ? ["--if-none-match", "*"] : ["--if-match", etag]),
         ]);
         return true;
@@ -143,37 +154,46 @@ export function createNewsStorage(): NewsStorage {
         etag,
       );
     },
-    async readOriginal(id, path) {
-      const object = await get(siteBucket, pageKey(id, "build", path));
-      if (!object) throw new Error("Missing release original: " + path);
-      return object.value;
-    },
-    async readOverrideEtag(id, path) {
+    async eachPage(id, prefix, visit) {
+      const key = pageKey(id, "page", prefix);
+      const dir = await mkdtemp(join(tmpdir(), "news-pages-"));
       try {
-        return String(
-          (
-            await aws([
-              "s3api",
-              "head-object",
-              "--bucket",
-              siteBucket,
-              "--key",
-              pageKey(id, "override", path),
-            ])
-          ).ETag,
-        );
-      } catch (error) {
-        if (awsError(error, ["404", "NotFound"])) return null;
-        throw error;
+        await run("aws", [
+          "s3",
+          "sync",
+          `s3://${siteBucket}/${dirname(key)}/`,
+          dir,
+          "--exclude",
+          "*",
+          "--include",
+          "*index.html",
+          "--only-show-errors",
+        ]);
+        for await (const file of glob("**/index.html", { cwd: dir })) {
+          const html = await readFile(join(dir, file), "utf8");
+          // A redirect is an empty file at its old path.
+          if (html) visit(prefix + file.slice(0, -"index.html".length), html);
+        }
+      } finally {
+        await rm(dir, { recursive: true, force: true });
       }
     },
-    async writeOverride(id, path, html, etag) {
+    async readPage(id, path) {
+      const key = pageKey(id, "page", path);
+      const object = await get(siteBucket, key);
+      if (!object) throw new Error("Missing release page: " + key);
+      if (object.redirect)
+        throw new Error("Release path is a redirect: " + key);
+      return { value: object.value, etag: object.etag };
+    },
+    async writePage(id, path, html, etag) {
       return put(
         siteBucket,
-        pageKey(id, "override", path),
+        pageKey(id, "page", path),
         html,
         "text/html; charset=utf-8",
         etag,
+        ["--cache-control", "no-cache"],
       );
     },
     async makeVisible(releaseId, path) {

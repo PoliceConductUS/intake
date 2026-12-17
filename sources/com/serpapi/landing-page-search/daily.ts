@@ -38,6 +38,7 @@ import {
 import { domainRankFor } from "../../../lib/news-ranks.js";
 import { createNewsInference } from "../../../lib/news-inference.js";
 import { createNewsStorage } from "./storage.js";
+import { releaseRoster } from "./release-pages.js";
 import {
   articleKeys,
   newsNamespace,
@@ -52,22 +53,6 @@ import {
   type PublicationBatch,
 } from "./publication.js";
 
-type Person = {
-  id: string;
-  name: string;
-  path: string | null;
-  firstName?: string;
-  lastName?: string | null;
-  middleName?: string | null;
-  suffix?: string | null;
-  displayName?: string;
-};
-type Roster = {
-  personnel: Person[];
-  agencies: (Person & { state: string })[];
-  assignments: { id: string; agencyId: string; personnelId: string }[];
-  coveragePaths: string[];
-};
 type Window = { startDate: string; endDate: string };
 type Observation = {
   startDate: string;
@@ -100,7 +85,6 @@ type State = {
   visible: Record<string, string | null>;
   comparisons: Record<string, { before: Observation; after: Observation }>;
 };
-type Baseline = { news: { data: { articles: ReleaseArticle[] } } };
 const keyOf = recordKey;
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -130,7 +114,7 @@ async function activeSnapshot() {
     if (meta.FunctionError) throw new Error("Release snapshot request failed");
     return JSON.parse(await readFile(file, "utf8")) as {
       releaseId: string;
-      roster: { bucket: string; key: string };
+      artifacts: { bucket: string; prefix: string };
     };
   } finally {
     await rm(tmp, { recursive: true, force: true });
@@ -162,12 +146,9 @@ export async function runDaily(
   const now = clock();
   const searchDate = chicagoDate(now);
   const snapshot = await deps.snapshot();
-  if (snapshot.roster.bucket !== deps.bucket)
-    throw new Error("Unexpected private roster bucket");
-  const rosterObject = await store.readJson<Roster>(snapshot.roster.key);
-  if (!rosterObject)
-    throw new Error("Missing roster for " + snapshot.releaseId);
-  const roster = rosterObject.value;
+  if (snapshot.artifacts.bucket !== deps.bucket)
+    throw new Error("Unexpected release data bucket");
+  const roster = await releaseRoster(store, snapshot.releaseId);
   const people = new Map(roster.personnel.map((p) => [p.id, p])),
     agencies = new Map(roster.agencies.map((a) => [a.id, a]));
   const paths = new Map(
@@ -216,10 +197,7 @@ export async function runDaily(
     const pinnedRoster =
       release === snapshot.releaseId
         ? roster
-        : (await store.readJson<Roster>(`builds/${release}/data/dynamic.json`))
-            ?.value;
-    if (!pinnedRoster)
-      throw Error("Missing roster for pending release " + release);
+        : await releaseRoster(store, release);
     const profilePaths = new Set(pinnedRoster.personnel.map((p) => p.path));
     const dates = await deps.publish(
       store,
@@ -272,16 +250,11 @@ export async function runDaily(
   let aliases = await readNewsAliases(store, snapshot.releaseId);
   if (state.releaseId !== snapshot.releaseId) {
     const visibleBaselines: { path: string; article: ReleaseArticle }[] = [];
-    for (const path of new Set(["/", ...roster.coveragePaths])) {
-      const object = await store.readJson<Baseline>(
-        "builds/" + snapshot.releaseId + "/data" + path + "index.json",
-      );
-      if (!object) throw new Error("Missing release baseline at " + path);
-      for (const article of object.value.news.data.articles) {
+    for (const [path, articles] of Object.entries(roster.news))
+      for (const article of articles) {
         addReleaseArticle(state.articles, article, aliases);
         if (paths.has(path)) visibleBaselines.push({ path, article });
       }
-    }
     for (const { path, article } of visibleBaselines) {
       const keys = articleKeys(article, aliases);
       const merged = state.articles.find((a) =>
@@ -538,11 +511,14 @@ export async function runDaily(
       for (const assignment of roster.assignments) {
         if (assignment.personnelId !== person.id) continue;
         const agency = agencies.get(assignment.agencyId);
-        if (!agency?.name || !agency.state)
+        if (!agency?.name)
           throw new Error(
-            "Missing agency name or state for assignment " + assignment.id,
+            "Missing agency name for assignment " + assignment.id,
           );
-        scopes.add(JSON.stringify(agency.name) + " " + agency.state);
+        // An agency without a page has no state in the release.
+        scopes.add(
+          [JSON.stringify(agency.name), agency.state].filter(Boolean).join(" "),
+        );
       }
       const alternatives = [...scopes].sort();
       if (!alternatives.length)

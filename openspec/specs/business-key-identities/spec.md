@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change preserve-business-key-identities. Update Purpose after archive.
+Keep the canonical identity of records identified by a business key stable across database resets.
 
 ## Requirements
 
@@ -10,11 +10,9 @@ TBD - created by archiving change preserve-business-key-identities. Update Purpo
 
 The shared business-key identity resolver SHALL persist IDs in the existing
 source-name ledger under intake-owned derived business keys. It SHALL consult
-that durable mapping before database lookup or ID generation. Same business-key
-records SHALL converge independently of source namespace or source-local name.
-Recovered and newly minted IDs SHALL be persisted before returning; failed
-persistence SHALL fail resolution. Historical corrections SHALL be workspace
-mapping data, never per-record code or direct database writes.
+that durable mapping before database lookup or ID generation. Recovered and newly
+minted IDs SHALL be persisted before returning; failed persistence SHALL fail
+resolution.
 
 #### Scenario: A new entity is resolved again after reset
 
@@ -28,6 +26,12 @@ mapping data, never per-record code or direct database writes.
 - **WHEN** database lookup recovers an existing ID for the business key
 - **THEN** that ID is persisted before resolution completes
 - **AND** a later empty-database command reuses it
+
+### Requirement: Business-key identities converge across sources
+
+Same business-key records SHALL converge independently of source namespace or
+source-local name. Historical corrections SHALL be workspace mapping data, never
+per-record code or direct database writes.
 
 #### Scenario: Multiple source variants identify one business key
 

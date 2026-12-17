@@ -246,12 +246,11 @@ internal cache adapters.
   exact kind value, never pluralized, kebab-cased, or lower-cased. `Command` is
   a shared kind; a `Command` YAML file inside a command folder goes through
   shared `Command` IO.
-- **State.** The root intake module owns `$INTAKE_WORKSPACE/intake/`.
-  Cross-command state lives in `intake/state/`; namespace-scoped state in
-  `intake/state/namespaces/<namespace>/`, including the reserved `manual`
-  namespace for manually created envelopes that must survive across commands.
-  Command-local manual envelopes such as `ArtifactMutation` stay in the command
-  folder they affect.
+- **State.** The workspace has one layout (`docs/adr/0045`): command folders in
+  `command/`, a source's state in `state/<namespace>/` (including its records requests), root intake state in
+  `state/intake/namespaces/<namespace>/<Kind>/`, and the mutation chain in
+  `data/mutations/`. Nothing is written under `intake/`. Command-local manual envelopes such as `ArtifactMutation`
+  stay in the command folder they affect.
 
 ## Command Pipelines
 

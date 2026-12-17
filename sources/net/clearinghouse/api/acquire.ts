@@ -158,7 +158,11 @@ export const acquire: SourceAcquire = async ({
   const agencyRecords: Awaited<ReturnType<typeof data.agencies>>["items"] = [];
   let cursor: string | undefined;
   do {
-    const page = await data.agencies({ minOfficers: 1, cursor, limit: 50 });
+    const page = await data.agencies({
+      selectedOn: new Date().toISOString().slice(0, 10),
+      cursor,
+      limit: 50,
+    });
     agencyRecords.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor !== undefined);

@@ -8,9 +8,7 @@ Define how intake stores, evaluates and applies exclusions against retained sour
 
 ### Requirement: Temporary exclusions depend on exact source values
 
-A workspace exclusion MAY contain a nonempty `when` object mapping source spec fields to JSON values. A conditional exclusion SHALL be active only when every named field exists on the unexcluded source candidate and deeply equals its expected typed value. An absent field SHALL differ from null. Changed source values SHALL proceed through normal record validation, identity resolution and mutation generation. An exclusion without conditions SHALL retain its unconditional meaning. Reasons SHALL NOT determine lifetime or conditions.
-
-The same active rules SHALL control exclusion evidence, dependent-record removal and logging. Conditions SHALL remain workspace metadata and SHALL NOT widen the existing strict public SourceExclusions payload. Inactive rules SHALL NOT remain in generated exclusion evidence.
+A workspace exclusion MAY contain a nonempty `when` object mapping source spec fields to JSON values. A conditional exclusion SHALL be active only when every named field exists on the unexcluded source candidate and deeply equals its expected typed value. An absent field SHALL differ from null. Changed source values SHALL proceed through normal record validation, identity resolution and mutation generation.
 
 #### Scenario: Source fixes a bad field
 
@@ -32,6 +30,10 @@ The same active rules SHALL control exclusion evidence, dependent-record removal
 - **AND** fields inherited from an object prototype do not count as present
 - **AND** multiple conditions require all values to match with exact deep equality
 
+### Requirement: Active exclusion rules control evidence and dependents
+
+An exclusion without conditions SHALL retain its unconditional meaning. Reasons SHALL NOT determine lifetime or conditions. The same active rules SHALL control exclusion evidence, dependent-record removal and logging. Conditions SHALL remain workspace metadata and SHALL NOT widen the existing strict public SourceExclusions payload. Inactive rules SHALL NOT remain in generated exclusion evidence.
+
 #### Scenario: Inactive rule clears earlier evidence
 
 - **GIVEN** an earlier transform published evidence for a conditional exclusion
@@ -47,12 +49,16 @@ The same active rules SHALL control exclusion evidence, dependent-record removal
 
 ### Requirement: Configure conditions through the existing exclusion operation
 
-The existing data exclude operation SHALL accept `--when <json>` for a nonempty object of source-field conditions. Explicit `--replace` SHALL update only an existing exact kind and source-key exclusion while preserving all unrelated entries. Without replacement an existing key SHALL fail; replacement of a missing key SHALL fail. Malformed, empty and array conditions SHALL fail visibly. The required reason SHALL remain required. This operation SHALL NOT replace source values, include a record directly, or write database rows.
+The existing data exclude operation SHALL accept `--when <json>` for a nonempty object of source-field conditions. Malformed, empty and array conditions SHALL fail visibly. The required reason SHALL remain required. This operation SHALL NOT replace source values, include a record directly, or write database rows.
 
 #### Scenario: Bind a saved temporary exclusion
 
 - **WHEN** an operator explicitly replaces an existing exclusion with its original problematic source values as conditions
 - **THEN** intake stores those conditions without changing raw source data or database records
+
+### Requirement: Replacing an exclusion changes only that exclusion
+
+Explicit `--replace` SHALL update only an existing exact kind and source-key exclusion while preserving all unrelated entries. Without replacement an existing key SHALL fail; replacement of a missing key SHALL fail.
 
 #### Scenario: Reject invalid configuration without replacing other curation
 

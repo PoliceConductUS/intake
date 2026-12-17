@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Partly superseded
+
+> **Status corrected 2026-11-30:** The kind-processor dictionary, `process()` dispatch and results envelope were replaced by the facade registry of [ADR 0026](0026-entity-facades-are-configuration-over-one-engine.md) and the ledger of [ADR 0033](0033-data-mutations-as-a-replayable-chain.md). The named stages hold.
 
 > **Command surface superseded by [ADR 0035](0035-one-data-command-group-replaces-run-and-import.md)
 > and [ADR 0036](0036-rename-the-produce-phase-from-run-to-transform.md):** the

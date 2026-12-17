@@ -389,3 +389,18 @@ it("rejects invalid source IDs before the dependency builder creates state", asy
     ),
   ).rejects.toThrow();
 });
+
+it("generation rejects Artifacts altered after their successful transform", async () => {
+  const f = await completed();
+  await writeFile(
+    f.artifactsPath,
+    `${await import("node:fs/promises").then((fs) =>
+      fs.readFile(f.artifactsPath, "utf8"),
+    )}\n# altered\n`,
+  );
+  const result = await generateOneSource("gov/texas/tcole", f.env);
+  expect(result).toHaveProperty(
+    "error.stderr",
+    expect.stringMatching(/artifacts changed since successful transform/i),
+  );
+});

@@ -46,11 +46,11 @@ The intake source for namespace `com/youtube/policeactivity`: videos on the Poli
 
 - `acquire.ts:acquire` - calls the YouTube Data API through `createYoutubeApi` (channel id, channel video search) with the key from `env.YOUTUBE_API_KEY`, and sends no other request; reads `env.YOUTUBE_MIN_YEAR`; pauses 250 ms after each agency search that succeeds.
 - `acquire.ts:acquire` - appends every YouTube Data API response (time, URL without the key, status, body) to `<sourceDir>/.api-calls.jsonl`; writes `<sourceDir>/channel.json` and `<sourceDir>/<encodeURIComponent(agencyId)>.videos.json`.
-- `acquire.ts:acquire` - pages through all agencies with `data.agencies({ minOfficers: 1, limit: 50 })` before the first search.
+- `acquire.ts:acquire` - pages through all agencies with `data.agencies({ selectedOn, limit: 50 })` (`selectedOn` is today's date as `YYYY-MM-DD`) before the first search.
 - `acquire.ts:acquire` - logs each search, each failed search, and a last line with the counts: agency-years searched, agencies with no year to search, failed, and not searched after the quota stop.
 - `video-cache.ts:loadVideoCache` / `video-cache.ts:saveVideoCache` - read and write `<state>/video-cache.json`; the cache is saved after each agency-year search.
 - `transform.ts:transform` - reads the `*.videos.json` files; calls `data.resolvePersonnel` for each mention; logs the counts. No writes.
 
 ## Verification
 
-- Run: `npx vitest run test/sources/youtube.policeactivity`
+- Run: `npx vitest run test/sources/com/youtube/policeactivity`

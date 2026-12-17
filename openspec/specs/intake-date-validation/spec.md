@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change reject-implausible-date-pairs. Update Purpose after archive.
+Define how intake temporarily omits records whose source dates are invalid.
 
 ## Requirements
 

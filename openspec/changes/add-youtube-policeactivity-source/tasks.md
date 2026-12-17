@@ -12,7 +12,7 @@
 - [x] 1.2 Shared client `sources/lib/youtube.ts`: resolve `@PoliceActivity` →
       channel id; `search?channelId=…&q=…&type=video`. No caption request.
       `YOUTUBE_API_KEY` from env; added to `.env.example`.
-- [x] 1.3 `acquire.ts`: page agencies via `data.agencies({ minOfficers })`; per
+- [x] 1.3 `acquire.ts`: page agencies via `data.agencies`; per
       agency search the channel by name/place; store each hit's video
       **stamped with the agency source id** as raw evidence; per-agency cache.
 - [ ] 1.4 Explicit source-state records for deleted/private/changed videos

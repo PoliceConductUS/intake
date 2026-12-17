@@ -9,10 +9,8 @@ resolution and no agency guessing — the agency is the search key (ADR 0023).
 
 1. Resolve the channel once from its handle `@PoliceActivity` to its immutable
    channel id (`channels?forHandle`) and store it.
-2. Page agencies via `data.agencies({ states, minOfficers, cursor, limit })` — the
-   same read-only facade CH/CL use to decide what to search (bounded by
-   `minOfficers` so the YouTube search quota is spent on agencies that can
-   actually match an officer).
+2. Page agencies via `data.agencies({ states, cursor, limit })` — the
+   same read-only facade CH/CL use to decide what to search.
 3. For each agency, search **within the channel** (`search?channelId=…&q=…&
 type=video`) using the agency name and its place/state as the query, and for
    each hit store `videoId`, `title`, `description`, `publishedAt`, channel,

@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed
+Proposed, partly built
+
+> **Status corrected 2026-11-30:** `defects`, source findings and resolver findings exist (`data-context.ts`). `move-complaint-summaries-to-generate` is 9/21 tasks.
 
 > Proposed with the OpenSpec change `move-complaint-summaries-to-generate`. Adds
 > to **ADR 0034**: a record's metadata gains `defects` and is passed through the

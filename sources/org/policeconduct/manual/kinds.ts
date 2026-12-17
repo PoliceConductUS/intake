@@ -15,6 +15,7 @@ export const HANDLED_RECORD_KINDS = [
   "CoverageLinkAgencyPersonnel",
   "LocationPath",
   "LocationPathAlias",
+  "StateFilingPeriod",
   "LicensingAuthority",
   "CivilCase",
   "CivilCasePersonnel",
@@ -22,6 +23,7 @@ export const HANDLED_RECORD_KINDS = [
   "Review",
   "ReviewPersonnel",
   "ReviewLink",
+  "DataAnnotationType",
 ] as const;
 
 /** The import artifact kind (plural) that carries a given record kind. */

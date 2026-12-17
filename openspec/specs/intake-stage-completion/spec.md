@@ -36,12 +36,16 @@ Generation and internal artifact import SHALL require a recorded successful tran
 
 ### Requirement: Referenced disciplinary documents have an explicit processing outcome
 
-MN POST transformation SHALL reject every referenced document without completed, structurally valid analysis or a matching documented unavailable-source outcome. Saved evidence SHALL match the analyzed document. Unfinished downloaded documents SHALL NOT be excused by a missing analysis or stale skip record. Completed analysis MAY contain null narrative fields when the document supplies no value. Existing narrative values SHALL remain unchanged when an explicitly unavailable document supplies no replacement.
+MN POST transformation SHALL reject every referenced document without completed, structurally valid analysis or a matching documented unavailable-source outcome. Saved evidence SHALL match the analyzed document. Unfinished downloaded documents SHALL NOT be excused by a missing analysis or stale skip record.
 
 #### Scenario: Personnel collection skips document analysis
 
 - **WHEN** personnel detail files reference a document that has no completed analysis and no matching unavailable-source outcome
 - **THEN** transform fails before writing importable Artifacts and identifies the missing document
+
+### Requirement: Absent document narratives keep stored values
+
+Completed analysis MAY contain null narrative fields when the document supplies no value. Existing narrative values SHALL remain unchanged when an explicitly unavailable document supplies no replacement.
 
 #### Scenario: Source document is unavailable
 
@@ -73,9 +77,7 @@ MN POST acquisition SHALL request legacy `https://mnitservices--c.documentforce.
 
 ### Requirement: Null document narratives have explicit field-level absence reasons
 
-Every completed MN POST analysis, whether produced by the automated analyzer or a Codex document review, SHALL supply a nonblank absence reason for each null narrative field. The absence-reason map SHALL contain exactly the null narrative fields; populated narratives SHALL be nonblank and have no absence-reason entry. Reasons SHALL remain separate from the five public narrative values and SHALL NOT change database shape. The document-evidence reader SHALL enforce this contract for every model. Previous analysis contracts and prompt versions SHALL NOT be silently reused as completed current evidence.
-
-Analysis instructions SHALL treat an expressly stated conviction (including an unnamed felony conviction), nonreporting, fee, continuing-education or tax basis as a stated allegation/factual basis even when the underlying incident is not described. Findings SHALL preserve their stated attribution; analysis SHALL NOT invent underlying conduct. An absence reason records the reviewer's asserted explanation and does not independently prove semantic completeness or accuracy.
+Every completed MN POST analysis, whether produced by the automated analyzer or a Codex document review, SHALL supply a nonblank absence reason for each null narrative field. The absence-reason map SHALL contain exactly the null narrative fields; populated narratives SHALL be nonblank and have no absence-reason entry. The document-evidence reader SHALL enforce this contract for every model.
 
 #### Scenario: An analysis leaves a narrative null
 
@@ -87,7 +89,21 @@ Analysis instructions SHALL treat an expressly stated conviction (including an u
 - **WHEN** a populated narrative also has an absence-reason entry
 - **THEN** validation rejects the conflicting analysis contract
 
+### Requirement: Absence reasons stay separate and current
+
+Reasons SHALL remain separate from the five public narrative values and SHALL NOT change database shape. Previous analysis contracts and prompt versions SHALL NOT be silently reused as completed current evidence.
+
 #### Scenario: Previously completed evidence uses the old contract
 
 - **WHEN** acquisition encounters a completed document or cached analysis from the previous contract
 - **THEN** it fails visibly or reprocesses through the current analysis contract rather than silently reusing the result
+
+### Requirement: Analysis records the stated basis without inventing conduct
+
+Analysis instructions SHALL treat an expressly stated conviction (including an unnamed felony conviction), nonreporting, fee, continuing-education or tax basis as a stated allegation/factual basis even when the underlying incident is not described. Findings SHALL preserve their stated attribution; analysis SHALL NOT invent underlying conduct. An absence reason records the reviewer's asserted explanation and does not independently prove semantic completeness or accuracy.
+
+#### Scenario: An order states only a conviction
+
+- **WHEN** an order states an unnamed felony conviction as its basis without describing the incident
+- **THEN** the analysis records the conviction as the stated allegation/factual basis with its stated attribution
+- **AND** it does not describe underlying conduct the order does not state

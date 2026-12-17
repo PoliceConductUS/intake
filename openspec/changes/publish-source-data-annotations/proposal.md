@@ -21,7 +21,6 @@ Source defects currently make employment records and sometimes entire personnel 
 
 ### Modified Capabilities
 
-- `agency-record-selection`: Source factual defects no longer remove otherwise identifiable records or their dependent records.
 - `intake-date-validation`: Replace the now-archived temporary date-omission requirement with annotation-based preservation.
 - `artifacts-database-import`: Replace invalid-contact omission with source-value preservation and annotations.
 

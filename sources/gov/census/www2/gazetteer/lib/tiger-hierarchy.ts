@@ -38,8 +38,8 @@ import {
  *    `hierarchyCachePath` rooted in the per-run command directory, which
  *    was wiped between runs — a bug that made the cache never actually
  *    persist. The port caches under `path.join(state, "hierarchy",
- *    "<stateGeoid>.json")`, `state` being the run's persistent state
- *    directory, so completed states really do get reused across runs. The
+ *    "<selectedYear>", "<stateGeoid>.json")`, `state` being the run's
+ *    persistent state directory, so completed states really do get reused across runs. The
  *    atomic temp-then-rename write and the cache-hit short-circuit are
  *    unchanged.
  * 3. Logging: the original's `logger`/`progressLogger`/`consoleProgress`/
@@ -202,7 +202,11 @@ export async function readCachedStateHierarchy({
   selectedYear: string;
   stateGeoid: string;
 }): Promise<DeterministicTotalAreaOverlapRecord[] | undefined> {
-  const cachePath = stateHierarchyCacheFilePath(state, stateGeoid);
+  const cachePath = stateHierarchyCacheFilePath(
+    state,
+    selectedYear,
+    stateGeoid,
+  );
   let parsed: { selectedYear: string; stateGeoid: string; records: unknown[] };
   try {
     parsed = JSON.parse(await readFile(cachePath, "utf8")) as {
@@ -245,9 +249,12 @@ export async function writeCachedStateHierarchy({
   stateGeoid: string;
   records: DeterministicTotalAreaOverlapRecord[];
 }): Promise<void> {
-  const cacheDir = path.join(state, "hierarchy");
-  await mkdir(cacheDir, { recursive: true });
-  const cachePath = stateHierarchyCacheFilePath(state, stateGeoid);
+  const cachePath = stateHierarchyCacheFilePath(
+    state,
+    selectedYear,
+    stateGeoid,
+  );
+  await mkdir(path.dirname(cachePath), { recursive: true });
   const temporaryPath = `${cachePath}.tmp-${process.pid}`;
   await writeFile(
     temporaryPath,
@@ -266,9 +273,10 @@ export async function writeCachedStateHierarchy({
 
 function stateHierarchyCacheFilePath(
   state: string,
+  selectedYear: string,
   stateGeoid: string,
 ): string {
-  return path.join(state, "hierarchy", `${stateGeoid}.json`);
+  return path.join(state, "hierarchy", selectedYear, `${stateGeoid}.json`);
 }
 
 function mergeFeatureMaps(

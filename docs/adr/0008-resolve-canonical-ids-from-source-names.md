@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted
+Accepted, amended
+
+> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
+> takes effect when that ADR is accepted. [ADR 0043](0043-cuid2-ids-from-one-resolver-chain.md) sets the one chain that assigns an ID: the same run first, then
+> the source-name mapping, then mint or fail. Every ID is a cuid2 that only root intake assigns.
 
 > Clarified by [ADR 0015](0015-isolate-namespaces-and-own-cross-source-identity-at-root.md):
 > namespaces are isolated and mutually ignorant, so a source only ever resolves

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change import-mn-post-discipline-list. Update Purpose after archive.
+Define which MN POST disciplined personnel and actions intake keeps, and how: personnel collected independently of agency rosters, exact source identity and evidence, supplied employment history without inferred attribution, reconciled action details, and canonical identities preserved when source keys are corrected.
 
 ## Requirements
 
@@ -56,13 +56,17 @@ The shared import selector SHALL admit discipline and its referenced personnel i
 
 ### Requirement: Retain explicitly declared personnel independently of returned actions
 
-A source manifest MAY declare `personnelSourceNames` in the canonical Artifacts spec. Shared import SHALL resolve those source names only within the artifact namespace through the existing canonical identity ledger and retain matching personnel and their normal license, education, and discipline descendants. MN POST SHALL declare exactly the distinct contact IDs acquired from its supplied discipline workbook, including people whose action details are missing. This declaration SHALL NOT admit all personnel, broaden agency eligibility, or traverse from a person to an agency.
+A source manifest MAY declare `personnelSourceNames` in the canonical Artifacts spec. Shared import SHALL resolve those source names only within the artifact namespace through the existing canonical identity ledger and retain matching personnel and their normal license, education, and discipline descendants. MN POST SHALL declare exactly the distinct contact IDs acquired from its supplied discipline workbook, including people whose action details are missing.
 
 #### Scenario: Listed person has no returned actions or current employment
 
 - **WHEN** MN POST declares a discipline-workbook person's contact ID and that person has no returned action or current assignment
 - **THEN** import retains that person and supplied license and education records
 - **AND** unrelated unassigned personnel remain excluded
+
+### Requirement: Declared personnel do not widen agency admission
+
+A `personnelSourceNames` declaration SHALL NOT admit all personnel, broaden agency eligibility, or traverse from a person to an agency.
 
 #### Scenario: Explicit former history does not change agency admission
 
@@ -73,13 +77,17 @@ A source manifest MAY declare `personnelSourceNames` in the canonical Artifacts 
 
 ### Requirement: Unresolved history agencies do not block resolved personnel
 
-Acquisition SHALL preserve all history rows and explicitly report unresolved agency lookups with their source names and reasons. Unresolved history agencies alone SHALL NOT fail collection. Transform SHALL retain independently resolved personnel and actual discipline, omit only historical relationships whose missing agency identity is explicitly documented in the unresolved-agency report, and log each omitted source row with the license number and agency name. A missing agency ID without that explicit report SHALL remain an error. This SHALL NOT change identity matching or agency eligibility.
+Acquisition SHALL preserve all history rows and explicitly report unresolved agency lookups with their source names and reasons. Unresolved history agencies alone SHALL NOT fail collection. Transform SHALL retain independently resolved personnel and actual discipline, omit only historical relationships whose missing agency identity is explicitly documented in the unresolved-agency report, and log each omitted source row with the license number and agency name.
 
 #### Scenario: Historical agency search has no result
 
 - **WHEN** a person's identity is resolved and a supplied history agency has no ID and an explicit unresolved lookup report
 - **THEN** the person's records remain available for import and the unresolved relationship is omitted with visible source-row context
 - **AND** the unchanged source inventory and unresolved-agency report preserve the incomplete relationship evidence
+
+### Requirement: Undocumented missing history agencies fail
+
+A missing agency ID without an explicit unresolved-agency report entry SHALL remain an error. This SHALL NOT change identity matching or agency eligibility.
 
 #### Scenario: Missing identity is not documented
 
@@ -124,7 +132,7 @@ The shared CLI SHALL support an evidence-referenced alias from a new source key 
 
 ### Requirement: Official complaint identity distinguishes disciplinary actions
 
-MN POST SHALL key each discipline and its corresponding coverage link by `contactId|complaintId`, requiring the official complaint ID and retaining `caseNumber` as the visible case label. Distinct complaint IDs with the same contact and case label SHALL produce distinct records. Repeated copies of one complaint SHALL agree on the case label, action, and effective/expiration dates or fail visibly. Existing canonical record identities SHALL be preserved by verified shared source-name aliases before importing the new source keys.
+MN POST SHALL key each discipline and its corresponding coverage link by `contactId|complaintId`, requiring the official complaint ID and retaining `caseNumber` as the visible case label. Distinct complaint IDs with the same contact and case label SHALL produce distinct records.
 
 #### Scenario: Reused case label
 
@@ -136,6 +144,16 @@ MN POST SHALL key each discipline and its corresponding coverage link by `contac
 
 - **WHEN** an action has no official complaint ID
 - **THEN** transform fails without substituting its case label as identity
+
+### Requirement: Repeated complaints agree and keep existing identities
+
+Repeated copies of one complaint SHALL agree on the case label, action, and effective/expiration dates or fail visibly. Existing canonical record identities SHALL be preserved by verified shared source-name aliases before importing the new source keys.
+
+#### Scenario: Repeated copies of one complaint disagree
+
+- **WHEN** two copies of one official complaint differ in case label, action, or effective/expiration dates
+- **THEN** transform fails visibly
+- **AND** when they agree, the existing canonical identity is kept through the verified source-name alias
 
 ### Requirement: Missing order analysis does not erase stored narratives
 

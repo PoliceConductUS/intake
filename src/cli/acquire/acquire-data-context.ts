@@ -23,7 +23,7 @@ function decodeCursor(cursor: string): { officerCount: number; id: string } {
 }
 
 /**
- * Agencies ordered by officer count (largest first), with their location context
+ * Agencies selected for the run date (public.selected_agency), ordered by officer count (largest first), with their location context
  * from location_path, keyset-paginated on (officer_count desc, id desc). Each
  * agency's canonical id is exchanged for the calling namespace's own source id
  * (ADR 0023) so the acquire never sees a canonical id or foreign key.
@@ -36,22 +36,21 @@ export function createAcquireDataContext(
   return {
     async agencies({
       states,
-      minOfficers,
+      selectedOn,
       cursor,
       limit,
     }): Promise<AcquireAgencyPage> {
       const pageSize = Math.max(1, limit ?? DEFAULT_LIMIT);
       const params: unknown[] = [
         states !== undefined && states.length > 0 ? states : null,
-        minOfficers ?? 0,
+        selectedOn,
       ];
-      const havingParts = ["count(ao.id) >= $2"];
+      let having = "";
       if (cursor !== undefined && cursor !== "") {
         const { officerCount, id } = decodeCursor(cursor);
         params.push(officerCount, id);
-        havingParts.push("(count(ao.id), a.id) < ($3::int, $4::text)");
+        having = "having (count(ao.id), a.id) < ($3::int, $4::text)";
       }
-      const having = `having ${havingParts.join(" and ")}`;
       params.push(pageSize + 1);
       const limitParam = `$${params.length}`;
 
@@ -60,7 +59,8 @@ export function createAcquireDataContext(
           `select a.id as id, a.name as name, a.state as state,
                   parent.display_name as county, lp.display_name as place,
                   count(ao.id)::int as officer_count
-           from agency a
+           from public.selected_agency($2::date) sa
+           join agency a on a.id = sa.id
            left join location_path lp on lp.location_path_id = a.location_path_id
            left join location_path parent
              on parent.location_path_id = lp.parent_location_path_id

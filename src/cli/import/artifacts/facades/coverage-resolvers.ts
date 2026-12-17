@@ -64,10 +64,7 @@ export function coverageLinkIdResolver(): Resolver<
       };
       return backend.findOrCreateCanonicalId({
         ...key,
-        resolve: async () =>
-          (await backend.findIdByBusinessKey({
-            normalized_url: String(facade.raw("normalized_url")),
-          })) ?? backend.mintId(),
+        resolve: async () => backend.mintId(),
       });
     }
     const url = valueAsString(facade.raw("url"));

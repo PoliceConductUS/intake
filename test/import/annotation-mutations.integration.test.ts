@@ -278,3 +278,46 @@ test("generation publishes auditable corrections as ordinary native records", as
     ).rows,
   ).toEqual([{ status: "resolved" }]);
 });
+
+test("a correction that no longer writes a note resolves its earlier note", async () => {
+  const name = "authority-" + "c".repeat(130);
+  const run = (annotate: boolean) => {
+    const ctx = new DataContext({
+      client: { connect: async () => {}, end: async () => {}, query: db.query },
+      ledger: createSourceNameToCanonicalIdLedger({ rootDir: root }),
+      commandName: "native",
+      validationDate: new Date("2026-10-27"),
+      applyPropertyCorrections: (kind, _id, spec, applied) => {
+        if (kind !== "LicensingAuthority") return spec;
+        applied?.(
+          "location_path_id",
+          annotate
+            ? {
+                type: "correction",
+                field: "location_path_id",
+                value: null,
+                replacement_value: "test",
+                message: "Place resolved by hand.",
+                source_namespace: "provider",
+                source_record_id: name,
+              }
+            : undefined,
+        );
+        return { ...spec, location_path_id: "test" };
+      },
+    });
+    ctx.facadeFromSource("LicensingAuthority", {
+      apiVersion: INTAKE_API_VERSION,
+      namespace: "provider",
+      name,
+      spec: { name: "Authority C" },
+    });
+    return ctx;
+  };
+  await apply(run(true));
+  const query =
+    "select status from data_annotation where type='correction' and message='Place resolved by hand.'";
+  expect((await db.query(query)).rows).toEqual([{ status: "active" }]);
+  await apply(run(false));
+  expect((await db.query(query)).rows).toEqual([{ status: "resolved" }]);
+});

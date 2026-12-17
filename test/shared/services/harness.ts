@@ -115,6 +115,7 @@ export function unusedServiceClients(): ServiceClients {
   return {
     courtListener: unused("courtListener"),
     inference: unused("inference"),
+    claudeCode: unused("claudeCode"),
     download: unused("download"),
     pdfText: unused("pdfText"),
     skips: () => [],

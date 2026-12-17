@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted, text inaccurate
+
+> **Status corrected 2026-11-30:** Location-path reads are lazy and per path as decided, but `getByPath` and `LocationPathDataContext`, described below as gone, still exist (`location-resolution.ts`, `data-context.ts`).
 
 > Applies [ADR 0016](0016-resolve-entity-properties-with-composable-resolvers.md)
 > (composable resolvers), [ADR 0019](0019-cache-resolved-properties-validate-at-the-mutation-boundary.md)

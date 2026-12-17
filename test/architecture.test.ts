@@ -383,6 +383,31 @@ describe("architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
+  test("builds workspace paths only in the workspace layout module", async () => {
+    const files = [
+      ...(await existingFiles(sourceRoot)),
+      ...(await existingFiles(path.join(repoRoot, "sources"))),
+    ];
+    const violations: string[] = [];
+    for (const file of files.filter((file) => /\.[cm]?tsx?$/.test(file))) {
+      const name = relative(file);
+      if (
+        name === "src/shared/workspace-layout.ts" ||
+        name === "src/cli/workspace/migrate-state.ts"
+      )
+        continue;
+      const contents = await readFile(file, "utf8");
+      if (
+        /path\.(?:join|resolve)\((?:[^()]|\([^()]*\))*?"(?:state|command|intake)"/.test(
+          contents,
+        )
+      )
+        violations.push(name);
+    }
+
+    expect(violations).toEqual([]);
+  });
+
   test("keeps ResolvedProperty IO behind import pipeline cache boundaries", async () => {
     const files = await existingFiles(sourceRoot);
     const sourceFiles = files.filter((file) => /\.[cm]?tsx?$/.test(file));

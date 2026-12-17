@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-tx-post-tcole. Update Purpose after archive.
+Define how intake imports licensing: licensing authorities from a curated dataset, licenses issued by an authority to personnel, license action history, the assignment role and license model, and how these kinds join the import pipeline.
 
 ## Requirements
 

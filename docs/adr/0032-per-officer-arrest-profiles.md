@@ -2,6 +2,11 @@
 
 ## Status
 
+Accepted, amended
+
+> **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
+> takes effect when that ADR is accepted. [ADR 0041](0041-every-record-resolves-to-an-officer.md) removes the agency aggregate of unmatched-officer bookings described in the amendment below. Per-officer profiles stay.
+
 Amended by `openspec/changes/complete-irving-arrest-analytics` (2026-10-06).
 
 The original first-charge-only decision below is superseded. Intake now preserves all supplied charge and offense rows, counts distinct bookings, and reports source charge rows and distinct full charge tuples separately. Full agency aggregates include unmatched-officer bookings; officer aggregates retain resolved assignment links. Arrest beat comes from arrest-location evidence and official police polygons. Residential tract income comes from Census ACS evidence. Raw inputs remain private and inspectable, while the database receives aggregates with provenance and explicit source-quality findings.
@@ -64,7 +69,7 @@ reach the scrubbed `arrests-normalized.jsonl` that `run` reads.
 
 **4. The profile is recomputed, not immutable.** Identity is find-or-mint by the
 unique `agency_personnel_id` business key
-([ADR 0028](0028-natural-key-and-composed-identity.md) / business-key convergence),
+([ADR 0028](0028-natural-key-identity-for-cross-source-entities.md) / business-key convergence),
 with the default `update` upsert: a re-run replaces the officer's summary in place.
 An arrest profile is a derived rollup that refreshes as
 the underlying export grows.
