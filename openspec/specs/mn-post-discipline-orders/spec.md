@@ -6,33 +6,29 @@ Define how intake imports MN POST discipline orders: discipline identifies its p
 
 ## Requirements
 
-### Requirement: Discipline identifies its person and issuing authority
+### Requirement: A POST disciplinary action identifies its person and issuing authority
 
-Every Discipline MUST carry required personnel_id and licensing_authority_id
-foreign keys and MAY carry document_url. MN POST MUST use the action contactId
-and MN POST authority identity. It MUST NOT require or infer a license or
-assignment attachment. Missing or unknown person identity MUST fail loudly.
-Existing canonical discipline IDs and source names MUST remain unchanged.
-Existing stored relationship rows MUST NOT be deleted.
+Every MN POST disciplinary action (source field `disciplinaryActions`) MUST be a `LicenseAction` on each Minnesota license the person holds, keyed by the license and the action's `complaintId`. MN POST MUST use the action `contactId` to find the person's licenses. A POST disciplinary action for a person with no Minnesota license, or with a missing or unknown person identity, MUST fail loudly. The license action MUST NOT be linked to an assignment.
 
 #### Scenario: Person with two licenses has one disciplinary action
 
-- **WHEN** an action identifies a known contact with two licenses
-- **THEN** one action identifies the person and issuer without choosing a license
-  or linking every current assignment
+- **WHEN** a POST disciplinary action identifies a known contact with two Minnesota licenses
+- **THEN** the transform emits one `LicenseAction` on each license, both labeled "Adverse Action"
 
 #### Scenario: Existing action receives its subject and issuer
 
-- **WHEN** migration encounters an action with exactly one person and issuer
-  through its existing assignment/license relationships
-- **THEN** it fills the required foreign keys without replacing its ID
-- **AND** an ambiguous or missing relationship fails migration
+- **WHEN** migration `20261214000000_license_action_details.sql` runs
+- **THEN** it drops `discipline` and `discipline_agency_personnel`, and the next Minnesota generate writes every POST disciplinary action as a `LicenseAction` whose license names the person and issuer
+
+#### Scenario: Person with no Minnesota license
+
+- **WHEN** a POST disciplinary action identifies a contact who holds no Minnesota license
+- **THEN** the transform fails and names the case
 
 #### Scenario: Duplicate source entries describe one existing case
 
-- **WHEN** entries share contactId and caseNumber and agree on substantive fields
-- **THEN** the existing source name identifies one action and all raw entries
-  and documents remain inspectable
+- **WHEN** entries share contactId and complaintId and agree on substantive fields
+- **THEN** one `LicenseAction` per license holds them and all raw entries and documents remain inspectable
 - **AND** conflicting substantive fields or available document contents fail
 
 ### Requirement: Education completions attach to personnel
@@ -195,25 +191,43 @@ it.
 - **AND** the document record identifies `codex-document-review` as its
   analysis method
 
-### Requirement: Discipline carries what its order says
+### Requirement: A license action carries what its document says
 
-The `discipline` table MUST have nullable `allegation`, `violation`,
-`finding`, `chief_action`, and `sanction` columns, and the com/site/my/mnitservices/post-license-search transform
-MUST fill them on each `Discipline` record from the document record whose URL
-matches the action's `documentURL`, null when there is no such record or the
-field is null.
+`license_action` MUST have nullable `case_number`, `document_url` and `end_date` columns and five nullable decision fields: `allegation`, `violation`, `finding`, `chief_action` and `sanction`. The com/site/my/mnitservices/post-license-search transform MUST fill the decision fields on each POST disciplinary action's `LicenseAction` from the document record whose URL matches the action's `documentURL`.
 
 #### Scenario: an action with an analyzed document carries its fields
 
-- **WHEN** the transform emits a Discipline for an action whose document
-  record exists
-- **THEN** the five order fields on the record equal the analysis
+- **WHEN** the transform emits a license action whose document record exists
+- **THEN** the five decision fields on the record equal the analysis
 
 #### Scenario: an action with no document record carries nulls
 
-- **WHEN** the transform emits a Discipline for an action with no document
-  record
-- **THEN** the five order fields are null
+- **WHEN** the transform emits a license action with no document URL
+- **THEN** the five decision fields are null on the created row
+
+### Requirement: A license action takes no fields from another action's document
+
+When the document prints another license action's case number, the decision fields MUST be null. A case number matches only as a whole token, not as the start of a longer number.
+
+#### Scenario: an action linked to another license action's document
+
+- **WHEN** the state links a license action to a document that prints another license action's case number
+- **THEN** the license action's `document_url` and five decision fields are null and it carries a `document-belongs-to-another-license-action` finding
+
+### Requirement: A license action with an unavailable document is reported
+
+When a license action's document is not available, the five decision fields MUST be left out of the record so stored text stays, the record MUST have no `document_url`, and the license action MUST carry a `license-action-document-unavailable` finding whose message gives the download failure reason. This holds also when license actions with different case numbers cite the one document; the transform MUST NOT fail on it.
+
+#### Scenario: an action whose document is not available
+
+- **WHEN** the transform emits a license action in case PB20-1-09 whose document the state's site answered with 404
+- **THEN** the five decision fields and `document_url` are absent from the record
+- **AND** it carries a `license-action-document-unavailable` finding reading "The document for the license action in case PB20-1-09 could not be downloaded from the state's site (the site returned 404), so its details are not shown."
+
+#### Scenario: an unavailable document cited by license actions with different case numbers
+
+- **WHEN** license actions in two different cases cite one document that could not be downloaded
+- **THEN** the transform does not fail, and each license action has no `document_url` and carries its own `license-action-document-unavailable` finding
 
 ### Requirement: Chain bounded batches of record resolution
 

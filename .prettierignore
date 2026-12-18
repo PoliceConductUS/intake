@@ -5,9 +5,8 @@ supabase/.temp
 supabase/seed.sql
 supabase/migrations
 openspec/schemas/superpowers-bridge
+.agents
 .claude
 .codex
 .gemini
-.github/prompts
-.github/skills
 output

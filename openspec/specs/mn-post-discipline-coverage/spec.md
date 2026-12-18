@@ -44,37 +44,6 @@ The source SHALL distinguish the workbook discipline flag from actual order reco
 - **WHEN** a supplied license is flagged disciplined but POST returns no actions
 - **THEN** the person is retained and the missing action details are reported explicitly
 
-### Requirement: Retain person-level discipline during shared import selection
-
-The shared import selector SHALL admit discipline and its referenced personnel independently of agency admission, retaining that person's license and education records through existing inclusion edges. It SHALL NOT admit unrelated personnel or infer agency links.
-
-#### Scenario: Discipline has no agency assignment
-
-- **WHEN** an incoming discipline references a person with no agency assignment
-- **THEN** selection retains the discipline, person, and their supplied license records
-- **AND** unrelated unassigned personnel remain outside selection
-
-### Requirement: Retain explicitly declared personnel independently of returned actions
-
-A source manifest MAY declare `personnelSourceNames` in the canonical Artifacts spec. Shared import SHALL resolve those source names only within the artifact namespace through the existing canonical identity ledger and retain matching personnel and their normal license, education, and discipline descendants. MN POST SHALL declare exactly the distinct contact IDs acquired from its supplied discipline workbook, including people whose action details are missing.
-
-#### Scenario: Listed person has no returned actions or current employment
-
-- **WHEN** MN POST declares a discipline-workbook person's contact ID and that person has no returned action or current assignment
-- **THEN** import retains that person and supplied license and education records
-- **AND** unrelated unassigned personnel remain excluded
-
-### Requirement: Declared personnel do not widen agency admission
-
-A `personnelSourceNames` declaration SHALL NOT admit all personnel, broaden agency eligibility, or traverse from a person to an agency.
-
-#### Scenario: Explicit former history does not change agency admission
-
-- **WHEN** a declared person has a supplied former assignment
-- **THEN** the transform emits that assignment with source dates
-- **AND** import includes the assignment only under the existing agency admission policy
-- **AND** declaring the person does not itself admit the historical agency
-
 ### Requirement: Unresolved history agencies do not block resolved personnel
 
 Acquisition SHALL preserve all history rows and explicitly report unresolved agency lookups with their source names and reasons. Unresolved history agencies alone SHALL NOT fail collection. Transform SHALL retain independently resolved personnel and actual discipline, omit only historical relationships whose missing agency identity is explicitly documented in the unresolved-agency report, and log each omitted source row with the license number and agency name.

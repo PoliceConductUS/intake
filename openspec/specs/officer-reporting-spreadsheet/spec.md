@@ -8,8 +8,16 @@ Import the officer reporting spreadsheet: preserve the spreadsheet and article e
 
 ### Requirement: Preserve spreadsheet and article evidence
 
-The source SHALL preserve original spreadsheet bytes, row references, embedded
-hyperlink targets, article response bodies, retrieval results, and digests.
+Intake SHALL identify the Police Sexual Violence Project arrest tracker as
+`org/psvproject/arrest-tracker`. It SHALL acquire the publisher's distinct
+2025 and 2026 workbooks and preserve each workbook's original bytes, Google
+Sheets URL, digest, row references, and embedded hyperlink targets. It SHALL
+retain article response bodies, retrieval results, and digests.
+
+#### Scenario: An article appears in both annual workbooks
+
+- **WHEN** the two workbooks link to the same article URL
+- **THEN** a single acquisition fetches the article once and mapping records identify both source documents and their corresponding rows
 
 #### Scenario: A linked article cannot be retrieved
 

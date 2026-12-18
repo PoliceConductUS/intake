@@ -194,17 +194,17 @@ The artifacts import pipeline MUST use an intake-owned import-type registry as t
 
 ### Requirement: Per-Source Mapping Resolution
 
-The artifacts import pipeline MUST read source-key mappings from entity-scoped ledger files under `$INTAKE_WORKSPACE/intake/state/namespaces/<namespace>/`, where `<namespace>` is `metadata.namespace`.
+The artifacts import pipeline MUST read source-key mappings from entity-scoped ledger files under `$INTAKE_WORKSPACE/state/intake/namespaces/<namespace>/`, where `<namespace>` is `metadata.namespace`.
 
 #### Scenario: MN POST mapping file is selected
 
 - **WHEN** the Artifacts envelope has `metadata.namespace: com/site/my/mnitservices/post-license-search`
-- **THEN** intake reads entity-scoped mapping ledger files under `$INTAKE_WORKSPACE/intake/state/namespaces/com/site/my/mnitservices/post-license-search/`
+- **THEN** intake reads entity-scoped mapping ledger files under `$INTAKE_WORKSPACE/state/intake/namespaces/com/site/my/mnitservices/post-license-search/`
 
 #### Scenario: SourceNameToCanonicalId records are entity-scoped record ledgers
 
 - **WHEN** a source namespace has source-key mappings
-- **THEN** each entity type stores mappings in its own exact-kind directory under `$INTAKE_WORKSPACE/intake/state/namespaces/<namespace>/`
+- **THEN** each entity type stores mappings in its own exact-kind directory under `$INTAKE_WORKSPACE/state/intake/namespaces/<namespace>/`
 - **AND** each mapping record is stored as `<encoded-source-key>.SourceNameToCanonicalId.yaml` in that entity directory
 - **AND** a kind-specific directory MUST use the exact kind value, such as `Agency`, `Personnel`, `AgencyPersonnel`, or `LocationPath`
 - **AND** intake MUST NOT require a combined all-entity SourceNameToCanonicalId file
@@ -218,7 +218,7 @@ The artifacts import pipeline MUST read source-key mappings from entity-scoped l
 
 #### Scenario: Namespace mapping directory is missing
 
-- **WHEN** `$INTAKE_WORKSPACE/intake/state/namespaces/<namespace>/` does not exist
+- **WHEN** `$INTAKE_WORKSPACE/state/intake/namespaces/<namespace>/` does not exist
 - **THEN** intake creates the namespace mapping directory before reading or persisting SourceNameToCanonicalId records
 
 #### Scenario: Mapping file is unreadable
@@ -646,14 +646,14 @@ The intake CLI MUST use pino to write structured import logs to `<command-name>.
 #### Scenario: Artifacts import log is command-local
 
 - **WHEN** an operator runs `intake import artifacts /path/to/artifacts/<source-artifacts-name>.Artifacts.yaml`
-- **THEN** intake creates a command folder under `$INTAKE_WORKSPACE/intake/commands/`
+- **THEN** intake creates a command folder under `$INTAKE_WORKSPACE/command/`
 - **AND** intake appends structured pino log records to `<command-name>.log` in that command folder
 - **AND** intake does not write the artifacts import log to any workspace-root log path
 
 #### Scenario: Import log is command-local
 
 - **WHEN** an operator runs `intake replay import-artifacts /path/to/command/<import-artifacts-name>.ImportArtifacts.yaml`
-- **THEN** intake creates a command folder under `$INTAKE_WORKSPACE/intake/commands/`
+- **THEN** intake creates a command folder under `$INTAKE_WORKSPACE/command/`
 - **AND** intake appends structured pino log records to `<command-name>.log` in that command folder
 - **AND** intake does not write the Import log to any workspace-root log path
 
@@ -720,7 +720,7 @@ The artifacts import pipeline MUST write an intake-owned `ImportArtifacts` artif
 
 - **WHEN** a artifacts import writes database rows successfully
 - **THEN** intake creates a new unique cuid2 ImportArtifacts ID
-- **AND** intake writes `$INTAKE_WORKSPACE/intake/commands/<timestamp>-<import-artifacts-name>/<import-artifacts-name>.ImportArtifacts.yaml`
+- **AND** intake writes `$INTAKE_WORKSPACE/command/<timestamp>-<import-artifacts-name>/<import-artifacts-name>.ImportArtifacts.yaml`
 - **AND** the containing command folder begins with the intake-created timestamp followed by the ImportArtifacts ID
 - **AND** the YAML filename is writer-owned and follows `<encoded-metadata.name>.ImportArtifacts.yaml`
 - **AND** the artifact includes ImportArtifacts ID, source Artifacts ID, intake creation timestamp, source namespace, source artifacts path, source artifacts digest, row counts, and status under top-level `metadata`
@@ -753,7 +753,7 @@ The artifacts import pipeline MUST write an intake-owned `ImportArtifacts` artif
 - **THEN** their command folder names begin with sortable UTC timestamps
 - **AND** include the ImportArtifacts ID after the timestamp
 - **AND** each command folder contains an `ImportArtifacts` YAML file named `<encoded-import-artifacts-name>.ImportArtifacts.yaml`
-- **AND** applying all command folders in `$INTAKE_WORKSPACE/intake/commands/` in lexical folder-name order reproduces the import order across namespaces
+- **AND** applying all command folders in `$INTAKE_WORKSPACE/command/` in lexical folder-name order reproduces the import order across namespaces
 
 #### Scenario: ImportArtifacts source artifacts digest is metadata
 
@@ -777,7 +777,7 @@ The artifacts import pipeline MUST write an intake-owned `ImportArtifacts` artif
 - **WHEN** import command preparation fails before a successful `Import` can be written
 - **THEN** intake continues preparation where possible and reports all row preparation errors found in that pass
 - **AND** intake creates a new unique cuid2 debug command ID
-- **AND** intake writes `$INTAKE_WORKSPACE/intake/commands/<timestamp>-<debug-command-id>/<debug-command-id>.ImportArtifactsDebug.yaml`
+- **AND** intake writes `$INTAKE_WORKSPACE/command/<timestamp>-<debug-command-id>/<debug-command-id>.ImportArtifactsDebug.yaml`
 - **AND** the debug artifact uses `kind: ImportArtifactsDebug` so replay/import code MUST NOT treat it as an executable `ImportArtifacts`
 - **AND** the debug artifact includes ImportArtifacts ID, source Artifacts ID, intake creation timestamp, source namespace, source artifacts path, source artifacts digest, row counts, status, and preparation errors under top-level `metadata`
 - **AND** the debug artifact includes an ordered `spec.mutations` array
@@ -837,21 +837,21 @@ The artifacts import pipeline MUST write an intake-owned `ImportArtifacts` artif
 
 ### Requirement: Initial MN POST Mapping Setup
 
-The implementation MUST seed the initial MN POST SourceNameToCanonicalId records in intake-owned workspace state under `$INTAKE_WORKSPACE/intake/state/namespaces/com/site/my/mnitservices/post-license-search/` as setup data, not as a generated product feature.
+The implementation MUST seed the initial MN POST SourceNameToCanonicalId records in intake-owned workspace state under `$INTAKE_WORKSPACE/state/intake/namespaces/com/site/my/mnitservices/post-license-search/` as setup data, not as a generated product feature.
 
 #### Scenario: Known seeded agency mapping is present
 
-- **WHEN** `$INTAKE_WORKSPACE/intake/state/namespaces/com/site/my/mnitservices/post-license-search/Agency/a2j40000000crR2AAI.SourceNameToCanonicalId.yaml` is created
+- **WHEN** `$INTAKE_WORKSPACE/state/intake/namespaces/com/site/my/mnitservices/post-license-search/Agency/a2j40000000crR2AAI.SourceNameToCanonicalId.yaml` is created
 - **THEN** it maps agency source key `a2j40000000crR2AAI` to canonical ID `cm90a1b2c3d4e5f6g7h8i9j1l`
 
 #### Scenario: Known seeded personnel mappings are present
 
-- **WHEN** initial MN POST personnel mapping records are created under `$INTAKE_WORKSPACE/intake/state/namespaces/com/site/my/mnitservices/post-license-search/Personnel/`
+- **WHEN** initial MN POST personnel mapping records are created under `$INTAKE_WORKSPACE/state/intake/namespaces/com/site/my/mnitservices/post-license-search/Personnel/`
 - **THEN** they include personnel source keys `003t000000MgMrLAAV` and `0034000001mtGzaAAE` mapped to their known canonical IDs
 
 #### Scenario: Known seeded agency-personnel mappings are present
 
-- **WHEN** initial MN POST agency-personnel mapping records are created under `$INTAKE_WORKSPACE/intake/state/namespaces/com/site/my/mnitservices/post-license-search/AgencyPersonnel/`
+- **WHEN** initial MN POST agency-personnel mapping records are created under `$INTAKE_WORKSPACE/state/intake/namespaces/com/site/my/mnitservices/post-license-search/AgencyPersonnel/`
 - **THEN** it includes agency-personnel source keys `a2mt0000000ncuQAAQ` and `a2m40000000oVI3AAM` mapped to their known canonical IDs from current seed data
 
 #### Scenario: No mapping generator command is exposed
@@ -1137,3 +1137,19 @@ The manual source SHALL accept LocationPath records through its existing acquisi
 - **THEN** it excludes sources declared standalone, including the manual source
 - **AND** manual acquisition, transformation, generation, and replay remain available explicitly
 - **AND** manual location production cannot create a dependency cycle in automatic source ordering
+
+### Requirement: Corrections to values intake fills in are not public annotations
+
+A source-property correction to `latitude`, `longitude`, `parent_federal_agency_id` or `location_path_id` SHALL apply like any other correction but SHALL NOT write a `correction` annotation: sources generally do not publish these values, so the correction fixes intake's work. Its `PropertyCorrection` record keeps the history. A correction to any other property SHALL write one `correction` annotation per corrected property.
+
+#### Scenario: A geocode correction adds no data note
+
+- **WHEN** a correction sets an agency's `latitude` and `longitude` that the source left blank
+- **THEN** the agency row has the corrected coordinates
+- **AND** no `correction` annotation is written for `latitude` or `longitude`
+- **AND** an earlier active `correction` annotation for either field is resolved on the next generate
+
+#### Scenario: A correction to a published value stays a data note
+
+- **WHEN** a correction replaces an agency name the source published
+- **THEN** a `correction` annotation records the published value, the replacement and the message
