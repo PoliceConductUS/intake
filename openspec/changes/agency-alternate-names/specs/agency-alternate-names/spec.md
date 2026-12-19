@@ -37,15 +37,6 @@ The `org/policeconduct/manual` source SHALL accept a record that adds an alterna
 - **WHEN** a manual record adds "Hidalgo County CSCD" to an agency
 - **THEN** the agency has that alternate name with the manual record as its source
 
-### Requirement: CourtListener searches alternate names
-
-The CourtListener acquire SHALL search each of an agency's alternate names as a party name, in addition to its stored name and its county or "City of <place>", without searching the same name twice.
-
-#### Scenario: Agency with an alternate name
-
-- **WHEN** an agency named "Harris County Constable Precinct 4" in Spring has the alternate name "Harris Co. Const. Pct. 4"
-- **THEN** the acquire searches "Harris County Constable Precinct 4", "Harris Co. Const. Pct. 4" and "Harris County"
-
 ### Requirement: Agency matching uses alternate names
 
 Matching a source's agency name to a stored agency SHALL compare it with stored names and alternate names of agencies in the same state, and SHALL give no match when the name fits more than one agency.

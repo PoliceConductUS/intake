@@ -1,6 +1,6 @@
 ## Design Summary
 
-An agency can have any number of alternate names: other names that sources or a person have used for it. Intake stores them in a new table, `public.agency_alternate_name`, one row per name, each with the source record it came from. The stored `agency.name` stays the one name readers see. Intake uses the alternate names to find more CourtListener dockets and to match a source's agency name to a stored agency. policeconduct.org shows them on the agency page and gives them to search engines, in its own change.
+An agency can have any number of alternate names: other names that sources or a person have used for it. Intake stores them in a new table, `public.agency_alternate_name`, one row per name, each with the source record it came from. The stored `agency.name` stays the one name readers see. Intake uses the alternate names to match a source's agency name to a stored agency. The CourtListener acquire does not search them (owner, 2026-12-19: "keep agency-alternate-names small"). policeconduct.org shows them on the agency page and gives them to search engines, in its own change.
 
 The owner asked for this on 2026-12-19, for agencies only ("let's limit it to agency only for now"), after `expand-agency-abbreviations` spelled out abbreviations in stored names: a reader or search engine looking for "Hidalgo County CSCD" or "Harris Co. Const. Pct. 4" should still find the agency.
 
@@ -33,7 +33,7 @@ Option C. Agencies only; personnel alternate names are out of scope (owner, 2026
 ## Key Decisions
 
 - Two kinds of alternate name: the source's own spelling of a name, which intake records when it differs from the stored name, and names a person adds through `org/policeconduct/manual`.
-- The CourtListener acquire searches every alternate name as a party name.
+- The CourtListener acquire does not search alternate names. On 2026-12-19 the CourtListener search was measured on the 50 agencies with the most staff and a random 40 that changed name: searching the original spelling found 0 dockets, and the short form (Dept., Co. and so on) added 3 dockets that name an agency's personnel to the 186 the stored name finds.
 - Agency matching in `personnel-resolver.ts:resolveAgency` matches stored names and alternate names, still within the state and still with no match when two agencies share the name.
 
 ## Open Questions
