@@ -6,13 +6,13 @@ disable-model-invocation: true
 
 # Break
 
-This skill takes one component and renders it on a harness page under every scenario that can actually reach it. That page is the deliverable: a visual report the user scrolls through, every scenario on one page, with the breaks marked.
+This skill takes one component and renders it on a harness page under every scenario that can actually reach it. That page is the deliverable, a visual report the user scrolls through, every scenario on one page, with the breaks marked.
 
-It observes rather than judges. A finding here is something that visibly broke on the page, named in the vocabulary of the domain skill that owns the fix. Reviewing code against a standard is `interface-review` and `better-interface`; exploring design alternatives is `variant`; working through a component's product states one at a time is `state-machine`.
+It observes rather than judges. A finding here is something that visibly broke on the page, named in the vocabulary of the domain skill that owns the fix. Reviewing code against a standard is `interface-review` and `better-interface`; exploring design alternatives is `variant`; working through a component's product states one at a time is `state-machine`. Sweeping a whole app across its widths is `viewport-audit`.
 
 Where `variant` insists on the real page, this skill isolates on purpose. You are not judging how the component looks in context. You are checking whether it defends itself when the content is worst-case.
 
-The whole run is build, look once, report: minutes, not a session. Nothing in it justifies instrumentation, browser debugging or a second pass.
+The whole run is build, look once, report. It takes minutes, not a session. Nothing in it justifies instrumentation, browser debugging or a second pass.
 
 ## 1. Scope one component
 
@@ -52,12 +52,10 @@ Then mark each break you did see on the page, a one-line note under that scenari
 
 Report findings as a table, broken scenarios first:
 
-| Scenario                            | Observed                                      | Owner               |
-| ----------------------------------- | --------------------------------------------- | ------------------- |
+| Scenario | Observed | Owner |
+| --- | --- | --- |
 | One unbreakable 60-character string | Overflows the card, no wrap and no truncation | `better-typography` |
-| Zero items                          | Blank region with no message                  | `better-writing`    |
-
-This skill owns no domain rules and issues no verdict.
+| Zero items | Blank region with no message | `better-writing` |
 
 "Everything survived" is a complete and useful report. Say which scenarios are on the page and where it is running, so the user can see every one themselves. End there rather than padding the result with preferences.
 
@@ -69,8 +67,7 @@ The page is half the report, so it outlives the findings table. Leave it running
 
 ## Before you finish
 
-| Mistake                                       | Fix                                                                                 |
-| --------------------------------------------- | ----------------------------------------------------------------------------------- |
-| A scenario missing the content it was fed     | The harness is broken, not the component; make the page client code and reload once |
-| The viewport resized scenario by scenario     | Widths are fixed containers on the page; one load shows them all                    |
-| A break in the table but unmarked on the page | Note it under the scenario's label; the page reads as the report on its own         |
+| Mistake | Fix |
+| --- | --- |
+| A harness page with no `"use client"` where the framework splits server from client | The harness is broken, not the component; make the page client code and reload once |
+| A break in the table but unmarked on the page | Note it under the scenario's label; the page reads as the report on its own |

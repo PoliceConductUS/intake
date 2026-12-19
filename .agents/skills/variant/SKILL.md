@@ -14,31 +14,19 @@ It produces candidates and never ranks them. Reviewing existing UI is `interface
 
 Each variant is a different answer to the same brief, on an axis this collection owns:
 
-| Axis      | Owner               | What varies                                   |
-| --------- | ------------------- | --------------------------------------------- |
-| Structure | `better-layout`     | Grouping, order, column count, what collapses |
-| Density   | `better-layout`     | Spacing scale, how much fits                  |
-| Emphasis  | `better-colors`     | Where filled color goes, what recedes         |
-| Type      | `better-typography` | Scale steps, weight contrast, measure         |
-| Voice     | `better-writing`    | Labels, tone, how much copy                   |
+| Axis | Owner | What varies |
+| --- | --- | --- |
+| Structure | `better-layout` | Grouping, order, column count, what collapses |
+| Density | `better-layout` | Spacing scale, how much fits |
+| Emphasis | `better-colors` | Where filled color goes, what recedes |
+| Type | `better-typography` | Scale steps, weight contrast, measure |
+| Voice | `better-writing` | Labels, tone, how much copy |
 
 Pick **one primary axis** and give each variant a different position on it. The axis names the picker's group heading. Secondary choices follow from it rather than varying on their own. A dense variant may need a smaller type step, and that is coherence, not a second axis.
 
 ## The floor every variant clears
 
-Before a variant enters the picker it clears `better-interface`'s escalation triggers, which are:
-
-- Every control has an accessible name and a visible focus indicator.
-- Keyboard reaches everything a pointer does.
-- Motion and auto-playing content respect `prefers-reduced-motion`.
-- Nothing clips, overlaps or becomes unreachable at 320px width or 200% zoom.
-- Body and control text pass their required contrast ratio.
-- No state or meaning rides on color alone, and no state change on motion alone.
-- A destructive action has a confirmation, an undo or a distinct treatment.
-- Truncated content has a way to reach the full value.
-- Nothing hides past a scroll edge or behind a disclosure with no visible cue.
-- Every error names a way to recover.
-- No semantic color is used against its meaning, such as the danger hue on a non-destructive action.
+Before a variant enters the picker it clears every escalation trigger in `better-interface`.
 
 That floor is identical across variants. It is not an axis and never trades against one. Where a direction can only work by breaking it, say so and drop the direction.
 
@@ -71,7 +59,7 @@ This step is done when no two variants share a position and you can state each o
 
 Host the variants on the page that will actually contain the piece, with the real chrome, the real neighbours and realistic data.
 
-Select with a URL search param such as `?__variant=quiet`, so every variant is a link you can send someone. A grouped list beside the piece sets it. Where there is no room beside the piece, it moves above it as a select with the same groups. [picker.md](picker.md) holds the spec.
+Select with a URL search param such as `?__variant=quiet`, so every variant is a link you can send someone. [picker.md](picker.md) holds the spec.
 
 Render one variant at a time, full size. Thumbnails distort spacing and scale, and spacing is usually the thing you are choosing between.
 
@@ -87,9 +75,9 @@ Load the page once in a browser already at hand and flip through every variant. 
 
 Then hand the decision over:
 
-| Variant   | Axis position            | Right when                 | Costs               |
-| --------- | ------------------------ | -------------------------- | ------------------- |
-| Quiet     | Lowest visual weight     | The page is used daily     | Least memorable     |
+| Variant | Axis position | Right when | Costs |
+| --- | --- | --- | --- |
+| Quiet | Lowest visual weight | The page is used daily | Least memorable |
 | Editorial | Largest type, most space | The moment deserves weight | Eats vertical space |
 
 Say where the picker is running, which key flips it and which width you judged at. The answer can change between 375px and 1440px.
@@ -104,9 +92,8 @@ Asked for another round instead, keep the harness and run **Name the axis before
 
 ## Before you finish
 
-| Mistake                                             | Fix                                                                                                    |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Variants differ only in accent color or a few words | Move one to a different position on the primary axis, or cut it                                        |
-| Lorem ipsum, three rows, "Jane Doe"                 | Real copy and the item count the page will really carry                                                |
-| Picker restyled with the project's tokens           | Keep it visibly outside the design system                                                              |
-| One long row of tabs, one per variant               | A grouped list beside the piece that scrolls on its own; a select above it where the list does not fit |
+| Mistake | Fix |
+| --- | --- |
+| Variants differ only in accent color or a few words | Move one to a different position on the primary axis, or cut it |
+| Lorem ipsum, three rows, "Jane Doe" | Real copy and the item count the page will really carry |
+| `var(--` or a project class in the picker's CSS | Keep it visibly outside the design system |
