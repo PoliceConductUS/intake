@@ -327,6 +327,22 @@ describe("a complaint problem is a state and a finding, one per code", () => {
     });
   });
 
+  test("complaint-no-summary: the model returns no paragraphs because the text is not the complaint", async () => {
+    const { result } = await summarize({
+      model: modelAnswer({ paragraphs: [] }),
+    });
+    expect(result.ai_complaint_summary).toBeNull();
+    expectProblem(result, {
+      code: "complaint-no-summary",
+      type: "warning",
+      reason: "available_unsummarized",
+      value: "1",
+      message: `We tried to summarize the complaint in this case and could not. The complaint: ${COMPLAINT_PAGE}`,
+      url: COMPLAINT_PAGE,
+      evidence: [docketEvidence, documentEvidence, fileEvidence],
+    });
+  });
+
   test("complaint-no-summary: the summary cites a page the complaint does not have", async () => {
     const { result } = await summarize({
       model: modelAnswer({

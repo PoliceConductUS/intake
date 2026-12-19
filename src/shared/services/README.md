@@ -100,7 +100,9 @@ Clients:
 - `pdf-text-client.ts:extractDocumentText` - `(pdfPath, run?)` returns the
   `DocumentText` of a file with no cache; the Minnesota POST acquire uses it.
 - `pdf-text-client.ts:needsOcr` - `(textLayer)`; true for a page with fewer
-  than 40 characters that are not white space in its text layer.
+  than 40 characters that are not white space in its text layer, not counting
+  the court's header stamp line ("Case … Page N of N"); a scanned filing's
+  text layer holds only that stamp. `[pdf-text-client.ts:COURT_HEADER_STAMP]`
 - `pdf-text-client.ts:parsePageCount` - `(pdfinfoOutput)` returns the page
   count.
 - `pdf-text-client.ts:CommandRunner` - type; `(command, args)` returns the
