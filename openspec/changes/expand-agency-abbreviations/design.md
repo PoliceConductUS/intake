@@ -1,0 +1,92 @@
+## Context
+
+`resolver-kit.ts:agencyNameResolver` resolves every imported agency name as `titleCase(expandAgencyAbbreviations(name))`. `src/cli/transform/personnel-resolver.ts` uses `expandAgencyAbbreviations` to match a source's agency name to a stored agency. Today the function expands two patterns. Of 4,318 agencies in the dev database, about 1,295 names still contain an abbreviation; most are Texas constable, attorney and district offices from TCOLE ("Harris Co. Const. PCT. 4", "Cameron Co. Dist. Atty.'s Office").
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Every abbreviation in the word table below is spelled out in stored agency names.
+- An existing agency keeps its slug.
+
+**Non-Goals:**
+
+- Changing names that use "St." or "No.", acronyms, or any other text in the name.
+- Changing the CourtListener, YouTube or Clearinghouse acquire rules. They read the stored name and work better with it.
+- Renaming slugs to match new names.
+
+## Decisions
+
+### 1. Word table
+
+Each abbreviation expands when it is a whole word followed by a period, in any case.
+
+| Abbreviation  | Expansion     | Count in dev |
+| ------------- | ------------- | ------------ |
+| Co.           | County        | 1,118        |
+| Const.        | Constable     | 797          |
+| PCT., Pct.    | Precinct      | 794          |
+| Atty., Att.   | Attorney      | 214          |
+| Dist.         | District      | 201          |
+| Univ.         | University    | 29           |
+| Inv., Invest. | Investigation | 20           |
+| Dept.         | Department    | 12           |
+| Mun., Munic.  | Municipal     | 10           |
+| Crim.         | Criminal      | 6            |
+| Reg.          | Regional      | 6            |
+| Intl.         | International | 6            |
+| Util.         | Utility       | 4            |
+| Auth.         | Authority     | 2            |
+| Div.          | Division      | 2            |
+| Supv.         | Supervision   | 1            |
+| Corr.         | Corrections   | 1            |
+| Mt.           | Mount         | 1            |
+| Cont.         | Control       | 1            |
+| Deten.        | Detention     | 1            |
+| Ed.           | Education     | 1            |
+| Enf.          | Enforcement   | 1            |
+| Hosp.         | Hospital      | 1            |
+| Off.          | Office        | 1            |
+| Supp.         | Supply        | 1            |
+| Tex.          | Texas         | 1            |
+| Volun.        | Volunteer     | 1            |
+
+The existing "Co. Sheriff" and final "Dept." rules become rows of this table.
+
+### 2. Context rules
+
+| Abbreviation | Context                                    | Expansion      | Example                          |
+| ------------ | ------------------------------------------ | -------------- | -------------------------------- |
+| Comm.        | before "College", "Supv." or "Supervision" | Community      | "Mclennan Comm. College"         |
+| Comm.        | before "Center"                            | Communications | "Southwest Reg. Comm. Center"    |
+| Comm.        | before "on"                                | Commission     | "Texas Comm. on Jail Standards"  |
+| Tech.        | after "Career &"                           | Technical      | "Academy of Career & Tech. S.D." |
+| Tech.        | before "Academy"                           | Technology     | "San Antonio Tech. Academy"      |
+
+"Comm." or "Tech." in any other context stays as written.
+
+### 3. Left as written
+
+"St." (Saint in place names: "St. Paul", "St. Marys"), "No." ("Water District No. 1"), "Inc.", and acronyms such as I.S.D., S.D., U.S., DPS and CSCD.
+
+### 4. Slugs
+
+`agency-personnel-resolvers.ts:slugResolver` returns the slug the database or the canonical slug cache holds for an existing agency, and derives a slug from the name only for a new one. The change adds a test: an existing agency whose name changes only by expansion keeps its slug. A new agency's slug is derived from its expanded name.
+
+### 5. Duplicates
+
+Applying the table to the dev database produces no name that two agencies at the same location share and did not share before. The 52 names already shared by agencies in different places stay shared.
+
+## Risks / Trade-offs
+
+- About 1,295 agency names change on the site at once. URLs do not change.
+- Acquire caches miss for changed names: the next CourtListener acquire searches those agencies again (for example "Harris County" for the constable offices), so it takes longer and returns new dockets. Johnson v. Ferguson is expected to be found under Harris County Constable Precinct 4.
+- A table row can be wrong for one name. The dev run lists every changed name (`verify.md`) for the owner to read before the change merges.
+
+## Open Questions
+
+These came up while checking that the expansion creates no new shared names. None blocks this change; each is a separate data fix.
+
+1. **Bulverde Police Department has two TCOLE records at one place.** TCOLE department 91602 is inactive since 2001-02-01 with no staff; department 91206 is active since 2004-10-04 with 28 staff. Both are in `public.agency` at `/tx/comal-county/bulverde/` (slugs `bulverde-police-department-al9vue` and `bulverde-police-department-7053fd`). 91602 is imported, because the TCOLE transform imports every department that passes validation, but the site builds no page for it. Whether intake should stop importing an inactive department with no assignments, and what happens to the row already stored (intake never deletes a record), is open.
+2. **Federal agencies from Oregon have no parent.** The Oregon DPSST source (`net/bpl-orsnapshot/www/public-inquiry-cj`) stores U.S. Marshals Service (`USMS`, slug `u-s-marshals-service`) and U.S. Secret Service (`USSS`, slug `u-s-secret-service`) at Portland with no `parent_federal_agency_id`. TCOLE stores the same two agencies with a parent. Owner's rule (2026-12-19): the Oregon source and every other source set the parent federal agency on a federal agency, as TCOLE does. That needs its own change.
+3. **Two TCOLE agencies are filed under the wrong place.** Buffalo Police Department (TCOLE 289201, city "BUFFALO") is at `/tx/lubbock-county/buffalo-springs-lake/`; the city of Buffalo, Texas is in Leon County. Dayton Police Department (TCOLE 291204, city "DAYTON") is at `/tx/liberty-county/dayton-lakes/`, a different place from the city of Dayton. Both look like the place lookup matched a similarly named place.
