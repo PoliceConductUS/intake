@@ -1,5 +1,8 @@
 import type { ClientDeps, ServiceSkips } from "./client-base.js";
-import { createClaudeCodeClient } from "./claude-code-client.js";
+import {
+  createClaudeCodeClient,
+  type ClaudeRunner,
+} from "./claude-code-client.js";
 import {
   createCourtListenerClient,
   type CourtListenerClient,
@@ -32,6 +35,7 @@ export function createServiceClients(
     fetch: typeof fetch;
     env: Record<string, string | undefined>;
     runCommand?: CommandRunner;
+    runClaude?: ClaudeRunner;
   },
 ): ServiceClients {
   const courtListener = createCourtListenerClient({

@@ -218,8 +218,8 @@ effect goes through an adapter passed in.
 - `coverage-resolvers.ts:coverageLinkIdResolver` -
   `backend.findOrCreateCanonicalId` and `backend.mintId`.
 - `complaint-summary-resolvers.ts:complaintSummaryResolvers` - calls
-  CourtListener, the file download, the PDF text programs and the Anthropic
-  API through `backend.serviceClients()`, which reads and writes the cache
+  CourtListener, the file download, the PDF text programs and the
+  Claude subscription through `backend.serviceClients()`, which reads and writes the cache
   of call results and files.
 - `geocode-resolvers.ts:latLngFromAddress` - calls
   `backend.resolveAgencyCoordinates` and `backend.resolveAgencyLocation`

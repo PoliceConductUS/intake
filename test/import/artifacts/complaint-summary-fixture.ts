@@ -49,21 +49,19 @@ export const json = (body: unknown, status = 200): FakeAnswer => ({
   body: JSON.stringify(body),
 });
 
+/** What the `claude` program prints for one complaint. */
 export function modelAnswer(
   answer: unknown = { paragraphs: PARAGRAPHS },
   overrides: Record<string, unknown> = {},
-): FakeAnswer {
-  return json({
-    id: "msg_1",
-    type: "message",
-    role: "assistant",
-    model: "claude-opus-5-5-20261001",
-    content: [{ type: "text", text: JSON.stringify(answer) }],
-    stop_reason: "end_turn",
-    stop_sequence: null,
+): Record<string, unknown> {
+  return {
+    subtype: "success",
+    is_error: false,
+    structured_output: answer,
     usage: { input_tokens: 120, output_tokens: 30 },
+    modelUsage: { "claude-opus-5-5-20261001": {} },
     ...overrides,
-  });
+  };
 }
 
 export type Outside = {
@@ -71,7 +69,7 @@ export type Outside = {
   file?: FakeAnswer;
   pages?: string[];
   ocr?: string;
-  model?: FakeAnswer;
+  model?: Record<string, unknown>;
 };
 
 /** The service clients over one fake of every outside service. */
@@ -92,18 +90,21 @@ export function outside(deps: ClientDeps, answers: Outside = {}) {
             headers: { "content-type": "application/pdf" },
             body: PDF,
           });
-    if (host === "api.anthropic.com")
-      return pathname === "/v1/models"
-        ? json({ data: [], has_more: false, first_id: null, last_id: null })
-        : (answers.model ?? modelAnswer());
     throw new Error(`A request left for an unexpected host: ${url}`);
   });
   const commands: string[] = [];
+  let summaries = 0;
   const clients: ServiceClients = createServiceClients({
     ...deps,
     maxRetries: 0,
     fetch: web.fetch,
-    env: { COURTLISTENER_API_TOKEN: "fixture", ANTHROPIC_API_KEY: "fixture" },
+    env: { COURTLISTENER_API_TOKEN: "fixture" },
+    runClaude: async (args) => {
+      if (args[0] === "auth")
+        return JSON.stringify({ loggedIn: true, authMethod: "claude.ai" });
+      summaries += 1;
+      return JSON.stringify(answers.model ?? modelAnswer());
+    },
     runCommand: async (command, args) => {
       if (args[0] === "-v" || args[0] === "--version") return "";
       commands.push(command);
@@ -133,7 +134,7 @@ export function outside(deps: ClientDeps, answers: Outside = {}) {
       files: requests("storage.courtlistener.com").filter(
         (url) => url.pathname !== "/",
       ).length,
-      model: requests("api.anthropic.com", "/v1/messages").length,
+      model: summaries,
       pdfTools: commands.length,
     }),
   };

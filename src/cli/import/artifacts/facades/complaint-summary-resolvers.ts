@@ -410,7 +410,7 @@ export async function summarizeComplaint(input: {
       extracted.outcome,
     );
 
-  const answer = await clients.inference.structuredAnswer({
+  const answer = await clients.claudeCode.structuredAnswer({
     model: COMPLAINT_SUMMARY_MODEL,
     prompt: input.prompt ?? COMPLAINT_SUMMARY_PROMPT,
     text: pages.join("\f"),

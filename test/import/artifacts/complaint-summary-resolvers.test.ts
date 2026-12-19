@@ -314,7 +314,7 @@ describe("a complaint problem is a state and a finding, one per code", () => {
 
   test("complaint-no-summary: the model refuses", async () => {
     const { result } = await summarize({
-      model: modelAnswer(undefined, { stop_reason: "refusal", content: [] }),
+      model: modelAnswer(undefined, { is_error: true, api_error_status: 400 }),
     });
     expectProblem(result, {
       code: "complaint-no-summary",
@@ -472,7 +472,15 @@ describe("an outage during the run", () => {
   test.each<[string, Outside]>([
     ["CourtListener", { entries: { status: 503 } }],
     ["the file host", { file: { status: 503 } }],
-    ["the model service", { model: json({ type: "error" }, 529) }],
+    [
+      "the model service",
+      {
+        model: modelAnswer(undefined, {
+          is_error: true,
+          api_error_status: 429,
+        }),
+      },
+    ],
   ])("of %s skips the case and reports nothing", async (_service, answers) => {
     const h = await harness();
     const world = outside(h.deps, answers);

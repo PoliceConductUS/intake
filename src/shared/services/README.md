@@ -33,7 +33,8 @@ Clients:
   `index.ts:ServiceClients`:
   `{ courtListener, inference, claudeCode, download, pdfText, skips() }`.
   `deps` is `client-base.ts:ClientDeps` plus `fetch`, `env` and the optional
-  `runCommand` of the PDF text client; the
+  `runCommand` of the PDF text client and `runClaude` of the Claude
+  subscription client; the
   CourtListener client reads `env.COURTLISTENER_API_TOKEN` and the inference
   client `env.ANTHROPIC_API_KEY`. `skips()` returns the
   `client-base.ts:ServiceSkips` of every client.
