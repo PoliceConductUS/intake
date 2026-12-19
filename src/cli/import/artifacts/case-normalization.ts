@@ -242,8 +242,9 @@ const AGENCY_ABBREVIATIONS: readonly (readonly [readonly string[], string])[] =
     [["Volun"], "Volunteer"],
   ];
 
-// Abbreviations with more than one meaning, spelled out only where the next or
-// previous words settle it. Anywhere else they stay as written.
+// Abbreviations the table cannot hold: those with more than one meaning,
+// spelled out only where the next or previous words settle it, and CSCD.
+// Anywhere else they stay as written.
 const AGENCY_ABBREVIATIONS_IN_CONTEXT: readonly (readonly [RegExp, string])[] =
   [
     [/\bComm\.(?=\s+(?:College\b|Supervision\b|Supv\.))/gi, "Community"],
@@ -251,6 +252,8 @@ const AGENCY_ABBREVIATIONS_IN_CONTEXT: readonly (readonly [RegExp, string])[] =
     [/\bComm\.(?=\s+on\b)/gi, "Commission"],
     [/(?<=\bCareer\s+&\s+)Tech\./gi, "Technical"],
     [/\bTech\.(?=\s+Academy\b)/gi, "Technology"],
+    // The one acronym spelled out; it has no period for the table to match.
+    [/\bCSCD\b/gi, "Community Supervision and Corrections Department"],
   ];
 
 const AGENCY_ABBREVIATION_PATTERN = new RegExp(

@@ -172,6 +172,10 @@ describe("expandAgencyAbbreviations", () => {
     ["Texas Comm. on Jail Standards", "Texas Commission on Jail Standards"],
     ["Academy of Career & Tech. S.D.", "Academy of Career & Technical S.D."],
     ["San Antonio Tech. Academy", "San Antonio Technology Academy"],
+    [
+      "154TH JUDICIAL DISTRICT CSCD",
+      "154TH JUDICIAL DISTRICT Community Supervision and Corrections Department",
+    ],
     // Left as written (design.md decision 3)
     ["Lubbock Co. Water Dist. No. 1", "Lubbock County Water District No. 1"],
     ["St. Paul Police Department", "St. Paul Police Department"],

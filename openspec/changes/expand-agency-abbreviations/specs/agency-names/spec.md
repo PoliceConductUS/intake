@@ -2,7 +2,7 @@
 
 ### Requirement: Agency names spell out abbreviations
 
-Intake SHALL store each agency name with every abbreviation in the `expand-agency-abbreviations` word table spelled out, and with "Comm." and "Tech." spelled out where a context rule settles them. Intake MUST NOT change "St.", "No.", "Inc.", acronyms, or any other text of the name.
+Intake SHALL store each agency name with every abbreviation in the `expand-agency-abbreviations` word table spelled out, with "Comm." and "Tech." spelled out where a context rule settles them, and with the acronym "CSCD" spelled out as "Community Supervision and Corrections Department". Intake MUST NOT change "St.", "No.", "Inc.", any other acronym, or any other text of the name.
 
 #### Scenario: Constable office name
 
@@ -18,6 +18,11 @@ Intake SHALL store each agency name with every abbreviation in the `expand-agenc
 
 - **WHEN** a source publishes "Mclennan Comm. College Police Department" or "Southwest Reg. Comm. Center"
 - **THEN** intake stores "Mclennan Community College Police Department" and "Southwest Regional Communications Center"
+
+#### Scenario: Community supervision department
+
+- **WHEN** a source publishes "154TH JUDICIAL DISTRICT CSCD"
+- **THEN** intake stores "154th Judicial District Community Supervision and Corrections Department"
 
 #### Scenario: Saint and number stay
 

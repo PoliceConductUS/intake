@@ -34,7 +34,7 @@ Option C: extend `expandAgencyAbbreviations` with a word table and three context
 
 - The established slug is kept. `agency-personnel-resolvers.ts:slugResolver` already returns the database or cached slug for an existing agency; the change adds a test and a spec scenario for a name that changes only by expansion.
 - Ambiguous abbreviations expand only in a context that settles them ("Comm.", "Tech."); "St." and "No." stay, because they are how those names are spelled ("St. Paul", "Water District No. 1").
-- Acronyms (I.S.D., S.D., U.S., CSCD, DPS) stay.
+- Acronyms (I.S.D., S.D., U.S., DPS) stay, except CSCD, which is spelled out (owner, 2026-12-19).
 
 ## Open Questions
 

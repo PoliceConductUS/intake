@@ -65,9 +65,11 @@ The existing "Co. Sheriff" and final "Dept." rules become rows of this table.
 
 "Comm." or "Tech." in any other context stays as written.
 
+The acronym CSCD is spelled out as "Community Supervision and Corrections Department" (owner, 2026-12-19). 58 names use it; readers outside the courts do not know it.
+
 ### 3. Left as written
 
-"St." (Saint in place names: "St. Paul", "St. Marys"), "No." ("Water District No. 1"), "Inc.", and acronyms such as I.S.D., S.D., U.S., DPS and CSCD.
+"St." (Saint in place names: "St. Paul", "St. Marys"), "No." ("Water District No. 1"), "Inc.", and every other acronym, such as I.S.D., S.D., U.S. and DPS.
 
 ### 4. Slugs
 
