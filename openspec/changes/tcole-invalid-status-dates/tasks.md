@@ -6,5 +6,5 @@
 
 ## 2. Data
 
-- [ ] 2.1 Run the TCOLE transform and `data generate gov/texas/tcole`; record in `verify.md` the number of `status_date` changes and that every one is 1899-12-31 to null.
-- [ ] 2.2 `data up`; confirm no agency has a `status_date` on or before 1900-01-01.
+- [x] 2.1 Run the TCOLE transform and `data generate gov/texas/tcole`; record in `verify.md` the number of `status_date` changes and that every one is 1899-12-31 to null.
+- [x] 2.2 `data up`; confirm no agency has a `status_date` on or before 1900-01-01.
