@@ -1,6 +1,6 @@
 ## Context
 
-`public.agency` holds one `name`. `data_source_values.name.value` keeps the source's spelling of it, as provenance for that column only. Places already have alternate identities: `public.location_path_alias` holds one row per other path, with its own `data_source_values`. The CourtListener acquire (`sources/com/courtlistener/www/api/acquire.ts:partyNames`) searches court records for the agency's stored name plus its county or "City of <place>". Agency matching for other sources (`src/cli/transform/personnel-resolver.ts:resolveAgency`) compares a source's agency name, expanded, with stored names.
+`public.agency` holds one `name`. `data_source_values.name.value` keeps the source's spelling of it, as provenance for that column only. Places already have alternate identities: `public.location_path_alias` holds one row per other path, with its own `data_source_values`. Agency matching for other sources (`src/cli/transform/personnel-resolver.ts:resolveAgency`) compares a source's agency name, expanded, with stored names.
 
 ## Goals / Non-Goals
 
@@ -8,13 +8,14 @@
 
 - Store any number of alternate names per agency, each with the source record that gave it.
 - Record a source's own spelling when it differs from the stored name.
-- Use alternate names in the CourtListener acquire and in agency matching.
+- Use alternate names in agency matching.
 
 **Non-Goals:**
 
 - Personnel alternate names (owner, 2026-12-19).
 - Showing alternate names on policeconduct.org: a separate site change.
 - Changing which name is the stored `agency.name`.
+- Searching alternate names in the CourtListener acquire (decision 4).
 - Deriving alternate names from rules (acronyms, word swaps). An alternate name is a name a source or a person gave.
 
 ## Decisions
@@ -44,7 +45,7 @@ When intake imports an agency, it compares the source's name with the stored nam
 
 ### 4. CourtListener acquire
 
-`partyNames` searches the stored name, then each alternate name, then the county or "City of <place>" as today, without repeats. Each name is one more search per agency. About 1,300 agencies have a source spelling that differs from the stored name, so the next acquire makes about 1,300 more searches; their results are cached per query, so later acquires search only names that are new.
+The acquire does not search alternate names; `partyNames` is unchanged. On 2026-12-19 the CourtListener search was measured on the 50 agencies with the most staff and a random 40 that changed name: searching the original spelling found 0 dockets, and the short form (Dept., Co. and so on) added 3 dockets that name an agency's personnel to the 186 the stored name finds. A later change can add searches when a measurement shows they find cases.
 
 ### 5. Agency matching
 
@@ -56,6 +57,4 @@ Intake never deletes an alternate name. A source that corrects its spelling adds
 
 ## Risks / Trade-offs
 
-- More CourtListener searches on the next acquire (decision 4), and more dockets that the transform then checks against the agency's officers. Dockets with no matching officer are left out with a count, as today.
 - A short or common alternate name ("DPS") fits several agencies; matching then gives no match instead of a wrong one.
-- Source spellings in TCOLE's style ("Co. Const. Pct.") rarely appear in court captions, so many of the extra searches find nothing. Their cost is one cached search each.

@@ -11,13 +11,11 @@
 
 ## 3. Using names
 
-- [ ] 3.1 Failing tests, then `acquire.ts:partyNames` searches alternate names (decision 4).
-- [ ] 3.2 Failing tests, then `resolveAgency` matches alternate names in the state and gives no match on a tie (decision 5).
+- [ ] 3.1 Failing tests, then `resolveAgency` matches alternate names in the state and gives no match on a tie (decision 5).
 
 ## 4. Data
 
 - [ ] 4.1 Apply the migration locally; `data generate` and `data up` for each agency source; record in `verify.md` the alternate names added per source.
-- [ ] 4.2 CourtListener acquire, transform, generate and up; record in `verify.md` the searches made and dockets added.
 
 ## 5. Validation
 
