@@ -1,6 +1,6 @@
 ## Context
 
-`resolver-kit.ts:agencyNameResolver` resolves every imported agency name as `titleCase(expandAgencyAbbreviations(name))`. `src/cli/transform/personnel-resolver.ts` uses `expandAgencyAbbreviations` to match a source's agency name to a stored agency. Today the function expands two patterns. Of 4,318 agencies in the dev database, about 1,295 names still contain an abbreviation; most are Texas constable, attorney and district offices from TCOLE ("Harris Co. Const. PCT. 4", "Cameron Co. Dist. Atty.'s Office").
+`resolver-kit.ts:agencyNameResolver` resolves every imported agency name as `titleCase(expandAgencyAbbreviations(name))`. `src/cli/transform/personnel-resolver.ts` uses `expandAgencyAbbreviations` to match a source's agency name to a stored agency. Today the function expands two patterns. Of 4,318 agencies in the dev database, 1,301 names still contain an abbreviation; most are Texas constable, attorney and district offices from TCOLE ("Harris Co. Const. PCT. 4", "Cameron Co. Dist. Atty.'s Office").
 
 ## Goals / Non-Goals
 
@@ -75,12 +75,15 @@ The existing "Co. Sheriff" and final "Dept." rules become rows of this table.
 
 ### 5. Duplicates
 
-Applying the table to the dev database produces no name that two agencies at the same location share and did not share before. The 52 names already shared by agencies in different places stay shared.
+Applying the rule to the 4,318 agencies in the dev database (2026-12-19) changes 1,301 names. It makes one name that two agencies at the same location newly share: TCOLE records 453020 "Texas Comm. on Jail Standards" (active, 16 staff) and 999777 "Texas Commission on Jail Standards" (inactive, no staff) both become "Texas Commission on Jail Standards" at `/tx/travis-county/austin/`. This is the Bulverde case of open question 1: the inactive record has no page, so nothing changes. The 52 names already shared stay shared.
+
+Matching in `personnel-resolver.ts` compares a source name, expanded, with stored names. Its helper for the stored word order (`storedAgencySpelling`, before this change `shortenedAgencyTerms`) now produces "<county> county constable precinct <n>" instead of "<county> co const pct <n>", because stored names are expanded.
 
 ## Risks / Trade-offs
 
-- About 1,295 agency names change on the site at once. URLs do not change.
+- 1,301 agency names change on the site at once. URLs do not change.
 - Acquire caches miss for changed names: the next CourtListener acquire searches those agencies again (for example "Harris County" for the constable offices), so it takes longer and returns new dockets. Johnson v. Ferguson is expected to be found under Harris County Constable Precinct 4.
+- policeconduct.org's `npm run report:coverage` (`src/lib/coverage/classify-held-agencies.js`) gives each Texas agency a type by joining its stored name to the TCOLE roster names in `src/lib/coverage/data/tcole-department-types.json`. After the expansion, about 1,300 Texas agencies no longer match a roster name and the report lists them as "not in source roster". No page and no test depends on this join. The file names the fix: carry TCOLE's department number through intake instead of joining on the name; that is a separate change.
 - A table row can be wrong for one name. The dev run lists every changed name (`verify.md`) for the owner to read before the change merges.
 
 ## Open Questions

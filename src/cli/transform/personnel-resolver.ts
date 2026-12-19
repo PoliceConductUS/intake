@@ -19,15 +19,16 @@ const NAME_FLOOR = 0.85;
 // unresolvable tie: attach to neither rather than guess wrong.
 const AMBIGUITY_BAND = 0.03;
 
-// Texas licensing records, where these agencies' names come from, write
-// "Sanger ISD Police Department" and "Harris Co. Const. PCT. 7".
-function shortenedAgencyTerms(normalized: string): string {
+// Stored names write "Sanger ISD Police Department" and "Harris County
+// Constable Precinct 7"; sources also write "Independent School District",
+// "Precinct 7 Constable" and "Constable Precinct No. 7's Office".
+function storedAgencySpelling(normalized: string): string {
   return normalized
     .replace(/\bindependent school district\b/, "isd")
     .replace(
       /^(.+) county (?:constable precinct(?: no)? (\d+)|precinct (\d+) constable)(?: s)?(?: office)?$/,
       (_match, county: string, after?: string, before?: string) =>
-        `${county} co const pct ${after ?? before}`,
+        `${county} county constable precinct ${after ?? before}`,
     );
 }
 
@@ -169,7 +170,7 @@ export function createTransformDataContext(
       if (normalized.length < 3) return null;
       // Stored names use either spelling, so look for both.
       const spellings = [
-        ...new Set([normalized, shortenedAgencyTerms(normalized)]),
+        ...new Set([normalized, storedAgencySpelling(normalized)]),
       ];
       const rows = rowsFromResult(
         await client.query(

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  expandAgencyAbbreviations,
   lowerCaseEmail,
   nameCase,
   titleCase,
@@ -111,5 +112,81 @@ describe("lowerCaseEmail", () => {
   it("is idempotent", () => {
     const once = lowerCaseEmail("DRepka@CI.Smithville.TX.US");
     expect(lowerCaseEmail(once)).toBe(once);
+  });
+});
+
+describe("expandAgencyAbbreviations", () => {
+  it.each([
+    // Word table (design.md decision 1)
+    ["Harris Co. Const. PCT. 4", "Harris County Constable Precinct 4"],
+    ["Bexar Co. Const. Pct. 3", "Bexar County Constable Precinct 3"],
+    [
+      "Cameron Co. Dist. Atty.'s Office",
+      "Cameron County District Attorney's Office",
+    ],
+    ["Anderson Co. Att. Office", "Anderson County Attorney Office"],
+    [
+      "St. Edwards Univ. Police Department",
+      "St. Edwards University Police Department",
+    ],
+    ["Texas Dept. of Public Safety", "Texas Department of Public Safety"],
+    ["Palestine Police Dept.", "Palestine Police Department"],
+    ["Lubbock Mun. Court", "Lubbock Municipal Court"],
+    [
+      "Fort Bend Co. Munic. Utility Dist. 2",
+      "Fort Bend County Municipal Utility District 2",
+    ],
+    ["Office of Inv.", "Office of Investigation"],
+    ["Crim. Invest. Division", "Criminal Investigation Division"],
+    ["Brazos Valley Reg. Center", "Brazos Valley Regional Center"],
+    [
+      "Dallas Fort Worth Intl. Airport",
+      "Dallas Fort Worth International Airport",
+    ],
+    ["Lower Colorado River Auth.", "Lower Colorado River Authority"],
+    ["Harris Co. Util. Dist.", "Harris County Utility District"],
+    ["Special Inv. Div.", "Special Investigation Division"],
+    ["Dept. of Corr.", "Department of Corrections"],
+    ["Mt. Pleasant Police Department", "Mount Pleasant Police Department"],
+    ["Water Cont. Dist.", "Water Control District"],
+    ["Juvenile Deten. Center", "Juvenile Detention Center"],
+    ["Gulf Coast Ed. Consortium", "Gulf Coast Education Consortium"],
+    ["DPS, Alcohol & Gambling Enf.", "DPS, Alcohol & Gambling Enforcement"],
+    ["Hosp. Dist. Police", "Hospital District Police"],
+    ["Fire Marshal's Off.", "Fire Marshal's Office"],
+    ["Fresh Water Supp. Dist. 1", "Fresh Water Supply District 1"],
+    ["The Univ. of Tex. Pan American", "The University of Texas Pan American"],
+    ["Volun. Fire Department", "Volunteer Fire Department"],
+    ["HARRIS CO. CONST. PCT. 4", "HARRIS County Constable Precinct 4"],
+    // Context rules (design.md decision 2)
+    [
+      "Mclennan Comm. College Police Department",
+      "Mclennan Community College Police Department",
+    ],
+    [
+      "Milam Co. Comm. Supv. & Corr.",
+      "Milam County Community Supervision & Corrections",
+    ],
+    ["Milam Co. Comm. Supervision", "Milam County Community Supervision"],
+    ["Southwest Reg. Comm. Center", "Southwest Regional Communications Center"],
+    ["Texas Comm. on Jail Standards", "Texas Commission on Jail Standards"],
+    ["Academy of Career & Tech. S.D.", "Academy of Career & Technical S.D."],
+    ["San Antonio Tech. Academy", "San Antonio Technology Academy"],
+    // Left as written (design.md decision 3)
+    ["Lubbock Co. Water Dist. No. 1", "Lubbock County Water District No. 1"],
+    ["St. Paul Police Department", "St. Paul Police Department"],
+    ["Example Security Inc.", "Example Security Inc."],
+    ["Frisco I.S.D. Police Department", "Frisco I.S.D. Police Department"],
+    ["U.S. Marshals Service", "U.S. Marshals Service"],
+    ["Comm. Office", "Comm. Office"],
+    ["Tech. Services", "Tech. Services"],
+    ["Cobb Constable Distillery", "Cobb Constable Distillery"],
+  ])("%s → %s", (input, expected) => {
+    expect(expandAgencyAbbreviations(input)).toBe(expected);
+  });
+
+  it("is idempotent", () => {
+    const once = expandAgencyAbbreviations("Harris Co. Const. PCT. 4");
+    expect(expandAgencyAbbreviations(once)).toBe(once);
   });
 });

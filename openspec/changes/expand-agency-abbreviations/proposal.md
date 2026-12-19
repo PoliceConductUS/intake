@@ -9,7 +9,7 @@ Agency names are stored as TCOLE publishes them, with abbreviations such as "Har
 - From: `expandAgencyAbbreviations` expands "Co." before "Sheriff" and a final "Dept.".
 - To: it expands the abbreviations in the `design.md` word table wherever they appear as words, with context rules for "Comm." and "Tech.". "St.", "No." and acronyms stay.
 - Reason: reader-facing names, and name-based search and matching that work.
-- Impact: about 1,295 of 4,318 agency names change on the next import of their source. Non-breaking for URLs: slugs do not change.
+- Impact: 1,301 of 4,318 agency names change on the next import of their source. Non-breaking for URLs: slugs do not change.
 
 **Slugs**
 
@@ -30,4 +30,4 @@ Agency names are stored as TCOLE publishes them, with abbreviations such as "Har
 - Code: `src/cli/import/artifacts/case-normalization.ts:expandAgencyAbbreviations` and its tests. Callers are unchanged: `resolver-kit.ts:agencyNameResolver` (every agency name import) and `src/cli/transform/personnel-resolver.ts` (matching a source's agency name to a stored agency).
 - Sources: every source that emits Agency records gets name updates on its next `data generate`, mostly `gov/texas/tcole`. The CourtListener, YouTube and Clearinghouse acquires search under the new names on their next run, so their search caches miss for the changed names.
 - No Supabase migration, no generated type refresh, no data reset. Production receives the names through `data generate` and `data up`.
-- Downstream: policeconduct.org shows names as stored, so about 1,295 agency headings, titles and breadcrumbs change. URLs do not. Any site test that asserts an abbreviated agency name is updated.
+- Downstream: policeconduct.org shows names as stored, so 1,301 agency headings, titles and breadcrumbs change. URLs do not. Any site test that asserts an abbreviated agency name is updated.

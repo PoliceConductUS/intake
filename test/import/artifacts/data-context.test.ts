@@ -251,7 +251,7 @@ describe("DataContext", () => {
     ["Example Co. Sheriff's Office", "Example County Sheriff's Office"],
     ["Example Co. Sheriffs Office", "Example County Sheriffs Office"],
     ["Example Police Dept.", "Example Police Department"],
-    ["Example Dept. Police Dept.", "Example Dept. Police Department"],
+    ["Example Dept. Police Dept.", "Example Department Police Department"],
   ])(
     "expands the imported agency name %s while preserving its canonical identity and slug",
     async (sourceName, expandedName) => {

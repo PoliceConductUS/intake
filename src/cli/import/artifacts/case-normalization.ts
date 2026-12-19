@@ -208,8 +208,71 @@ export function lowerCaseEmail(input: string): string {
   return input.trim().toLowerCase();
 }
 
+// Abbreviations that agency sources use, spelled out. Each matches as a whole
+// word followed by a period, in any case. "St." and "No." are how those names
+// are spelled ("St. Paul", "District No. 1") and are left as written.
+const AGENCY_ABBREVIATIONS: readonly (readonly [readonly string[], string])[] =
+  [
+    [["Co"], "County"],
+    [["Const"], "Constable"],
+    [["Pct"], "Precinct"],
+    [["Atty", "Att"], "Attorney"],
+    [["Dist"], "District"],
+    [["Univ"], "University"],
+    [["Inv", "Invest"], "Investigation"],
+    [["Dept"], "Department"],
+    [["Mun", "Munic"], "Municipal"],
+    [["Crim"], "Criminal"],
+    [["Reg"], "Regional"],
+    [["Intl"], "International"],
+    [["Util"], "Utility"],
+    [["Auth"], "Authority"],
+    [["Div"], "Division"],
+    [["Supv"], "Supervision"],
+    [["Corr"], "Corrections"],
+    [["Mt"], "Mount"],
+    [["Cont"], "Control"],
+    [["Deten"], "Detention"],
+    [["Ed"], "Education"],
+    [["Enf"], "Enforcement"],
+    [["Hosp"], "Hospital"],
+    [["Off"], "Office"],
+    [["Supp"], "Supply"],
+    [["Tex"], "Texas"],
+    [["Volun"], "Volunteer"],
+  ];
+
+// Abbreviations with more than one meaning, spelled out only where the next or
+// previous words settle it. Anywhere else they stay as written.
+const AGENCY_ABBREVIATIONS_IN_CONTEXT: readonly (readonly [RegExp, string])[] =
+  [
+    [/\bComm\.(?=\s+(?:College\b|Supervision\b|Supv\.))/gi, "Community"],
+    [/\bComm\.(?=\s+Center\b)/gi, "Communications"],
+    [/\bComm\.(?=\s+on\b)/gi, "Commission"],
+    [/(?<=\bCareer\s+&\s+)Tech\./gi, "Technical"],
+    [/\bTech\.(?=\s+Academy\b)/gi, "Technology"],
+  ];
+
+const AGENCY_ABBREVIATION_PATTERN = new RegExp(
+  `\\b(${AGENCY_ABBREVIATIONS.flatMap(([forms]) => forms).join("|")})\\.`,
+  "gi",
+);
+
+const AGENCY_ABBREVIATION_EXPANSIONS = new Map(
+  AGENCY_ABBREVIATIONS.flatMap(([forms, expansion]) =>
+    forms.map((form) => [form.toLowerCase(), expansion] as const),
+  ),
+);
+
+/** Spell out the abbreviations in an agency name (spec `agency-names`). */
 export function expandAgencyAbbreviations(name: string): string {
-  return name
-    .replace(/\bCo\.(?=\s+Sheriffs?\b)/gi, "County")
-    .replace(/\bDept\.\s*$/i, "Department");
+  const inContext = AGENCY_ABBREVIATIONS_IN_CONTEXT.reduce(
+    (text, [pattern, expansion]) => text.replace(pattern, expansion),
+    name,
+  );
+  return inContext.replace(
+    AGENCY_ABBREVIATION_PATTERN,
+    (_match, form: string) =>
+      AGENCY_ABBREVIATION_EXPANSIONS.get(form.toLowerCase())!,
+  );
 }

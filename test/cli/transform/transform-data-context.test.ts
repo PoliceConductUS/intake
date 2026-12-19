@@ -81,27 +81,38 @@ describe("createTransformDataContext.resolveAgency", () => {
     [
       "Harris County Constable Precinct 7",
       "harris county constable precinct 7",
-      "harris co const pct 7",
+      "harris county constable precinct 7",
     ],
     [
       "Kaufman County Constable Precinct No. 2's Office",
       "kaufman county constable precinct no 2 s office",
-      "kaufman co const pct 2",
+      "kaufman county constable precinct 2",
     ],
     [
       "Hutchinson County Precinct 1 Constable's Office",
       "hutchinson county precinct 1 constable s office",
-      "hutchinson co const pct 1",
+      "hutchinson county constable precinct 1",
     ],
   ])(
-    "looks for %s as written and as the records shorten it",
-    async (agencyName, full, shortened) => {
+    "looks for %s as written and in the stored word order",
+    async (agencyName, full, stored) => {
       const { client, params } = clientReturning({});
       const data = createTransformDataContext(client, fakeLedger(), "org.subs");
       await data.resolveAgency!({ agencyName });
-      expect(params[0][0]).toEqual([full, shortened]);
+      expect(params[0][0]).toEqual([...new Set([full, stored])]);
     },
   );
+
+  it("matches a source's abbreviated name to the stored expanded name", async () => {
+    const { client, params } = clientReturning({
+      "harris county constable precinct 4": [{ id: "agency-4" }],
+    });
+    const data = createTransformDataContext(client, fakeLedger(), "org.subs");
+    expect(
+      await data.resolveAgency!({ agencyName: "Harris Co. Const. PCT. 4" }),
+    ).toEqual({ agencyId: "src:agency-4" });
+    expect(params[0][0]).toEqual(["harris county constable precinct 4"]);
+  });
 
   it("matches an agency stored with either spelling", async () => {
     const { client } = clientReturning({

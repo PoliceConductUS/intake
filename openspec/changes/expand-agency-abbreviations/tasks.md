@@ -1,12 +1,12 @@
 ## 1. Name rule
 
-- [ ] 1.1 Write failing tests in `test/import/artifacts/case-normalization.test.ts` for every row of the `design.md` word table, each context rule for "Comm." and "Tech.", and the names left as written ("St.", "No.", "Inc.", acronyms), using the spec's scenario names.
-- [ ] 1.2 Extend `src/cli/import/artifacts/case-normalization.ts:expandAgencyAbbreviations` with the word table and context rules; the two existing rules become table rows.
-- [ ] 1.3 Add a test in `src/cli/transform/personnel-resolver.ts`'s tests: a source agency name "Harris Co. Const. PCT. 4" matches a stored "Harris County Constable Precinct 4".
+- [x] 1.1 Write failing tests in `test/import/artifacts/case-normalization.test.ts` for every row of the `design.md` word table, each context rule for "Comm." and "Tech.", and the names left as written ("St.", "No.", "Inc.", acronyms), using the spec's scenario names.
+- [x] 1.2 Extend `src/cli/import/artifacts/case-normalization.ts:expandAgencyAbbreviations` with the word table and context rules; the two existing rules become table rows.
+- [x] 1.3 Add a test in `src/cli/transform/personnel-resolver.ts`'s tests: a source agency name "Harris Co. Const. PCT. 4" matches a stored "Harris County Constable Precinct 4".
 
 ## 2. Slugs
 
-- [ ] 2.1 Add a test for `agency-personnel-resolvers.ts:agencySlugResolver`: an existing agency whose name changes only by expansion keeps its established slug; a new agency gets a slug from its expanded name.
+- [x] 2.1 Add a test for `agency-personnel-resolvers.ts:agencySlugResolver`: an existing agency whose name changes only by expansion keeps its established slug; a new agency gets a slug from its expanded name.
 
 ## 3. Data
 

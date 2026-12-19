@@ -5,6 +5,7 @@ import {
   type PropertyResolutionFacade,
   type ResolverContext,
 } from "../resolver-kit.js";
+import { expandAgencyAbbreviations } from "../case-normalization.js";
 
 // The Agency and Personnel resolvers operate on a plain string-keyed row so they
 // slot into the generic registry; their specific column types are erased there.
@@ -144,7 +145,7 @@ export function personnelSlugResolver(): Resolver<
   });
 }
 
-/** Generate-unique slug resolver for Agency (slugified name). */
+/** Generate-unique slug resolver for Agency (slugified expanded name). */
 export function agencySlugResolver(): Resolver<
   string,
   ResolverContext<Row, SlugBackend>
@@ -156,6 +157,6 @@ export function agencySlugResolver(): Resolver<
         `Cannot generate slug for Agency ${source.namespace}/${source.name}; name is required.`,
       );
     }
-    return slugify(name);
+    return slugify(expandAgencyAbbreviations(name));
   });
 }
