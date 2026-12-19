@@ -28,6 +28,11 @@ export type DocumentPage = {
 export type DocumentText = { pages: DocumentPage[] };
 
 const MIN_TEXT_LAYER_CHARS = 40;
+// The header a federal court's filing system stamps on every page of a filed
+// PDF, e.g. "Case 3:25-cv-03329-S-BN Document 3 Filed 12/04/25 Page 1 of 32
+// PageID 5". A scanned complaint's text layer holds only this line, so it does
+// not count toward MIN_TEXT_LAYER_CHARS.
+const COURT_HEADER_STAMP = /^\s*case\b.*\bpage \d+ of \d+.*$/gim;
 const OCR_DPI = 300;
 const OCR_CONCURRENCY = 4;
 const TOOLS = ["pdfinfo", "pdftotext", "pdftoppm", "tesseract"] as const;
@@ -93,7 +98,10 @@ async function extractPage(
 }
 
 export function needsOcr(textLayer: string): boolean {
-  return textLayer.replace(/\s+/g, "").length < MIN_TEXT_LAYER_CHARS;
+  return (
+    textLayer.replace(COURT_HEADER_STAMP, "").replace(/\s+/g, "").length <
+    MIN_TEXT_LAYER_CHARS
+  );
 }
 
 export function parsePageCount(pdfinfoOutput: string): number {
@@ -147,6 +155,7 @@ export function pdfPageTextRequest(sha256: string, page: number): CallRequest {
       page,
       ocrDpi: OCR_DPI,
       minTextLayerChars: MIN_TEXT_LAYER_CHARS,
+      ignoredTextLayerLines: COURT_HEADER_STAMP.source,
     },
     inputs: [{ name: "pdf", sha256 }],
   };

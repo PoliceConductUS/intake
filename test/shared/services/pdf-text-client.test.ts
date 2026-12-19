@@ -39,6 +39,34 @@ describe("needsOcr", () => {
   });
 });
 
+describe("needsOcr with a court header stamp", () => {
+  it("treats a page whose text layer is only the court's header stamp as a scan", () => {
+    expect(
+      needsOcr(
+        "Case 3:25-cv-03329-S-BN   Document 3   Filed 12/04/25   Page 1 of 32   PageID 5\n\f",
+      ),
+    ).toBe(true);
+    expect(
+      needsOcr(
+        "CASE 0:25-cv-00536-DWF-SGE Doc. 1 Filed 02/10/25 Page 2 of 24\n",
+      ),
+    ).toBe(true);
+    expect(
+      needsOcr(
+        "Case 4:22-cv-02653 Document 1 Filed on 08/08/22 in TXSD Page 2 of 14\n",
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps the text layer of a stamped page that has text of its own", () => {
+    expect(
+      needsOcr(
+        "Case 3:23-cv-02271-S Document 27 Filed 03/04/24 Page 2 of 43 PageID 404\nI. NATURE OF THE ACTION\n1. Plaintiff brings this civil rights action.",
+      ),
+    ).toBe(false);
+  });
+});
+
 describe("extractDocumentText", () => {
   it("keeps a page's text layer and OCRs only the pages without one", async () => {
     const textLayers: Record<string, string> = {

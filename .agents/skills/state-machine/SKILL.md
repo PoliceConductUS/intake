@@ -12,7 +12,7 @@ It is a workbench, not a review. The page stays up while the user works on the v
 
 ## 1. Scope one component
 
-One component per run: the audit log table, the network panel, the billing card. "The settings page" spans several, so list them and ask which one.
+One component per run, such as the audit log table, the network panel or the billing card. "The settings page" spans several, so list them and ask which one.
 
 Restate it in one sentence: what the component shows, where it renders in production and where its data comes from.
 
@@ -20,11 +20,11 @@ Restate it in one sentence: what the component shows, where it renders in produc
 
 The states are the branches the component already has. Read it and its data hooks for every one:
 
-| Kind    | States                                                                                                                                                    |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Data    | Loading, empty, error, one item, a typical set, a set long enough to scroll or paginate, some requests resolved and others pending, stale data refetching |
-| Account | Plan tier, role and permission checks, an owner versus a member                                                                                           |
-| Feature | Flags, trials, limits reached, a disabled or locked feature                                                                                               |
+| Kind | States |
+| --- | --- |
+| Data | Loading, empty, error, one item, a typical set, a set long enough to scroll or paginate, some requests resolved and others pending, stale data refetching |
+| Account | Plan tier, role and permission checks, an owner versus a member |
+| Feature | Flags, trials, limits reached, a disabled or locked feature |
 
 A state the code cannot reach is not a state. Do not add a branch to render one. Where the design shows a state the code lacks, list it as missing and leave it out.
 
@@ -53,7 +53,7 @@ Loading and pending states hold still. Keep them pending until the switcher move
 
 ## 5. Add the switcher
 
-A grouped list beside the component flips the `__state` search param, so every state is a link. Where there is no room beside the component, it moves above it as a select with the same groups. The double underscore keeps it clear of any param the app's layout reads. [switcher.md](switcher.md) holds the spec.
+Add the switcher in [switcher.md](switcher.md). It drives a `__state` search param, with the double underscore keeping it clear of any param the app's layout reads.
 
 ## 6. Confirm every state renders, then hand over
 
@@ -73,8 +73,7 @@ Delete the page folder and any seam the user approved. Then search the codebase 
 
 ## Before you finish
 
-| Mistake                                   | Fix                                                                                                        |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| "Item 1", "Test user", three rows         | Product-shaped data in real quantities                                                                     |
-| Switcher styled with the project's tokens | Keep it visibly outside the design system                                                                  |
-| One long row of tabs, one per state       | A grouped list beside the component that scrolls on its own; a select above it where the list does not fit |
+| Mistake | Fix |
+| --- | --- |
+| "Item 1", "Test user", three rows | Product-shaped data in real quantities |
+| `var(--` or a project class in the switcher's CSS | Keep it visibly outside the design system |
