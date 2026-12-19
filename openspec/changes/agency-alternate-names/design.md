@@ -12,11 +12,12 @@
 
 **Non-Goals:**
 
+- Names a person enters by hand (owner, 2026-12-19).
 - Personnel alternate names (owner, 2026-12-19).
 - Showing alternate names on policeconduct.org: a separate site change.
 - Changing which name is the stored `agency.name`.
 - Searching alternate names in the CourtListener acquire (decision 4).
-- Deriving alternate names from rules (acronyms, word swaps). An alternate name is a name a source or a person gave.
+- Deriving alternate names from rules (acronyms, word swaps). An alternate name is a name a source gave.
 
 ## Decisions
 
@@ -24,24 +25,23 @@
 
 ```sql
 create table public.agency_alternate_name (
-  agency_id text not null references public.agency (id) on delete cascade,
-  name text not null check (btrim(name) <> ''),
-  data_source_values jsonb not null default '{}'::jsonb,
-  primary key (agency_id, name)
+    id text primary key,
+    agency_id text not null references public.agency (id) on delete cascade,
+    name text not null check (char_length(btrim(name)) > 0),
+    data_source_values jsonb not null default '{}'::jsonb,
+    unique (agency_id, name)
 );
-create index agency_alternate_name_name_idx
-  on public.agency_alternate_name (lower(name));
 ```
 
-The key is the agency and the name, so the table needs no generated ID. Two agencies may share an alternate name ("Dallas Police Department" in Oregon and Texas); matching handles that (decision 5).
+Intake's import addresses every row by one identity column, so the table has an `id`, found or minted from the agency and the name as `AgencyArrestProfile` and `License` do. A name two sources give is one row. Two agencies may share an alternate name ("Dallas Police Department" in Oregon and Texas); matching handles that (decision 5). `resolveAgency` normalizes names inside its query, as it does for `agency.name`, so a plain index on `name` would not be used and there is none. The table's role in `meta.catalog` is `operational`: no site page shows it.
 
 ### 2. A source's own spelling
 
-When intake imports an agency, it compares the source's name with the stored name after lowercasing and turning every run of characters other than letters and digits into one space. If they differ, it records the source's name, title-cased with the same `titleCase` the name uses, as an alternate name, with the source namespace and record ID in `data_source_values`. "HARRIS CO. CONST. PCT. 4" becomes "Harris Co. Const. Pct. 4"; "BULVERDE POLICE DEPARTMENT" adds nothing, because it differs only in spacing.
+When intake imports an agency, it compares the source's name with the stored name after lowercasing and turning every run of characters other than letters and digits into one space. If they differ, it records the source's name, title-cased with the same `titleCase` the name uses, as an alternate name, with the source namespace and record ID in `data_source_values`. "HARRIS CO. CONST. PCT. 4" becomes "Harris Co. Const. PCT. 4"; "BULVERDE POLICE DEPARTMENT" adds nothing, because it differs only in spacing.
 
 ### 3. Names a person adds
 
-`org/policeconduct/manual` gets an `AgencyAlternateName` record: the agency, the name, and the person's note in `data_source_values`. That is how a name no source spells ("Hidalgo County CSCD", a former name) is added.
+Delayed (owner, 2026-12-19).
 
 ### 4. CourtListener acquire
 
@@ -53,7 +53,7 @@ The acquire does not search alternate names; `partyNames` is unchanged. On 2026-
 
 ### 6. Never deleted
 
-Intake never deletes an alternate name. A source that corrects its spelling adds the new spelling if it still differs; the old one stays, because sources and people have used it.
+Intake never deletes an alternate name. A source that corrects its spelling adds the new spelling if it still differs; the old one stays, because the source has used it.
 
 ## Risks / Trade-offs
 

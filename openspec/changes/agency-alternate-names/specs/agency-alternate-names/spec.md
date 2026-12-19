@@ -6,7 +6,7 @@ Intake SHALL store any number of alternate names for an agency in `public.agency
 
 #### Scenario: Two names from two sources
 
-- **WHEN** one source names an agency "Hidalgo County CSCD" and a manual record adds "Hidalgo County Adult Probation"
+- **WHEN** one source names an agency "Hidalgo County CSCD" and another names it "Hidalgo County Adult Probation"
 - **THEN** the agency has two alternate name rows, each with its own source in `data_source_values`
 
 #### Scenario: Source corrects its spelling
@@ -21,21 +21,12 @@ When intake imports an agency, it SHALL record the source's name, title-cased, a
 #### Scenario: Abbreviated source name
 
 - **WHEN** TCOLE names an agency "HARRIS CO. CONST. PCT. 4" and the stored name is "Harris County Constable Precinct 4"
-- **THEN** the agency has the alternate name "Harris Co. Const. Pct. 4" from TCOLE
+- **THEN** the agency has the alternate name "Harris Co. Const. PCT. 4" from TCOLE
 
 #### Scenario: Name differs only in case and spacing
 
 - **WHEN** a source names an agency "BULVERDE POLICE DEPARTMENT" and the stored name is "Bulverde Police Department"
 - **THEN** no alternate name is recorded
-
-### Requirement: People can add alternate names
-
-The `org/policeconduct/manual` source SHALL accept a record that adds an alternate name to an existing agency.
-
-#### Scenario: Manual alternate name
-
-- **WHEN** a manual record adds "Hidalgo County CSCD" to an agency
-- **THEN** the agency has that alternate name with the manual record as its source
 
 ### Requirement: Agency matching uses alternate names
 

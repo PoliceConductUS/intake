@@ -132,7 +132,8 @@ slug allocator, and text helpers.
   `property-resolution-error.ts:CensusGeocoderRequestError` - error classes.
 - `case-normalization.ts:titleCase`, `case-normalization.ts:nameCase`,
   `case-normalization.ts:nameSuffix`, `case-normalization.ts:lowerCaseEmail`,
-  `case-normalization.ts:expandAgencyAbbreviations` - text helpers.
+  `case-normalization.ts:expandAgencyAbbreviations`,
+  `case-normalization.ts:normalizedAgencyName` - text helpers.
 - `name-similarity.ts:normalizeName`, `name-similarity.ts:nameSimilarity`,
   `name-similarity.ts:officerNameConfidence` - name matching helpers.
   `officerNameConfidence` returns a `name-similarity.ts:NameMatch`:
@@ -291,6 +292,9 @@ slug allocator, and text helpers.
 - `data-context.ts:DataContext.businessKeyId` - with a ledger it calls
   `ledger.findOrCreate("intake", kind, key, resolve)`: the mapping is written
   under the fixed namespace `intake`.
+- `data-context.ts:DataContext.visitMutations` - when a source's agency name
+  differs from the stored name in more than case, punctuation and spacing, it
+  also emits an `AgencyAlternateName` holding the source's name, title-cased.
 - `data-context.ts:DataContext.visitMutations` - with a database client it
   reads the `DataAnnotation` rows where `producer_namespace = 'intake'`. It
   builds `DataAnnotation` facades in namespace `intake` and emits their

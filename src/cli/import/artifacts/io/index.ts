@@ -56,6 +56,9 @@ import { CoverageLinkAgencyPersonnelUpdate } from "./CoverageLinkAgencyPersonnel
 import { AgencyPhoneNumberCreate } from "./AgencyPhoneNumberCreate.js";
 import { AgencyPhoneNumberRead } from "./AgencyPhoneNumberRead.js";
 import { AgencyPhoneNumberUpdate } from "./AgencyPhoneNumberUpdate.js";
+import { AgencyAlternateNameCreate } from "./AgencyAlternateNameCreate.js";
+import { AgencyAlternateNameRead } from "./AgencyAlternateNameRead.js";
+import { AgencyAlternateNameUpdate } from "./AgencyAlternateNameUpdate.js";
 import { FederalAgencyCreate } from "./FederalAgencyCreate.js";
 import { FederalAgencyRead } from "./FederalAgencyRead.js";
 import { FederalAgencyUpdate } from "./FederalAgencyUpdate.js";
@@ -148,6 +151,9 @@ export const importMutationEnvelopeTypes = {
   AgencyPhoneNumberCreate,
   AgencyPhoneNumberRead,
   AgencyPhoneNumberUpdate,
+  AgencyAlternateNameCreate,
+  AgencyAlternateNameRead,
+  AgencyAlternateNameUpdate,
   FederalAgencyCreate,
   FederalAgencyRead,
   FederalAgencyUpdate,

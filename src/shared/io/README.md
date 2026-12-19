@@ -39,7 +39,8 @@ Module entry point:
     `AgencyPersonnelRecord`, `PersonnelPhotos`, `Disciplines`,
     `DisciplineAgencyPersonnel`, `CoverageHomepageWindows`,
     `CoverageHomepagePlacements`, `CoverageLinks`,
-    `CoverageLinkAgencyPersonnel`, `AgencyPhoneNumbers`, `FederalAgencies`,
+    `CoverageLinkAgencyPersonnel`, `AgencyPhoneNumbers`,
+    `AgencyAlternateNames`, `FederalAgencies`,
     `CivilCases`, `CivilCasePersonnel`, `CivilCaseLinks`, `Reviews`,
     `ReviewPersonnel`, `ReviewLinks`, `ArrestProfiles`, and
     `AgencyArrestProfiles`.
@@ -429,11 +430,12 @@ The generated files are:
 
 - `entity-specs.ts`: one zod spec per entity plus per-kind tables derived
   from the database schema.
-- One file per plural artifact kind (30 files), all following one pattern.
+- One file per plural artifact kind (31 files), all following one pattern.
 - `artifact-modules.ts`: a lookup of the per-kind modules keyed by kind,
   and a lookup of the singular record IO objects.
 
-The 30 artifact kinds are `Agencies`, `AgencyArrestProfiles`,
+The 31 artifact kinds are `Agencies`, `AgencyAlternateNames`,
+`AgencyArrestProfiles`,
 `AgencyPersonnel`, `AgencyPhoneNumbers`, `ArrestProfiles`,
 `AuthorityLicenses`, `CivilCaseLinks`, `CivilCasePersonnel`, `CivilCases`,
 `CoverageHomepagePlacements`, `CoverageHomepageWindows`,

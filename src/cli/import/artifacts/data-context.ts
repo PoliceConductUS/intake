@@ -27,6 +27,7 @@ import {
 } from "../../../shared/io/entity-specs.js";
 import { INTAKE_API_VERSION } from "../../../shared/io/import-types.js";
 import type { DatabaseClient } from "../../database/index.js";
+import { normalizedAgencyName, titleCase } from "./case-normalization.js";
 import { SlugAllocator } from "./slug.js";
 import { CurrentRowReader } from "./current-row-reader.js";
 import {
@@ -580,6 +581,33 @@ export class DataContext {
     };
   }
 
+  /**
+   * Keep a source's own spelling of an agency as an alternate name when it
+   * differs from the stored name in more than case, punctuation and spacing.
+   * AgencyAlternateName drains after Agency, so the name is written this run.
+   */
+  private recordSourceSpelling(agency: RegistryFacade, sourceName: unknown) {
+    const spelling = valueAsString(sourceName);
+    if (
+      spelling === undefined ||
+      normalizedAgencyName(spelling) ===
+        normalizedAgencyName(String(agency.inspectionValues.name))
+    )
+      return;
+    const { namespace, name, referenceNamespace } = agency.sourceIdentity;
+    const alternateName = titleCase(spelling);
+    this.facadeFromSource("AgencyAlternateName", {
+      apiVersion: INTAKE_API_VERSION,
+      namespace: referenceNamespace ?? namespace,
+      name: `${name}/${alternateName}`,
+      origin: { namespace, name },
+      spec: {
+        agency_id: name,
+        name: alternateName,
+      },
+    });
+  }
+
   async toMutations(): Promise<DatabaseMutationEnvelope[]> {
     const mutations: DatabaseMutationEnvelope[] = [];
     await this.visitMutations((mutation) => mutations.push(mutation));
@@ -620,6 +648,8 @@ export class DataContext {
       // for this mutation is no longer needed; keeping it doubles the heap.
       this.rows.forgetById(kind, identityValue, identityColumnForKind(kind));
       const contribution = facade.contribution(resolved);
+      if (kind === "Agency")
+        this.recordSourceSpelling(facade, contribution?.values.name?.value);
       const reported = [
         {
           owner: [

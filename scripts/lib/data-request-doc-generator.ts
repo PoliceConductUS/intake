@@ -84,6 +84,8 @@ const DESCRIPTIONS: Record<string, string> = {
   CoverageLinkAgencyPersonnel:
     "Ties a piece of coverage to the specific assignment (person at an agency) it concerns.",
   AgencyPhoneNumber: "A phone or fax number for an agency.",
+  AgencyAlternateName:
+    "Another name an agency goes by, such as the spelling a source uses or a former name.",
   FederalAgency:
     "A federal law-enforcement agency (e.g. the FBI, DEA), distinct from its individual offices.",
   CivilCase: "A civil lawsuit naming an agency and/or its personnel.",

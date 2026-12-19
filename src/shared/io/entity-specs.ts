@@ -81,9 +81,10 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261213000000",
   "20261214000000",
   "20261214010000",
+  "20261219000000",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "8bb628e143e314f5e5494a4e71ba730181bff3a4810132c0f6555af803e356c2";
+  "51d1d1af12308065bf320dbe9a869c07921d5e37c83681a2858e1827ce657075";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations
@@ -109,6 +110,7 @@ export const RECORD_KINDS_IN_DEPENDENCY_ORDER = [
   "CoverageHomepagePlacement",
   "CoverageLinkAgencyPersonnel",
   "AgencyPhoneNumber",
+  "AgencyAlternateName",
   "CivilCase",
   "CivilCasePersonnel",
   "CivilCaseLink",
@@ -171,6 +173,7 @@ export const FK_REFERENCES: Record<
     { field: "coverage_link_id", targetKind: "CoverageLink" },
   ],
   AgencyPhoneNumber: [{ field: "agency_id", targetKind: "Agency" }],
+  AgencyAlternateName: [{ field: "agency_id", targetKind: "Agency" }],
   CivilCase: [{ field: "location_path_id", targetKind: "LocationPath" }],
   CivilCasePersonnel: [
     { field: "agency_personnel_id", targetKind: "AgencyPersonnel" },
@@ -223,6 +226,7 @@ export const BUSINESS_KEYS: Record<string, readonly string[]> = {
   CoverageHomepagePlacement: ["window_id", "position"],
   CoverageLink: ["source_namespace", "source_id"],
   CoverageLinkAgencyPersonnel: ["source_namespace", "source_id"],
+  AgencyAlternateName: ["agency_id", "name"],
   FederalAgency: ["slug"],
   ArrestProfile: ["agency_personnel_id"],
   AgencyArrestProfile: ["agency_id"],
@@ -263,6 +267,7 @@ export const RESOLVED_PROPERTIES: Record<string, readonly string[]> = {
   CoverageLink: ["id"],
   CoverageLinkAgencyPersonnel: ["id"],
   AgencyPhoneNumber: ["id"],
+  AgencyAlternateName: ["id"],
   FederalAgency: ["id", "slug"],
   CivilCase: ["id", "slug", "location_path_id"],
   CivilCasePersonnel: ["id"],
@@ -296,6 +301,7 @@ export const JSON_REQUIRED_PROPERTIES: Record<string, readonly string[]> = {
   CoverageLink: ["data_source_values"],
   CoverageLinkAgencyPersonnel: ["data_source_values"],
   AgencyPhoneNumber: ["data_source_values"],
+  AgencyAlternateName: ["data_source_values"],
   FederalAgency: ["data_source_values"],
   CivilCase: ["data_source_values"],
   CivilCasePersonnel: ["data_source_values"],
@@ -329,6 +335,7 @@ export const JSON_PROPERTIES: Record<string, readonly string[]> = {
   CoverageLink: ["data_source_values", "occurrences"],
   CoverageLinkAgencyPersonnel: ["data_source_values"],
   AgencyPhoneNumber: ["data_source_values"],
+  AgencyAlternateName: ["data_source_values"],
   FederalAgency: ["data_source_values"],
   CivilCase: [
     "data_source_values",
@@ -366,6 +373,7 @@ export const DATE_PROPERTIES: Record<string, readonly string[]> = {
   CoverageLink: ["published_at"],
   CoverageLinkAgencyPersonnel: [],
   AgencyPhoneNumber: [],
+  AgencyAlternateName: [],
   FederalAgency: [],
   CivilCase: ["filed_date", "date_terminated"],
   CivilCasePersonnel: [],
@@ -406,6 +414,7 @@ export const TABLE_BY_KIND: Record<string, string> = {
   CoverageLink: "public.coverage_links",
   CoverageLinkAgencyPersonnel: "public.coverage_link_agency_personnel",
   AgencyPhoneNumber: "public.agency_phone_numbers",
+  AgencyAlternateName: "public.agency_alternate_name",
   FederalAgency: "public.federal_agency",
   CivilCase: "public.civil_cases",
   CivilCasePersonnel: "public.civil_case_personnel",
@@ -442,6 +451,7 @@ export type SupportedTableName =
   | "public.coverage_links"
   | "public.coverage_link_agency_personnel"
   | "public.agency_phone_numbers"
+  | "public.agency_alternate_name"
   | "public.federal_agency"
   | "public.civil_cases"
   | "public.civil_case_personnel"
@@ -477,6 +487,7 @@ export const PRIMARY_KEY_BY_KIND: Record<string, string> = {
   CoverageLink: "id",
   CoverageLinkAgencyPersonnel: "id",
   AgencyPhoneNumber: "id",
+  AgencyAlternateName: "id",
   FederalAgency: "id",
   CivilCase: "id",
   CivilCasePersonnel: "id",
@@ -628,6 +639,13 @@ export const importTypeMetadata = {
     targetTable: "public.agency_phone_numbers",
     dependsOn: ["Agencies"],
   },
+  AgencyAlternateNames: {
+    kind: "AgencyAlternateNames",
+    recordKind: "AgencyAlternateName",
+    entityName: "agencyAlternateNames",
+    targetTable: "public.agency_alternate_name",
+    dependsOn: ["Agencies"],
+  },
   FederalAgencies: {
     kind: "FederalAgencies",
     recordKind: "FederalAgency",
@@ -739,6 +757,7 @@ export const IMPORT_ARTIFACT_KINDS = [
   "CoverageLinks",
   "CoverageLinkAgencyPersonnel",
   "AgencyPhoneNumbers",
+  "AgencyAlternateNames",
   "FederalAgencies",
   "CivilCases",
   "CivilCasePersonnel",
@@ -1167,6 +1186,21 @@ export const AgencyPhoneNumberSpec = z
 export const AgencyPhoneNumberCreateSpec = AgencyPhoneNumberSpec.safeExtend({
   id: z.string(),
 });
+
+export const AgencyAlternateNameSpec = z
+  .object({
+    id: z.string().optional(),
+    agency_id: z.string(),
+    name: nonEmptyString,
+    data_source_values: SourceValues.optional(),
+  })
+  .strict();
+
+export const AgencyAlternateNameCreateSpec = AgencyAlternateNameSpec.safeExtend(
+  {
+    id: z.string(),
+  },
+);
 
 export const FederalAgencySpec = z
   .object({

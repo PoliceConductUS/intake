@@ -279,3 +279,12 @@ export function expandAgencyAbbreviations(name: string): string {
       AGENCY_ABBREVIATION_EXPANSIONS.get(form.toLowerCase())!,
   );
 }
+
+/** An agency name for comparison: lowercase, with each run of characters other
+ * than letters and digits as one space. */
+export function normalizedAgencyName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}

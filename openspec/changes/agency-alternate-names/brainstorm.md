@@ -32,7 +32,7 @@ Option C. Agencies only; personnel alternate names are out of scope (owner, 2026
 
 ## Key Decisions
 
-- Two kinds of alternate name: the source's own spelling of a name, which intake records when it differs from the stored name, and names a person adds through `org/policeconduct/manual`.
+- `agency.name` stays the expanded name. The source's original spelling is the alternate name, recorded when it differs. Names a person enters by hand are delayed (owner, 2026-12-19).
 - The CourtListener acquire does not search alternate names. On 2026-12-19 the CourtListener search was measured on the 50 agencies with the most staff and a random 40 that changed name: searching the original spelling found 0 dockets, and the short form (Dept., Co. and so on) added 3 dockets that name an agency's personnel to the 186 the stored name finds.
 - Agency matching in `personnel-resolver.ts:resolveAgency` matches stored names and alternate names, still within the state and still with no match when two agencies share the name.
 

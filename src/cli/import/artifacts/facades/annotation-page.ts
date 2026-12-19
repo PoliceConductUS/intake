@@ -383,6 +383,7 @@ async function subjectTargets(
     case "Agency":
       return [await agencyTarget(read, id)];
     case "AgencyPhoneNumber":
+    case "AgencyAlternateName":
     case "AgencyArrestProfile":
       return [
         await agencyTarget(read, text(await read(kind, id), "agency_id", kind)),

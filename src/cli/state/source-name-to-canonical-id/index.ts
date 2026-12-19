@@ -70,6 +70,7 @@ const sourceNameKinds = {
   coverageLink: "CoverageLink",
   coverageLinkAgencyOfficer: "CoverageLinkAgencyPersonnel",
   agencyPhoneNumber: "AgencyPhoneNumber",
+  agencyAlternateName: "AgencyAlternateName",
   federalAgency: "FederalAgency",
   civilCase: "CivilCase",
   civilCaseOfficer: "CivilCasePersonnel",

@@ -230,6 +230,11 @@ const DESCRIPTORS: EntityDescriptor[] = [
     createRequired: ["id"],
   },
   {
+    recordKind: "AgencyAlternateName",
+    table: "agency_alternate_name",
+    createRequired: ["id"],
+  },
+  {
     recordKind: "FederalAgency",
     table: "federal_agency",
     createRequired: ["id", "slug"],
@@ -498,6 +503,7 @@ const ENTITY_NAME_BY_RECORD_KIND: Record<string, string> = {
   CoverageLink: "coverageLinks",
   CoverageLinkAgencyPersonnel: "coverageLinkAgencyPersonnel",
   AgencyPhoneNumber: "agencyPhoneNumbers",
+  AgencyAlternateName: "agencyAlternateNames",
   FederalAgency: "federalAgencies",
   CivilCase: "civilCases",
   CivilCasePersonnel: "civilCasePersonnel",

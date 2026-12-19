@@ -46,7 +46,10 @@ describe("createTransformDataContext.resolveAgency", () => {
       agencyName: "  Palestine  Police Dept. ",
     });
 
-    expect(params[0][0]).toEqual(["palestine police department"]);
+    expect(params[0][0]).toEqual([
+      "palestine police department",
+      "palestine police dept",
+    ]);
     expect(result).toEqual({ agencyId: "src:agency-7" });
     expect(
       await data.resolveAgency!({ agencyName: "Example Co. Sheriff's Office" }),
@@ -111,7 +114,11 @@ describe("createTransformDataContext.resolveAgency", () => {
     expect(
       await data.resolveAgency!({ agencyName: "Harris Co. Const. PCT. 4" }),
     ).toEqual({ agencyId: "src:agency-4" });
-    expect(params[0][0]).toEqual(["harris county constable precinct 4"]);
+    // The source's own spelling is sent too, for alternate names.
+    expect(params[0][0]).toEqual([
+      "harris county constable precinct 4",
+      "harris co const pct 4",
+    ]);
   });
 
   it("matches an agency stored with either spelling", async () => {

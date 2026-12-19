@@ -1,4 +1,7 @@
-import { expandAgencyAbbreviations } from "../import/artifacts/case-normalization.js";
+import {
+  expandAgencyAbbreviations,
+  normalizedAgencyName,
+} from "../import/artifacts/case-normalization.js";
 import { rowsFromResult, type DatabaseClient } from "../database/index.js";
 import type { SourceNameToCanonicalIdLedger } from "../state/source-name-to-canonical-id/index.js";
 import type {
@@ -162,22 +165,33 @@ export function createTransformDataContext(
       // single space) so punctuation/casing never blocks a hit. A unique match
       // mints (or reuses) its source id (ADR 0023); anything else — no match or
       // more than one agency sharing the name — is null.
-      const normalized = expandAgencyAbbreviations(agencyName)
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
-        .trim();
+      const normalized = normalizedAgencyName(
+        expandAgencyAbbreviations(agencyName),
+      );
       if (normalized.length < 3) return null;
-      // Stored names use either spelling, so look for both.
+      // Stored names use either spelling, so look for both; alternate names
+      // also hold the spelling the source uses.
       const spellings = [
-        ...new Set([normalized, storedAgencySpelling(normalized)]),
+        ...new Set([
+          normalized,
+          storedAgencySpelling(normalized),
+          normalizedAgencyName(agencyName),
+        ]),
       ];
       const rows = rowsFromResult(
         await client.query(
           `select id, address, city, state, zip_code
              from agency
-            where trim(regexp_replace(lower(name), '[^a-z0-9]+', ' ', 'g')) = any($1::text[])
-              and ($2::text is null or state = $2)`,
+            where ($2::text is null or state = $2)
+              and (
+                trim(regexp_replace(lower(name), '[^a-z0-9]+', ' ', 'g')) = any($1::text[])
+                or exists (
+                  select 1
+                    from agency_alternate_name as alternate
+                   where alternate.agency_id = agency.id
+                     and trim(regexp_replace(lower(alternate.name), '[^a-z0-9]+', ' ', 'g')) = any($1::text[])
+                )
+              )`,
           [spellings, state ?? null],
         ),
       );

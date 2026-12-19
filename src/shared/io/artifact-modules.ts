@@ -124,6 +124,12 @@ import {
   write as writeAgencyPhoneNumbers,
 } from "./AgencyPhoneNumbers.js";
 import {
+  AgencyAlternateNames,
+  AgencyAlternateNameSpec,
+  read as readAgencyAlternateNames,
+  write as writeAgencyAlternateNames,
+} from "./AgencyAlternateNames.js";
+import {
   FederalAgencies,
   FederalAgencySpec,
   read as readFederalAgencies,
@@ -305,6 +311,12 @@ export const ARTIFACT_MODULES = {
     recordSpec: AgencyPhoneNumberSpec,
     read: readAgencyPhoneNumbers,
     write: writeAgencyPhoneNumbers,
+  },
+  AgencyAlternateNames: {
+    envelope: AgencyAlternateNames,
+    recordSpec: AgencyAlternateNameSpec,
+    read: readAgencyAlternateNames,
+    write: writeAgencyAlternateNames,
   },
   FederalAgencies: {
     envelope: FederalAgencies,

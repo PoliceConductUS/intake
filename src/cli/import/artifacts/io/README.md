@@ -102,9 +102,10 @@ the three operations (`create`, `read`, `update`) from
 templates `mutationModule`, `envelopeSupport` and `mutationIndexModule` in the
 generator.
 
-The 30 record kinds, each with a Create, Read and Update module (90 modules):
+The 31 record kinds, each with a Create, Read and Update module (93 modules):
 
-- `Agency`, `AgencyArrestProfile`, `AgencyPersonnel`, `AgencyPhoneNumber`
+- `Agency`, `AgencyArrestProfile`, `AgencyPersonnel`, `AgencyPhoneNumber`,
+  `AgencyAlternateName`
 - `ArrestProfile`, `AuthorityLicense`
 - `CivilCase`, `CivilCaseLink`, `CivilCasePersonnel`
 - `CoverageHomepagePlacement`, `CoverageHomepageWindow`, `CoverageLink`,

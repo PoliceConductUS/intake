@@ -135,8 +135,8 @@ transform access to personnel and agencies in the database.
     `NAME_FLOOR` (0.85), and on a tie: a second candidate at or above the
     floor, within `AMBIGUITY_BAND` (0.03) of the best, that the best does not
     beat on uncertainty. Neither constant is exported.
-  - `resolveAgency` returns `null` unless exactly one agency matches the
-    normalized name, in `state` when it is given, and for a normalized name
+  - `resolveAgency` returns `null` unless exactly one agency's stored name or
+    alternate name matches the normalized name, in `state` when it is given, and for a normalized name
     shorter than 3 characters. The normalized name writes `Independent School
 District` as `ISD`, and a county constable's precinct as `Co Const PCT <n>`,
     as the Texas licensing records do.
