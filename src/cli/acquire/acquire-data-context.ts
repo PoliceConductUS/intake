@@ -58,7 +58,10 @@ export function createAcquireDataContext(
         await client.query(
           `select a.id as id, a.name as name, a.state as state,
                   parent.display_name as county, lp.display_name as place,
-                  count(ao.id)::int as officer_count
+                  count(ao.id)::int as officer_count,
+                  (min(ao.start_date) filter (
+                    where public.employment_status(ao, $2::date) = 'Current'
+                  ))::text as earliest_current_start
            from public.selected_agency($2::date) sa
            join agency a on a.id = sa.id
            left join location_path lp on lp.location_path_id = a.location_path_id
@@ -89,6 +92,8 @@ export function createAcquireDataContext(
             state: String(row.state ?? ""),
             county: (row.county as string | null) ?? null,
             place: (row.place as string | null) ?? null,
+            earliestCurrentStart:
+              (row.earliest_current_start as string | null) ?? null,
           })),
         ),
         nextCursor:

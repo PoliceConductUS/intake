@@ -96,7 +96,7 @@ These conditions SHALL be listed as impossible in good data for every source tha
 
 #### Scenario: A minimum year that is not a number
 
-- **WHEN** `COURTLISTENER_MIN_YEAR` is `abc`
+- **WHEN** `YOUTUBE_MIN_YEAR` is `abc`
 - **THEN** the acquire exits non-zero naming the setting and its value
 
 #### Scenario: Two rows with one key

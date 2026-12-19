@@ -105,6 +105,9 @@ export type AcquireAgencyRecord = {
   state: string;
   county: string | null;
   place: string | null;
+  // The earliest start_date among the agency's Current agency_personnel rows on
+  // the run date; null when it has none.
+  earliestCurrentStart: string | null;
 };
 
 export type AcquireAgencyPage = {

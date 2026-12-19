@@ -46,7 +46,14 @@ describe("net/clearinghouse/api acquire", () => {
     name: string,
     state: string,
   ): AcquireAgencyRecord {
-    return { agencyId, name, state, county: null, place: null };
+    return {
+      agencyId,
+      name,
+      state,
+      county: null,
+      earliestCurrentStart: null,
+      place: null,
+    };
   }
 
   // Illinois is state 5826 and Missouri 5837 in the Clearinghouse API.

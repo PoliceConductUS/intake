@@ -54,7 +54,7 @@ describe("withParameterStoreSecrets", () => {
     );
     expect(env.DATABASE_URL).toBe("postgresql://local");
     expect(env.INTAKE_WORKSPACE).toBe("/workspace");
-    expect(env.COURTLISTENER_MIN_YEAR).toBeUndefined();
+    expect(env.YOUTUBE_MIN_YEAR).toBeUndefined();
     expect(read).not.toHaveBeenCalled();
   });
 

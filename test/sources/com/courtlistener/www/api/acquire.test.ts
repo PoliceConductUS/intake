@@ -34,7 +34,14 @@ function agency(
   name: string,
   state: string,
 ): AcquireAgencyRecord {
-  return { agencyId, name, state, place: null, county: null };
+  return {
+    agencyId,
+    name,
+    state,
+    place: null,
+    county: null,
+    earliestCurrentStart: "2022-01-01",
+  };
 }
 
 function courtListener(
@@ -222,40 +229,28 @@ describe("com/courtlistener/www/api acquire", () => {
     expect(result.files).toEqual([]);
   });
 
-  test.each(["abc", "", "2022.5"])(
-    "COURTLISTENER_MIN_YEAR %j is not a year and stops the acquire before any request",
-    async (setting) => {
-      const h = await harness();
-      const web = courtListener(() => page([]));
-      const result = await run(
-        h,
-        web,
-        [agency("first", "First Police Department", "TX")],
-        { env: { COURTLISTENER_MIN_YEAR: setting } },
-      );
+  test("an agency is searched back to the earliest start date of its current officers, and to 2022 when it has none", async () => {
+    const web = courtListener(() => page([]));
+    const result = await run(await harness(), web, [
+      {
+        ...agency("first", "First Police Department", "TX"),
+        earliestCurrentStart: "1988-11-21",
+      },
+      {
+        ...agency("second", "Second Police Department", "TX"),
+        earliestCurrentStart: null,
+      },
+    ]);
 
-      expect(result.error).toBe(
-        `com/courtlistener/www/api: COURTLISTENER_MIN_YEAR is not a year: ${JSON.stringify(setting)}.`,
-      );
-      expect(web.calls).toEqual([]);
-    },
-  );
-
-  test("COURTLISTENER_MIN_YEAR sets the earliest filing date searched, and 2022 is used when it is not set", async () => {
-    const agencies = [agency("first", "First Police Department", "TX")];
-    const unset = courtListener(() => page([]));
-    await run(await harness(), unset, agencies);
-    const set = courtListener(() => page([]));
-    await run(await harness(), set, agencies, {
-      env: { COURTLISTENER_MIN_YEAR: "2019" },
-    });
-
-    const filedAfter = (web: ReturnType<typeof fakeFetch>) =>
-      web.calls
-        .map((call) => new URL(call.url).searchParams.get("filed_after"))
-        .filter((value) => value !== null);
-    expect(filedAfter(unset)).toEqual(["2022-01-01"]);
-    expect(filedAfter(set)).toEqual(["2019-01-01"]);
+    expect(
+      result.searches.map((url) => [
+        url.searchParams.get("party_name"),
+        url.searchParams.get("filed_after"),
+      ]),
+    ).toEqual([
+      ["First Police Department", "1988-11-21"],
+      ["Second Police Department", "2022-01-01"],
+    ]);
   });
 
   test("a search is asked again only after 120 days", async () => {

@@ -20,14 +20,14 @@ Every docket row the transform reads ends in one of four outcomes:
 ## Interface
 
 - `intake.source.ts:source` - the `IntakeSource`: `description`, `produces` (`CivilCases`, `CivilCasePersonnel`, `CivilCaseLinks`, `LicensingAuthorities`), `acquire`, `transform`.
-- `acquire.ts:acquire` - `SourceAcquire`; `({ sourceDir, env, data, logger, clients }) => Promise<void>`.
+- `acquire.ts:acquire` - `SourceAcquire`; `({ sourceDir, data, logger, clients }) => Promise<void>`.
 - `acquire.ts:STATE_COURTS` - state or territory code to the CourtListener court ids searched for it.
 - `acquire.ts:Docket` (not exported) - type; one docket as `acquire` writes it: `id`, `case_name`, `docket_number`, `court`, `date_filed`, `date_terminated`, `cause`, `absolute_url`, `parties`.
 - `transform.ts:transform` - `SourceTransform`; `({ paths, data, logger }) => Promise<{ artifacts, accounting }>`. Reads the `*.dockets.json` files named in `paths`, or found in the directories in `paths`.
 
 ## Invariants
 
-- `acquire.ts:acquire` - throws `com/courtlistener/www/api: COURTLISTENER_MIN_YEAR is not a year: <value>.` before any request when the setting is blank or not a whole number. The search passes `filed_after=<year>-01-01`; the year is 2022 (`acquire.ts:DEFAULT_MIN_YEAR`, not exported) when the setting is absent.
+- `acquire.ts:acquire` - searches each agency back to `earliestCurrentStart`, the earliest start date of its officers whose `public.employment_status` is `Current` on the run date (`filed_after=<date>`). An agency with no Current officer is searched back to 2022-01-01 (`acquire.ts:FILED_AFTER_WITHOUT_CURRENT_OFFICERS`, not exported).
 - `acquire.ts:acquire` - throws `com/courtlistener/www/api: agency <agency ID> has no name.` for an agency with a blank name, and `com/courtlistener/www/api: agency <agency ID> is in state "<state>", which has no court list.` for a state with no `STATE_COURTS` entry. No later agency is searched.
 - `acquire.ts:acquire` - each agency's file is `<encodeURIComponent(agency ID)>.dockets.json`, written as soon as that agency's searches are done. Two agencies with one name in different states each have their own file and their own searches.
 - `acquire.ts:acquire` - an agency is searched under its name and one more party name: its county when the name contains "county", "sheriff" or "parish" and it has a county; else `City of <place>` when it has a place; else its county (`acquire.ts:partyNames`, not exported). `/` and `\` in a party name become spaces.
@@ -47,7 +47,7 @@ Every docket row the transform reads ends in one of four outcomes:
 
 ## Side Effects
 
-- `acquire.ts:acquire` - reads `COURTLISTENER_MIN_YEAR` from `env`. `COURTLISTENER_API_TOKEN` is read by the CourtListener client.
+- `acquire.ts:acquire` - reads no setting. `COURTLISTENER_API_TOKEN` is read by the CourtListener client.
 - `acquire.ts:acquire` - pages agencies with `data.agencies({ states: Object.keys(STATE_COURTS), selectedOn, limit: 50 })` (`selectedOn` is today's date as `YYYY-MM-DD`).
 - `acquire.ts:acquire` - searches through `clients.courtListener.searchDockets`, which reads and writes the cache of call results; writes `<sourceDir>/<encodeURIComponent(agency ID)>.dockets.json` and no other file; logs one line for each agency and the counts.
 - `transform.ts:transform` - reads the `*.dockets.json` files; calls `data.resolvePersonnel` for each person-named party; logs each docket left out and the counts. No writes.

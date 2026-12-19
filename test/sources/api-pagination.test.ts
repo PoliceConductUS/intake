@@ -42,6 +42,7 @@ it.each([
                 state: "MN",
                 place: null,
                 county: null,
+                earliestCurrentStart: null,
               },
             ],
           }),

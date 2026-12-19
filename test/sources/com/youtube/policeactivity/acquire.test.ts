@@ -35,7 +35,14 @@ function agency(
   state: string,
   place: string,
 ): AcquireAgencyRecord {
-  return { agencyId, name, state, county: null, place };
+  return {
+    agencyId,
+    name,
+    state,
+    county: null,
+    earliestCurrentStart: null,
+    place,
+  };
 }
 
 function dataWith(agencies: AcquireAgencyRecord[]): AcquireDataContext {

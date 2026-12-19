@@ -47,8 +47,8 @@ beforeAll(async () => {
       ('ap-leap','tx-leap','p1','Officer','2010-01-01','2026-02-28',null,'{}','[]'),
       ('ap-leap-before','tx-leap-before','p1','Officer','2010-01-01','2026-02-27',null,'{}','[]'),
       ('ap-current-1','tx-current','p1','Officer','2010-01-01',null,null,'{}','[]'),
-      ('ap-current-2','tx-current','p2','Officer','2010-01-01',null,null,'{}','[]'),
-      ('ap-current-3','tx-current','p3','Officer','2010-01-01',null,null,'{}','[]'),
+      ('ap-current-2','tx-current','p2','Officer','2004-05-06',null,null,'{}','[]'),
+      ('ap-current-3','tx-current','p3','Officer','1999-01-01','2026-01-01',null,'{}','[]'),
       ('ap-mn-old','mn-old','p1','Officer','2010-01-01','2021-01-01',null,'{}','[]');
   `);
 }, 180_000);
@@ -108,4 +108,17 @@ test("states narrows the selected agencies", async () => {
     states: ["MN"],
   });
   expect(page.items.map((item) => item.agencyId)).toEqual(["src:mn-old"]);
+});
+
+test("earliestCurrentStart is the earliest start date of the current officers, ignoring those who left, and null with none", async () => {
+  const page = await context().agencies({ selectedOn: "2026-12-03" });
+  expect(
+    page.items.map((item) => [item.agencyId, item.earliestCurrentStart]),
+  ).toEqual([
+    ["src:tx-current", "2004-05-06"],
+    ["src:tx-leap-before", null],
+    ["src:tx-leap", null],
+    ["src:tx-cutoff", null],
+    ["src:mn-old", null],
+  ]);
 });

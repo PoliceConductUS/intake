@@ -67,7 +67,9 @@ export const STATE_COURTS: Record<string, string[]> = {
   WV: ["wvnd", "wvsd", "ca4"],
   WY: ["wyd", "ca10"],
 };
-const DEFAULT_MIN_YEAR = 2022;
+// An agency is searched back to the earliest start date of its Current officers.
+// An agency selected only for officers who left has no such date.
+const FILED_AFTER_WITHOUT_CURRENT_OFFICERS = "2022-01-01";
 const REFRESH_DAYS = 120;
 
 type Docket = {
@@ -147,23 +149,11 @@ function docketOfHit(
 
 export const acquire: SourceAcquire = async ({
   sourceDir,
-  env,
   data,
   logger,
   clients,
 }: AcquireDeps) => {
   const log = logger ?? { info() {} };
-  const setting = env.COURTLISTENER_MIN_YEAR;
-  const minYear = setting === undefined ? DEFAULT_MIN_YEAR : Number(setting);
-  if (
-    setting !== undefined &&
-    (setting.trim() === "" || !Number.isInteger(minYear))
-  ) {
-    throw new Error(
-      `${SOURCE}: COURTLISTENER_MIN_YEAR is not a year: ${JSON.stringify(setting)}.`,
-    );
-  }
-  const filedAfter = `${minYear}-01-01`;
   await mkdir(sourceDir, { recursive: true });
 
   let written = 0;
@@ -184,6 +174,8 @@ export const acquire: SourceAcquire = async ({
     }
     const place = record.place ?? "";
     const county = record.county ?? "";
+    const filedAfter =
+      record.earliestCurrentStart ?? FILED_AFTER_WITHOUT_CURRENT_OFFICERS;
 
     const dockets: Docket[] = [];
     const seen = new Set<string>();
@@ -233,7 +225,7 @@ export const acquire: SourceAcquire = async ({
     );
     written += 1;
     log.info(
-      `${SOURCE}: ${agencyName} (${agencyId}): ${dockets.length} docket(s).`,
+      `${SOURCE}: ${agencyName} (${agencyId}): ${dockets.length} docket(s) filed since ${filedAfter}.`,
     );
   };
 
