@@ -39,4 +39,4 @@ Option C: extend `expandAgencyAbbreviations` with a word table and three context
 ## Open Questions
 
 - The owner approves or changes the word table in `design.md`.
-- `design.md` "Open Questions" lists three data problems found while checking for shared names: two Bulverde records, federal agencies from Oregon without a parent, and two misplaced TCOLE agencies.
+- `design.md` "Open Questions" lists what was found while checking for shared names: two Bulverde records (no change needed), federal agencies from Oregon without a parent, and two misplaced TCOLE agencies.
