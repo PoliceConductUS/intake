@@ -153,7 +153,8 @@ The base:
      nothing is recorded.
   6. `call` runs. An `outage` attempt is tried again up to `maxRetries` times
      after a wait: the service's `Retry-After`, or 1 s doubling each time,
-     and never more than `maxBackoffMs`.
+     and never more than `maxBackoffMs`. An attempt that got further than the
+     one before (`progressed`) starts the count of retries over.
   7. The outcome is appended to the cache. An outage that outlasted the
      retries is recorded as a failed outcome with error kind `service` and a
      `retryAfter` of the service's `Retry-After`, or one hour, after the
@@ -172,9 +173,12 @@ The base:
 - `courtlistener-client.ts:createCourtListenerClient` - the check is
   `GET /api/rest/v4/courts/?page_size=1` with the token: no token, no answer,
   401, 403 or any other status that is not 2xx reports the service down. The
-  token is sent only to `https://www.courtlistener.com`. A page whose `next`
+  token is sent only to `https://www.courtlistener.com`. Requests are spaced
+  to 70 a minute (`requestIntervalMs`), under the account's limits of 75 a
+  minute and 5,000 an hour. A page whose `next`
   is outside the API or repeats, or whose body is not `{ results: [...] }`,
-  is an item failure. `docketEntriesRequest` throws on an ID that is not all
+  is an item failure. An attempt after an outage starts at the page that
+  failed and keeps the pages already read. `docketEntriesRequest` throws on an ID that is not all
   digits.
 - `inference-client.ts:createInferenceClient` - the check lists one model:
   no key, no answer, 401, 403 or any other API error reports the service

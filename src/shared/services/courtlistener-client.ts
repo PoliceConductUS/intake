@@ -38,6 +38,10 @@ export type CourtListenerClient = {
   skips(): ServiceSkips[];
 };
 
+// The account may make 75 requests a minute and 5,000 an hour. 70 a minute, evenly
+// spaced, stays under both.
+const REQUEST_INTERVAL_MS = Math.ceil(60_000 / 70);
+
 export function docketIdFromUrl(url: string): string | undefined {
   let parsed: URL;
   try {
@@ -87,16 +91,22 @@ export function createCourtListenerClient(
     fetch: typeof fetch;
     readToken: () => string | undefined;
     timeoutMs?: number;
+    requestIntervalMs?: number;
   },
 ): CourtListenerClient {
   const timeoutMs = deps.timeoutMs ?? 60_000;
+  const requestIntervalMs = deps.requestIntervalMs ?? REQUEST_INTERVAL_MS;
   let token: string | undefined;
+  let nextRequestAt = 0;
 
-  function get(url: string) {
+  async function get(url: string) {
     if (new URL(url).origin !== ORIGIN)
       throw new Error(
         `Refusing to send the CourtListener token outside ${ORIGIN}: ${url}`,
       );
+    const wait = nextRequestAt - deps.now().getTime();
+    if (wait > 0) await deps.sleep(wait);
+    nextRequestAt = deps.now().getTime() + requestIntervalMs;
     return httpGet(deps.fetch, url, {
       headers: { Authorization: `Token ${token}` },
       timeoutMs,
@@ -127,46 +137,55 @@ export function createCourtListenerClient(
     },
   });
 
-  async function allPages(firstUrl: string): Promise<CallAttempt> {
+  // Reads every page. An attempt after an outage starts at the page that
+  // failed: a long search passes the limit on requests a minute many times.
+  function allPages(firstUrl: string): () => Promise<CallAttempt> {
     const results: Records = [];
     const seen = new Set<string>();
     let url: string | null = firstUrl;
-    let httpStatus = 200;
-    while (url !== null) {
-      if (seen.has(url) || !url.startsWith(`${API}/`))
-        return {
-          kind: "item-failure",
-          message: `CourtListener gave an unusable next page for ${firstUrl}: ${url}`,
-        };
-      seen.add(url);
-      const answer = await get(url);
-      if (answer.kind === "outage") return answer;
-      const failure = httpFailure(answer, url, deps.now());
-      if (failure !== undefined) return failure;
-      httpStatus = answer.status;
-      let page: unknown;
-      try {
-        page = JSON.parse(answer.body.toString("utf8"));
-      } catch {
-        page = undefined;
+    return async () => {
+      let httpStatus = 200;
+      let progressed = false;
+      while (url !== null) {
+        if (seen.has(url) || !url.startsWith(`${API}/`))
+          return {
+            kind: "item-failure",
+            message: `CourtListener gave an unusable next page for ${firstUrl}: ${url}`,
+          };
+        const answer = await get(url);
+        if (answer.kind === "outage") return { ...answer, progressed };
+        const failure = httpFailure(answer, url, deps.now());
+        if (failure !== undefined)
+          return failure.kind === "outage"
+            ? { ...failure, progressed }
+            : failure;
+        seen.add(url);
+        httpStatus = answer.status;
+        let page: unknown;
+        try {
+          page = JSON.parse(answer.body.toString("utf8"));
+        } catch {
+          page = undefined;
+        }
+        if (
+          !isRecord(page) ||
+          !Array.isArray(page.results) ||
+          !page.results.every(isRecord) ||
+          (page.next !== null &&
+            page.next !== undefined &&
+            typeof page.next !== "string")
+        )
+          return {
+            kind: "item-failure",
+            message: `CourtListener's answer for ${url} does not have the expected shape.`,
+            httpStatus,
+          };
+        results.push(...page.results);
+        url = page.next === undefined || page.next === "" ? null : page.next;
+        progressed = true;
       }
-      if (
-        !isRecord(page) ||
-        !Array.isArray(page.results) ||
-        !page.results.every(isRecord) ||
-        (page.next !== null &&
-          page.next !== undefined &&
-          typeof page.next !== "string")
-      )
-        return {
-          kind: "item-failure",
-          message: `CourtListener's answer for ${url} does not have the expected shape.`,
-          httpStatus,
-        };
-      results.push(...page.results);
-      url = page.next === undefined || page.next === "" ? null : page.next;
-    }
-    return { kind: "response", response: { results }, httpStatus };
+      return { kind: "response", response: { results }, httpStatus };
+    };
   }
 
   async function records(
@@ -179,7 +198,7 @@ export function createCourtListenerClient(
   > {
     const result = await base.cachedCall(
       request,
-      () => allPages(request.url!),
+      allPages(request.url!),
       options,
     );
     if (result.status !== "succeeded") return result;

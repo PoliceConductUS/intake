@@ -36,6 +36,7 @@ export function createServiceClients(
     env: Record<string, string | undefined>;
     runCommand?: CommandRunner;
     runClaude?: ClaudeRunner;
+    requestIntervalMs?: number;
   },
 ): ServiceClients {
   const courtListener = createCourtListenerClient({

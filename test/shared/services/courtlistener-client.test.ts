@@ -43,6 +43,7 @@ function build(
     readToken: () => token,
     maxRetries: 1,
     maxBackoffMs: 10,
+    requestIntervalMs: 0,
   });
 }
 
@@ -129,6 +130,63 @@ describe("CourtListenerClient", () => {
     expect(stored.response).toEqual({
       results: [{ docket_id: 1 }, { docket_id: 2 }],
     });
+  });
+
+  test("asks again for the page that was refused, not for the whole search", async () => {
+    const h = await harness();
+    const page = (n: number) => `${API}/search/?cursor=${n}&type=r`;
+    const refused = new Set<string>();
+    const web = fakeFetch((url) => {
+      if (url === CHECK) return json({});
+      // Every page after the first is refused once: more refusals than retries.
+      if (url !== SEARCH && !refused.has(url)) {
+        refused.add(url);
+        return { status: 429, headers: { "retry-after": "1" } };
+      }
+      const n =
+        url === SEARCH ? 1 : Number(new URL(url).searchParams.get("cursor"));
+      return json({
+        results: [{ docket_id: n }],
+        next: n < 4 ? page(n + 1) : null,
+      });
+    });
+
+    const result = await build(h.deps, web).searchDockets(search);
+
+    expect(result.status === "succeeded" && result.results).toEqual(
+      [1, 2, 3, 4].map((docket_id) => ({ docket_id })),
+    );
+    expect(web.calls.map((call) => call.url)).toEqual([
+      CHECK,
+      SEARCH,
+      ...[2, 3, 4].flatMap((n) => [page(n), page(n)]),
+    ]);
+  });
+
+  test("spaces its requests to stay under the account's limit a minute", async () => {
+    const h = await harness();
+    const at: number[] = [];
+    const page = (n: number) => `${API}/search/?cursor=${n}&type=r`;
+    const web = fakeFetch((url) => {
+      at.push(h.deps.now().getTime());
+      if (url === CHECK) return json({});
+      const n = Number(new URL(url).searchParams.get("cursor"));
+      return json({ results: [], next: n < 100 ? page(n + 1) : null });
+    });
+
+    await createCourtListenerClient({
+      ...h.deps,
+      fetch: web.fetch,
+      readToken: () => "secret-token",
+    }).searchDockets(search);
+
+    expect(at).toHaveLength(102);
+    const busiestMinute = Math.max(
+      ...at.map(
+        (start) => at.filter((t) => t >= start && t < start + 60_000).length,
+      ),
+    );
+    expect(busiestMinute).toBe(70);
   });
 
   test("lists a docket's entries", async () => {

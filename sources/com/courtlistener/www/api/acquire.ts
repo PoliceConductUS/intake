@@ -147,6 +147,52 @@ function docketOfHit(
   };
 }
 
+type AgencySearch = {
+  record: AcquireAgencyRecord;
+  name: string;
+  courts: readonly string[];
+  filedAfter: string;
+  parties: string[];
+};
+
+function agencySearch(record: AcquireAgencyRecord): AgencySearch {
+  const name = record.name.trim();
+  if (name === "") {
+    throw new Error(`${SOURCE}: agency ${record.agencyId} has no name.`);
+  }
+  const courts = STATE_COURTS[record.state];
+  if (courts === undefined) {
+    throw new Error(
+      `${SOURCE}: agency ${record.agencyId} is in state ${JSON.stringify(record.state)}, which has no court list.`,
+    );
+  }
+  return {
+    record,
+    name,
+    courts,
+    filedAfter:
+      record.earliestCurrentStart ?? FILED_AFTER_WITHOUT_CURRENT_OFFICERS,
+    parties: partyNames(name, record.place ?? "", record.county ?? ""),
+  };
+}
+
+const partyKey = (party: string, courts: readonly string[]) =>
+  JSON.stringify([party, courts]);
+
+// Agencies of one city or county search the same party name, each from its own
+// date. The party is searched once, from the earliest of those dates.
+function earliestDates(agencies: readonly AgencySearch[]): Map<string, string> {
+  const dates = new Map<string, string>();
+  for (const { parties, courts, filedAfter } of agencies) {
+    for (const party of parties) {
+      const key = partyKey(party, courts);
+      const date = dates.get(key);
+      if (date === undefined || filedAfter < date) dates.set(key, filedAfter);
+    }
+  }
+  return dates;
+}
+
 export const acquire: SourceAcquire = async ({
   sourceDir,
   data,
@@ -160,28 +206,20 @@ export const acquire: SourceAcquire = async ({
   let failed = 0;
   let skipped = 0;
 
-  const processAgency = async (record: AcquireAgencyRecord): Promise<void> => {
+  const processAgency = async (
+    { record, name: agencyName, courts, filedAfter, parties }: AgencySearch,
+    searchedFrom: ReadonlyMap<string, string>,
+  ): Promise<void> => {
     const agencyId = record.agencyId;
-    const agencyName = record.name.trim();
-    if (agencyName === "") {
-      throw new Error(`${SOURCE}: agency ${agencyId} has no name.`);
-    }
-    const courts = STATE_COURTS[record.state];
-    if (courts === undefined) {
-      throw new Error(
-        `${SOURCE}: agency ${agencyId} is in state ${JSON.stringify(record.state)}, which has no court list.`,
-      );
-    }
-    const place = record.place ?? "";
-    const county = record.county ?? "";
-    const filedAfter =
-      record.earliestCurrentStart ?? FILED_AFTER_WITHOUT_CURRENT_OFFICERS;
-
     const dockets: Docket[] = [];
     const seen = new Set<string>();
-    for (const partyName of partyNames(agencyName, place, county)) {
+    for (const partyName of parties) {
       const search = await clients.courtListener.searchDockets(
-        { partyName, courts, filedAfter },
+        {
+          partyName,
+          courts,
+          filedAfter: searchedFrom.get(partyKey(partyName, courts))!,
+        },
         { refreshAfterMs: REFRESH_DAYS * 86_400_000 },
       );
       if (search.status === "skipped") {
@@ -200,6 +238,8 @@ export const acquire: SourceAcquire = async ({
       }
       for (const hit of search.results) {
         const docket = docketOfHit(hit, agencyId, partyName);
+        if (docket.date_filed !== null && docket.date_filed < filedAfter)
+          continue;
         if (seen.has(docket.id)) continue;
         seen.add(docket.id);
         dockets.push(docket);
@@ -214,8 +254,8 @@ export const acquire: SourceAcquire = async ({
             id: agencyId,
             name: agencyName,
             state: record.state,
-            county,
-            place,
+            county: record.county ?? "",
+            place: record.place ?? "",
           },
           dockets,
         },
@@ -229,6 +269,7 @@ export const acquire: SourceAcquire = async ({
     );
   };
 
+  const agencies: AgencySearch[] = [];
   let cursor: string | undefined;
   do {
     const page = await data.agencies({
@@ -237,11 +278,12 @@ export const acquire: SourceAcquire = async ({
       cursor,
       limit: 50,
     });
-    for (const record of page.items) {
-      await processAgency(record);
-    }
+    agencies.push(...page.items.map(agencySearch));
     cursor = page.nextCursor;
   } while (cursor !== undefined);
+
+  const searchedFrom = earliestDates(agencies);
+  for (const agency of agencies) await processAgency(agency, searchedFrom);
 
   log.info(
     `${SOURCE}: ${written} agencies written, ${failed} left out after a failed search, ${skipped} left out while CourtListener was down.`,

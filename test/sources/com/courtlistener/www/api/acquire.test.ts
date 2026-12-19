@@ -90,6 +90,7 @@ async function run(
           fetch: web.fetch,
           readToken: () => "fixture-token",
           maxRetries: options.maxRetries ?? 0,
+          requestIntervalMs: 0,
         }),
       },
     }),
@@ -196,7 +197,7 @@ describe("com/courtlistener/www/api acquire", () => {
     );
   });
 
-  test("an agency with a blank name stops the acquire, naming the agency, before any later agency is searched", async () => {
+  test("an agency with a blank name stops the acquire, naming the agency, before any agency is searched", async () => {
     const h = await harness();
     const web = courtListener(() => page([]));
     const result = await run(h, web, [
@@ -208,10 +209,8 @@ describe("com/courtlistener/www/api acquire", () => {
     expect(result.error).toBe(
       "com/courtlistener/www/api: agency nameless-7 has no name.",
     );
-    expect(
-      result.searches.map((url) => url.searchParams.get("party_name")),
-    ).toEqual(["First Police Department"]);
-    expect(result.files).toEqual(["first.dockets.json"]);
+    expect(result.searches).toEqual([]);
+    expect(result.files).toEqual([]);
   });
 
   test("an agency in a state with no court list stops the acquire, naming the agency, before any later agency is searched", async () => {
@@ -251,6 +250,45 @@ describe("com/courtlistener/www/api acquire", () => {
       ["First Police Department", "1988-11-21"],
       ["Second Police Department", "2022-01-01"],
     ]);
+  });
+
+  test("agencies of one city share one search of its name, and each keeps only dockets filed since its own date", async () => {
+    const h = await harness();
+    const web = courtListener((partyName) =>
+      page(
+        partyName === "City of Irving"
+          ? [
+              { ...hit(801, ["Ann Lee"]), dateFiled: "2015-03-01" },
+              { ...hit(802, ["Ann Lee"]), dateFiled: "1999-03-01" },
+            ]
+          : [],
+      ),
+    );
+    const irving = (
+      id: string,
+      name: string,
+      earliestCurrentStart: string,
+    ) => ({
+      ...agency(id, name, "TX"),
+      place: "Irving",
+      earliestCurrentStart,
+    });
+    const result = await run(h, web, [
+      irving("new-1", "Irving Fire Marshal", "2015-03-01"),
+      irving("old-1", "Irving Police Department", "1988-11-21"),
+    ]);
+
+    expect(
+      result.searches
+        .filter(
+          (url) => url.searchParams.get("party_name") === "City of Irving",
+        )
+        .map((url) => url.searchParams.get("filed_after")),
+    ).toEqual(["1988-11-21"]);
+    const ids = async (name: string) =>
+      (await result.read(name)).dockets.map((d: { id: string }) => d.id);
+    expect(await ids("new-1.dockets.json")).toEqual(["801"]);
+    expect(await ids("old-1.dockets.json")).toEqual(["801", "802"]);
   });
 
   test("a search is asked again only after 120 days", async () => {

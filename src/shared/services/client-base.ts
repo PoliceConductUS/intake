@@ -50,6 +50,8 @@ export type CallAttempt =
       httpStatus?: number;
       requestedModel?: string;
       retryAfterSeconds?: number;
+      /** This attempt got further than the one before, so retries start over. */
+      progressed?: boolean;
     };
 
 export type ServiceCheck = { ok: true } | { ok: false; reason: string };
@@ -148,6 +150,7 @@ export function createServiceClientBase(
   ): Promise<CallAttempt> {
     for (let attempt = 0; ; attempt += 1) {
       const result = await call();
+      if (result.kind === "outage" && result.progressed) attempt = 0;
       if (result.kind !== "outage" || attempt >= maxRetries) return result;
       const waitMs = Math.min(
         maxBackoffMs,

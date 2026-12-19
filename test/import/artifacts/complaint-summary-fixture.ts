@@ -97,6 +97,7 @@ export function outside(deps: ClientDeps, answers: Outside = {}) {
   const clients: ServiceClients = createServiceClients({
     ...deps,
     maxRetries: 0,
+    requestIntervalMs: 0,
     fetch: web.fetch,
     env: { COURTLISTENER_API_TOKEN: "fixture" },
     runClaude: async (args) => {
