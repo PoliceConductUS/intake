@@ -5,5 +5,5 @@
 
 ## 2. Data
 
-- [ ] 2.1 Measure how many more dockets the new dates return, on a sample, and record it in `verify.md`.
+- [x] 2.1 Measure how many more dockets the new dates return, on a sample, and record it in `verify.md`.
 - [ ] 2.2 Acquire, transform, generate and up; record the cases added in `verify.md`.

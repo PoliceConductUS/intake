@@ -166,19 +166,25 @@ describe("agency alternate names through the data CLI", () => {
       { name: "Second Police Department" },
     ]);
 
-    const matched = await resolveAgency("HARRIS CO. CONST. PCT. 4");
+    // Renamed agencies keep their earlier names, which then match only as
+    // alternate names. A name two agencies have had matches neither.
+    const matched = await resolveAgency("Harris County Constable Precinct 4");
     expect(matched).not.toBeNull();
-    // A former name, which only the alternate name can match.
-    const addName = (id: string, agency: string, name: string) =>
-      db.query(
-        "insert into public.agency_alternate_name (id, agency_id, name) select $1, id, $3 from public.agency where name = $2",
-        [id, agency, name],
-      );
-    await addName("a", "Harris County Constable Precinct 4", "Old Name");
-    expect(await resolveAgency("OLD NAME")).toEqual(matched);
-    // A name two agencies share matches neither.
-    await addName("b", "First Police Department", "Shared Police");
-    await addName("c", "Second Police Department", "Shared Police");
-    expect(await resolveAgency("Shared Police")).toBeNull();
+    await importAgencies({
+      constable: "HARRIS COUNTY WEST CONSTABLE",
+      first: "SHARED CO. POLICE",
+      second: "SHARED CO. POLICE",
+    });
+    await importAgencies({
+      first: "FIRST POLICE DEPARTMENT",
+      second: "SECOND POLICE DEPARTMENT",
+    });
+    expect(await resolveAgency("HARRIS CO. CONST. PCT. 4")).toEqual(matched);
+    expect(
+      (await alternateNames()).filter(
+        (row) => row.name === "Shared Co. Police",
+      ),
+    ).toHaveLength(2);
+    expect(await resolveAgency("SHARED CO. POLICE")).toBeNull();
   }, 180_000);
 });

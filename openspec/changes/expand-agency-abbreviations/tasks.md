@@ -16,7 +16,7 @@
 
 ## 4. Downstream
 
-- [ ] 4.1 In policeconduct.org, find tests and fixtures that assert an abbreviated agency name (`git grep -nE "Co\\. |Const\\.|PCT\\.|Dist\\.|Atty"` under `tests/`) and update them in a policeconduct.org branch.
+- [x] 4.1 In policeconduct.org, find tests and fixtures that assert an abbreviated agency name (`git grep -nE "Co\\. |Const\\.|PCT\\.|Dist\\.|Atty"` under `tests/`) and update them in a policeconduct.org branch.
 
 ## 5. Validation
 
