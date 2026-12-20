@@ -51,73 +51,137 @@ function run(commandId: string, reply: (texts: string[]) => Reply) {
   return { read, asked, log };
 }
 
+const notNames = (texts: string[]) => ({
+  answers: texts.map((_, index) => ({ line: index + 1, type: "not-name" })),
+});
+const numbered = (count: number) =>
+  Array.from({ length: count }, (_, index) => `Firm ${index}`);
+
 describe("createPersonNameReader", () => {
-  it("saves a name and not-name, and asks about each line once", async () => {
+  it("saves names and not-name, and asks about each text once", async () => {
     const first = run("one", () => ({
       answers: [
-        { line: 1, type: "name", name: "Joe Longway" },
+        { line: 1, type: "name", names: ["Joe Longway"] },
         { line: 2, type: "not-name" },
+        { line: 3, type: "name", names: ["Robert Smith", "Mary Smith"] },
       ],
     }));
-    const lines = [
+    const texts = [
       "Regional Director  Joe Longway",
-      "REGIONAL DIRECTOR, Joe Longway",
+      "REGIONAL DIRECTOR Joe Longway",
       "Miller Company",
+      "Robert and Mary Smith",
     ];
     const expected = [
-      { type: "name", name: "Joe Longway" },
-      { type: "name", name: "Joe Longway" },
+      { type: "name", names: ["Joe Longway"] },
+      { type: "name", names: ["Joe Longway"] },
       { type: "not-name" },
+      { type: "name", names: ["Robert Smith", "Mary Smith"] },
     ];
-    expect(await first.read(lines)).toEqual(expected);
+    expect(await first.read(texts)).toEqual(expected);
     expect(first.asked).toEqual([
-      ["1: Regional Director Joe Longway", "2: Miller Company"],
+      [
+        "1: Regional Director Joe Longway",
+        "2: Miller Company",
+        "3: Robert and Mary Smith",
+      ],
     ]);
 
     const second = run("two", () => "unavailable");
-    expect(await second.read(lines)).toEqual(expected);
+    expect(await second.read(texts)).toEqual(expected);
     expect(second.asked).toEqual([]);
   });
 
-  it.each<[string, Reply, RegExp]>([
+  it.each<[string, Reply, string, RegExp]>([
     [
       "AI is not sure",
       { answers: [{ line: 1, type: "unknown", reason: "Could be a firm." }] },
+      "unknown",
       /Could be a firm/,
     ],
-    ["AI is not logged in", "unavailable", /AI not reached/],
-    ["AI is down", "skipped", /AI not reached/],
-    ["the answer does not fit the schema", "failed", /not valid/],
-    ["the line has no answer", { answers: [] }, /0 answers/],
+    ["AI is not logged in", "unavailable", "ai-not-reached", /not logged in/],
+    ["AI is down", "skipped", "ai-not-reached", /stopped answering/],
+    ["the answer does not fit the schema", "failed", "unknown", /no fit/],
+    ["the text has no answer", { answers: [] }, "unknown", /0 answers/],
     [
-      "the name is not in the line",
-      { answers: [{ line: 1, type: "name", name: "Joseph Longway" }] },
-      /not in the line/,
+      "the text has two answers",
+      {
+        answers: [
+          { line: 1, type: "not-name" },
+          { line: 1, type: "not-name" },
+        ],
+      },
+      "unknown",
+      /2 answers/,
     ],
-  ])(
-    "is unknown, logged and asked again when %s",
-    async (_when, reply, why) => {
-      const first = run("one", () => reply);
-      const [answer] = await first.read(["Director Joe Longway"]);
-      expect(answer).toMatchObject({ type: "unknown" });
-      expect(first.log).toHaveLength(1);
-      expect(first.log[0]).toMatch(why);
-      expect(first.log[0]).toContain("Director Joe Longway");
+    [
+      "a name is not in the text",
+      {
+        answers: [
+          { line: 1, type: "name", names: ["Joe Longway", "Joseph Longway"] },
+        ],
+      },
+      "unknown",
+      /not in the text: Joseph Longway/,
+    ],
+  ])("is logged and asked again when %s", async (_when, reply, type, why) => {
+    const first = run("one", () => reply);
+    const [answer] = await first.read(["Director Joe Longway"]);
+    expect(answer).toMatchObject({ type });
+    expect(first.log).toHaveLength(1);
+    expect(first.log[0]).toMatch(why);
+    expect(first.log[0]).toContain("Director Joe Longway");
 
-      const second = run("two", () => ({
-        answers: [{ line: 1, type: "name", name: "Joe Longway" }],
-      }));
-      expect(await second.read(["Director Joe Longway"])).toEqual([
-        { type: "name", name: "Joe Longway" },
-      ]);
-    },
-  );
-
-  it("asks about 50 lines in a call", async () => {
-    const one = run("one", (texts) => ({
-      answers: texts.map((_, index) => ({ line: index + 1, type: "not-name" })),
+    const second = run("two", () => ({
+      answers: [{ line: 1, type: "name", names: ["Joe Longway"] }],
     }));
-    await one.read(Array.from({ length: 120 }, (_, index) => `Firm ${index}`));
+    expect(await second.read(["Director Joe Longway"])).toEqual([
+      { type: "name", names: ["Joe Longway"] },
+    ]);
+  });
+
+  it("takes the words of a name in any order", async () => {
+    const one = run("one", () => ({
+      answers: [{ line: 1, type: "name", names: ["Steven Nix"] }],
+    }));
+    expect(await one.read(["Nix Steven"])).toEqual([
+      { type: "name", names: ["Steven Nix"] },
+    ]);
+  });
+
+  it("asks about 50 texts in a call", async () => {
+    const one = run("one", notNames);
+    await one.read(numbered(120));
     expect(one.asked.map((texts) => texts.length)).toEqual([50, 50, 20]);
+  });
+
+  it("asks a failed batch again in halves, so one bad text loses no other", async () => {
+    const one = run("one", (texts) =>
+      texts.some((text) => text.endsWith("Firm 7"))
+        ? "failed"
+        : notNames(texts),
+    );
+    const answers = await one.read(numbered(50));
+    expect(answers.filter(({ type }) => type === "not-name")).toHaveLength(49);
+    expect(answers[7]).toEqual({ type: "unknown", reason: "no fit" });
+    // 50, then both halves at each step down to the one text.
+    expect(one.asked.map((texts) => texts.length)).toEqual([
+      50, 25, 13, 7, 6, 3, 2, 1, 1, 1, 3, 12, 25,
+    ]);
+    expect(one.log).toHaveLength(1);
+  });
+
+  it("asks nothing more after AI stops answering", async () => {
+    let calls = 0;
+    const one = run("one", (texts) =>
+      (calls += 1) === 1 ? notNames(texts) : "skipped",
+    );
+    const answers = await one.read(numbered(120));
+    expect(one.asked).toHaveLength(2);
+    expect(
+      answers.filter(({ type }) => type === "ai-not-reached"),
+    ).toHaveLength(70);
+    await one.read(["Another Firm"]);
+    expect(one.asked).toHaveLength(2);
   });
 });

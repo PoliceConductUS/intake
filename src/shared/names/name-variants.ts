@@ -1,6 +1,5 @@
 /** A person's name in parts. Nothing but `first` and `last` is required. */
 export type NameParts = {
-  prefix?: string | null;
   first: string;
   middle?: string | null;
   last: string;
@@ -9,6 +8,15 @@ export type NameParts = {
 
 /** The other first names a first name is used for, in both directions. */
 export type ShortNames = (first: string) => Iterable<string>;
+
+/** The variants of each part. The first one is the part as written. */
+export type NameVariants = {
+  first: string[];
+  /** For each word of the middle name. */
+  middle: string[][];
+  last: string[];
+  suffix: string[];
+};
 
 /**
  * The words of a name or text, without capitals, accents or punctuation. An
@@ -24,46 +32,36 @@ export function nameWords(value: string): string[] {
     .filter((word) => word !== "");
 }
 
-/** A first name, its initial, and the names `shortNames` gives for it. */
-export function firstNameVariants(
-  first: string,
-  shortNames: ShortNames,
-): string[] {
-  const written = nameWords(first).join(" ");
-  if (written === "") return [];
-  return [
-    ...new Set([
-      written,
-      written[0]!,
-      ...[...shortNames(written)].map((name) => nameWords(name).join(" ")),
-    ]),
-  ];
+/** A name without punctuation. Initials have two spellings: "K.C." is also "KC". */
+export function spellings(name: string): string[] {
+  const words = nameWords(name);
+  if (words.length === 0) return [];
+  return words.length > 1 && words.every((word) => word.length === 1)
+    ? [words.join(" "), words.join("")]
+    : [words.join(" ")];
 }
 
+const withInitial = (word: string) => [...new Set([word, word[0]!])];
+
 /**
- * Every usual way to write a name: each form of the first name, with the
- * middle name, its initials or neither, and the last name. The first name is
- * never left out. The prefix and suffix are not part of a variant.
+ * Every usual way to write each part of a name. Which of them make a match is
+ * for the caller to decide.
  */
 export function nameVariants(
   name: NameParts,
   shortNames: ShortNames,
-): string[] {
-  const middle = nameWords(name.middle ?? "");
-  const last = nameWords(name.last).join(" ");
-  if (last === "") return [];
-  const middles = new Set([
-    middle.join(" "),
-    middle.map((word) => word[0]).join(" "),
-    "",
-  ]);
-  return [
-    ...new Set(
-      firstNameVariants(name.first, shortNames).flatMap((first) =>
-        [...middles].map((part) =>
-          [first, part, last].filter((word) => word !== "").join(" "),
-        ),
-      ),
-    ),
-  ];
+): NameVariants {
+  const first = spellings(name.first);
+  return {
+    first: [
+      ...new Set([
+        ...first,
+        ...first.slice(0, 1).map((written) => written[0]!),
+        ...(first.length === 0 ? [] : shortNames(name.first)),
+      ]),
+    ],
+    middle: nameWords(name.middle ?? "").map(withInitial),
+    last: spellings(nameWords(name.last).join(" ")).slice(0, 1),
+    suffix: spellings(name.suffix ?? "").slice(0, 1),
+  };
 }

@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  firstNameVariants,
   nameVariants,
   nameWords,
 } from "../../../src/shared/names/name-variants.js";
 
 const shortNames = (first: string) =>
-  ({ robert: ["Bob", "Rob"], bob: ["Robert"] })[first] ?? [];
+  first.toLowerCase() === "robert" ? ["bob", "rob"] : [];
 
 describe("nameWords", () => {
   it.each([
@@ -20,58 +19,39 @@ describe("nameWords", () => {
   });
 });
 
-describe("firstNameVariants", () => {
-  it("gives the name, its initial and its other names", () => {
-    expect(firstNameVariants("Robert", shortNames)).toEqual([
-      "robert",
-      "r",
-      "bob",
-      "rob",
-    ]);
-  });
-  it("gives nothing for a blank name", () => {
-    expect(firstNameVariants(" ", shortNames)).toEqual([]);
-  });
-});
-
 describe("nameVariants", () => {
-  it("gives each first name with the middle name, its initial and neither", () => {
+  it("gives the variants of each part, as written first", () => {
     expect(
       nameVariants(
-        { first: "Bob", middle: "James", last: "Smith" },
+        {
+          first: "Robert",
+          middle: "Lee Ann",
+          last: "Garcia-Lopez",
+          suffix: "Jr.",
+        },
         shortNames,
       ),
-    ).toEqual([
-      "bob james smith",
-      "bob j smith",
-      "bob smith",
-      "b james smith",
-      "b j smith",
-      "b smith",
-      "robert james smith",
-      "robert j smith",
-      "robert smith",
-    ]);
+    ).toEqual({
+      first: ["robert", "r", "bob", "rob"],
+      middle: [
+        ["lee", "l"],
+        ["ann", "a"],
+      ],
+      last: ["garcia lopez"],
+      suffix: ["jr"],
+    });
   });
-  it("never leaves out the first name", () => {
+  it("gives both spellings of initials", () => {
     expect(
-      nameVariants({ first: "Jade", middle: "Phuong", last: "Tran" }, () => []),
-    ).not.toContain("phuong tran");
+      nameVariants({ first: "K.C.", last: "Smith" }, () => []).first,
+    ).toEqual(["k c", "kc", "k"]);
   });
-  it("writes a last name of two parts one way", () => {
-    const variants = (last: string) =>
-      nameVariants({ first: "Maria", last }, () => []);
-    expect(variants("Garcia-Lopez")).toEqual(variants("Garcia Lopez"));
-  });
-  it("leaves out the prefix and the suffix", () => {
-    expect(
-      nameVariants(
-        { prefix: "Sgt.", first: "Al", last: "Ray", suffix: "Jr." },
-        () => [],
-      ),
-    ).toEqual(["al ray", "a ray"]);
-  });
-  it("gives nothing without a last name", () => {
-    expect(nameVariants({ first: "Al", last: "" }, () => [])).toEqual([]);
+  it("gives nothing for a blank part", () => {
+    expect(nameVariants({ first: " ", last: "" }, shortNames)).toEqual({
+      first: [],
+      middle: [],
+      last: [],
+      suffix: [],
+    });
   });
 });

@@ -1,48 +1,55 @@
 import {
-  firstNameVariants,
   nameVariants,
   nameWords,
   type NameParts,
+  type NameVariants,
   type ShortNames,
 } from "./name-variants.js";
+import { canNameSeveral } from "./text-marks.js";
 
-export type Officer = { personnelId: string; name: NameParts };
+export type Officer = { name: NameParts };
 
-export type OfficerMatch<T extends Officer> =
-  | { status: "matched"; officer: T }
-  | { status: "no-match"; reason: "no-officer" | "several-officers" }
-  /** Only the person's own name, read from the text, can settle it. */
-  | { status: "name-needed" };
+/**
+ * What became of one person a text names. `name` is the person's name, first
+ * name first, when it is known and names someone.
+ */
+export type PersonMatch<T extends Officer> =
+  | { officer: T; name: string }
+  | { reason: "no-officer" | "several-officers"; name?: string }
+  | { reason: "not-a-person" };
 
-// Words that stand beside a name in a party line and are never part of it.
+// Ranks and standard wording that stand beside a name.
 const BESIDE_A_NAME = new Set(
   (
     "officer officers ofc ofcr off sgt sergeant lt lieutenant capt captain cpt " +
     "chief deputy deputies dep det detective cpl corporal sheriff constable " +
-    "trooper agent special investigator inspector commander major patrol police " +
-    "reserve senior assistant asst dr mr mrs ms jailer marshal ranger the an " +
-    "individual individually badge fnu and in his her official capacity as hon " +
-    "honorable judge defendant interim former warden"
+    "trooper agent special investigator inspector commander patrol police " +
+    "reserve senior assistant asst dr mr mrs ms jailer the individual " +
+    "individually badge fnu official capacity honorable judge defendant interim " +
+    "former warden"
   ).split(" "),
 );
-const SUFFIXES: Record<string, string> = {
-  jr: "jr",
+const isBeside = (word: string) => BESIDE_A_NAME.has(word) || /\d/.test(word);
+
+const SUFFIXES = new Set(["jr", "sr", "i", "ii", "iii", "iv", "v"]);
+// These can also be the start of a rank ("Senior Corporal", "2nd Lieutenant").
+const WRITTEN_OUT: Readonly<Record<string, string>> = {
+  senior: "sr",
   junior: "jr",
-  sr: "sr",
-  i: "i",
-  ii: "ii",
-  iii: "iii",
-  iv: "iv",
-  v: "v",
+  "2nd": "ii",
+  "3rd": "iii",
+  "4th": "iv",
+  "5th": "v",
 };
-
-const sentence = (words: readonly string[]) => words.join(" ");
-
-function indexOfRun(words: readonly string[], run: readonly string[]): number {
-  for (let at = 0; at + run.length <= words.length; at += 1)
-    if (run.every((word, index) => words[at + index] === word)) return at;
-  return -1;
-}
+const suffixOf = (word: string | undefined): string | undefined =>
+  word === undefined
+    ? undefined
+    : SUFFIXES.has(word)
+      ? word
+      : WRITTEN_OUT[word];
+// Before the last name, I and V are a middle initial.
+const isSuffixBeforeLast = (word: string | undefined) =>
+  word !== undefined && SUFFIXES.has(word) && word !== "i" && word !== "v";
 
 /** Whether `run` is in `words`, word for word and in order. */
 export function hasWords(
@@ -52,131 +59,392 @@ export function hasWords(
   return run.length > 0 && indexOfRun(words, run) !== -1;
 }
 
-function suffixOf(value: string | null | undefined): string | undefined {
-  const words = nameWords(value ?? "");
-  return words.length === 1 ? SUFFIXES[words[0]!] : undefined;
+function indexOfRun(words: readonly string[], run: readonly string[]): number {
+  for (let at = 0; at + run.length <= words.length; at += 1)
+    if (run.every((word, index) => words[at + index] === word)) return at;
+  return -1;
 }
 
-/** The whole text as a name that ends with `last`, or undefined. */
-function readName(
-  words: readonly string[],
-  last: readonly string[],
-): NameParts | undefined {
-  let rest = [...words];
-  let suffix: string | undefined;
-  const end = SUFFIXES[rest.at(-1) ?? ""];
-  if (end !== undefined && rest.length > last.length + 1) {
-    suffix = end;
-    rest = rest.slice(0, -1);
+const endsWith = (words: readonly string[], run: readonly string[]) =>
+  words.length >= run.length &&
+  run.every((word, index) => words[words.length - run.length + index] === word);
+
+type Word = { word: string; start: number; end: number };
+
+// The words of each part of the text between commas, with their places in it.
+function parts(text: string): Word[][] {
+  const found: Word[][] = [[]];
+  for (const match of text.matchAll(/,|[\p{L}\p{M}\p{N}'’‘`]+\.?/gu)) {
+    if (match[0] === ",") {
+      found.push([]);
+      continue;
+    }
+    const start = match.index;
+    for (const word of nameWords(match[0]))
+      found.at(-1)!.push({ word, start, end: start + match[0].length });
   }
-  const given = rest.slice(0, -last.length);
-  if (
-    given.length === 0 ||
-    sentence(rest.slice(-last.length)) !== sentence(last)
-  )
-    return undefined;
-  return {
-    first: given[0]!,
-    middle: sentence(given.slice(1)),
-    last: sentence(last),
-    suffix,
-  };
+  return found.filter((words) => words.length > 0);
 }
+const wordsOf = (tokens: readonly Word[]) => tokens.map(({ word }) => word);
 
-// "Smith, John A." is read as "John A. Smith". Only a comma right after the
-// last name does that: "John Smith, Jr." is left as it is.
-function lastNameMovedToEnd(text: string, last: readonly string[]): string[] {
-  const comma = text.indexOf(",");
-  if (comma === -1) return nameWords(text);
-  const before = nameWords(text.slice(0, comma));
-  const after = nameWords(text.slice(comma + 1));
-  if (after.length === 0 || after.every((word) => word in SUFFIXES))
-    return nameWords(text);
-  const beside = before.slice(0, -last.length);
-  return sentence(before.slice(-last.length)) === sentence(last) &&
-    beside.every((word) => BESIDE_A_NAME.has(word))
-    ? [...beside, ...after, ...last]
-    : nameWords(text);
+/** A person's name from a text: the words first name first, and the suffix. */
+type ReadName = { words: string[]; suffix: string | undefined };
+
+type Prepared = {
+  first: string[];
+  last: string[];
+  middle: string[];
+  suffix: string | undefined;
+  initialOnly: boolean;
+  /** A word of the first or last name is also a rank or standard wording. */
+  hasTitleWord: boolean;
+  variants: NameVariants;
+};
+
+const UNNAMED = [
+  /^(?:john|jane) (?:doe|roe)(?: \d\w*)*$/,
+  /^(?:(?:john|jane) )?(?:does?|roes?)(?: \d\w*)+$/,
+];
+
+const isNumber = ({ word }: Word) => /^\d/.test(word);
+const notNumber = (word: Word) => !isNumber(word);
+
+// John Doe, Jane Roe 2, Does 1-10: no particular person.
+function isUnnamed(text: string): boolean {
+  const comma = parts(text);
+  const lastFirst =
+    comma.length > 1 && /^(?:doe|roe)$/.test(comma[0]!.at(-1)!.word);
+  const ordered = lastFirst
+    ? [
+        ...comma[1]!.filter(notNumber),
+        ...comma[0]!,
+        ...comma[1]!.filter(isNumber),
+        ...comma.slice(2).flat(),
+      ]
+    : comma.flat();
+  const words = wordsOf(ordered).filter((word) => !BESIDE_A_NAME.has(word));
+  while (/^\d/.test(words[0] ?? "")) words.shift();
+  return UNNAMED.some((pattern) => pattern.test(words.join(" ")));
 }
 
 /**
- * The officer a text names, among the officers of one agency.
+ * Finds the officer a text names, among officers of one agency who can match.
  *
- * Two names match when the longest form of either one, its name as written, is
- * among the variants of the other. `nameInText` is the person's name once
- * something has read it from the text; without it the text must be a name with
- * nothing beside it but ranks and standard wording.
+ * Two names match when the first, middle and last names each fit: either side
+ * as written is a variant of the other.
  */
 export function createOfficerMatcher(shortNames: ShortNames) {
-  const firsts = new Map<string, string[]>();
-  const variants = new Map<string, Set<string>>();
-  const firstForms = (first: string): string[] => {
-    const known = firsts.get(first);
+  const made = new Map<string, NameVariants>();
+  const variantsOf = (name: NameParts): NameVariants => {
+    const key = [name.first, name.middle ?? "", name.last].join("\n");
+    const known = made.get(key);
     if (known !== undefined) return known;
-    const made = firstNameVariants(first, shortNames);
-    firsts.set(first, made);
-    return made;
-  };
-  const written = (name: NameParts) =>
-    sentence(nameWords([name.first, name.middle ?? "", name.last].join(" ")));
-  const variantsOf = (name: NameParts): Set<string> => {
-    const key = JSON.stringify([name.first, name.middle ?? "", name.last]);
-    const known = variants.get(key);
-    if (known !== undefined) return known;
-    const made = new Set(nameVariants(name, shortNames));
-    variants.set(key, made);
-    return made;
+    const variants = nameVariants(name, shortNames);
+    made.set(key, variants);
+    return variants;
   };
 
-  function sameName(left: NameParts, right: NameParts): boolean {
-    const suffixes = [suffixOf(left.suffix), suffixOf(right.suffix)];
+  const preparedOfficers = new WeakMap<Officer, Prepared>();
+  function prepare(officer: Officer): Prepared {
+    const known = preparedOfficers.get(officer);
+    if (known !== undefined) return known;
+    const last = nameWords(officer.name.last);
+    const inLast =
+      last.length > 1 && SUFFIXES.has(last.at(-1)!) ? last.pop() : undefined;
+    const stored = nameWords(officer.name.suffix ?? "");
+    const first = nameWords(officer.name.first);
+    const middle = nameWords(officer.name.middle ?? "");
+    const prepared = {
+      first,
+      last,
+      middle,
+      suffix:
+        stored.length === 1 && SUFFIXES.has(stored[0]!) ? stored[0] : inLast,
+      initialOnly: first.length === 1 && first[0]!.length === 1,
+      hasTitleWord: [...first, ...last].some((word) => BESIDE_A_NAME.has(word)),
+      variants: variantsOf({ ...officer.name, last: last.join(" ") }),
+    };
+    preparedOfficers.set(officer, prepared);
+    return prepared;
+  }
+
+  function isCandidate(words: readonly string[], officer: Prepared): boolean {
+    const at = indexOfRun(words, officer.last);
+    if (officer.last.length === 0 || at === -1) return false;
+    if (officer.initialOnly)
+      return words.some(
+        (word, index) =>
+          (index < at || index >= at + officer.last.length) &&
+          word.startsWith(officer.first[0]!),
+      );
+    return officer.variants.first.some((form) =>
+      hasWords(words, form.split(" ")),
+    );
+  }
+
+  // Splits a name with the officer's stored name: the last name off the end,
+  // the longest form of the first name off the front, the rest is the middle.
+  function split(
+    name: ReadName,
+    officer: Prepared,
+  ):
+    | { first: string; middle: string[]; suffix: string | undefined }
+    | undefined {
+    let words = name.words;
+    let suffix = name.suffix;
+    if (!endsWith(words, officer.last)) {
+      // Only a suffix can follow the last name, and there is only one.
+      if (suffix !== undefined) return undefined;
+      suffix = suffixOf(words.at(-1));
+      words = words.slice(0, -1);
+      if (suffix === undefined || !endsWith(words, officer.last))
+        return undefined;
+    }
+    let given = words.slice(0, words.length - officer.last.length);
+    if (given.length > 1 && isSuffixBeforeLast(given.at(-1))) {
+      suffix ??= given.at(-1);
+      given = given.slice(0, -1);
+    }
+    if (given.length === 0) return undefined;
+    const length = Math.max(
+      1,
+      ...officer.variants.first
+        .map((form) => form.split(" "))
+        .filter((form) => form.every((word, index) => given[index] === word))
+        .map((form) => form.length),
+    );
+    return {
+      first: given.slice(0, length).join(" "),
+      middle: given.slice(length),
+      suffix,
+    };
+  }
+
+  function fits(name: ReadName, officer: Prepared): boolean {
+    const person = split(name, officer);
+    if (person === undefined) return false;
     if (
-      suffixes[0] !== undefined &&
-      suffixes[1] !== undefined &&
-      suffixes[0] !== suffixes[1]
+      person.suffix !== undefined &&
+      officer.suffix !== undefined &&
+      person.suffix !== officer.suffix
     )
       return false;
-    return (
-      variantsOf(left).has(written(right)) ||
-      variantsOf(right).has(written(left))
-    );
+    const variants = variantsOf({
+      first: person.first,
+      middle: person.middle.join(" "),
+      last: officer.last.join(" "),
+    });
+    const officerFits = variants.first.includes(officer.variants.first[0]!);
+    const personFits = officer.variants.first.includes(variants.first[0]!);
+    if (!officerFits && !personFits) return false;
+    // With one middle name only, the name without it must be the shorter form:
+    // M Cantu can be Melissa Patricia Cantu, Melissa Cantu not M Patricia Cantu.
+    if (officer.middle.length === 0 && person.middle.length > 0 && !officerFits)
+      return false;
+    if (person.middle.length === 0 && officer.middle.length > 0 && !personFits)
+      return false;
+    return variants.middle.every((forms, index) => {
+      const other = officer.variants.middle[index];
+      return (
+        other === undefined ||
+        forms.includes(other[0]!) ||
+        other.includes(forms[0]!)
+      );
+    });
   }
 
-  function isCandidate(words: readonly string[], name: NameParts): boolean {
-    return (
-      hasWords(words, nameWords(name.last)) &&
-      firstForms(name.first).some((first) => hasWords(words, first.split(" ")))
-    );
-  }
-
-  function matches(text: string, officer: Officer): boolean {
-    const last = nameWords(officer.name.last);
-    const own = new Set([...nameWords(officer.name.first), ...last]);
-    const words = lastNameMovedToEnd(text, last).filter(
-      (word) => own.has(word) || !(BESIDE_A_NAME.has(word) || /\d/.test(word)),
-    );
-    const name = readName(words, last);
-    return name !== undefined && sameName(officer.name, name);
-  }
-
-  return function matchOfficer<T extends Officer>(
+  // The text as this officer's name with nothing beside it but ranks and
+  // standard wording, or undefined. `shown` is the name as the text spells it.
+  function plainName(
     text: string,
-    officers: readonly T[],
-    nameInText?: string,
-  ): OfficerMatch<T> {
-    const words = nameWords(text);
-    const candidates = officers.filter((officer) =>
-      isCandidate(words, officer.name),
-    );
-    const fitting = candidates.filter((officer) =>
-      matches(nameInText ?? text, officer),
-    );
-    const people = new Set(fitting.map((officer) => officer.personnelId));
-    if (people.size > 1)
-      return { status: "no-match", reason: "several-officers" };
-    if (fitting.length > 0) return { status: "matched", officer: fitting[0]! };
-    return candidates.length === 0 || nameInText !== undefined
-      ? { status: "no-match", reason: "no-officer" }
-      : { status: "name-needed" };
+    sections: readonly Word[][],
+    officer: Prepared,
+  ): (ReadName & { shown: string }) | undefined {
+    if (officer.hasTitleWord) return undefined;
+    const read =
+      lastNameFirst(sections, officer.last) ?? firstNameFirst(sections);
+    if (read === undefined) return undefined;
+    const name = { words: wordsOf(read.name), suffix: read.suffix };
+    const person = split(name, officer);
+    if (
+      person === undefined ||
+      (officer.initialOnly
+        ? person.first !== officer.first[0]
+        : !officer.variants.first.includes(person.first)) ||
+      (person.middle.length > 1 &&
+        person.middle.join(" ") !== officer.middle.join(" "))
+    )
+      return undefined;
+    let shown = "";
+    let end = 0;
+    for (const word of [...read.name, ...read.suffixWords]) {
+      // Words that stand together keep the space or hyphen between them.
+      const between = word.start >= end ? text.slice(end, word.start) : " ";
+      if (shown !== "")
+        shown += /^[-\s]*$/.test(between) ? between.replace(/\s+/g, " ") : " ";
+      shown += text.slice(word.start, word.end);
+      end = word.end;
+    }
+    return { ...name, shown };
+  }
+
+  return {
+    /**
+     * The result for a text that needs no AI, with the candidates when it does:
+     * officers whose last name and a form of the first name are in the text.
+     */
+    readText<T extends Officer>(
+      text: string,
+      officers: readonly T[],
+    ): { result: PersonMatch<T> } | { candidates: T[] } {
+      if (isUnnamed(text)) return { result: { reason: "not-a-person" } };
+      const words = nameWords(text);
+      const candidates = officers.filter((officer) =>
+        isCandidate(words, prepare(officer)),
+      );
+      if (candidates.length === 0) return { result: { reason: "no-officer" } };
+      if (canNameSeveral(text)) return { candidates };
+      const sections = parts(text);
+      for (const candidate of candidates) {
+        const officer = prepare(candidate);
+        const name = plainName(text, sections, officer);
+        if (name === undefined || !fits(name, officer)) continue;
+        return { result: among(name, name.shown, candidates) };
+      }
+      return { candidates };
+    },
+
+    /** The result for one name that AI read from the text. */
+    matchName<T extends Officer>(
+      name: string,
+      candidates: readonly T[],
+    ): PersonMatch<T> {
+      if (isUnnamed(name)) return { reason: "not-a-person" };
+      return among(
+        { words: nameWords(name), suffix: undefined },
+        name,
+        candidates,
+      );
+    },
   };
+
+  function among<T extends Officer>(
+    name: ReadName,
+    shown: string,
+    candidates: readonly T[],
+  ): PersonMatch<T> {
+    const fitting = candidates.filter((officer) =>
+      fits(name, prepare(officer)),
+    );
+    if (fitting.length === 1) return { officer: fitting[0]!, name: shown };
+    return {
+      reason: fitting.length === 0 ? "no-officer" : "several-officers",
+      name: shown,
+    };
+  }
+}
+
+type PlainRead = {
+  name: Word[];
+  suffix: string | undefined;
+  suffixWords: Word[];
+};
+
+function withoutBeside(words: readonly Word[]): Word[] {
+  const start = words.findIndex(({ word }) => !isBeside(word));
+  return start === -1 ? [] : words.slice(start);
+}
+
+// The words after a name: a suffix directly after it, then only ranks and
+// standard wording. Undefined when there is anything else, or when a suffix
+// written out can be the start of a rank.
+function afterName(
+  words: readonly Word[],
+): { suffixWords: Word[] } | undefined {
+  const [next, ...rest] = words;
+  if (next === undefined) return { suffixWords: [] };
+  if (!rest.every(({ word }) => isBeside(word))) return undefined;
+  if (suffixOf(next.word) !== undefined)
+    return next.word in WRITTEN_OUT && rest.length > 0
+      ? undefined
+      : { suffixWords: [next] };
+  return isBeside(next.word) ? { suffixWords: [] } : undefined;
+}
+
+// "Smith, John A.", "Officer Smith Jr., John", "Smith, Sgt. John, V"
+function lastNameFirst(
+  sections: readonly Word[][],
+  last: readonly string[],
+): PlainRead | undefined {
+  const [before, after, ...more] = sections;
+  if (before === undefined || after === undefined) return undefined;
+  const front = withoutBeside(before);
+  if (!last.every((word, index) => front[index]?.word === word))
+    return undefined;
+  const own = front.slice(0, last.length);
+  const ownSuffix = front.slice(last.length);
+  if (
+    ownSuffix.length > 1 ||
+    (ownSuffix.length === 1 && suffixOf(ownSuffix[0]!.word) === undefined)
+  )
+    return undefined;
+  const given = withoutBeside(after);
+  const end = given.findIndex(
+    ({ word }) => isBeside(word) || word === "junior",
+  );
+  const name = end === -1 ? given : given.slice(0, end);
+  const tail = afterName(end === -1 ? [] : given.slice(end));
+  // "Smith, John Jr."
+  if (
+    tail?.suffixWords.length === 0 &&
+    name.length > 1 &&
+    isSuffixBeforeLast(name.at(-1)!.word)
+  )
+    tail.suffixWords = [name.pop()!];
+  const following = afterSections(more, tail?.suffixWords ?? []);
+  if (name.length === 0 || tail === undefined || following === undefined)
+    return undefined;
+  const suffixWords = ownSuffix.length > 0 ? ownSuffix : following;
+  return {
+    name: [...name, ...own],
+    suffix: suffixOf(suffixWords[0]?.word),
+    suffixWords,
+  };
+}
+
+// "Sgt. John Smith #4412", "John Smith, Jr., Sergeant"
+function firstNameFirst(sections: readonly Word[][]): PlainRead | undefined {
+  const from = sections.findIndex((words) => withoutBeside(words).length > 0);
+  if (from === -1) return undefined;
+  const words = withoutBeside(sections[from]!);
+  const end = words.findIndex(({ word }) => isBeside(word));
+  const name = end === -1 ? words : words.slice(0, end);
+  const tail = afterName(end === -1 ? [] : words.slice(end));
+  if (tail === undefined) return undefined;
+  // "John Smith Junior Deputy": the word can belong to the rank.
+  if (end !== -1 && name.at(-1)!.word === "junior") return undefined;
+  const suffixWords = afterSections(sections.slice(from + 1), tail.suffixWords);
+  return suffixWords === undefined
+    ? undefined
+    : { name, suffix: suffixOf(suffixWords[0]?.word), suffixWords };
+}
+
+// The parts after the name: the suffix, if it is not known yet, then only ranks
+// and standard wording.
+function afterSections(
+  sections: readonly Word[][],
+  known: Word[],
+): Word[] | undefined {
+  let suffixWords = known;
+  for (const [index, words] of sections.entries()) {
+    if (
+      words.every(({ word }) => isBeside(word)) &&
+      (index > 0 || suffixWords.length > 0)
+    )
+      continue;
+    const read = afterName(words);
+    if (read === undefined) return undefined;
+    if (suffixWords.length === 0) suffixWords = read.suffixWords;
+  }
+  return suffixWords;
 }
