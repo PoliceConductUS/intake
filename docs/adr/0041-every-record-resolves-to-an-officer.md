@@ -54,7 +54,8 @@ The matcher is `src/shared/names`:
 
 - The first, middle and last names must each fit. Two names fit when one of them,
   as written, is a variant of the other: a short form (Bob for Robert), an
-  initial, or a middle name left out. Two different suffixes (Jr, Sr, I to V) do
+  initial, or a middle name left out. Spaces in a last name do not count
+  ("McCann" fits "Mc Cann"). Two different suffixes (Jr, Sr, I to V) do
   not fit.
 - An officer whose job at the agency started after the record's date cannot
   match. A job with no start date can. With several jobs, the link goes to the

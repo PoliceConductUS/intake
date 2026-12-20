@@ -49,6 +49,14 @@ describe("a text that is only a name", () => {
     ["Maria Garcia-Lopez", "Maria||Garcia Lopez"],
     ["Maria Garcia Lopez", "Maria||Garcia-Lopez"],
     ["Juan Garcia Lopez", "Juan||Lopez"],
+    ["John McCann", "John||Mc Cann"],
+    ["John Mc Cann Jr.", "John||McCann"],
+    ["McCann, John", "John||Mc Cann"],
+    ["Mc Cann, John", "John||McCann"],
+    ["Sgt. T. O'Rourke #12", "Timothy|J|O Rourke"],
+    ["Tim O Rourke", "Tim||O'Rourke"],
+    ["Ana Delarosa", "Ana||De la Rosa"],
+    ["Ana De La Rosa", "Ana||DeLaRosa"],
     ["José Muñoz", "Jose||Munoz"],
     ["Pat O'Brien", "Pat||OBrien"],
     ["Mary Ann Smith", "Mary Ann||Smith"],
@@ -99,6 +107,13 @@ describe("a text that is only a name", () => {
   it("uses only pairs of short names that are in the list", () => {
     expect(match("Bob Smith", ["Bobby||Smith", "Robby||Smith"])).toEqual([
       "Bobby||Smith",
+    ]);
+  });
+
+  it("reads a letter before the last name as a middle initial", () => {
+    expect(match("John P Rice", ["John||Price"])).toEqual(["no-officer"]);
+    expect(match("John P Rice", ["John||Price", "John||Rice"])).toEqual([
+      "John||Rice",
     ]);
   });
 

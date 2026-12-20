@@ -65,9 +65,43 @@ function indexOfRun(words: readonly string[], run: readonly string[]): number {
   return -1;
 }
 
-const endsWith = (words: readonly string[], run: readonly string[]) =>
-  words.length >= run.length &&
-  run.every((word, index) => words[words.length - run.length + index] === word);
+/**
+ * How many of `words`, from the place `at`, are the last name. Spaces do not
+ * count: "McCann" is "Mc Cann". A letter alone is a middle initial, not the
+ * start of the last name ("John P Rice" is not John Price), unless the last name
+ * is stored that way or the letter is O ("O Rourke"). 0 when it is not there.
+ */
+function lastNameLength(
+  words: readonly string[],
+  at: number,
+  last: readonly string[],
+): number {
+  if (last.length === 0) return 0;
+  if (last.every((word, index) => words[at + index] === word))
+    return last.length;
+  const whole = last.join("");
+  let read = "";
+  for (let index = at; index < words.length; index += 1) {
+    const word = words[index]!;
+    if (word.length === 1 && word !== "o") return 0;
+    read += word;
+    if (read === whole) return index + 1 - at;
+    if (!whole.startsWith(read)) return 0;
+  }
+  return 0;
+}
+
+// How many words at the end of `words` are the last name.
+function lastNameAtEnd(
+  words: readonly string[],
+  last: readonly string[],
+): number {
+  for (let at = 0; at < words.length; at += 1) {
+    const length = lastNameLength(words, at, last);
+    if (length > 0 && at + length === words.length) return length;
+  }
+  return 0;
+}
 
 type Word = { word: string; start: number; end: number };
 
@@ -169,12 +203,15 @@ export function createOfficerMatcher(shortNames: ShortNames) {
   }
 
   function isCandidate(words: readonly string[], officer: Prepared): boolean {
-    const at = indexOfRun(words, officer.last);
-    if (officer.last.length === 0 || at === -1) return false;
+    const at = words.findIndex(
+      (_, index) => lastNameLength(words, index, officer.last) > 0,
+    );
+    if (at === -1) return false;
+    const length = lastNameLength(words, at, officer.last);
     if (officer.initialOnly)
       return words.some(
         (word, index) =>
-          (index < at || index >= at + officer.last.length) &&
+          (index < at || index >= at + length) &&
           word.startsWith(officer.first[0]!),
       );
     return officer.variants.first.some((form) =>
@@ -192,15 +229,16 @@ export function createOfficerMatcher(shortNames: ShortNames) {
     | undefined {
     let words = name.words;
     let suffix = name.suffix;
-    if (!endsWith(words, officer.last)) {
+    let lastLength = lastNameAtEnd(words, officer.last);
+    if (lastLength === 0) {
       // Only a suffix can follow the last name, and there is only one.
       if (suffix !== undefined) return undefined;
       suffix = suffixOf(words.at(-1));
       words = words.slice(0, -1);
-      if (suffix === undefined || !endsWith(words, officer.last))
-        return undefined;
+      lastLength = lastNameAtEnd(words, officer.last);
+      if (suffix === undefined || lastLength === 0) return undefined;
     }
-    let given = words.slice(0, words.length - officer.last.length);
+    let given = words.slice(0, words.length - lastLength);
     if (given.length > 1 && isSuffixBeforeLast(given.at(-1))) {
       suffix ??= given.at(-1);
       given = given.slice(0, -1);
@@ -379,10 +417,10 @@ function lastNameFirst(
   const [before, after, ...more] = sections;
   if (before === undefined || after === undefined) return undefined;
   const front = withoutBeside(before);
-  if (!last.every((word, index) => front[index]?.word === word))
-    return undefined;
-  const own = front.slice(0, last.length);
-  const ownSuffix = front.slice(last.length);
+  const length = lastNameLength(wordsOf(front), 0, last);
+  if (length === 0) return undefined;
+  const own = front.slice(0, length);
+  const ownSuffix = front.slice(length);
   if (
     ownSuffix.length > 1 ||
     (ownSuffix.length === 1 && suffixOf(ownSuffix[0]!.word) === undefined)

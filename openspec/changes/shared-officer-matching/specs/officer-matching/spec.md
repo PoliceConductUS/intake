@@ -157,7 +157,7 @@ John Doe, Jane Doe, John Roe and Jane Roe, also with a number, and Doe, Does, Ro
 
 ### Requirement: Last names
 
-Intake SHALL read a text as last name first only when a comma comes directly after the last name, or after a suffix that follows the last name. A last name of two parts SHALL match with a space or a hyphen. A suffix stored in the last name SHALL be read as the suffix.
+Intake SHALL read a text as last name first only when a comma comes directly after the last name, or after a suffix that follows the last name. Spaces and hyphens in a last name SHALL NOT count. A letter alone in the text, other than O, SHALL NOT be joined to the word after it, unless the stored last name has the same letter alone. A suffix stored in the last name SHALL be read as the suffix.
 
 #### Scenario: Last name first
 
@@ -168,6 +168,21 @@ Intake SHALL read a text as last name first only when a comma comes directly aft
 
 - **WHEN** the text is `Maria Garcia-Lopez` and the officer's stored last name is `Garcia Lopez`
 - **THEN** Maria Garcia Lopez matches
+
+#### Scenario: Space in the stored last name
+
+- **WHEN** the text is `John McCann` and the officer's stored last name is `Mc Cann`
+- **THEN** John Mc Cann matches
+
+#### Scenario: Space in the text
+
+- **WHEN** the text is `Tim O Rourke` and the officer's stored last name is `O'Rourke`
+- **THEN** Tim O'Rourke matches
+
+#### Scenario: Middle initial before the last name
+
+- **WHEN** the text is `John P Rice` and the agency has John Price
+- **THEN** John Price does not match
 
 #### Scenario: Suffix in the last name
 
