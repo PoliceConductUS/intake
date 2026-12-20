@@ -118,7 +118,7 @@ nested source-specific schema for a kind that intake already defines.
 
 The redesign's Clearinghouse and CourtListener transforms retain a case only
 when at least one named officer resolves through
-`data.resolvePersonnel({ agencyId, personnelName })`. They emit `CivilCases`,
+`data.resolvePersonnel([{ agencyId, text, recordDate }])`. They emit `CivilCases`,
 `CivilCasePersonnel`, and `CivilCaseLinks` using the shared schemas. Cases with
 no resolved officer are skipped by those transforms; their acquired source
 records remain available for inspection.

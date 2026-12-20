@@ -3,10 +3,15 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type {
   EmittedRecords,
+  PersonnelQuery,
   TransformDeps,
   SourceTransform,
 } from "../../../../src/cli/transform/source-transform.js";
-import { isPersonName } from "../../../lib/civil-defendants.js";
+import {
+  linkedPersonnel,
+  NO_OFFICER_LINKED,
+  whyNoLink,
+} from "../../../lib/officer-results.js";
 import type { AcquiredVideo } from "./video-cache.js";
 
 type VideoEnvelope = {
@@ -14,11 +19,9 @@ type VideoEnvelope = {
   videos?: AcquiredVideo[];
 };
 
-const NO_KNOWN_OFFICER = "names no officer the database knows";
-
 // A named officer the publisher asserts, and the passage asserting it. Names are
-// only ever CANDIDATES — the intake-owned resolver gates them against the agency
-// roster (confidence floor + ambiguity band); we never guess (#52).
+// only ever CANDIDATES — the intake-owned resolver matches them with the agency's
+// officers, and links nobody when several fit; we never guess (#52).
 // The role prefix is case-insensitive (`(?i:…)`) so "Officer"/"OFFICER"/"officer"
 // all match; the name stays Title-case so only capitalized name words are
 // captured (it stops at the next lowercase word, e.g. "responds").
@@ -38,7 +41,7 @@ function officerMentions(
   for (const field of [video.title, video.description]) {
     for (const match of field.matchAll(OFFICER_MENTION)) {
       const name = match[1].trim();
-      if (!isPersonName(name) || found.has(name)) continue;
+      if (found.has(name)) continue;
       found.set(name, match[0].trim());
     }
   }
@@ -71,7 +74,15 @@ export const transform: SourceTransform = async ({
   const fileOfVideo = new Map<string, string>();
   let read = 0;
   let emitted = 0;
-  let noKnownOfficer = 0;
+  let noOfficerLinked = 0;
+  const queries: PersonnelQuery[] = [];
+  const found: {
+    file: string;
+    videoId: string;
+    url: string;
+    spec: Record<string, unknown>;
+    mentions: { passage: string; query: number }[];
+  }[] = [];
 
   for (const file of files) {
     const envelope = JSON.parse(await readFile(file, "utf8")) as VideoEnvelope;
@@ -106,24 +117,12 @@ export const transform: SourceTransform = async ({
         );
       }
 
-      // Resolve every officer the video names AT THIS AGENCY (the agency is fixed
-      // by acquire). A name resolving to no existing officer, or ambiguously,
-      // yields no link — never a guess, never a new record.
-      const resolved = new Map<string, string>();
-      for (const mention of officerMentions(video)) {
-        const match = await data.resolvePersonnel({
-          agencyId,
-          personnelName: mention.name,
-        });
-        if (match !== null && !resolved.has(match.agencyPersonnelId)) {
-          resolved.set(match.agencyPersonnelId, mention.passage);
-        }
-      }
-      if (resolved.size === 0) {
-        noKnownOfficer += 1;
-        continue;
-      }
-
+      // Every officer the video names is looked for AT THIS AGENCY (the agency
+      // is fixed by acquire).
+      const mentions = officerMentions(video).map(({ name, passage }) => {
+        queries.push({ agencyId, text: name, recordDate: publishedAt });
+        return { passage, query: queries.length - 1 };
+      });
       const spec = {
         url,
         normalized_url: normalizedUrl(url),
@@ -133,26 +132,43 @@ export const transform: SourceTransform = async ({
         // The publisher's framing, kept as an attributed claim (#52).
         notes: text(video.description) || null,
       };
-      const earlier = coverageLinks[videoId];
-      if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec)) {
-        throw new Error(
-          `com/youtube/policeactivity: video ${videoId} in ${file} differs from the same video in ${fileOfVideo.get(videoId)}.`,
-        );
-      }
-      coverageLinks[videoId] = { spec };
-      fileOfVideo.set(videoId, file);
-      for (const [agencyPersonnelId, passage] of resolved) {
-        coverageLinkAgencyPersonnel[`${videoId}|${agencyPersonnelId}`] = {
-          spec: {
-            coverage_link_id: videoId,
-            agency_personnel_id: agencyPersonnelId,
-            confidence: "named-in-video",
-            notes: passage,
-          },
-        };
-      }
-      emitted += 1;
+      found.push({ file, videoId, url, spec, mentions });
     }
+  }
+
+  const matched = await data.resolvePersonnel(queries);
+  for (const { file, videoId, url, spec, mentions } of found) {
+    const resolved = new Map<string, string>();
+    for (const { passage, query } of mentions)
+      for (const agencyPersonnelId of linkedPersonnel(matched[query]!))
+        if (!resolved.has(agencyPersonnelId))
+          resolved.set(agencyPersonnelId, passage);
+    if (resolved.size === 0) {
+      noOfficerLinked += 1;
+      log.info(
+        `com/youtube/policeactivity: video ${videoId} (${url}) left out: ${NO_OFFICER_LINKED}: ${whyNoLink(mentions.flatMap(({ query }) => matched[query]!))}.`,
+      );
+      continue;
+    }
+    const earlier = coverageLinks[videoId];
+    if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec)) {
+      throw new Error(
+        `com/youtube/policeactivity: video ${videoId} in ${file} differs from the same video in ${fileOfVideo.get(videoId)}.`,
+      );
+    }
+    coverageLinks[videoId] = { spec };
+    fileOfVideo.set(videoId, file);
+    for (const [agencyPersonnelId, passage] of resolved) {
+      coverageLinkAgencyPersonnel[`${videoId}|${agencyPersonnelId}`] = {
+        spec: {
+          coverage_link_id: videoId,
+          agency_personnel_id: agencyPersonnelId,
+          confidence: "named-in-video",
+          notes: passage,
+        },
+      };
+    }
+    emitted += 1;
   }
 
   log.info(
@@ -174,7 +190,7 @@ export const transform: SourceTransform = async ({
         read,
         emitted,
         reported: 0,
-        notSelected: { [NO_KNOWN_OFFICER]: noKnownOfficer },
+        notSelected: { [NO_OFFICER_LINKED]: noOfficerLinked },
       },
     ],
   };

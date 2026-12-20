@@ -134,10 +134,6 @@ slug allocator, and text helpers.
   `case-normalization.ts:nameSuffix`, `case-normalization.ts:lowerCaseEmail`,
   `case-normalization.ts:expandAgencyAbbreviations`,
   `case-normalization.ts:normalizedAgencyName` - text helpers.
-- `name-similarity.ts:normalizeName`, `name-similarity.ts:nameSimilarity`,
-  `name-similarity.ts:officerNameConfidence` - name matching helpers.
-  `officerNameConfidence` returns a `name-similarity.ts:NameMatch`:
-  `{ confidence, uncertainty }`.
 - [facades](./facades/README.md) - `EntityFacade` and the per-kind resolver
   registry.
 - [io](./io/README.md) - canonical IO for the mutation envelope kinds.

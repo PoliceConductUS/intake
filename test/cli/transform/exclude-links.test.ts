@@ -102,6 +102,7 @@ it.each([
       digest: async () => "digest",
       makeWorkspace: async () => ({
         outputDirectory: state,
+        commandId: "command",
         logger: { info: (line: string) => logs.push(line), error: () => {} },
         close: () => {},
       }),

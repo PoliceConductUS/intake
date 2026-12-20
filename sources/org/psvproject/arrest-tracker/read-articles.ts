@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { InferenceClient } from "../../../../src/shared/services/inference-client.js";
+import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
 import type { Article } from "./acquire.js";
 import type { SourceRow } from "./spreadsheet.js";
 
@@ -293,7 +294,26 @@ export type AccusedOfficer = {
   /** Null for a federal agency. */
   state: string | null;
   passages: string[];
+  /** When the conduct happened, else when the article was published. */
+  recordDate: string | null;
+  /** Dates of the conduct that are not real dates. */
+  skippedDates: string[];
 };
+
+// The latest date of the conduct, a year or month counted as its last day.
+function conductDate(
+  person: Person,
+): Pick<AccusedOfficer, "recordDate" | "skippedDates"> {
+  const skippedDates: string[] = [];
+  let recordDate: string | null = null;
+  for (const { conductDate } of person.accusations) {
+    const { date, skipped } = readRecordDate(conductDate);
+    if (skipped) skippedDates.push(conductDate!);
+    if (date !== null && (recordDate === null || date > recordDate))
+      recordDate = date;
+  }
+  return { recordDate, skippedDates };
+}
 
 /**
  * Each accused person with the agencies that employed them when the conduct
@@ -311,11 +331,14 @@ export function accusedOfficers(facts: ArticleFacts): AccusedOfficer[] {
       const possible = person.employment.filter(
         (job) => job.duringConduct === "unknown",
       );
+      const conduct = conductDate(person);
       return (during.length > 0 ? during : possible.slice(0, 1)).map((job) => ({
         name: person.name,
         agency: job.agency,
         state: job.state,
         passages: [...new Set([...person.passages, ...job.passages])],
+        recordDate: conduct.recordDate ?? facts.publishedOn,
+        skippedDates: conduct.skippedDates,
       }));
     });
 }

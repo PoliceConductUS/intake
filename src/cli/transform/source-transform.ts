@@ -40,7 +40,32 @@ export type SourceManifest = {
   artifacts: Array<{ kind: ImportArtifactKind; records: EmittedRecords }>;
   accounting: InputAccounting[];
 };
-export type ResolvedPersonnel = { agencyPersonnelId: string };
+/** A text that can name officers of one agency. */
+export type PersonnelQuery = {
+  agencyId: string;
+  /** Never blank. */
+  text: string;
+  /**
+   * The record's date as the source has it: a date, a year and month, or a
+   * year. Only an officer whose job had started by then can match.
+   */
+  recordDate: string | null;
+};
+/**
+ * What became of one person a text names: the officer's job, or why nobody is
+ * linked. `name` is the person's name when it is known.
+ */
+export type PersonnelResult =
+  | { agencyPersonnelId: string }
+  | {
+      reason:
+        | "no-officer"
+        | "several-officers"
+        | "not-a-person"
+        | "name-unknown"
+        | "ai-not-reached";
+      name?: string;
+    };
 // An existing agency's own address, carried so a report with a too-vague incident
 // location can anchor to its resolved officer's agency (ADR 0030). Geocoding this
 // address hits the same cached point the agency already resolved to; the importer
@@ -61,16 +86,17 @@ export type ResolvedAgency = {
 };
 
 // An intake-owned resolver injected into a source's transform phase (ADR 0023). The
-// source calls it with source ids only; match, gate, and mint happen inside, and
-// it returns a namespace-local personnel source id or null — a canonical id never
-// crosses the boundary.
+// source calls it with its own IDs and text; matching and minting happen inside,
+// and it returns the source's own IDs: a canonical id never crosses the boundary.
 export type TransformDataContext = {
-  resolvePersonnel(input: {
-    agencyId: string;
-    personnelName: string;
-    /** YYYY-MM-DD: a job at the agency that started after this date cannot match. */
-    startedBy?: string;
-  }): Promise<ResolvedPersonnel | null>;
+  /**
+   * The results for each query, in order: one for each person its text names,
+   * and at least one. A source gives all its texts in one call, because AI is
+   * asked about many at a time.
+   */
+  resolvePersonnel(
+    queries: readonly PersonnelQuery[],
+  ): Promise<PersonnelResult[][]>;
   // Resolve an agency name to an EXISTING agency's source id, or null (no unique
   // match). Optional: only sources that name agencies as free text need it.
   resolveAgency?(input: {
@@ -95,8 +121,8 @@ export type SourceTransform = (deps: TransformDeps) => Promise<SourceManifest>;
 
 // The optional acquire phase: a source downloads/scrapes its raw inputs into
 // `sourceDir` (preserving the original format — html/csv/json, no transforms),
-// so the deterministic `transform` (produce) phase can then read them. Network and
-// non-determinism live here, never in `transform`.
+// so the `transform` (produce) phase can then read them. A source uses the network
+// only here; in `transform` only intake does, to ask AI which persons a text names.
 // The acquire context returns only the smallest set of fields a source needs
 // today, and never a canonical id or foreign key (ADR 0023/0015): a source id
 // stands in for the agency's identity, name and location context drive the

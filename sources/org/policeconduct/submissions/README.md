@@ -19,7 +19,7 @@ downloads the bucket. It runs no AI analysis.
 submission, every `verify` record and every `status` record. The verdict it
 applies is the `status` recorded in `submissions/status/`. It emits a `Review`
 only for a verified, approved submission with at least one officer that
-resolves and a usable location. An officer that does not resolve is left off
+resolves and a usable location. A person who does not resolve is left off
 and reported as a finding on the `Review`. A submission that is verified and
 not emitted is written to `review-report.json` in state with a reason code,
 unless it is rejected. Every submission, verify record and status record is
@@ -172,14 +172,20 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   the outcome of that submission, so `emitted` for those two inputs is the
   number of records whose submission was emitted. `reported` is always 0: the
   source leaves no row out with a finding.
-- `transform.ts:resolveOfficers` leaves off an officer with a blank name or
-  department (`officer-name-or-agency-blank`), an officer whose agency does not
-  resolve (`officer-agency-not-found`), and an officer who does not resolve at
-  that agency (`officer-not-on-agency-roster`). When the `Review` is emitted,
-  each is a `warning` finding on it with the field `officers[<position>]`, the
-  value null, and evidence `{ file, officer }` giving the submission file and
-  the officer's position counted from 1. The finding does not hold the name or
-  agency the submitter typed.
+- `transform.ts:resolveOfficers` links each person an officer entry names and
+  gives one `warning` finding for each entry and reason why a person in it is
+  not linked: `officer-name-or-agency-blank`, `officer-agency-not-found`,
+  `officer-not-on-agency-roster`, `several-officers-fit-name`,
+  `officer-name-not-a-person` or `officer-name-unclear`. The message says
+  whether the entry is not linked or only partly linked. AI not reached gives no
+  finding, because the next run asks again. The findings go on the emitted
+  `Review`, with the field `officers[<position>]`, the value null, and evidence
+  `{ file, officer }` giving the submission file and the officer's position
+  counted from 1. A finding does not hold the name or agency the submitter
+  typed; the log can hold the name.
+- The log names each approved submission held because no officer is linked, with
+  the reasons, and each held for its location, with the `agencyPersonnelId` of
+  each officer it names.
 - `transform.ts:transform` uses `transform.ts:locationHints` when
   `transform.ts:isGeocodable` accepts them (city, state, and zip code all
   present), otherwise the location of the first resolved officer whose agency
@@ -209,8 +215,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
 - `submissions.ts:readSubmissions` - files: reads the `reportNew`, `verify`
   and `status` JSON files under the submissions folder, and lists the other
   form folders without opening their files.
-- `transform.ts:resolveOfficers` - calls `data.resolveAgency` and
-  `data.resolvePersonnel` on the data context it is given.
+- `transform.ts:transform` - calls `data.resolveAgency` for each officer entry
+  of the approved submissions and `data.resolvePersonnel` once for all of them,
+  with the incident date.
 - `transform.ts:writeReviewReport` - files: writes `<state>/review-report.json`.
   Its one top-level key is `heldOrRejected`, a list of entries that hold
   `submissionId`, `title`, and `reason`. Only held submissions are in the

@@ -4,6 +4,11 @@ import path from "node:path";
 import { afterEach, describe, it, expect } from "vitest";
 import { transform } from "../../../../../sources/net/clearinghouse/api/transform.js";
 import { readXlsx } from "../../../../../src/cli/transform/read-xlsx.js";
+import type {
+  PersonnelQuery,
+  PersonnelResult,
+} from "../../../../../src/cli/transform/source-transform.js";
+import { personnelResolver } from "../../../personnel-resolver.js";
 
 const tempDirs: string[] = [];
 afterEach(async () => {
@@ -69,21 +74,18 @@ const envelope = {
   ],
 };
 
-function fakeData(resolved: Record<string, string> = { "John Smith": "ao-1" }) {
-  const calls: Array<{ agencyId: string; personnelName: string }> = [];
+function fakeData(
+  resolved: Record<string, string | PersonnelResult[]> = {
+    "John Smith": "ao-1",
+  },
+) {
+  const calls: PersonnelQuery[] = [];
   return {
     calls,
-    resolvePersonnel: async ({
-      agencyId,
-      personnelName,
-    }: {
-      agencyId: string;
-      personnelName: string;
-    }) => {
-      calls.push({ agencyId, personnelName });
-      const id = resolved[personnelName];
-      return id === undefined ? null : { agencyPersonnelId: id };
-    },
+    resolvePersonnel: personnelResolver((query) => {
+      calls.push(query);
+      return resolved[query.text];
+    }),
   };
 }
 
@@ -177,8 +179,9 @@ describe("net/clearinghouse/api run", () => {
     // The guard runs before resolution: case 500 (Dallas) is never resolved, so
     // "John Smith" is only asked for cases 100 and 600 (both name Austin).
     expect(data.calls).toEqual([
-      { agencyId: "a1", personnelName: "John Smith" },
-      { agencyId: "a1", personnelName: "Mary Jones" },
+      { agencyId: "a1", text: "City of Austin", recordDate: "2023-05-01" },
+      { agencyId: "a1", text: "John Smith", recordDate: "2023-05-01" },
+      { agencyId: "a1", text: "Mary Jones", recordDate: "2023-07-01" },
     ]);
   });
 
@@ -199,7 +202,7 @@ describe("net/clearinghouse/api run", () => {
     expect(manifest.accounting[0]).toMatchObject({ read: 1, emitted: 1 });
     expect(Object.keys(manifest.accounting[0].notSelected)).toEqual([
       "no defendant names the agency",
-      "names no officer the database knows",
+      "no officer linked",
       "agency name has no distinctive word",
     ]);
   });
@@ -214,7 +217,7 @@ describe("net/clearinghouse/api run", () => {
         reported: 0,
         notSelected: {
           "no defendant names the agency": 1,
-          "names no officer the database knows": 2,
+          "no officer linked": 2,
           "agency name has no distinctive word": 0,
         },
       },
@@ -250,7 +253,7 @@ describe("net/clearinghouse/api run", () => {
   });
 
   it("emits no case and reports a finding on the state's licensing authority for a case that names a known officer and has no title or no filing date", async () => {
-    const { manifest, byKind } = await runFiles({
+    const { manifest, byKind, logs } = await runFiles({
       "a1.cases.json": {
         agency: austin,
         cases: [
@@ -263,6 +266,9 @@ describe("net/clearinghouse/api run", () => {
     expect(byKind.CivilCases).toEqual({});
     expect(byKind.CivilCasePersonnel).toEqual({});
     expect(byKind.CivilCaseLinks).toEqual({});
+    expect(logs).toContain(
+      "net/clearinghouse/api: case 700 (https://clearinghouse.net/case/700) left out: names an officer (ao-1) but has no title; reported on the licensing authority of TX.",
+    );
     expect(byKind.LicensingAuthorities.tx.metadata?.defects).toEqual([
       {
         code: "civil-case-not-buildable",
@@ -310,11 +316,51 @@ describe("net/clearinghouse/api run", () => {
         reported: 3,
         notSelected: {
           "no defendant names the agency": 0,
-          "names no officer the database knows": 0,
+          "no officer linked": 0,
           "agency name has no distinctive word": 0,
         },
       },
     ]);
+  });
+
+  it("passes the filing year itself when the filing date cannot be read, and null when there is neither", async () => {
+    const data = fakeData();
+    const { byKind } = await runFiles(
+      {
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(1, { name: "A", filing_year: 2019 }),
+            austinCase(2, {
+              name: "B",
+              filing_date: "2023-13-01",
+              filing_year: 2023,
+            }),
+            austinCase(3, { name: "C" }),
+          ],
+        },
+      },
+      data,
+    );
+    expect(
+      data.calls
+        .filter(({ text }) => text === "John Smith")
+        .map(({ recordDate }) => recordDate),
+    ).toEqual(["2019", "2023", null]);
+    expect(byKind.CivilCases["txwd:1:23-cv-1"].spec).toMatchObject({
+      filed_date: "2019-01-01",
+    });
+  });
+
+  it("logs why a case that names the agency has no link", async () => {
+    const { logs } = await runFiles({ "a1.cases.json": envelope });
+    expect(logs).toContain(
+      "net/clearinghouse/api: case 300 left out: no officer linked: no name found.",
+    );
+    expect(logs).toContain(
+      "net/clearinghouse/api: case 600 left out: no officer linked: no-officer 1.",
+    );
+    expect(logs.join("\n")).not.toContain("case 500");
   });
 
   it("reports a case left out of two agencies' files once on the authority and counts it at each file", async () => {
@@ -334,7 +380,7 @@ describe("net/clearinghouse/api run", () => {
     expect(manifest.accounting[0]).toMatchObject({ read: 2, reported: 2 });
   });
 
-  it("counts, and does not report, a case with no title that names no officer the database knows", async () => {
+  it("counts, and does not report, a case with no title and no linked officer", async () => {
     const { manifest, byKind } = await runFiles(
       {
         "a1.cases.json": {
@@ -348,7 +394,7 @@ describe("net/clearinghouse/api run", () => {
     expect(manifest.accounting[0]).toMatchObject({
       read: 1,
       reported: 0,
-      notSelected: { "names no officer the database knows": 1 },
+      notSelected: { "no officer linked": 1 },
     });
   });
 

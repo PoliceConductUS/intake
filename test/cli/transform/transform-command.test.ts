@@ -65,6 +65,7 @@ function makeOkDeps(
     writeEnvelope: vi.fn(async () => ({ path: "/ws/artifacts.yaml" })),
     makeWorkspace: vi.fn(async () => ({
       outputDirectory: "/ws",
+      commandId: "command",
       logger,
       close: () => {},
     })),

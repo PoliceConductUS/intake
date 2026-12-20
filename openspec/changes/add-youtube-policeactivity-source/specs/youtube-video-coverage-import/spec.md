@@ -26,7 +26,7 @@ its `videoId`, `title`, `description`, `publishedAt`, `channelId`, canonical
 
 ### Requirement: Captions are never fetched or read
 
-Acquire MUST require `YOUTUBE_API_KEY`, all network access lives in acquire,
+Acquire MUST require `YOUTUBE_API_KEY`, all access to YouTube lives in acquire,
 and acquire MUST request only the keyed Data API on `www.googleapis.com`. It MUST
 NOT fetch caption/transcript text: the timedtext track is served from a
 `www.youtube.com` path that host's robots.txt disallows (`Disallow: /api/`), and

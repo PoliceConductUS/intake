@@ -4,23 +4,27 @@ import {
 } from "../import/artifacts/case-normalization.js";
 import { rowsFromResult, type DatabaseClient } from "../database/index.js";
 import type { SourceNameToCanonicalIdLedger } from "../state/source-name-to-canonical-id/index.js";
-import type {
-  TransformDataContext,
-  ResolvedAgencyLocation,
-} from "./source-transform.js";
 import {
-  normalizeName,
-  officerNameConfidence,
-} from "../import/artifacts/name-similarity.js";
-
-// Acceptance bars for a civil-case → agency_personnel match (ADR 0023). The
-// agency is known exactly (scoped by its source id), so the personnel name is the
-// only scored dimension and it is gated on the name confidence.
-const NAME_FLOOR = 0.85;
-// Two personnel in the agency whose confidences sit within this band — and whom
-// the fuller-name variant (lower uncertainty) cannot separate — are an
-// unresolvable tie: attach to neither rather than guess wrong.
-const AMBIGUITY_BAND = 0.03;
+  createOfficerMatcher,
+  type Officer,
+  type PersonMatch,
+} from "../../shared/names/officer-match.js";
+import {
+  jobOnDate,
+  readRecordDate,
+  type Job,
+} from "../../shared/names/job-on-date.js";
+import type {
+  PersonNameReader,
+  PersonNames,
+} from "../../shared/names/person-name-reader.js";
+import { loadShortNames } from "../../shared/names/short-names.js";
+import type {
+  PersonnelQuery,
+  PersonnelResult,
+  ResolvedAgencyLocation,
+  TransformDataContext,
+} from "./source-transform.js";
 
 // Stored names write "Sanger ISD Police Department" and "Harris County
 // Constable Precinct 7"; sources also write "Independent School District",
@@ -57,115 +61,191 @@ function agencyLocation(
   return { address, city, state, zipCode };
 }
 
-/**
- * The intake-owned resolver injected into a source's transform phase (ADR 0023). It
- * resolves a personnel name to a namespace-local source id — matching, gating, and
- * minting happen here, where the canonical id is known; only the source id
- * crosses back to the source.
- */
+type RosterOfficer = Officer & { jobs: Job[] };
+type Match = PersonMatch<RosterOfficer>;
 
+/** One officer for each person at the agency, with all their jobs there. */
+function groupByPerson(rows: Record<string, unknown>[]): RosterOfficer[] {
+  const people = new Map<string, RosterOfficer>();
+  const text = (value: unknown) => (value == null ? null : String(value));
+  for (const row of rows) {
+    const id = String(row.personnel_id);
+    let officer = people.get(id);
+    if (officer === undefined) {
+      officer = {
+        name: {
+          first: text(row.first_name) ?? "",
+          middle: text(row.middle_name),
+          last: text(row.last_name) ?? "",
+          suffix: text(row.suffix),
+        },
+        jobs: [],
+      };
+      people.set(id, officer);
+    }
+    officer.jobs.push({
+      id: String(row.agency_personnel_id),
+      title: text(row.title),
+      startDate: text(row.start_date),
+    });
+  }
+  return [...people.values()];
+}
+
+/**
+ * The resolver given to a source's transform phase (ADR 0023). It finds the
+ * officers and agencies a source names as text, and gives back only the
+ * source's own IDs: a canonical ID never crosses to the source. `readNames` is
+ * asked about a text that is not a plain name.
+ */
 export function createTransformDataContext(
   client: DatabaseClient,
   ledger: SourceNameToCanonicalIdLedger,
   namespace: string,
+  readNames: PersonNameReader,
+  logger: { info(message: string): void },
 ): TransformDataContext {
-  const rosterCache = new Map<string, Promise<Record<string, unknown>[]>>();
-  const roster = (
-    canonicalAgencyId: string,
-  ): Promise<Record<string, unknown>[]> => {
-    const cached = rosterCache.get(canonicalAgencyId);
-    if (cached !== undefined) return cached;
-    const loaded = client
-      .query(
-        `select row_to_json(o.*) as personnel, row_to_json(ao.*) as agency_personnel
-         from agency_personnel ao
-         join personnel o on o.id = ao.personnel_id
-         where ao.agency_id = $1`,
-        [canonicalAgencyId],
-      )
-      .then(rowsFromResult);
-    rosterCache.set(canonicalAgencyId, loaded);
-    return loaded;
-  };
+  const matcher = createOfficerMatcher(loadShortNames());
 
-  return {
-    async resolvePersonnel({ agencyId, personnelName, startedBy }) {
-      // agencyId is the agency's namespace-local source id; resolve it to the
-      // canonical agency the ordinary way. A source id with no agency is a broken
-      // reference — fail loud (ADR 0023).
-      const canonicalAgencyId = await ledger.read(
-        namespace,
-        "Agency",
-        agencyId,
+  async function roster(agencyId: string): Promise<RosterOfficer[]> {
+    // A source ID with no agency is a broken reference (ADR 0023).
+    const canonicalAgencyId = await ledger.read(namespace, "Agency", agencyId);
+    if (canonicalAgencyId === undefined) {
+      throw new Error(
+        `Agency source id ${agencyId} resolves to no canonical agency in ${namespace} (ADR 0023).`,
       );
-      if (canonicalAgencyId === undefined) {
-        throw new Error(
-          `Agency source id ${agencyId} resolves to no canonical agency in ${namespace} (ADR 0023).`,
-        );
-      }
-      const name = personnelName.trim();
-      const tokens = normalizeName(name)
-        .split(" ")
-        .filter((token) => token.length >= 2);
-      if (tokens.length === 0) return null;
+    }
+    return groupByPerson(
+      rowsFromResult(
+        await client.query(
+          `select ao.id as agency_personnel_id, ao.title,
+                  ao.start_date::text as start_date, o.id as personnel_id,
+                  o.first_name, o.middle_name, o.last_name, o.suffix
+             from agency_personnel ao
+             join personnel o on o.id = ao.personnel_id
+            where ao.agency_id = $1
+            order by ao.id`,
+          [canonicalAgencyId],
+        ),
+      ),
+    );
+  }
 
-      // Pre-filter the roster to personnel sharing a name token whose job had
-      // started by the given date, then score.
-      const candidates = (await roster(canonicalAgencyId)).filter((row) => {
-        const job = (row.agency_personnel ?? {}) as Record<string, unknown>;
-        if (
-          startedBy !== undefined &&
-          typeof job.start_date === "string" &&
-          job.start_date > startedBy
-        )
-          return false;
-        const personnel = (row.personnel ?? {}) as Record<string, unknown>;
-        const haystack = `${normalizeName(String(personnel.first_name ?? ""))} ${normalizeName(String(personnel.last_name ?? ""))}`;
-        return tokens.some((token) => haystack.includes(token));
-      });
-      const scored = candidates
-        .map((row) => {
-          const personnel = (row.personnel ?? {}) as Record<string, unknown>;
-          const { confidence, uncertainty } = officerNameConfidence(
-            name,
-            personnel,
-          );
-          return {
-            confidence,
-            uncertainty,
-            agencyPersonnel: (row.agency_personnel ?? {}) as Record<
-              string,
-              unknown
-            >,
-          };
-        })
-        // Rank by confidence, then lowest uncertainty (fullest matching form).
-        .sort(
-          (left, right) =>
-            right.confidence - left.confidence ||
-            left.uncertainty - right.uncertainty,
-        );
+  // Officers of the agency whose job had started by the date.
+  const rosters = new Map<string, Promise<RosterOfficer[]>>();
+  const startedOfficers = new Map<string, RosterOfficer[]>();
+  async function officersOn(
+    agencyId: string,
+    date: string | null,
+  ): Promise<RosterOfficer[]> {
+    const key = `${agencyId}\n${date ?? ""}`;
+    const known = startedOfficers.get(key);
+    if (known !== undefined) return known;
+    let all = rosters.get(agencyId);
+    if (all === undefined) {
+      all = roster(agencyId);
+      rosters.set(agencyId, all);
+    }
+    const started = (await all).filter(
+      ({ jobs }) => jobOnDate(jobs, date) !== undefined,
+    );
+    startedOfficers.set(key, started);
+    return started;
+  }
 
-      const best = scored[0];
-      const second = scored[1];
-      const ambiguous =
-        best !== undefined &&
-        second !== undefined &&
-        second.confidence >= NAME_FLOOR &&
-        best.confidence - second.confidence < AMBIGUITY_BAND &&
-        best.uncertainty >= second.uncertainty;
-      if (best === undefined || ambiguous || best.confidence < NAME_FLOOR) {
-        return null;
-      }
+  function matchAnswer(
+    answer: PersonNames,
+    candidates: readonly RosterOfficer[],
+  ): (Match | { reason: "name-unknown" | "ai-not-reached" })[] {
+    switch (answer.type) {
+      case "name":
+        return answer.names.map((name) => matcher.matchName(name, candidates));
+      case "not-name":
+        return [{ reason: "not-a-person" }];
+      case "unknown":
+        return [{ reason: "name-unknown" }];
+      case "ai-not-reached":
+        return [{ reason: "ai-not-reached" }];
+    }
+  }
 
-      // Mint (or reuse) the source id for the matched person-at-agency and hand
-      // back only that — the canonical never crosses the boundary.
-      const agencyPersonnelId = await ledger.sourceIdFor(
+  async function toResult(
+    match: ReturnType<typeof matchAnswer>[number],
+    date: string | null,
+  ): Promise<PersonnelResult> {
+    if (!("officer" in match)) return match;
+    return {
+      agencyPersonnelId: await ledger.sourceIdFor(
         namespace,
         "AgencyPersonnel",
-        String(best.agencyPersonnel.id),
+        jobOnDate(match.officer.jobs, date)!.id,
+      ),
+    };
+  }
+
+  return {
+    async resolvePersonnel(queries) {
+      const results: PersonnelResult[][] = new Array(queries.length);
+      const open: {
+        index: number;
+        text: string;
+        date: string | null;
+        candidates: RosterOfficer[];
+      }[] = [];
+      const dates = new Map<string, string | null>();
+      const dateOf = ({ recordDate }: PersonnelQuery): string | null => {
+        if (recordDate === null) return null;
+        const known = dates.get(recordDate);
+        if (known !== undefined) return known;
+        const { date, skipped } = readRecordDate(recordDate);
+        dates.set(recordDate, date);
+        if (skipped)
+          logger.info(
+            `${namespace}: the record date ${JSON.stringify(recordDate)} is not a date, so no officer is left out for starting later.`,
+          );
+        return date;
+      };
+      for (const [index, query] of queries.entries()) {
+        const date = dateOf(query);
+        const read = matcher.readText(
+          query.text,
+          await officersOn(query.agencyId, date),
+        );
+        if ("candidates" in read)
+          open.push({
+            index,
+            text: query.text,
+            date,
+            candidates: read.candidates,
+          });
+        else results[index] = [await toResult(read.result, date)];
+      }
+
+      const answers = await readNames(open.map(({ text }) => text));
+      const linked = new Set<string>();
+      const answered = new Map<string, PersonNames>();
+      const notReached = new Set<string>();
+      for (const [at, { index, text, date, candidates }] of open.entries()) {
+        const answer = answers[at]!;
+        const found: PersonnelResult[] = [];
+        for (const match of matchAnswer(answer, candidates))
+          found.push(await toResult(match, date));
+        results[index] = found;
+        if (found.some((result) => "agencyPersonnelId" in result))
+          linked.add(text);
+        else if (answer.type === "name" || answer.type === "not-name")
+          answered.set(text, answer);
+        else if (answer.type === "ai-not-reached") notReached.add(text);
+      }
+      for (const [text, answer] of answered)
+        if (!linked.has(text))
+          logger.info(
+            `${namespace}: AI read ${JSON.stringify(text)} as ${answer.type === "name" ? answer.names.map((name) => JSON.stringify(name)).join(", ") : "no person"}; no officer linked.`,
+          );
+      logger.info(
+        `${namespace}: ${notReached.size} text(s) not asked because AI was not reached.`,
       );
-      return { agencyPersonnelId };
+      return results;
     },
 
     async resolveAgency({ agencyName, state }) {

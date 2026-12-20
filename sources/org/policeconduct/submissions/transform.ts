@@ -3,12 +3,16 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type {
   EmittedRecords,
+  PersonnelQuery,
+  PersonnelResult,
   ResolvedAgencyLocation,
   TransformDataContext,
   SourceManifest,
   SourceTransform,
 } from "../../../../src/cli/transform/source-transform.js";
 import type { InputAccounting } from "../../../../src/cli/transform/accounting.js";
+import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
+import { linkedPersonnel, whyNoLink } from "../../../lib/officer-results.js";
 import type { Finding } from "../../../../src/shared/data-annotations.js";
 import {
   REPORT_FORM,
@@ -27,8 +31,8 @@ const SOURCE = "org/policeconduct/submissions";
 
 // A submission publishes only with a status verdict a human set to one of these;
 // a rejected one is permanently excluded; anything else is held for review.
-// Findings, log lines, errors and the review report's reason never hold
-// submitter text.
+// Findings, errors and the review report's reason never hold submitter text. The
+// log can have an officer's name from a report, which is public.
 const APPROVED = new Set(["approved", "published"]);
 const REJECTED = new Set(["rejected"]);
 
@@ -192,10 +196,16 @@ function isGeocodable(hints: ReturnType<typeof locationHints>): boolean {
   );
 }
 
+// An officer entry's query, or why it has none.
+type OfficerEntry =
+  | { query: number; agencyLocation: ResolvedAgencyLocation | undefined }
+  | { notAsked: "name or agency blank" | "agency not found" };
+
 type OfficerResolution = {
   ids: string[];
   agencyLocation: ResolvedAgencyLocation | undefined;
   defects: Finding[];
+  whyNoLink: string;
 };
 
 function finding(
@@ -213,64 +223,126 @@ function finding(
   };
 }
 
+async function readEntries(
+  report: ReportSubmission,
+  resolveAgency: NonNullable<TransformDataContext["resolveAgency"]>,
+  queries: PersonnelQuery[],
+): Promise<OfficerEntry[]> {
+  const entries: OfficerEntry[] = [];
+  for (const officer of report.officers) {
+    if (officer.name.trim() === "" || officer.department.trim() === "") {
+      entries.push({ notAsked: "name or agency blank" });
+      continue;
+    }
+    const agency = await resolveAgency({ agencyName: officer.department });
+    if (agency === null) {
+      entries.push({ notAsked: "agency not found" });
+      continue;
+    }
+    entries.push({ query: queries.length, agencyLocation: agency.location });
+    queries.push({
+      agencyId: agency.agencyId,
+      text: officer.name,
+      recordDate: report.incidentDate,
+    });
+  }
+  return entries;
+}
+
+// The code and the reason of the finding for a person who is not linked. AI not
+// reached gives none: the next run asks again (ADR 0039).
+function whyNotLinked(
+  reason: Extract<PersonnelResult, { reason: unknown }>["reason"],
+  report: ReportSubmission,
+): [code: string, reason: string] | undefined {
+  switch (reason) {
+    case "no-officer":
+      return [
+        "officer-not-on-agency-roster",
+        readRecordDate(report.incidentDate).date === null
+          ? "for a name in the entry, no officer was found on the roster of the agency given"
+          : "for a name in the entry, no officer was found who had started at the agency given by the date of the incident",
+      ];
+    case "several-officers":
+      return [
+        "several-officers-fit-name",
+        "a name in the entry fits more than one officer on the roster",
+      ];
+    case "not-a-person":
+      return [
+        "officer-name-not-a-person",
+        "the entry, or a part of it, does not name a particular person",
+      ];
+    case "name-unknown":
+      return [
+        "officer-name-unclear",
+        "an officer's name could not be read from the entry",
+      ];
+    case "ai-not-reached":
+      return undefined;
+  }
+}
+
 // The distinct officer@agency ids the named officers resolve to, the location
 // of the first resolved officer's agency that has one — the geocode fallback
 // for a too-vague incident location (ADR 0030) — and one finding for each
-// officer left off.
-async function resolveOfficers(
+// officer entry and reason why a person in it is not linked.
+function resolveOfficers(
   report: ReportSubmission,
-  data: TransformDataContext,
-  resolveAgency: NonNullable<TransformDataContext["resolveAgency"]>,
-): Promise<OfficerResolution> {
+  entries: readonly OfficerEntry[],
+  matched: readonly PersonnelResult[][],
+): OfficerResolution {
   const resolved = new Set<string>();
   const defects: Finding[] = [];
+  const all: PersonnelResult[] = [];
+  const notAsked: string[] = [];
   let agencyLocation: ResolvedAgencyLocation | undefined;
-  for (const [index, officer] of report.officers.entries()) {
-    const leftOff = (code: string, reason: string): void => {
+  for (const [index, entry] of entries.entries()) {
+    const reasons = new Map<string, string>();
+    let ids: string[] = [];
+    if ("notAsked" in entry) {
+      notAsked.push(entry.notAsked);
+      if (entry.notAsked === "agency not found")
+        reasons.set(
+          "officer-agency-not-found",
+          "the agency the entry gives is not one this site lists",
+        );
+      else
+        reasons.set(
+          "officer-name-or-agency-blank",
+          "the entry gives no name or no agency",
+        );
+    } else {
+      const results = matched[entry.query]!;
+      all.push(...results);
+      ids = linkedPersonnel(results);
+      for (const id of ids) resolved.add(id);
+      if (ids.length > 0) agencyLocation ??= entry.agencyLocation;
+      for (const result of results) {
+        if (!("reason" in result)) continue;
+        const why = whyNotLinked(result.reason, report);
+        if (why !== undefined) reasons.set(...why);
+      }
+    }
+    for (const [code, reason] of reasons)
       defects.push(
         finding(
           report,
           {
             code,
             field: `officers[${index}]`,
-            message: `An officer named in this report is not linked to it, because ${reason}.`,
+            message: `An officer entry in this report is ${ids.length === 0 ? "not linked to an officer" : "only partly linked"}, because ${reason}.`,
           },
           { officer: index + 1 },
         ),
       );
-    };
-    if (officer.name.trim() === "" || officer.department.trim() === "") {
-      leftOff(
-        "officer-name-or-agency-blank",
-        "the report gives no name or no agency for that officer",
-      );
-      continue;
-    }
-    const agency = await resolveAgency({ agencyName: officer.department });
-    if (agency === null) {
-      leftOff(
-        "officer-agency-not-found",
-        "the agency the report gives for that officer is not one this site lists",
-      );
-      continue;
-    }
-    const personnel = await data.resolvePersonnel({
-      agencyId: agency.agencyId,
-      personnelName: officer.name,
-    });
-    if (personnel === null) {
-      leftOff(
-        "officer-not-on-agency-roster",
-        "no officer with that name is on the roster of the agency the report gives",
-      );
-      continue;
-    }
-    resolved.add(personnel.agencyPersonnelId);
-    if (agencyLocation === undefined) {
-      agencyLocation = agency.location;
-    }
   }
-  return { ids: [...resolved], agencyLocation, defects };
+  return {
+    ids: [...resolved],
+    agencyLocation,
+    defects,
+    whyNoLink: whyNoLink(all, notAsked),
+  };
 }
 
 export const transform: SourceTransform = async ({
@@ -305,8 +377,15 @@ export const transform: SourceTransform = async ({
 
   const reviews: EmittedRecords = {};
   const reviewPersonnel: EmittedRecords = {};
-  const held: { submissionId: string; title: string; reason: string }[] = [];
+  const reasonHeld = new Map<ReportSubmission, string>();
 
+  const queries: PersonnelQuery[] = [];
+  const approved: {
+    report: ReportSubmission;
+    inputs: InputAccounting[];
+    hold: (reason: string) => void;
+    entries: OfficerEntry[];
+  }[] = [];
   for (const report of submissions.reports) {
     reportAccounting.read += 1;
     const verify = verifyBySubmission.get(report.submissionId);
@@ -318,11 +397,7 @@ export const transform: SourceTransform = async ({
       ...(status === undefined ? [] : [statusAccounting]),
     ];
     const hold = (reason: string): void => {
-      held.push({
-        submissionId: report.submissionId,
-        title: report.title,
-        reason,
-      });
+      reasonHeld.set(report, reason);
       notSelected(inputs, `held: ${reason}`);
     };
 
@@ -339,15 +414,29 @@ export const transform: SourceTransform = async ({
       continue;
     }
 
+    approved.push({
+      report,
+      inputs,
+      hold,
+      entries: await readEntries(report, resolveAgency, queries),
+    });
+  }
+
+  const matched = await data.resolvePersonnel(queries);
+  for (const { report, inputs, hold, entries } of approved) {
     const {
       ids: officerIds,
       agencyLocation,
       defects,
-    } = await resolveOfficers(report, data, resolveAgency);
+      whyNoLink,
+    } = resolveOfficers(report, entries, matched);
     // Everything resolves to an officer: an approved report with no matched officer
     // is held, not published.
     if (officerIds.length === 0) {
       hold("approved but no officer resolved");
+      logger?.info(
+        `${SOURCE}: report ${report.submissionId} held: no officer linked: ${whyNoLink}.`,
+      );
       continue;
     }
 
@@ -379,6 +468,9 @@ export const transform: SourceTransform = async ({
       );
     } else {
       hold("approved but location not geocodable");
+      logger?.info(
+        `${SOURCE}: report ${report.submissionId} held: names an officer (${officerIds.join(", ")}) but its location cannot be placed on a map.`,
+      );
       continue;
     }
 
@@ -412,6 +504,12 @@ export const transform: SourceTransform = async ({
     }
   }
 
+  const held = submissions.reports.flatMap((report) => {
+    const reason = reasonHeld.get(report);
+    return reason === undefined
+      ? []
+      : [{ submissionId: report.submissionId, title: report.title, reason }];
+  });
   await writeReviewReport(state, held);
   logger?.info(
     `${SOURCE}: ${Object.keys(reviews).length} published, ${held.length} held.`,

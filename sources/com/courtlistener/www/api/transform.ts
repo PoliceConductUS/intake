@@ -3,20 +3,25 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type {
   EmittedRecords,
+  PersonnelQuery,
   TransformDeps,
   SourceTransform,
 } from "../../../../../src/cli/transform/source-transform.js";
 import type { Finding } from "../../../../../src/shared/data-annotations.js";
-import { isPersonName, slugify } from "../../../../lib/civil-defendants.js";
+import { slugify } from "../../../../lib/civil-defendants.js";
 import {
   civilCaseNaturalId,
   normalizeDocketNumber,
 } from "../../../../lib/civil-case-id.js";
+import {
+  linkedPersonnel,
+  NO_OFFICER_LINKED,
+  whyNoLink,
+} from "../../../../lib/officer-results.js";
 import { stateAuthorityRecords } from "../../../../lib/state-authority-findings.js";
 
 const SOURCE = "com/courtlistener/www/api";
 const COURTLISTENER = "https://www.courtlistener.com";
-const NO_MATCHING_OFFICER = "no matching officer";
 const DATE = /^\d{4}-\d{2}-\d{2}/;
 
 type Docket = {
@@ -76,7 +81,18 @@ export const transform: SourceTransform = async ({
   let read = 0;
   let emitted = 0;
   let reported = 0;
-  let noMatchingOfficer = 0;
+  let noOfficerLinked = 0;
+  const queries: PersonnelQuery[] = [];
+  const found: {
+    file: string;
+    agencyName: string;
+    state: string;
+    docketId: string;
+    url: string;
+    docket: Docket;
+    firstQuery: number;
+    queryCount: number;
+  }[] = [];
 
   for (const file of files) {
     let envelope: AgencyDockets;
@@ -112,119 +128,142 @@ export const transform: SourceTransform = async ({
         ? address
         : `${COURTLISTENER}${address}`;
 
-      const filed = text(docket.date_filed);
-      const startedBy = DATE.test(filed) ? filed.slice(0, 10) : undefined;
-      const resolvedPersonnelIds = new Set<string>();
+      const firstQuery = queries.length;
       for (const party of docket.parties ?? []) {
-        const personnelName = text(party);
-        if (!isPersonName(personnelName)) continue;
-        const match = await data.resolvePersonnel({
-          agencyId,
-          personnelName,
-          startedBy,
-        });
-        if (match !== null) resolvedPersonnelIds.add(match.agencyPersonnelId);
-      }
-      if (resolvedPersonnelIds.size === 0) {
-        noMatchingOfficer += 1;
-        log.info(
-          `${SOURCE}: docket ${docketId} (${url}) left out: ${NO_MATCHING_OFFICER}.`,
-        );
-        continue;
-      }
-
-      const title = text(docket.case_name);
-      if (title === "" || !DATE.test(filed)) {
-        const missing = [
-          ...(title === "" ? ["a title"] : []),
-          ...(DATE.test(filed) ? [] : ["a filing date"]),
-        ].join(" and ");
-        const ofState = notBuildable.get(state) ?? new Map<string, Finding>();
-        notBuildable.set(state, ofState);
-        if (!ofState.has(docketId)) {
-          ofState.set(docketId, {
-            code: "docket-not-buildable",
-            type: "warning",
-            field: "civil_cases",
-            value: {
-              case_name: docket.case_name ?? null,
-              date_filed: docket.date_filed ?? null,
-            },
-            message: `A court case naming an officer of ${agencyName} is not shown on this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the case here: ${url}`,
-            evidence: [{ url }],
-            source_namespace: SOURCE,
-            source_record_id: docketId,
+        const name = text(party);
+        if (name !== "")
+          queries.push({
+            agencyId,
+            text: name,
+            recordDate: docket.date_filed ?? null,
           });
-        }
-        reported += 1;
-        log.info(
-          `${SOURCE}: docket ${docketId} (${url}) left out: names an officer but has no ${missing.replace(/\ba /g, "")}; reported on the licensing authority of ${state}.`,
-        );
-        continue;
       }
+      found.push({
+        file,
+        agencyName,
+        state,
+        docketId,
+        url,
+        docket,
+        firstQuery,
+        queryCount: queries.length - firstQuery,
+      });
+    }
+  }
 
-      // Canonical id is the natural docket key (ADR 0028), shared with the
-      // Clearinghouse. `docket.court` is already CourtListener's court_id (the
-      // acquire stores court_id), so it is the court token directly.
-      const courtToken = text(docket.court);
-      const docketNumber = normalizeDocketNumber(text(docket.docket_number));
-      if (courtToken === "" || docketNumber === "") {
-        throw new Error(
-          `${SOURCE}: ${file} docket ${docketId} names an officer but has no court or no docket number.`,
-        );
+  const matched = await data.resolvePersonnel(queries);
+  for (const {
+    file,
+    agencyName,
+    state,
+    docketId,
+    url,
+    docket,
+    firstQuery,
+    queryCount,
+  } of found) {
+    const filed = text(docket.date_filed);
+    const results = matched.slice(firstQuery, firstQuery + queryCount).flat();
+    const resolvedPersonnelIds = linkedPersonnel(results);
+    if (resolvedPersonnelIds.length === 0) {
+      noOfficerLinked += 1;
+      log.info(
+        `${SOURCE}: docket ${docketId} (${url}) left out: ${NO_OFFICER_LINKED}: ${whyNoLink(results)}.`,
+      );
+      continue;
+    }
+
+    const title = text(docket.case_name);
+    if (title === "" || !DATE.test(filed)) {
+      const missing = [
+        ...(title === "" ? ["a title"] : []),
+        ...(DATE.test(filed) ? [] : ["a filing date"]),
+      ].join(" and ");
+      const ofState = notBuildable.get(state) ?? new Map<string, Finding>();
+      notBuildable.set(state, ofState);
+      if (!ofState.has(docketId)) {
+        ofState.set(docketId, {
+          code: "docket-not-buildable",
+          type: "warning",
+          field: "civil_cases",
+          value: {
+            case_name: docket.case_name ?? null,
+            date_filed: docket.date_filed ?? null,
+          },
+          message: `A court case naming an officer of ${agencyName} is not shown on this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the case here: ${url}`,
+          evidence: [{ url }],
+          source_namespace: SOURCE,
+          source_record_id: docketId,
+        });
       }
-      const terminated = text(docket.date_terminated);
-      if (terminated !== "" && !DATE.test(terminated)) {
-        throw new Error(
-          `${SOURCE}: ${file} docket ${docketId} has a termination date that is not a date: ${JSON.stringify(docket.date_terminated)}.`,
-        );
-      }
-      const caseId = civilCaseNaturalId(courtToken, docketNumber);
-      const spec = {
-        id: caseId,
-        title,
-        cause_number: docketNumber,
-        court: courtToken,
-        filed_date: filed.slice(0, 10),
-        claims_summary: text(docket.cause) || title,
-        slug: slugify(`${title}-${caseId}`),
-        outcome: null,
-        primary_source_url: url,
-        date_terminated: terminated === "" ? null : terminated.slice(0, 10),
-        location_path_id: state.toLowerCase(),
-      };
-      const origin = `docket ${docketId} in ${file}`;
-      const earlier = civilCases[caseId];
-      if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec)) {
-        log.info(
-          `${SOURCE}: case ${caseId} from ${origin} replaces a different record of the same case from ${originOfCase.get(caseId)}.`,
-        );
-      }
-      civilCases[caseId] = { spec };
-      originOfCase.set(caseId, origin);
-      links[`${caseId}|courtlistener`] = {
+      reported += 1;
+      log.info(
+        `${SOURCE}: docket ${docketId} (${url}) left out: names an officer (${resolvedPersonnelIds.join(", ")}) but has no ${missing.replace(/\ba /g, "")}; reported on the licensing authority of ${state}.`,
+      );
+      continue;
+    }
+
+    // Canonical id is the natural docket key (ADR 0028), shared with the
+    // Clearinghouse. `docket.court` is already CourtListener's court_id (the
+    // acquire stores court_id), so it is the court token directly.
+    const courtToken = text(docket.court);
+    const docketNumber = normalizeDocketNumber(text(docket.docket_number));
+    if (courtToken === "" || docketNumber === "") {
+      throw new Error(
+        `${SOURCE}: ${file} docket ${docketId} names an officer but has no court or no docket number.`,
+      );
+    }
+    const terminated = text(docket.date_terminated);
+    if (terminated !== "" && !DATE.test(terminated)) {
+      throw new Error(
+        `${SOURCE}: ${file} docket ${docketId} has a termination date that is not a date: ${JSON.stringify(docket.date_terminated)}.`,
+      );
+    }
+    const caseId = civilCaseNaturalId(courtToken, docketNumber);
+    const spec = {
+      id: caseId,
+      title,
+      cause_number: docketNumber,
+      court: courtToken,
+      filed_date: filed.slice(0, 10),
+      claims_summary: text(docket.cause) || title,
+      slug: slugify(`${title}-${caseId}`),
+      outcome: null,
+      primary_source_url: url,
+      date_terminated: terminated === "" ? null : terminated.slice(0, 10),
+      location_path_id: state.toLowerCase(),
+    };
+    const origin = `docket ${docketId} in ${file}`;
+    const earlier = civilCases[caseId];
+    if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec)) {
+      log.info(
+        `${SOURCE}: case ${caseId} from ${origin} replaces a different record of the same case from ${originOfCase.get(caseId)}.`,
+      );
+    }
+    civilCases[caseId] = { spec };
+    originOfCase.set(caseId, origin);
+    links[`${caseId}|courtlistener`] = {
+      spec: {
+        civil_case_id: caseId,
+        url,
+        title: "CourtListener docket",
+      },
+    };
+    for (const agencyPersonnelId of resolvedPersonnelIds) {
+      personnel[`${caseId}|${agencyPersonnelId}`] = {
         spec: {
           civil_case_id: caseId,
-          url,
-          title: "CourtListener docket",
+          agency_personnel_id: agencyPersonnelId,
         },
       };
-      for (const agencyPersonnelId of resolvedPersonnelIds) {
-        personnel[`${caseId}|${agencyPersonnelId}`] = {
-          spec: {
-            civil_case_id: caseId,
-            agency_personnel_id: agencyPersonnelId,
-          },
-        };
-      }
-      emitted += 1;
     }
+    emitted += 1;
   }
 
   log.info(
     `${SOURCE}: ${Object.keys(civilCases).length} cases written, ` +
       `${Object.keys(personnel).length} case-personnel links, ${Object.keys(links).length} source links; ` +
-      `dockets left out: ${noMatchingOfficer} with ${NO_MATCHING_OFFICER}, ${reported} that cannot build a case.`,
+      `dockets left out: ${noOfficerLinked} with ${NO_OFFICER_LINKED}, ${reported} that cannot build a case.`,
   );
 
   return {
@@ -251,7 +290,7 @@ export const transform: SourceTransform = async ({
         read,
         emitted,
         reported,
-        notSelected: { [NO_MATCHING_OFFICER]: noMatchingOfficer },
+        notSelected: { [NO_OFFICER_LINKED]: noOfficerLinked },
       },
     ],
   };

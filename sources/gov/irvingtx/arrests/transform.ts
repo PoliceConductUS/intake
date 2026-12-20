@@ -1,4 +1,5 @@
 import { BeatBoundariesSchema } from "./beats.js";
+import { linkedPersonnel } from "../../../lib/officer-results.js";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -92,17 +93,18 @@ export const transform: SourceTransform = async ({
     );
   }
 
-  // Resolve each distinct officer name once to an officer source id (or null).
-  const officerByName = new Map<string, string | null>();
-  for (const name of new Set(
-    arrests.flatMap((arrest) => arrest.officerNames),
-  )) {
-    const resolved = await data.resolvePersonnel({
-      agencyId: agency.agencyId,
-      personnelName: name,
-    });
-    officerByName.set(name, resolved?.agencyPersonnelId ?? null);
-  }
+  // The officers each distinct text names. An officer has one arrest profile for
+  // all arrests, on the job that started last, so no arrest date is given.
+  const { agencyId } = agency;
+  const names = [
+    ...new Set(arrests.flatMap((arrest) => arrest.officerNames)),
+  ].filter((name) => name.trim() !== "");
+  const matched = await data.resolvePersonnel(
+    names.map((text) => ({ agencyId, text, recordDate: null })),
+  );
+  const officersByName = new Map(
+    names.map((name, index) => [name, linkedPersonnel(matched[index]!)]),
+  );
 
   // Agency coverage includes every booking; officer coverage includes each booking
   // once for each resolved assignment.
@@ -113,17 +115,16 @@ export const transform: SourceTransform = async ({
     let linked = false;
     const assignments = new Set<string>();
     for (const name of arrest.officerNames) {
-      const officerId = officerByName.get(name) ?? null;
-      if (officerId === null) {
-        unresolvedNames.add(name);
-        continue;
+      const officerIds = officersByName.get(name) ?? [];
+      if (officerIds.length === 0) unresolvedNames.add(name);
+      for (const officerId of officerIds) {
+        linked = true;
+        if (assignments.has(officerId)) continue;
+        assignments.add(officerId);
+        const list = byOfficer.get(officerId);
+        if (list === undefined) byOfficer.set(officerId, [arrest]);
+        else list.push(arrest);
       }
-      linked = true;
-      if (assignments.has(officerId)) continue;
-      assignments.add(officerId);
-      const list = byOfficer.get(officerId);
-      if (list === undefined) byOfficer.set(officerId, [arrest]);
-      else list.push(arrest);
     }
     if (!linked) arrestsWithNoOfficer += 1;
   }

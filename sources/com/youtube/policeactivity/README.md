@@ -2,7 +2,7 @@
 
 ## Overview
 
-The intake source for namespace `com/youtube/policeactivity`: videos on the PoliceActivity YouTube channel, found by searching the channel once per agency and year, and linked to each officer at that agency the video names. `acquire` saves the search results per agency and never fetches captions; `transform` finds officer mentions in the title and description, resolves each name against the agency's personnel, and emits `CoverageLinks` and `CoverageLinkAgencyPersonnel` artifacts. A video that names no officer the database knows is counted and produces nothing.
+The intake source for namespace `com/youtube/policeactivity`: videos on the PoliceActivity YouTube channel, found by searching the channel once per agency and year, and linked to each officer at that agency the video names. `acquire` saves the search results per agency and never fetches captions; `transform` finds officer mentions in the title and description, resolves each name against the agency's personnel, and emits `CoverageLinks` and `CoverageLinkAgencyPersonnel` artifacts. A video with no officer linked is counted and produces nothing.
 
 ## Interface
 
@@ -36,11 +36,11 @@ The intake source for namespace `com/youtube/policeactivity`: videos on the Poli
 - `transform.ts:transform` - throws, naming the file, on a file with no agency ID or name and on a file with no `videos` list.
 - `transform.ts:transform` - throws, naming the file and the video, on a video with no `videoId`, `url` or `title`, and on a video whose `publishedAt` does not start with a `YYYY-MM-DD` date.
 - `transform.ts:transform` - the directories in `paths` are scanned (`transform.ts:collectEnvelopePaths`, not exported) only when no path in `paths` ends with `.videos.json`; a path that cannot be read as a directory throws.
-- `transform.ts:transform` - a video is emitted only when `data.resolvePersonnel` returns a match for at least one mention. Any other video is counted as not selected under `names no officer the database knows`.
+- `transform.ts:transform` - a video is emitted only when `data.resolvePersonnel` links an officer for at least one mention. Any other video is counted as not selected under `no officer linked`, and the log names it and the reasons.
 - `transform.ts:transform` - `accounting` has one entry, `videos`: every video of every file is read once and is either emitted or not selected. `reported` is always 0.
 - `transform.ts:transform` - a video that two agency files hold yields one `CoverageLinks` record. When the two would yield different `CoverageLinks` values the transform throws, naming the video and both files.
 - `transform.ts:transform` - the `CoverageLinks` record's `published_at` is a `YYYY-MM-DD` date and its `notes` is the video description, or null when it is blank. Each `CoverageLinkAgencyPersonnel` record has `confidence: "named-in-video"` and, as `notes`, the first passage that named the officer.
-- `transform.ts:OFFICER_MENTION` (not exported) - a mention is a role word followed by a two- or three-word capitalized name that passes `isPersonName` (`transform.ts:officerMentions`, not exported). Mentions come from the video's `title` and `description` only; a `captions` field in a video file is not read.
+- `transform.ts:OFFICER_MENTION` (not exported) - a mention is a role word followed by a two- or three-word capitalized name (`transform.ts:officerMentions`, not exported). Mentions come from the video's `title` and `description` only; a `captions` field in a video file is not read.
 
 ## Side Effects
 
@@ -49,7 +49,7 @@ The intake source for namespace `com/youtube/policeactivity`: videos on the Poli
 - `acquire.ts:acquire` - pages through all agencies with `data.agencies({ selectedOn, limit: 50 })` (`selectedOn` is today's date as `YYYY-MM-DD`) before the first search.
 - `acquire.ts:acquire` - logs each search, each failed search, and a last line with the counts: agency-years searched, agencies with no year to search, failed, and not searched after the quota stop.
 - `video-cache.ts:loadVideoCache` / `video-cache.ts:saveVideoCache` - read and write `<state>/video-cache.json`; the cache is saved after each agency-year search.
-- `transform.ts:transform` - reads the `*.videos.json` files; calls `data.resolvePersonnel` for each mention; logs the counts. No writes.
+- `transform.ts:transform` - reads the `*.videos.json` files; calls `data.resolvePersonnel` once with every mention and its video's date; logs each video with no officer linked and the counts. No writes.
 
 ## Verification
 

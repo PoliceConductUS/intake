@@ -4,6 +4,11 @@ import path from "node:path";
 import { afterEach, describe, it, expect } from "vitest";
 import { transform } from "../../../../../sources/com/youtube/policeactivity/transform.js";
 import { readXlsx } from "../../../../../src/cli/transform/read-xlsx.js";
+import type {
+  PersonnelQuery,
+  PersonnelResult,
+} from "../../../../../src/cli/transform/source-transform.js";
+import { personnelResolver } from "../../../personnel-resolver.js";
 
 const tempDirs: string[] = [];
 afterEach(async () => {
@@ -48,25 +53,18 @@ const envelope = {
 
 // Fake run-phase resolver: only John Smith and Jane Wilson exist at agency a1.
 function fakeData(
-  resolved: Record<string, string> = {
+  resolved: Record<string, string | PersonnelResult[]> = {
     "John Smith": "ao-1",
     "Jane Wilson": "ao-2",
   },
 ) {
-  const calls: Array<{ agencyId: string; personnelName: string }> = [];
+  const calls: PersonnelQuery[] = [];
   return {
     calls,
-    resolvePersonnel: async ({
-      agencyId,
-      personnelName,
-    }: {
-      agencyId: string;
-      personnelName: string;
-    }) => {
-      calls.push({ agencyId, personnelName });
-      const id = resolved[personnelName];
-      return id === undefined ? null : { agencyPersonnelId: id };
-    },
+    resolvePersonnel: personnelResolver((query) => {
+      calls.push(query);
+      return resolved[query.text];
+    }),
   };
 }
 
@@ -185,7 +183,11 @@ describe("com/youtube/policeactivity run", () => {
     await runWith(data);
     // Every resolve call is scoped to a1, and no officer is minted.
     expect(data.calls.every((c) => c.agencyId === "a1")).toBe(true);
-    expect(data.calls.map((c) => c.personnelName)).toContain("John Smith");
+    expect(data.calls).toContainEqual({
+      agencyId: "a1",
+      text: "John Smith",
+      recordDate: "2024-03-05",
+    });
   });
 
   it("is deterministic", async () => {
@@ -194,7 +196,7 @@ describe("com/youtube/policeactivity run", () => {
     expect(second).toEqual(first);
   });
 
-  it("counts every video once: emitted, or not selected because it names no officer the database knows", async () => {
+  it("counts every video once: emitted, or not selected because no officer is linked", async () => {
     const { manifest } = await runWith();
     expect(manifest.accounting).toEqual([
       {
@@ -202,7 +204,7 @@ describe("com/youtube/policeactivity run", () => {
         read: 3,
         emitted: 1,
         reported: 0,
-        notSelected: { "names no officer the database knows": 2 },
+        notSelected: { "no officer linked": 2 },
       },
     ]);
   });

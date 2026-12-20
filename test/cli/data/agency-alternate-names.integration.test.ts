@@ -113,6 +113,8 @@ describe("agency alternate names through the data CLI", () => {
         client,
         createSourceNameToCanonicalIdLedger({ rootDir: workspace }),
         source,
+        async () => [],
+        { info() {} },
       );
       return await data.resolveAgency!({ agencyName, state: "TX" });
     } finally {

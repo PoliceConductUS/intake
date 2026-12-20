@@ -216,6 +216,7 @@ describe("emit sink integration (via transformSource)", () => {
         digest: async () => "abc123def4567890",
         makeWorkspace: async () => ({
           outputDirectory: workspace,
+          commandId: "command",
           logger: { info: () => {}, error: () => {} },
           close: () => {},
         }),
@@ -357,6 +358,7 @@ async function runStreamedSource(
       digest: async () => "stream-test",
       makeWorkspace: async () => ({
         outputDirectory: workspace,
+        commandId: "command",
         logger: {
           info: (message: string) => logs.push(message),
           error: () => {},

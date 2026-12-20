@@ -33,8 +33,9 @@ state. Every case read ends as emitted, reported or counted under a reason.
   upper-case two-letter code (50 states, DC, GU, MP, PR, VI) to the
   Clearinghouse `state` query-parameter id.
 
-Shared code used: `slugify` and `isPersonName` from
-[`../../../lib/civil-defendants.ts`](../../../lib/README.md),
+Shared code used: `slugify` from
+[`../../../lib/civil-defendants.ts`](../../../lib/README.md), the helpers of
+[`../../../lib/officer-results.ts`](../../../lib/README.md),
 `civilCaseNaturalId`, `courtTokenFromName` and `normalizeDocketNumber` from
 [`../../../lib/civil-case-id.ts`](../../../lib/README.md), and
 `stateAuthorityRecords` from
@@ -101,15 +102,17 @@ Shared code used: `slugify` and `isPersonName` from
      log line for its file.
   2. No defendant names the agency (`namesAgency`, not exported): counted
      under `no defendant names the agency`.
-  3. No defendant resolves through `data.resolvePersonnel`: counted under
-     `names no officer the database knows`.
+  3. No defendant is linked to an officer: counted under `no officer linked`.
+     The log names the case, its `clearinghouse_link` when it has one, and how
+     many defendants have each reason.
   4. The title is empty or the case has no filed date: no case is emitted,
      the case is counted as reported, and one finding with the code
      `civil-case-not-buildable` goes on the licensing authority of the
      agency's state. Its `source_record_id` is the Clearinghouse case ID, its
      `value` holds the case's `name`, `filing_date` and `filing_year`, and its
      `evidence` is the case's `clearinghouse_link`, or the file name and case
-     ID when the case has no link. A case left out of several files of one
+     ID when the case has no link. The log names the case and the
+     `agencyPersonnelId` of each officer it names. A case left out of several files of one
      state has one finding; it throws
      `net/clearinghouse/api: case <case ID> in <file> differs from the same case in another file of the same state.`
      when the `value` differs.
@@ -125,8 +128,9 @@ Shared code used: `slugify` and `isPersonName` from
   of the agency name is a substring of the normalized institution and name of
   a defendant. A distinctive token is a token of the normalized agency name
   with 3 or more characters that is not in `AGENCY_STOPWORDS`.
-- `transform.ts:transform` - only defendants whose name passes `isPersonName`
-  are sent to `data.resolvePersonnel({ agencyId, personnelName })`.
+- `transform.ts:transform` - every defendant with a name goes to
+  `data.resolvePersonnel` with the case's `filing_date`, or its `filing_year`
+  when that date is absent or cannot be read.
 - `transform.ts:caseIdentity` (not exported) - the case `id` is
   `civilCaseNaturalId(courtToken, docketNumber)` when the docket number is not
   empty, otherwise `<courtToken>:<slugify(title)>`:
@@ -168,11 +172,11 @@ Shared code used: `slugify` and `isPersonName` from
   found; an input path that cannot be listed fails the transform with the
   `readdir` error.
 - `transform.ts:transform` - database, through the data context:
-  `data.resolvePersonnel(...)` once per person-named defendant of every case
-  that passes the `namesAgency` test. The call is made
-  before the case is known to be kept.
-- `transform.ts:transform` - logs through `logger.info` one summary line and
-  one line for each agency whose name has no distinctive token.
+  one call of `data.resolvePersonnel(...)` with the defendants of every case
+  that passes the `namesAgency` test.
+- `transform.ts:transform` - logs through `logger.info` one summary line, one
+  line for each agency whose name has no distinctive token, and one for each
+  case left out at step 3 or 4.
 - `intake.source.ts`, `state-ids.ts` and `acquire.ts:isNoResults` have no side
   effects.
 

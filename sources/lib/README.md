@@ -28,11 +28,17 @@ writes to disk, or reaches the database.
 - `civil-defendants.ts:slugify` - `(value) => string`. Lower-cases, replaces
   each run of characters outside `[a-z0-9]` with `-`, and strips leading and
   trailing `-`.
-- `civil-defendants.ts:isPersonName` - `(name) => boolean`. True when the
-  name, with whitespace collapsed, is not empty, does not match the
-  institution pattern, does not match the placeholder pattern, and starts with
-  a capital letter, then lower-case letters, a period or nothing, then a space
-  and a capital letter (`John Smith`, `J. Smith`, `J Smith`).
+
+### officer-results.ts
+
+- `officer-results.ts:NO_OFFICER_LINKED` - the name under which a source counts
+  a record with no officer linked.
+- `officer-results.ts:linkedPersonnel` - `(results) => string[]`. The
+  `agencyPersonnelId`s among the results of `data.resolvePersonnel`, each once.
+- `officer-results.ts:whyNoLink` - `(results, notAsked?) => string`. For a log
+  line: how many times each reason occurs, with the names that several officers
+  fit, or `no name found`. `notAsked` has the reason of each name that did not
+  go to the matcher.
 
 ### news.ts
 
@@ -149,10 +155,6 @@ writes to disk, or reaches the database.
 - `civil-defendants.ts:slugify` - the output holds only `[a-z0-9-]` with no
   leading or trailing hyphen, and is empty when the input has no such
   character.
-- `civil-defendants.ts:isPersonName` - the placeholder pattern
-  (`PLACEHOLDER`, not exported) rejects `John` or `Jane` followed by `Doe` or
-  `Roe`, and also any name that holds the word `doe`, `does`, `roe` or `roes`,
-  in any case.
 - `news.ts:processNewsOccurrence` - throws `NewsExtractionError` with
   `Article has no source title: <url>`,
   `Body selector did not match at <url>: <selector>` or

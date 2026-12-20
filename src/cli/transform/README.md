@@ -132,12 +132,15 @@ transform access to personnel and agencies in the database.
   returns the manifest unchanged: the exclusion is only in the log.
 - `personnel-resolver.ts:createTransformDataContext` - `resolvePersonnel`
   throws when the agency source ID maps to no canonical agency.
-  - `resolvePersonnel` returns `null` when the best name confidence is below
-    `NAME_FLOOR` (0.85), and on a tie: a second candidate at or above the
-    floor, within `AMBIGUITY_BAND` (0.03) of the best, that the best does not
-    beat on uncertainty. Neither constant is exported.
-  - Given `startedBy`, `resolvePersonnel` leaves out every job at the agency
-    whose `start_date` is later. A job with no `start_date` can match.
+  - `resolvePersonnel` takes a list of texts and gives the results of each, in
+    order: one for each person the text names. It matches names with
+    [`src/shared/names`](../../shared/names/README.md), and only with officers
+    of the given agency whose job had started by the record date.
+  - It asks AI who a text names when the text is not a plain name, once for all
+    such texts. When AI is not reached, the result is `ai-not-reached` and
+    nothing is saved, so the next run asks again.
+  - The log has each record date that is not a date, each AI answer whose text
+    linked nobody, and the number of texts AI was not asked about.
   - `resolveAgency` returns `null` unless exactly one agency's stored name or
     alternate name matches the normalized name, in `state` when it is given, and for a normalized name
     shorter than 3 characters. The normalized name writes `Independent School

@@ -1,3 +1,4 @@
+import { personnelResolver } from "../../../personnel-resolver.js";
 import { expect, it, vi } from "vitest";
 import {
   readSpreadsheet,
@@ -134,7 +135,7 @@ it("links only article-supported identities and reports unresolved officers", as
     resolveAgency: async () => ({
       agencyId: "agency-1",
     }),
-    resolvePersonnel: async () => ({ agencyPersonnelId: "officer-1" }),
+    resolvePersonnel: personnelResolver(() => "officer-1"),
   };
   const args = {
     paths: [
@@ -178,12 +179,25 @@ it("links only article-supported identities and reports unresolved officers", as
   }
   const unresolved = await transform({
     ...args,
-    data: { ...data, resolvePersonnel: async () => null },
+    data: {
+      ...data,
+      resolvePersonnel: personnelResolver(() => [
+        { reason: "several-officers", name: "John Smith" },
+      ]),
+    },
   });
   expect(unresolved.artifacts[1].records).toEqual({});
-  expect(
+  const [entry] = JSON.parse(
     await readFile(path.join(dir, "mapping-report.json"), "utf8"),
-  ).toContain("officer-unresolved");
+  ) as Record<string, unknown>[];
+  expect(entry).toMatchObject({
+    name: "John Smith",
+    status: "officer-unresolved",
+    reason: "several-officers",
+    agencyPersonnelId: null,
+  });
+  expect(entry).not.toHaveProperty("recordDate");
+  expect(entry).not.toHaveProperty("skippedDates");
   const asked: unknown[] = [];
   const otherState = await transform({
     ...args,
@@ -214,6 +228,41 @@ it("links only article-supported identities and reports unresolved officers", as
   expect(
     await readFile(path.join(dir, "mapping-report.json"), "utf8"),
   ).toContain("agency-state-unknown");
+  const undated = {
+    summary: "Accused.",
+    status: "charged" as const,
+    date: null,
+    conductDate: "2023-02-30",
+    charges: [],
+    outcome: null,
+    court: null,
+    caseNumber: null,
+    passages: [body],
+  };
+  await writeFile(
+    path.join(dir, "article-facts.json"),
+    JSON.stringify([
+      facts("https://example.com/article", digest(body), [
+        officer("John Smith", {
+          passages: [body],
+          employment: [
+            job({ duringConduct: "yes", passages: [body] }),
+            job({
+              agency: "Second Police Department",
+              duringConduct: "yes",
+              passages: [body],
+            }),
+          ],
+          accusations: [undated],
+        }),
+      ]),
+    ]),
+  );
+  const logged: string[] = [];
+  await transform({ ...args, logger: { info: (line) => logged.push(line) } });
+  expect(logged.filter((line) => line.includes("not a date"))).toEqual([
+    'org/psvproject/arrest-tracker: https://example.com/article gives a date of the conduct that is not a date: "2023-02-30".',
+  ]);
   await writeFile(path.join(dir, "article.html"), "Changed source");
   await expect(transform(args)).rejects.toThrow("digest");
 });
@@ -421,10 +470,9 @@ async function trackerFixture(input: {
           resolveAgency: async () => ({
             agencyId: "agency-1",
           }),
-          resolvePersonnel: async ({ personnelName }) =>
-            personnelName === "John Smith"
-              ? { agencyPersonnelId: "officer-1" }
-              : null,
+          resolvePersonnel: personnelResolver(({ text }) =>
+            text === "John Smith" ? "officer-1" : undefined,
+          ),
         },
       }),
   };
@@ -473,7 +521,7 @@ it("gives every workbook row one outcome and reports a row with an empty link ce
           "article could not be retrieved": 1,
           "article not read": 1,
           "article supports no officer identity": 1,
-          "names no officer the database knows": 1,
+          "no officer linked": 1,
           "total or heading line of the sheet": 0,
         },
       },
@@ -686,16 +734,17 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
           return {
             rows: [
               {
-                personnel: {
-                  id: "0031",
-                  first_name: "John",
-                  last_name: "Smith",
-                },
-                agency_personnel: {
-                  ...AgencyPersonnelSpec.parse(roster[rowKey].spec),
-                  id: canonical.get(`${mnNamespace}|AgencyPersonnel|${rowKey}`),
-                  agency_id: "agency-canonical",
-                },
+                agency_personnel_id: canonical.get(
+                  `${mnNamespace}|AgencyPersonnel|${rowKey}`,
+                ),
+                title: null,
+                start_date: AgencyPersonnelSpec.parse(roster[rowKey].spec)
+                  .start_date,
+                personnel_id: "0031",
+                first_name: "John",
+                middle_name: null,
+                last_name: "Smith",
+                suffix: null,
               },
             ],
           };
@@ -715,21 +764,22 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
         };
       },
     } as unknown as DatabaseClient;
-    const data = createTransformDataContext(client, ledger, namespace);
+    const data = createTransformDataContext(
+      client,
+      ledger,
+      namespace,
+      async () => [],
+      { info() {} },
+    );
 
     const agency = await data.resolveAgency!({
       agencyName: "Example Police Department",
     });
-    const person = await data.resolvePersonnel({
-      agencyId: agency!.agencyId,
-      personnelName: "John Smith",
-    });
+    const [[person]] = (await data.resolvePersonnel([
+      { agencyId: agency!.agencyId, text: "John Smith", recordDate: null },
+    ])) as [[{ agencyPersonnelId: string }]];
     expect(
-      await ledger.read(
-        namespace,
-        "AgencyPersonnel",
-        person!.agencyPersonnelId,
-      ),
+      await ledger.read(namespace, "AgencyPersonnel", person.agencyPersonnelId),
     ).toBe(canonical.get(`${mnNamespace}|AgencyPersonnel|${rowKey}`));
 
     const url = "https://example.com/mn-article";
@@ -784,7 +834,7 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
     );
     expect(links).toHaveLength(1);
     expect(links[0].spec).toMatchObject({
-      agency_personnel_id: person!.agencyPersonnelId,
+      agency_personnel_id: person.agencyPersonnelId,
     });
   } finally {
     await rm(mnDir, { recursive: true, force: true });

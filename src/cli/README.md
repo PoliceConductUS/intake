@@ -91,6 +91,10 @@ Parameter Store.
   returns the `ServiceClients` of one command (see
   [shared/services](../shared/services/README.md)). Their call results and
   files are kept under `namespace`, and each outcome names `commandId`.
+- `service-clients.ts:buildPersonNameReader` -
+  `({ workspace, namespace, commandId, env, logger })` returns the reader that
+  asks AI which people a text names, for `data transform`. It is not a client a
+  source gets.
 - `intake-version.ts:intakeVersion` - returns the commit of intake that is
   running.
 - [acquire](./acquire/README.md) - `data acquire`: runs a source's `acquire`

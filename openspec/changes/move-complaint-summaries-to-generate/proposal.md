@@ -14,7 +14,7 @@ Most of that work is thrown away: only a docket with a party who matches an offi
 - **A resolver and a source can report a finding.** The shared import turns each into an annotation by the rules it already uses for corrections and validation, with the same stable ID on every run (ADR 0040).
 - **A record's metadata is passed through the pipeline whole,** so a source's findings reach the import.
 - **A docket that names an officer but cannot build a valid case** is reported as a warning annotation on the licensing authority of the agency's state. The transform emits that licensing authority's record for every state it processed, so every state an agency is in gets a licensing authority through the manual source (owner's ruling, 2026-11-19); the dev workspace needs DC, Virginia and Illinois added before its next reset ([design](design.md), section 6).
-- **A docket with no matching officer is still left out,** and the transform logs the docket, its URL and the reason.
+- **A docket with no officer linked is still left out,** and the transform logs the docket, its URL and the reason.
 - **CourtListener's review receipts are removed.** A review receipt records a summary made by reviewing a complaint outside the pipeline, by hand or with another tool; CourtListener kept them in its `complaint-reviews/` state folder. The CourtListener functions that wrote them, and the code that read them, are deleted. Minnesota POST's review receipts are handled by `cache-call-results-and-files`.
 
 ## Capabilities

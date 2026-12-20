@@ -6,7 +6,7 @@
 4. **Setting removed.** `COURTLISTENER_MIN_YEAR` is gone; the rule leaves nothing for it to set.
 5. **One search per name.** Agencies of one city or county search the same party name. It is searched once, from the earliest of their dates, and each agency keeps only the dockets filed since its own date. With a search per agency, half the requests were repeats.
 6. **Pace.** Requests are spaced to 70 a minute, under the account's limits of 75 a minute and 5,000 an hour, and a refused page is asked for again without starting its search over.
-7. **Start date.** The owner's one rule for links: none when the officer's job at the agency started after the case was filed. The job is left out before names are compared, so an officer of the same name who had already started can still match. A job with no start date can match. Officers are always looked up within one agency; a lookup by name alone is banned.
+7. **Start date.** Moved to `officer-matching` in `shared-officer-matching`, which has the rule for every source.
 
 ## Risks / Trade-offs
 

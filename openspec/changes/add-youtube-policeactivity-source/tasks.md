@@ -22,12 +22,12 @@
 ## 2. Run: resolve officers at the known agency + emit cited links
 
 - [x] 2.1 Officer-name candidate extraction from title+description
-      (`(?i:role)` prefix + Title-case name; gated by `isPersonName`).
+      (`(?i:role)` prefix + Title-case name).
 - [x] 2.2 Per video at its acquired agency, resolve each named officer via
       `resolvePersonnel`; emit CoverageLink + CoverageLinkAgencyPersonnel for
       resolved officers, each with the naming passage in `notes`.
 - [x] 2.3 A video with no verified link emits no durable coverage record;
-      `run()` is deterministic (no network/clock/randomness).
+      `run()` uses no clock or randomness; only intake's matcher can ask AI.
 - [x] 2.4 Case links (officer-gated): a match-only `resolveCivilCase` run
       capability; docket tokens → existing CivilCase (unique match) →
       CoverageLinkCivilCase, only for videos that already matched an officer.

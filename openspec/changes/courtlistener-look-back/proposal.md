@@ -9,8 +9,6 @@ The CourtListener acquire stops at cases filed in 2022, so it misses earlier cas
 - The `COURTLISTENER_MIN_YEAR` setting is removed.
 - An agency searched only because of officers who left recently (25 of 3,422) has no active officer and keeps the 2022-01-01 start.
 
-- A case is no longer linked to an officer whose job at the agency started after the case was filed. Searching further back returns many cases that name a different person with the same name.
-
 ## Capabilities
 
 ### New Capabilities

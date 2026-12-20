@@ -13,7 +13,7 @@ Every docket row the transform reads ends in one of four outcomes:
 | The docket                                                                                                             | Outcome                                                                                     |
 | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Names an officer and has a title and a filing date                                                                     | A case is emitted.                                                                          |
-| Names no officer of the agency                                                                                         | Left out, logged, and counted as not selected under `no matching officer`.                  |
+| Names no officer of the agency                                                                                         | Left out, logged, and counted as not selected under `no officer linked`.                    |
 | Names an officer but has no title or no valid filing date                                                              | No case; a `docket-not-buildable` warning on the licensing authority of the agency's state. |
 | Has no ID, no address, or names an officer and has no court, no docket number or a termination date that is not a date | The transform throws, naming the file and the docket.                                       |
 
@@ -38,20 +38,20 @@ Every docket row the transform reads ends in one of four outcomes:
 - `transform.ts:transform` - throws `com/courtlistener/www/api: cannot read input path <path>: <problem>` for a path that cannot be read as a directory, and `com/courtlistener/www/api: cannot read <file>: <problem>` for a file that cannot be read or is not JSON. The directories in `paths` are scanned (`transform.ts:collectEnvelopePaths`, not exported) only when no path in `paths` ends with `.dockets.json`.
 - `transform.ts:transform` - throws `<file> has no agency ID, name or state.` and `<file> has no list of dockets.`
 - `transform.ts:transform` - throws `<file> docket <position> has no ID.` and `<file> docket <ID> has no address.` for any docket, and `<file> docket <ID> names an officer but has no court or no docket number.` and `<file> docket <ID> has a termination date that is not a date: <value>.` for a docket that would build a case.
-- `transform.ts:transform` - passes the docket's filing date to `data.resolvePersonnel` as `startedBy`, so an officer whose job at the agency started after the case was filed is not linked to it.
-- `transform.ts:transform` - a docket with no party that resolves to agency personnel is left out; the log line is `com/courtlistener/www/api: docket <ID> (<URL>) left out: no matching officer.`
+- `transform.ts:transform` - passes each party and the docket's filing date to `data.resolvePersonnel`, so an officer whose job at the agency started after the case was filed is not linked to it.
+- `transform.ts:transform` - a docket with no party linked to agency personnel is left out; the log line is `com/courtlistener/www/api: docket <ID> (<URL>) left out: no officer linked: <how many parties have each reason>.`
 - `transform.ts:transform` - officer matching runs before the title and date check. A docket that names an officer but has no `case_name`, or no `date_filed` that starts with `YYYY-MM-DD`, writes no case and adds one `docket-not-buildable` warning, with the docket ID as its source record ID, to the findings of the agency's state. The message is `A court case naming an officer of <agency name> is not shown on this site because CourtListener, a free website of court records, lists it without <a title | a filing date | a title and a filing date>. You can see the case here: <docket URL>`. The same docket found for two agencies of one state is reported once.
 - `transform.ts:transform` - emits one `LicensingAuthorities` record for each state it read a file for, through `sources/lib/state-authority-findings.ts:stateAuthorityRecords`: a partial update selected by the state's location path, with `metadata.defects` holding that state's findings, and an empty list when there are none. `data generate` fails for a state that has no licensing authority.
 - `transform.ts:transform` - the case id is `civilCaseNaturalId(court, docketNumber)`. `claims_summary` is the docket's `cause`, else the case name. `location_path_id` is the lower-cased agency state. `primary_source_url` and the `CivilCaseLinks` record carry the docket's address on `https://www.courtlistener.com`.
 - `transform.ts:transform` - when a later docket gives a case that is already written different content (the same docket found for agencies in two states, or two CourtListener dockets with one court and docket number), the later one replaces it and the log says `case <case ID> from docket <ID> in <file> replaces a different record of the same case from docket <ID> in <file>.`
-- `transform.ts:transform` - `accounting` has one entry, `dockets`: every docket row of every file is read once and is emitted, reported, or not selected under `no matching officer`. The last log line of the transform counts the cases, case-personnel links and source links written and the dockets left out by reason.
+- `transform.ts:transform` - `accounting` has one entry, `dockets`: every docket row of every file is read once and is emitted, reported, or not selected under `no officer linked`. The last log line of the transform counts the cases, case-personnel links and source links written and the dockets left out by reason.
 
 ## Side Effects
 
 - `acquire.ts:acquire` - reads no setting. `COURTLISTENER_API_TOKEN` is read by the CourtListener client.
 - `acquire.ts:acquire` - pages agencies with `data.agencies({ states: Object.keys(STATE_COURTS), selectedOn, limit: 50 })` (`selectedOn` is today's date as `YYYY-MM-DD`).
 - `acquire.ts:acquire` - searches through `clients.courtListener.searchDockets`, which reads and writes the cache of call results; writes `<sourceDir>/<encodeURIComponent(agency ID)>.dockets.json` and no other file; logs one line for each agency and the counts.
-- `transform.ts:transform` - reads the `*.dockets.json` files; calls `data.resolvePersonnel` for each person-named party; logs each docket left out and the counts. No writes.
+- `transform.ts:transform` - reads the `*.dockets.json` files; calls `data.resolvePersonnel` once with the parties of every docket; logs each docket left out and the counts. No writes.
 
 ## Verification
 

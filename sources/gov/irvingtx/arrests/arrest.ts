@@ -69,7 +69,7 @@ export function bookingNumber(
 }
 
 // "JONES,MATTHEW" (LAST,FIRST) → "MATTHEW JONES" so the name resolver sees the
-// same first-last order it scores the roster in. A name without a comma passes
+// same first-last order it reads a plain name in. A name without a comma passes
 // through; a blank/NULL name yields no officer.
 function officerName(raw: string | undefined): string | undefined {
   const value = clean(raw);

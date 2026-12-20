@@ -27,6 +27,7 @@ import {
 import { defaultDatabaseClientFactory } from "../database/index.js";
 import { createSourceNameToCanonicalIdLedger } from "../state/source-name-to-canonical-id/index.js";
 import { createTransformDataContext } from "./personnel-resolver.js";
+import { buildPersonNameReader } from "../service-clients.js";
 import type { ImportArtifactKind } from "../../shared/io/index.js";
 import { importTypeMetadata } from "../../shared/io/import-type-metadata.js";
 import { readXlsx } from "./read-xlsx.js";
@@ -59,6 +60,7 @@ type TransformSourceDeps = {
   digest: (paths: string[]) => Promise<string>;
   makeWorkspace: (env: Record<string, string | undefined>) => Promise<{
     outputDirectory: string;
+    commandId: string;
     logger: CommandLogger;
     close(): void;
   }>;
@@ -201,6 +203,14 @@ export async function transformSource(
                 rootDir: intakeWorkspace(deps.env),
               }),
               sourceId,
+              buildPersonNameReader({
+                workspace: intakeWorkspace(deps.env),
+                namespace: sourceId,
+                commandId: command.commandId,
+                env: deps.env,
+                logger,
+              }),
+              logger,
             )
           : undefined;
       manifest = await transform({
@@ -427,6 +437,7 @@ export async function buildTransformSourceDeps(
       const log = createCommandLog(command, e, options.terminal);
       return {
         outputDirectory: command.outputDirectory,
+        commandId: command.commandName,
         logger: log.logger,
         close: log.close,
       };

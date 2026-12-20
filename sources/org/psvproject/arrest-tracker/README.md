@@ -105,10 +105,11 @@ workbook row is counted as emitted, reported or not selected under a reason.
   `{ url, sha256, reader, publishedOn, people, agencies }`. `reader` is the
   SHA-256 of the instructions and the answer's schema.
 - `read-articles.ts:accusedOfficers` - `(facts) => AccusedOfficer[]`, the
-  `{ name, agency, state, passages }` that `transform.ts:transform` matches:
+  `{ name, agency, state, passages, recordDate, skippedDates }` that `transform.ts:transform` matches:
   each person whose `involvement` is `accused`, at each agency where
   `duringConduct` is `yes` or, when there is none, at the most recent one where
-  it is `unknown`.
+  it is `unknown`. `recordDate` is the latest `conductDate` that can be read,
+  else `publishedOn`; `skippedDates` are those that cannot.
 - `2026-10-15.xlsx` - not read by the code in this folder.
 
 ## Invariants
@@ -170,8 +171,10 @@ workbook row is counted as emitted, reported or not selected under a reason.
   article that emits nothing as a whole (status `article-unavailable`,
   `article-not-read` or `no-supported-officer-identity`) and one for each
   officer to match: status `mapped` with the officer's `agencyPersonnelId`, or
-  `agency-unresolved`, `agency-state-unknown` or `officer-unresolved` with
-  `agencyPersonnelId: null`.
+  `agency-unresolved`, `agency-state-unknown` or
+  `officer-unresolved` with `agencyPersonnelId: null`. `officer-unresolved` also
+  has the `reason` from `data.resolvePersonnel`. A name that holds several
+  people has one entry for each.
 - `transform.ts:transform` throws
   `org/psvproject/arrest-tracker: article-facts.json entry is not in articles.json: <url>`
   for a `article-facts.json` entry whose URL is not in `articles.json`,
@@ -198,8 +201,8 @@ workbook row is counted as emitted, reported or not selected under a reason.
   - Any other row: counted as not selected under the reason of its article:
     `article could not be retrieved`, `article not read` (no
     `article-facts.json` entry), `article supports no officer identity` (no
-    accused person with an employer) or `names no officer the database knows` (no
-    officer resolves).
+    accused person with an employer) or `no officer linked`. The log
+    names each article with no officer linked and the reasons.
 - `transform.ts:transform` returns one `LicensingAuthorities` record for each
   state named by a workbook row, on every run, with an empty `defects` list
   when the state has no finding. A state cell that is not a two-letter code
@@ -237,8 +240,10 @@ workbook row is counted as emitted, reported or not selected under a reason.
 - `transform.ts:transform` - files: reads the acquired `spreadsheet.json`,
   `articles.json`, `article-facts.json`, and article bodies; creates `state` and
   writes `<state>/mapping-report.json`.
-- `transform.ts:transform` - calls `data.resolveAgency` and
-  `data.resolvePersonnel` on the data context it is given.
+- `transform.ts:transform` - calls `data.resolveAgency` for each officer and
+  `data.resolvePersonnel` once for all of them, with the latest date of the
+  conduct, or the article's date when no conduct date can be read. The log names
+  each conduct date that is not a date.
 - `acquire.ts:acquireArticles`, `transform.ts:transform` - logging through the
   supplied logger.
 

@@ -254,6 +254,36 @@ describe("the officers to match", () => {
     expect(agencies(later)).toEqual([]);
   });
 
+  test("have the latest conduct date that can be read, else the article's date, and the dates that cannot", () => {
+    const dated = (
+      conductDates: (string | null)[],
+      publishedOn: string | null = "2024-06-01",
+    ) => {
+      const [officer] = accusedOfficers({
+        ...facts(URL, "page-digest", [
+          person("John Smith", {
+            accusations: conductDates.map((conductDate) => ({
+              ...accusation,
+              conductDate,
+            })),
+          }),
+        ]),
+        publishedOn,
+      });
+      return [officer!.recordDate, officer!.skippedDates];
+    };
+    expect(dated(["2020-03-01", "2021", "2021-04-05"])).toEqual([
+      "2021-12-31",
+      [],
+    ]);
+    expect(dated(["2023-02-30", "2019-05"])).toEqual([
+      "2019-05-31",
+      ["2023-02-30"],
+    ]);
+    expect(dated(["2023-02-30", null])).toEqual(["2024-06-01", ["2023-02-30"]]);
+    expect(dated([], null)).toEqual([null, []]);
+  });
+
   test("have the most recent agency when the article does not say", () => {
     expect(
       agencies(job({ agency: "Newest" }), job({ agency: "Oldest" })),

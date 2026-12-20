@@ -3,10 +3,17 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type {
   EmittedRecords,
+  PersonnelQuery,
   TransformDeps,
   SourceTransform,
 } from "../../../../src/cli/transform/source-transform.js";
-import { isPersonName, slugify } from "../../../lib/civil-defendants.js";
+import { slugify } from "../../../lib/civil-defendants.js";
+import {
+  linkedPersonnel,
+  NO_OFFICER_LINKED,
+  whyNoLink,
+} from "../../../lib/officer-results.js";
+import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
 import { stateAuthorityRecords } from "../../../lib/state-authority-findings.js";
 import type { Finding } from "../../../../src/shared/data-annotations.js";
 import {
@@ -17,7 +24,6 @@ import {
 
 const SOURCE = "net/clearinghouse/api";
 const AGENCY_NOT_NAMED = "no defendant names the agency";
-const NO_KNOWN_OFFICER = "names no officer the database knows";
 const NO_DISTINCTIVE_WORD = "agency name has no distinctive word";
 const AGENCY_STOPWORDS = new Set([
   "police",
@@ -122,6 +128,16 @@ function filedDate(civilCase: Case): string | undefined {
   return undefined;
 }
 
+// An officer is left out only when the job certainly started after the case, so
+// a case with only a year counts as the whole year, not its 1 January.
+function recordDate(civilCase: Case): string | null {
+  const date = civilCase.filing_date ?? null;
+  return readRecordDate(date).date === null &&
+    typeof civilCase.filing_year === "number"
+    ? String(civilCase.filing_year)
+    : date;
+}
+
 function caseUrl(civilCase: Case): string {
   const link = text(civilCase.clearinghouse_link);
   if (link === "") return "";
@@ -180,8 +196,17 @@ export const transform: SourceTransform = async ({
   let emitted = 0;
   let reported = 0;
   let agencyNotNamed = 0;
-  let noKnownOfficer = 0;
+  let noOfficerLinked = 0;
   let noDistinctiveWord = 0;
+  const queries: PersonnelQuery[] = [];
+  const found: {
+    file: string;
+    state: string;
+    sourceCaseId: string;
+    civilCase: Case;
+    firstQuery: number;
+    queryCount: number;
+  }[] = [];
 
   for (const file of files) {
     const envelope = JSON.parse(await readFile(file, "utf8")) as AgencyCases;
@@ -212,112 +237,143 @@ export const transform: SourceTransform = async ({
         noDistinctiveWord += 1;
         continue;
       }
-      const title = text(civilCase.name);
-      const filed = filedDate(civilCase);
       const defendants = civilCase.case_defendants ?? [];
       if (!namesAgency(defendants, tokens)) {
         agencyNotNamed += 1;
         continue;
       }
 
-      const resolvedPersonnelIds = new Set<string>();
+      const firstQuery = queries.length;
       for (const defendant of defendants) {
-        const personnelName = text(defendant.name);
-        if (!isPersonName(personnelName)) continue;
-        const match = await data.resolvePersonnel({ agencyId, personnelName });
-        if (match !== null) resolvedPersonnelIds.add(match.agencyPersonnelId);
+        const name = text(defendant.name);
+        if (name !== "")
+          queries.push({
+            agencyId,
+            text: name,
+            recordDate: recordDate(civilCase),
+          });
       }
-      if (resolvedPersonnelIds.size === 0) {
-        noKnownOfficer += 1;
-        continue;
-      }
+      found.push({
+        file,
+        state,
+        sourceCaseId,
+        civilCase,
+        firstQuery,
+        queryCount: queries.length - firstQuery,
+      });
+    }
+  }
 
-      const url = caseUrl(civilCase);
-      if (title === "" || filed === undefined) {
-        const missing = [
-          ...(title === "" ? ["no title"] : []),
-          ...(filed === undefined ? ["no filing date"] : []),
-        ].join(" and ");
-        const finding: Finding = {
-          code: "civil-case-not-buildable",
-          type: "warning",
-          field: "civil_cases",
-          value: {
-            name: civilCase.name ?? null,
-            filing_date: civilCase.filing_date ?? null,
-            filing_year: civilCase.filing_year ?? null,
-          },
-          message: `Civil case ${sourceCaseId}${title === "" ? "" : ` (${title})`} in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it ${missing}.`,
-          evidence: [
-            url === ""
-              ? { file: path.basename(file), case: sourceCaseId }
-              : { url },
-          ],
-          source_namespace: SOURCE,
-          source_record_id: sourceCaseId,
-        };
-        const ofState = leftOut.get(state) ?? new Map<string, Finding>();
-        leftOut.set(state, ofState);
-        const earlier = ofState.get(sourceCaseId);
-        if (earlier === undefined) {
-          ofState.set(sourceCaseId, finding);
-        } else if (!isDeepStrictEqual(earlier.value, finding.value)) {
-          throw new Error(
-            `${SOURCE}: case ${sourceCaseId} in ${file} differs from the same case in another file of the same state.`,
-          );
-        }
-        reported += 1;
-        continue;
-      }
+  const matched = await data.resolvePersonnel(queries);
+  for (const {
+    file,
+    state,
+    sourceCaseId,
+    civilCase,
+    firstQuery,
+    queryCount,
+  } of found) {
+    const title = text(civilCase.name);
+    const filed = filedDate(civilCase);
+    const url = caseUrl(civilCase);
+    const caseLabel = `case ${sourceCaseId}${url === "" ? "" : ` (${url})`}`;
+    const results = matched.slice(firstQuery, firstQuery + queryCount).flat();
+    const resolvedPersonnelIds = linkedPersonnel(results);
+    if (resolvedPersonnelIds.length === 0) {
+      noOfficerLinked += 1;
+      log.info(
+        `${SOURCE}: ${caseLabel} left out: ${NO_OFFICER_LINKED}: ${whyNoLink(results)}.`,
+      );
+      continue;
+    }
 
-      // Canonical id is the natural docket key (ADR 0028), shared with CL.
-      const { id: caseId, docketNumber } = caseIdentity(civilCase, title);
-      const terminated = text(civilCase.terminating_date);
-      const spec = {
-        id: caseId,
-        title,
-        // The court-assigned docket number; the id itself when the case has no
-        // docket (a court+title fallback), never an empty string.
-        cause_number: docketNumber || caseId,
-        court: text(civilCase.court) || null,
-        filed_date: filed,
-        claims_summary:
-          text(civilCase.summary) || text(civilCase.summary_short) || title,
-        slug: slugify(`${title}-${caseId}`),
-        outcome: text(civilCase.prevailing_party) || null,
-        primary_source_url: url || null,
-        date_terminated: /^\d{4}-\d{2}-\d{2}/.test(terminated)
-          ? terminated.slice(0, 10)
-          : null,
-        location_path_id: state,
+    if (title === "" || filed === undefined) {
+      const missing = [
+        ...(title === "" ? ["no title"] : []),
+        ...(filed === undefined ? ["no filing date"] : []),
+      ].join(" and ");
+      const finding: Finding = {
+        code: "civil-case-not-buildable",
+        type: "warning",
+        field: "civil_cases",
+        value: {
+          name: civilCase.name ?? null,
+          filing_date: civilCase.filing_date ?? null,
+          filing_year: civilCase.filing_year ?? null,
+        },
+        message: `Civil case ${sourceCaseId}${title === "" ? "" : ` (${title})`} in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it ${missing}.`,
+        evidence: [
+          url === ""
+            ? { file: path.basename(file), case: sourceCaseId }
+            : { url },
+        ],
+        source_namespace: SOURCE,
+        source_record_id: sourceCaseId,
       };
-      const earlier = civilCases[caseId];
-      if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec)) {
+      const ofState = leftOut.get(state) ?? new Map<string, Finding>();
+      leftOut.set(state, ofState);
+      const earlier = ofState.get(sourceCaseId);
+      if (earlier === undefined) {
+        ofState.set(sourceCaseId, finding);
+      } else if (!isDeepStrictEqual(earlier.value, finding.value)) {
         throw new Error(
-          `${SOURCE}: case ${caseId} in ${file} differs from the same case in ${fileOfCase.get(caseId)}.`,
+          `${SOURCE}: case ${sourceCaseId} in ${file} differs from the same case in another file of the same state.`,
         );
       }
-      civilCases[caseId] = { spec };
-      fileOfCase.set(caseId, file);
-      if (url !== "") {
-        links[`${caseId}|clearinghouse`] = {
-          spec: {
-            civil_case_id: caseId,
-            url,
-            title: "Civil Rights Litigation Clearinghouse",
-          },
-        };
-      }
-      for (const agencyPersonnelId of resolvedPersonnelIds) {
-        personnel[`${caseId}|${agencyPersonnelId}`] = {
-          spec: {
-            civil_case_id: caseId,
-            agency_personnel_id: agencyPersonnelId,
-          },
-        };
-      }
-      emitted += 1;
+      reported += 1;
+      log.info(
+        `${SOURCE}: ${caseLabel} left out: names an officer (${resolvedPersonnelIds.join(", ")}) but has ${missing}; reported on the licensing authority of ${state.toUpperCase()}.`,
+      );
+      continue;
     }
+
+    // Canonical id is the natural docket key (ADR 0028), shared with CL.
+    const { id: caseId, docketNumber } = caseIdentity(civilCase, title);
+    const terminated = text(civilCase.terminating_date);
+    const spec = {
+      id: caseId,
+      title,
+      // The court-assigned docket number; the id itself when the case has no
+      // docket (a court+title fallback), never an empty string.
+      cause_number: docketNumber || caseId,
+      court: text(civilCase.court) || null,
+      filed_date: filed,
+      claims_summary:
+        text(civilCase.summary) || text(civilCase.summary_short) || title,
+      slug: slugify(`${title}-${caseId}`),
+      outcome: text(civilCase.prevailing_party) || null,
+      primary_source_url: url || null,
+      date_terminated: /^\d{4}-\d{2}-\d{2}/.test(terminated)
+        ? terminated.slice(0, 10)
+        : null,
+      location_path_id: state,
+    };
+    const earlier = civilCases[caseId];
+    if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec)) {
+      throw new Error(
+        `${SOURCE}: case ${caseId} in ${file} differs from the same case in ${fileOfCase.get(caseId)}.`,
+      );
+    }
+    civilCases[caseId] = { spec };
+    fileOfCase.set(caseId, file);
+    if (url !== "") {
+      links[`${caseId}|clearinghouse`] = {
+        spec: {
+          civil_case_id: caseId,
+          url,
+          title: "Civil Rights Litigation Clearinghouse",
+        },
+      };
+    }
+    for (const agencyPersonnelId of resolvedPersonnelIds) {
+      personnel[`${caseId}|${agencyPersonnelId}`] = {
+        spec: {
+          civil_case_id: caseId,
+          agency_personnel_id: agencyPersonnelId,
+        },
+      };
+    }
+    emitted += 1;
   }
 
   log.info(
@@ -351,7 +407,7 @@ export const transform: SourceTransform = async ({
         reported,
         notSelected: {
           [AGENCY_NOT_NAMED]: agencyNotNamed,
-          [NO_KNOWN_OFFICER]: noKnownOfficer,
+          [NO_OFFICER_LINKED]: noOfficerLinked,
           [NO_DISTINCTIVE_WORD]: noDistinctiveWord,
         },
       },

@@ -5,6 +5,11 @@ import { afterEach, describe, it, expect } from "vitest";
 import { source } from "../../../../../../sources/com/courtlistener/www/api/intake.source.js";
 import { transform } from "../../../../../../sources/com/courtlistener/www/api/transform.js";
 import { readXlsx } from "../../../../../../src/cli/transform/read-xlsx.js";
+import type {
+  PersonnelQuery,
+  PersonnelResult,
+} from "../../../../../../src/cli/transform/source-transform.js";
+import { personnelResolver } from "../../../../personnel-resolver.js";
 
 const SOURCE = "com/courtlistener/www/api";
 
@@ -32,27 +37,18 @@ function docket(id: number, overrides: Docket = {}): Docket {
 
 const irving = { id: "a1", name: "Irving Police Department", state: "TX" };
 
-function fakeData(resolved: Record<string, string> = { "John Smith": "ao-1" }) {
-  const calls: Array<{
-    agencyId: string;
-    personnelName: string;
-    startedBy?: string;
-  }> = [];
+function fakeData(
+  resolved: Record<string, string | PersonnelResult[]> = {
+    "John Smith": "ao-1",
+  },
+) {
+  const calls: PersonnelQuery[] = [];
   return {
     calls,
-    resolvePersonnel: async ({
-      agencyId,
-      personnelName,
-      startedBy,
-    }: {
-      agencyId: string;
-      personnelName: string;
-      startedBy?: string;
-    }) => {
-      calls.push({ agencyId, personnelName, startedBy });
-      const id = resolved[personnelName];
-      return id === undefined ? null : { agencyPersonnelId: id };
-    },
+    resolvePersonnel: personnelResolver((query) => {
+      calls.push(query);
+      return resolved[query.text];
+    }),
   };
 }
 
@@ -121,7 +117,8 @@ describe("com/courtlistener/www/api transform", () => {
       },
     });
     expect(data.calls).toEqual([
-      { agencyId: "a1", personnelName: "John Smith", startedBy: "2023-04-01" },
+      { agencyId: "a1", text: "City of Irving", recordDate: "2023-04-01" },
+      { agencyId: "a1", text: "John Smith", recordDate: "2023-04-01" },
     ]);
     expect(byKind.CivilCasePersonnel).toEqual({
       [`${caseId}|ao-1`]: {
@@ -169,7 +166,7 @@ describe("com/courtlistener/www/api transform", () => {
     ]);
   });
 
-  it("leaves out a docket with no matching officer, logs the docket, its URL and the reason, and counts it", async () => {
+  it("leaves out a docket with no officer linked, logs the docket, its URL and the reason, and counts it", async () => {
     const { byKind, lines, manifest } = await run({
       "a1.dockets.json": {
         agency: irving,
@@ -183,10 +180,10 @@ describe("com/courtlistener/www/api transform", () => {
 
     expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
     expect(lines).toContain(
-      `${SOURCE}: docket 124 (https://www.courtlistener.com/docket/124/doe-v-city/) left out: no matching officer.`,
+      `${SOURCE}: docket 124 (https://www.courtlistener.com/docket/124/doe-v-city/) left out: no officer linked: no-officer 2.`,
     );
     expect(lines).toContain(
-      `${SOURCE}: docket 125 (https://www.courtlistener.com/docket/125/doe-v-city/) left out: no matching officer.`,
+      `${SOURCE}: docket 125 (https://www.courtlistener.com/docket/125/doe-v-city/) left out: no officer linked: no name found.`,
     );
     expect(manifest.accounting).toEqual([
       {
@@ -194,11 +191,11 @@ describe("com/courtlistener/www/api transform", () => {
         read: 3,
         emitted: 1,
         reported: 0,
-        notSelected: { "no matching officer": 2 },
+        notSelected: { "no officer linked": 2 },
       },
     ]);
     expect(lines.at(-1)).toBe(
-      `${SOURCE}: 1 cases written, 1 case-personnel links, 1 source links; dockets left out: 2 with no matching officer, 0 that cannot build a case.`,
+      `${SOURCE}: 1 cases written, 1 case-personnel links, 1 source links; dockets left out: 2 with no officer linked, 0 that cannot build a case.`,
     );
   });
 
@@ -260,7 +257,7 @@ describe("com/courtlistener/www/api transform", () => {
       },
     });
     expect(lines).toContain(
-      `${SOURCE}: docket 201 (https://www.courtlistener.com/docket/201/doe-v-city/) left out: names an officer but has no filing date; reported on the licensing authority of TX.`,
+      `${SOURCE}: docket 201 (https://www.courtlistener.com/docket/201/doe-v-city/) left out: names an officer (ao-1) but has no filing date; reported on the licensing authority of TX.`,
     );
     expect(manifest.accounting).toEqual([
       {
@@ -268,7 +265,7 @@ describe("com/courtlistener/www/api transform", () => {
         read: 5,
         emitted: 1,
         reported: 3,
-        notSelected: { "no matching officer": 1 },
+        notSelected: { "no officer linked": 1 },
       },
     ]);
   });
@@ -310,7 +307,7 @@ describe("com/courtlistener/www/api transform", () => {
         read: 0,
         emitted: 0,
         reported: 0,
-        notSelected: { "no matching officer": 0 },
+        notSelected: { "no officer linked": 0 },
       },
     ]);
   });
@@ -398,6 +395,77 @@ describe("com/courtlistener/www/api transform", () => {
         },
       }),
     ).rejects.toThrow(message);
+  });
+
+  it("passes the filing date as it is, with a time or blank", async () => {
+    const data = fakeData();
+    await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            docket(1, { date_filed: "2023-12-04T08:00:00Z" }),
+            docket(2, { date_filed: null, parties: [" ", "John Smith"] }),
+          ],
+        },
+      },
+      data,
+    );
+    expect(
+      data.calls.map(({ text, recordDate }) => [text, recordDate]),
+    ).toEqual([
+      ["City of Irving", "2023-12-04T08:00:00Z"],
+      ["John Smith", "2023-12-04T08:00:00Z"],
+      ["John Smith", null],
+    ]);
+  });
+
+  it("keeps each docket's parties apart from those of the dockets beside it", async () => {
+    const { byKind } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            docket(1, { parties: ["Nobody"] }),
+            docket(2, { parties: ["John Smith", "Nobody"] }),
+            docket(3, { parties: [] }),
+            docket(4, { parties: ["Ann Lee"] }),
+          ],
+        },
+      },
+      fakeData({ "John Smith": "ao-1", "Ann Lee": "ao-2" }),
+    );
+    expect(Object.keys(byKind.CivilCasePersonnel)).toEqual([
+      "txnd:3:23-cv-2|ao-1",
+      "txnd:3:23-cv-4|ao-2",
+    ]);
+  });
+
+  it("links a match also when another person in the text has none, and logs each reason of a case with no link", async () => {
+    const { byKind, lines } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            docket(1, { parties: ["Robert and Mary Smith"] }),
+            docket(2, { parties: ["Bob Smith", "Acme", "Nobody"] }),
+          ],
+        },
+      },
+      fakeData({
+        "Robert and Mary Smith": [
+          { agencyPersonnelId: "ao-1" },
+          { reason: "no-officer", name: "Mary Smith" },
+        ],
+        "Bob Smith": [{ reason: "several-officers", name: "Bob Smith" }],
+      }),
+    );
+    expect(Object.keys(byKind.CivilCasePersonnel)).toEqual([
+      "txnd:3:23-cv-1|ao-1",
+    ]);
+    expect(lines).toContain(
+      `${SOURCE}: docket 2 (https://www.courtlistener.com/docket/2/doe-v-city/) left out: no officer linked: several-officers 1 (Bob Smith), no-officer 2.`,
+    );
   });
 
   it("uses the case title as the claims summary when the docket has no cause", async () => {

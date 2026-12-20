@@ -1,3 +1,4 @@
+import { personnelResolver } from "../../../personnel-resolver.js";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -40,15 +41,15 @@ const data: TransformDataContext = {
       ? { agencyId: "irving" }
       : null;
   },
-  async resolvePersonnel({ agencyId, personnelName }) {
-    if (agencyId !== "irving") return null;
-    const officer = {
+  resolvePersonnel: personnelResolver(({ agencyId, text, recordDate }) => {
+    expect(recordDate).toBeNull();
+    if (agencyId !== "irving") return undefined;
+    return {
       "MATTHEW JONES": "ap-jones",
       "M JONES": "ap-jones",
       "BRENDON FOWLER": "ap-fowler",
-    }[personnelName];
-    return officer === undefined ? null : { agencyPersonnelId: officer };
-  },
+    }[text];
+  }),
 };
 
 function arrest(overrides: Partial<NormalizedArrest>): NormalizedArrest {
@@ -259,9 +260,7 @@ describe("arrests run", () => {
       env: {},
       data: {
         ...data,
-        async resolvePersonnel({ personnelName }) {
-          return { agencyPersonnelId: personnelName };
-        },
+        resolvePersonnel: personnelResolver(({ text }) => text),
       },
     });
     const artifact = manifest.artifacts.find(
