@@ -49,7 +49,8 @@ accounted for under ADR 0042 and is never stored at agency level instead.
 state, the agency and the officer's name match exactly one officer. Every
 source resolves officers through `resolvePersonnel`, and agencies through
 `resolveAgency` scoped by state. No source has its own matcher. No person
-checks a link.
+checks a link. `openspec/changes/shared-officer-matching` proposes what the
+matcher does with name variants, leftover words and the record's date.
 
 **4. A tie is not a match.** When the name matches more than one officer at the
 agency, or the agency name matches more than one agency in the state, nothing

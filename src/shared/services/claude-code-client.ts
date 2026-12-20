@@ -92,6 +92,7 @@ export function claudeCodeRequest(
     operation: "print",
     parameters: {
       ...(input.effort === undefined ? {} : { effort: input.effort }),
+      ...(input.runId === undefined ? {} : { runId: input.runId }),
       outputSchema: outputSchema(input.schema),
     },
     prompt: input.prompt,

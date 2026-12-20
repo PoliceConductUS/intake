@@ -23,6 +23,8 @@ export type StructuredAnswerInput<Schema extends z.ZodType> = {
   schema: Schema;
   maxTokens: number;
   effort?: InferenceEffort;
+  /** Part of the request: a call with a new value is never answered from the cache. */
+  runId?: string;
 };
 
 export type InferenceResult<T> =
@@ -46,6 +48,7 @@ export function structuredAnswerRequest(
     parameters: {
       maxTokens: input.maxTokens,
       ...(input.effort === undefined ? {} : { effort: input.effort }),
+      ...(input.runId === undefined ? {} : { runId: input.runId }),
       outputSchema: zodOutputFormat(input.schema).schema,
     },
     prompt: input.prompt,

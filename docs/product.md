@@ -43,7 +43,7 @@ database.
 | Personnel, agency personnel (officer@agency), license | The roster itself.                                                                                                     |
 | Discipline                                            | `discipline_agency_personnel`: the officer@agency disciplined.                                                         |
 | License action                                        | The license of the officer.                                                                                            |
-| Civil case                                            | `civil_case_personnel`: each defendant officer resolved to agency personnel.                                           |
+| Civil case                                            | `civil_case_personnel`: each officer named in the case, on either side (ADR 0047).                                     |
 | Report                                                | `review_personnel`: the officer the submitter named, resolved to agency personnel.                                     |
 | Coverage link                                         | `coverage_link_agency_personnel`: the officer the article or video names.                                              |
 | Arrest profile                                        | The arresting officer. Irving's arrest totals for each agency include bookings with no officer; ADR 0041 removes them. |
