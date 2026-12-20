@@ -83,7 +83,7 @@ function lastNameLength(
   let read = "";
   for (let index = at; index < words.length; index += 1) {
     const word = words[index]!;
-    if (word.length === 1 && word !== "o") return 0;
+    if (word.length === 1 && word !== "o" && !last.includes(word)) return 0;
     read += word;
     if (read === whole) return index + 1 - at;
     if (!whole.startsWith(read)) return 0;

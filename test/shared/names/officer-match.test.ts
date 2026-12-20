@@ -57,6 +57,7 @@ describe("a text that is only a name", () => {
     ["Tim O Rourke", "Tim||O'Rourke"],
     ["Ana Delarosa", "Ana||De la Rosa"],
     ["Ana De La Rosa", "Ana||DeLaRosa"],
+    ["Ana Dela D Cruz", "Ana||De La D Cruz"],
     ["José Muñoz", "Jose||Munoz"],
     ["Pat O'Brien", "Pat||OBrien"],
     ["Mary Ann Smith", "Mary Ann||Smith"],
