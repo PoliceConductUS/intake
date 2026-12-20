@@ -42,9 +42,10 @@ Subcommands registered in `index.ts:registerCliCommand`:
   cached successful call result is used whatever its `retryAfter`.
 - `data exclude <source> <kind> <source-id>` with `--reason <reason>`,
   `--when <json>` and `--replace` - appends an excluded record to the source's
-  state directory. The reason is published verbatim on the licensing
-  authority's page as `Explicitly excluded <Kind>: <reason>`, so it must say,
-  in plain words for a reader, what was left out and why.
+  state directory. When a licensing authority names the source, the reason is
+  published verbatim on that authority's page as
+  `Explicitly excluded <Kind>: <reason>`; otherwise it is only in the log. It
+  must say, in plain words for a reader, what was left out and why.
 - `data restore-identity <namespace> <kind> <source-name>` with
   `--expected-current-id <id>`, `--original-id <id>`, `--reason <reason>` and
   `--evidence <evidence>` - appends an `IdentityRestoration` chain entry and

@@ -183,6 +183,7 @@ export async function transformSource(
     closeLog = command.close;
     const sink = deps.createEmitSink(workspace, sourceId);
     const streamedExclusions = new Set<string>();
+    const streamedMatches = new Set<string>();
     const streamedKinds = new Set<ImportArtifactKind>();
     const databaseUrl = deps.env.DATABASE_URL;
     const dbClient =
@@ -217,6 +218,7 @@ export async function transformSource(
           );
           const configured = excludedRecords.get(identity);
           if (configured === undefined) return;
+          streamedMatches.add(identity);
           const candidate: SourceManifest = {
             artifacts: [{ kind: artifactKind, records: { [key]: { spec } } }],
             accounting: [],
@@ -253,6 +255,19 @@ export async function transformSource(
       activeExclusions,
       sourceId,
     );
+    for (const [identity, exclusion] of excludedRecords) {
+      if (
+        !streamedMatches.has(identity) &&
+        !manifest.artifacts.some(
+          (artifact) =>
+            importTypeMetadata[artifact.kind].recordKind === exclusion.kind &&
+            Object.hasOwn(artifact.records, exclusion.key),
+        )
+      )
+        logger.info(
+          `${sourceId}: the exclusion of ${exclusion.kind} ${exclusion.key} matched no record`,
+        );
+    }
     const { removedKeys } = excludeManifestRecords(
       annotatedManifest,
       activeExclusions,

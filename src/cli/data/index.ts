@@ -138,7 +138,7 @@ export function registerCliCommand(
     .argument("<source-id>", "source-local record identity")
     .requiredOption(
       "--reason <reason>",
-      'shown to the public, verbatim, on the licensing authority\'s page as "Explicitly excluded <Kind>: <reason>"; write it for a reader: what was left out and why, in plain words',
+      'written for a reader: what was left out and why, in plain words. When a licensing authority names the source, its page shows it verbatim as "Explicitly excluded <Kind>: <reason>"; otherwise it is only in the log',
     )
     .option(
       "--when <json>",

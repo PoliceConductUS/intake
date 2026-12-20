@@ -183,9 +183,10 @@ npm run cli -- data transform <source>
 npm run cli -- data generate <source>
 ```
 
-The reason is published verbatim on the licensing authority's page, as
-`Explicitly excluded <Kind>: <reason>`. Write it for a reader of that page: say
-what was left out and why, in plain words, with no internal shorthand.
+When a licensing authority names the source, the reason is published verbatim
+on that authority's page, as `Explicitly excluded <Kind>: <reason>`. Otherwise
+it is only in the transform's log. Write it for a reader: say what was left out
+and why, in plain words, with no internal shorthand.
 
 This appends to `$INTAKE_WORKSPACE/state/<source>/excluded.yaml`. Exclusions
 belong to the selected workspace and are shared across checkouts using it.

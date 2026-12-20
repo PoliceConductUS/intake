@@ -127,8 +127,9 @@ transform access to personnel and agencies in the database.
 - `exclusion-annotations.ts:attachExclusionEvidence` - throws when more than
   one licensing authority is mapped for the namespace. For each exclusion it
   throws unless exactly one authority owns it: one that is mapped, or one
-  that already carries that exclusion for the namespace. No mapped authority
-  and no exclusions does not throw.
+  that already carries that exclusion for the namespace. When no authority is
+  mapped for the namespace or carries exclusions for it, it does not throw and
+  returns the manifest unchanged: the exclusion is only in the log.
 - `personnel-resolver.ts:createTransformDataContext` - `resolvePersonnel`
   throws when the agency source ID maps to no canonical agency.
   - `resolvePersonnel` returns `null` when the best name confidence is below
@@ -162,7 +163,8 @@ District` as `ISD`, and a county constable's precinct as `Co Const PCT <n>`,
   `deps.makeWorkspace` opens, records a caught error as that log's last
   record and closes the log when it returns. It also:
   - reads the source's excluded records from the state directory
-    (`deps.loadExcludedRecords`);
+    (`deps.loadExcludedRecords`), and logs each one whose record is not in
+    the output;
   - reads the system clock for the `validationDate` it passes to the source;
   - reads every input file for the digest (`index.ts:digestOfPaths`, not
     exported), which is the first 16 hex characters of a sha256;
