@@ -2,9 +2,10 @@
 
 Intake loads public records about police officers into the database that
 [policeconduct.org](https://policeconduct.org) is built from. The Institute for
-Police Conduct, Inc. runs it as a zero-human company: no person reviews,
-approves or corrects records by hand. Every decision a person would make is a
-rule in code, and every correction is workspace data written through the CLI.
+Police Conduct, Inc. runs it as a zero-human company: no person reviews or
+approves records before they are loaded. Every decision a person would make is a
+rule in code. Every correction, and every record the owner leaves out with
+`data exclude`, is workspace data written through the CLI.
 
 ## The one purpose
 
@@ -62,7 +63,8 @@ the working rules for agents.
    keep it. The roster itself, location paths and annotations are the only
    records not attached to an officer. (ADR 0041)
 2. A name becomes an officer link when the state, agency and officer name match
-   exactly one officer. No person checks the link. (ADR 0041)
+   exactly one officer. No person checks the link before it is made; the owner
+   can leave one out afterwards with `data exclude`. (ADR 0041)
 3. Discipline is never a filter. Disciplined officers are the most important
    records intake holds.
 4. Every source row is accounted for: built, reported as an annotation, or left

@@ -51,10 +51,10 @@ skipped, never fatal, so a read-only profile still acquires. The publish verdict
 is a **human decision cached as a `status/` file** (§Context): `approved`
 publishes, `rejected` is a permanent exclusion, everything else holds. The
 automated AI coherence/site-rules gate is **deferred**; until it lands the verdict
-is set by hand. Either way `run` reads the cached verdict and stays deterministic
-— network and non-determinism never enter `run`.
+is set by hand. Either way `run` reads the cached verdict. Only
+intake's officer matcher can ask AI in `run`, about an officer's name (ADR 0041).
 
-**2. run resolves, gates, and emits — deterministically.** run traverses **only
+**2. run resolves, gates, and emits.** run traverses **only
 verified** submissions of the v1 form type (`reportNew`), and for each:
 
 - resolves each officer's `department` to an agency and the officer's name to
@@ -135,7 +135,8 @@ runs — the same manual-intervention shape as `org.policeconduct.manual`.
 ## Alternatives Considered
 
 - **AI analysis in `run`.** Rejected: it is network + non-determinism, which the
-  acquire/run split keeps out of `run`. Caching the verdict in acquire preserves a
+  acquire/run split keeps out of `run`. (The officer matcher is the one exception,
+  ADR 0041.) Caching the verdict in acquire preserves a
   deterministic, reproducible run and a stable artifact for human review.
 - **Write borderline submissions to the DB as `verification_pending`.** Deferred:
   needs an admin triage UI. A run-output report file needs nothing new and keeps

@@ -53,7 +53,7 @@ These two changes come before the open tasks of `cache-call-results-and-files`, 
   4. Check that the links are the approved ones: those of the last `links-2.2.csv` for CourtListener, and of the last `links-2.1.csv` for the others. A new link from a text that was on a list of `unknown` texts is expected, because AI has now read it: show it to the owner. Any other new link is an error. The links are in the local database by then, so nothing is released until the owner has answered. One the owner does not want goes in `excluded.yaml`, and leaves the database with another reset.
   5. If an approved link is missing because its text is `ai-not-reached`, run the reset again. Other such texts wait for the next run. An approved link that is missing for any other reason is an error: find the cause before a release.
   6. Read the reset's log for a service that stopped answering in `data generate`, which then leaves complaint summaries out and still succeeds. For each such source run `data generate` and `data up` again after the time the log gives, until nothing is skipped. If summaries are still missing, the owner decides before a release.
-- [ ] 2.3 Documents:
+- [x] 2.3 Documents:
   1. ADRs 0002, 0022, 0023, 0030, 0032, 0036, 0037, 0039, 0040, 0041, 0044 and 0045: what changes in each is in the proposal's Impact and design decision 17.
   2. `AGENTS.md`: `backup/command/` in the workspace layout, moved by hand and read by no command.
   3. READMEs of the six sources. The one for `gov/irvingtx/arrests` names the later arrest records. The one for `org/policeconduct/submissions`, and the comment in its `transform.ts`, say that the log can hold an officer's name.

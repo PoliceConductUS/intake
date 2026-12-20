@@ -21,15 +21,15 @@ state }, videos: [...] }`).
    changed video is written as an explicit source-state record, never dropped.
    Re-running is idempotent (evidence keyed by agency source id + videoId).
 
-`run` never touches the network; all non-determinism is here.
+All access to YouTube is here.
 
-## Run (deterministic — resolve officers at the known agency, emit cited links)
+## Run (resolve officers at the known agency, emit cited links)
 
 Per acquired `{ agency, videos }` group, the agency source id is already known,
 so for each video over `title + description`:
 
 1. **Officer** — extract candidate officer names and resolve via
-   `data.resolvePersonnel({ agencyId, personnelName })` (the agency is fixed by
+   `data.resolvePersonnel([{ agencyId, text, recordDate }])` (the agency is fixed by
    acquire). Each match emits a `CoverageLinkAgencyPersonnel`.
 2. A video with **≥1** verified officer link emits one `CoverageLink` (url, title,
    `published_at`, `source_name` = channel, description as attributed framing). A
@@ -49,8 +49,7 @@ Captions are never fetched: the timedtext track is served from
 `www.youtube.com/api/timedtext`, a path that host's robots.txt disallows. An officer name must appear as a
 contiguous full-name mention and resolve to one existing officer at the acquired
 agency; appearance, geography, title fragments, and comments are never evidence.
-Ambiguous (multiple candidates) → unmatched, not a guess. `resolvePersonnel`
-already applies the confidence floor and ambiguity band.
+Ambiguous (multiple candidates) → unmatched, not a guess.
 
 ## Identity / idempotency
 

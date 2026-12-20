@@ -72,6 +72,8 @@ It writes no files, mints no IDs (ADR 0043), sets no `slug`, and keeps no cache.
 `emit` for a kind that names an officer takes the agency personnel reference
 that only `resolvePersonnel` returns (ADR 0041). The data context is always
 present; `data transform` fails once when the database is not configured.
+Transform gets no service clients. The data context can ask AI who a text names
+(ADR 0041); the source does not see that.
 
 **6. Imports.** A source imports only `src/shared`, the contract modules
 (`intake-source`, `transform/source-transform`, `source-namespace`),

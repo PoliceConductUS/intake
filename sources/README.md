@@ -29,7 +29,7 @@ the request). The folders between `sources/` and a source hold no code; each has
   six hold a public-records request definition and no acquire or transform.
   One of the six, `gov/sc/sccja`, also declares a `portalForm`.
 - lib: [./lib/README.md](./lib/README.md) - Code shared by sources: civil-case
-  IDs and court tokens, person-name tests, news article extraction, matching and
+  IDs and court tokens, officer match results, news article extraction, matching and
   merging, the news inference client, domain-rank lookup, personnel name
   variants and a YouTube Data API client.
 - net: [./net/README.md](./net/README.md) - Sources
@@ -93,7 +93,8 @@ the request). The folders between `sources/` and a source hold no code; each has
     `data.agencies`.
 - Transform phases read the acquired files and return artifacts. Several also
   resolve agencies and personnel through the data context they are given and
-  write a report file to state.
+  write a report file to state. Resolving personnel can ask AI who a text names,
+  through the `claude` program, and saves the answer.
 - `com/serpapi/landing-page-search` is the only source with a `daily` phase; it
   reads and writes objects in S3 and publishes to the website release.
 

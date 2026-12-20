@@ -4,6 +4,8 @@
 
 The source imports agency and officer aggregates from the complete Irving workbook and explicitly acquired geographic evidence. It does not choose a primary charge.
 
+Officers are matched by name for now. Arrest records that identify the officer are planned; no name is looked up then.
+
 ## Private acquisition inputs
 
 Under `<workspace>/gov/irvingtx/arrests/source/`, where `<workspace>` is `$INTAKE_WORKSPACE`:

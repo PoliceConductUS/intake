@@ -133,6 +133,15 @@ or a download whose result ends up in a field of a record is made by that field'
 resolver during `data generate`, as geocoding already is, through the client it is
 passed. `data acquire` keeps the calls that list a source's own records.
 
+**7a. One exception: who a text names.** The officer matcher (ADR 0041) asks AI in
+`data transform`, because the answer decides which records the transform writes.
+It differs from this decision in three ways. The name reader uses the saved
+answers directly (section 6), because one call answers for up to 50 texts and each
+answer is saved on its own. A failed check of the service does not stop the
+command (section 5): the plain names are still matched. And a finding from an
+earlier run is marked resolved when AI was not reached; a later run reports it
+again.
+
 **8. A property derived only from cached call results is not cached again.** ADR
 0019's rule that an absent result is never cached stands. A resolver that finds a
 failed outcome returns no value and reports a finding (ADR 0040); the failure

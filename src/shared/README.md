@@ -100,6 +100,10 @@ sourceValues, validationDate)` returns keyed annotations for explicit
   date-field test, the `YYYY-MM-DD` calendar-date test, and the choice of the
   effective source value when the stored value is null.
 
+Names:
+
+- [names](./names/README.md) finds the officer a text names.
+
 AI complaint summaries and release news:
 
 - `ai-complaint-summary.ts:aiComplaintSummary` and

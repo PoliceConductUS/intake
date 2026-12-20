@@ -43,13 +43,13 @@ a Reddit item confidently about a known officer, and never otherwise?"**
 
 A new source `sources/reddit.police` (name TBD) that emits **only** coverage links to
 officers it resolves with high confidence — reusing the existing coverage model and
-the existing fuzzy `agency_personnel` resolver. No new entity, no new resolver.
+the existing `agency_personnel` resolver. No new entity, no new resolver.
 
 **1. Reuse the coverage kinds; add no schema.** `produces = ["CoverageLinks",
 "CoverageLinkAgencyPersonnel"]`. Each accepted Reddit item becomes one `CoverageLink`
 (the permalink URL, the post title, `source_name: "reddit"`, `published_at`) plus one
-`CoverageLinkAgencyPersonnel` per resolved officer, carrying the resolver's
-`confidence` and a `notes` citation to the naming passage. (CoverageLinkCivilCase is
+`CoverageLinkAgencyPersonnel` per resolved officer, carrying a
+`notes` citation to the naming passage. (CoverageLinkCivilCase is
 out of scope for v1 — Reddit rarely cites a docket cleanly.)
 
 **2. Agency scope is a precondition, not an afterthought — this is the confidence
@@ -68,9 +68,8 @@ the item is dropped:
 **3. Resolve the name through the existing resolver, unchanged.** Within the scoped
 agency, extract officer mentions with the shared role-prefix extractor
 (`sources/lib`, the one the YouTube source uses — "Officer Smith", "Sgt. Jones") and
-resolve each via `data.resolvePersonnel({ agencyId, personnelName })`, which already
-enforces the name-confidence floor and the ambiguity band (attach to neither on a
-tie). We do **not** add a new or looser matcher. An unresolved or ambiguous name
+resolve them all in one call of `data.resolvePersonnel([{ agencyId, text, recordDate }])`,
+which has the matching rule of ADR 0041 (several officers fit: link none). We do **not** add a new or looser matcher. An unresolved or ambiguous name
 yields no link — the item may then produce zero links and is not added.
 
 **4. acquire is the only non-deterministic step (ADR 0022).** acquire authenticates to
@@ -79,7 +78,8 @@ curated subreddit list within a time window, and writes scrubbed items (permalin
 title, self-text, created_utc, the scoping signal) to its source-local cache. No
 Reddit **usernames** or other PII persist — only the public permalink, the post text
 needed to cite the naming passage, and the derived agency scope. Rate limits and
-retries mirror the CourtListener acquire's backoff. transform is pure over that cache.
+retries mirror the CourtListener acquire's backoff. transform is pure over that cache,
+except that the officer matcher can ask AI who a text names (ADR 0041).
 
 **5. High bar, attributed framing, verbatim citation.** The Reddit text is an
 _attributed claim_ (per the YouTube precedent): the fact we assert is only "this

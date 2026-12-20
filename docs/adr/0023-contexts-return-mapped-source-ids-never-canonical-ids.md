@@ -91,22 +91,23 @@ phase that needs it:
   re-acquire returns the same id (reverse record), so an agency can never map
   differently between acquire, run, or successive runs. Agencies are pinned by
   id — **never resolved by name**.
-- **Match-driven, at run** (`resolveOfficer({ agencyId, officerName })`): the
+- **Match-driven, at run** (`resolvePersonnel([{ agencyId, text, recordDate }])`): the
   source's run phase calls a resolver injected into it. Scoped by the agency
-  **source id**, the resolver resolves it to the canonical agency, fuzzy-matches
-  the officer name against that one roster, **decides the match itself** (the
-  confidence/ambiguity gate lives here, because the accept decision is where the
-  canonical is known), and — **only on a match** — mints (or reuses) the source
-  id for that person-at-agency, returning `{ agencyOfficerId } | null`. The mint
+  **source id**, the resolver resolves it to the canonical agency, finds
+  the people each text names among that one roster, **decides each match itself**
+  (by the rule of ADR 0041, because the accept decision is where the canonical is
+  known), and — **only on a match** — mints (or reuses) the source id for that
+  person-at-agency. For each text it returns one result per person the text
+  names: `{ agencyPersonnelId }`, or the reason there is no link. The mint
   happens inside this one call: a source-initiated "mint on accept" is
   impossible, because the source has no canonical to identify the officer by. The
-  source stamps the returned source id and skips the case if every name comes
-  back null. (Extension point: the caller may later inject a scorer to influence
-  match selection — still returning only source ids.)
+  source stamps the returned source ids and skips the case if no text links
+  anyone.
 
 This keeps the deterministic-run boundary honest (ADR 0014): the source performs
 no database matching in code it owns; the intake-owned resolver does, behind an
-abstraction whose entire surface is source ids. At import each stamped source id
+abstraction whose entire surface is source ids. One part is not deterministic: the
+resolver can ask AI who a text names, and saves the answer (ADR 0041). At import each stamped source id
 resolves to canonical through the ordinary
 ledger path; the import performs no database matching.
 

@@ -90,8 +90,8 @@ all follow it.
 
 This is the default because it puts agency identity where it is exact and cheap —
 the acquire fixes it as a ledger-backed source id, so `run` never resolves an
-agency from free text and never guesses one; the only fuzzy step left is
-officer/case resolution, which is gated inside an intake-owned context. It also
+agency from free text and never guesses one; the only names
+left to match are those of officers and cases, inside an intake-owned context. It also
 keeps sources isolated (ADR 0015) and runnable in dependency order (ADR 0021).
 
 A source **may** deviate — a bulk-file source that already carries agency and

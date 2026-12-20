@@ -22,9 +22,7 @@ Officer links are made two ways today:
 
 - `resolvePersonnel`, a method of the transform data context
   (`src/cli/transform/personnel-resolver.ts`), scopes by the agency's source ID
-  and scores the name. It links only at a confidence of 0.85 or more, and not
-  when a second candidate at 0.85 or more is within 0.03 and the fuller-name
-  rule cannot separate them. CourtListener, Clearinghouse, submissions, PSV,
+  and matches the name by decision 3. CourtListener, Clearinghouse, submissions, PSV,
   YouTube and Irving arrests use it. `resolveAgency`, in the same file, matches
   the agency name alone, with no state, and returns null when more than one
   agency shares the name.
@@ -49,9 +47,22 @@ accounted for under ADR 0042 and is never stored at agency level instead.
 state, the agency and the officer's name match exactly one officer. Every
 source resolves officers through `resolvePersonnel`, and agencies through
 `resolveAgency` scoped by state. Only the daily
-news search has its own matcher, for now. No person
-checks a link. `openspec/changes/shared-officer-matching` proposes what the
-matcher does with name variants, leftover words and the record's date.
+news search has its own matcher, for now. No person checks a link before it is
+made. The owner can leave one out afterwards with `data exclude`.
+
+The matcher is `src/shared/names`:
+
+- The first, middle and last names must each fit. Two names fit when one of them,
+  as written, is a variant of the other: a short form (Bob for Robert), an
+  initial, or a middle name left out. Two different suffixes (Jr, Sr, I to V) do
+  not fit.
+- An officer whose job at the agency started after the record's date cannot
+  match. A job with no start date can. With several jobs, the link goes to the
+  one that started last by that date.
+- AI is asked who a text names when the text is more than a plain name. It sees
+  only the text. The names it returns are matched by the same rules. Its answer
+  is saved, so each text is asked about once. When AI cannot be reached, nothing
+  is linked and the next run asks again.
 
 **4. A tie is not a match.** When the name matches more than one officer at the
 agency, or the agency name matches more than one agency in the state, nothing

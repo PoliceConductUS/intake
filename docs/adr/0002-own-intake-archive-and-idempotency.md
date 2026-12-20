@@ -4,6 +4,10 @@
 
 Partly superseded
 
+> **Changed 2026-12-20:** A second import of the same source `Artifacts` is no
+> longer refused. A reset imports the same input again, and a transform of the
+> same input can give more links after AI has answered (ADR 0041).
+
 > **Status corrected 2026-11-30:** Reset no longer replays an archive: [ADR 0035](0035-one-data-command-group-replaces-run-and-import.md) §5 regenerates from sources. The S3 archive was never built.
 
 ## Context
@@ -48,8 +52,6 @@ Identity and idempotency rules:
   replayed during reset.
 - Intake records the source `Artifacts` digest and each referenced artifact
   digest at import time.
-- Importing a source `Artifacts` envelope fails if a successful `DatabaseMutations`
-  already exists for the same source `metadata.namespace` and `metadata.name`.
 - Replaying an existing `DatabaseMutations` envelope does not read source
   artifacts, SourceNameToCanonicalId records, or artifact mutations.
 

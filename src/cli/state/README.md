@@ -20,8 +20,9 @@ It registers no CLI command.
   new `ManualOutput`.
 - `manual-records.ts:ManualEntry` - `{ kind, record }`.
 - `transform-completion.ts:beginTransform` - `(state)`.
-- `transform-completion.ts:snapshotInput` - `(workspace, state, standalone)`
-  returns `{ directory, digest }`, or `null` for a standalone source.
+- `transform-completion.ts:snapshotInput` -
+  `(workspace, state, standalone, acquisition?)` reads the latest acquisition, or
+  the one named, and returns `{ directory, digest }`, or `null` for a standalone source.
 - `transform-completion.ts:completeTransform` -
   `(state, artifactsPath, input)`.
 - `transform-completion.ts:requireTransformCompletion` -
