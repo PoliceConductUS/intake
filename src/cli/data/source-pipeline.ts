@@ -20,6 +20,7 @@ import {
 import { planSourceOrder } from "../transform/source-order.js";
 import { matchSourceIds } from "../source-glob.js";
 import { runImportArtifactsCommand } from "../import/artifacts/index.js";
+import { retainedAcquiredInputs } from "./acquired-inputs.js";
 import { generateEntry } from "./chain.js";
 import type { ImportArtifactKind } from "../../shared/io/index.js";
 import type { TerminalStream } from "../../logging.js";
@@ -28,25 +29,34 @@ import { sourceStatePath } from "../../shared/workspace-layout.js";
 const SOURCES_ROOT = path.join(process.cwd(), "sources");
 
 /**
- * `data transform <source>`: run a source's transform.ts against its latest acquired input to
- * produce and write its Artifacts (no chain, no apply). Returns the Artifacts path.
+ * `data transform <source>`: run a source's transform.ts against its latest acquired input, or
+ * against `acquisition`, to produce and write its Artifacts (no chain, no apply). Returns the
+ * Artifacts path. `acquisition` is a completed one, written as in `acquire.yaml`
+ * (`command/<run>/<source>/output`); it does not become the latest.
  */
 export async function transformOneSource(
   sourceId: string,
   env: Record<string, string | undefined>,
   terminal: TerminalStream | false = false,
   kinds?: readonly ImportArtifactKind[],
+  acquisition?: string,
 ): Promise<{ artifactsPath: string } | { error: CommandResult }> {
   assertValidSourceId(sourceId);
-  await beginTransform(sourceStatePath(intakeWorkspace(env), sourceId));
-  const standalone = await loadSourceStandalone(sourceId, SOURCES_ROOT);
   const workspace = intakeWorkspace(env);
+  // Refused before beginTransform, so the last transform stays usable.
+  if (acquisition !== undefined)
+    await assertRetainedAcquisition(workspace, sourceId, acquisition);
+  await beginTransform(sourceStatePath(workspace, sourceId));
+  const standalone = await loadSourceStandalone(sourceId, SOURCES_ROOT);
   const paths = standalone
     ? []
-    : await sourceInputPaths(await sourceInputDir(workspace, sourceId));
+    : await sourceInputPaths(
+        await sourceInputDir(workspace, sourceId, acquisition),
+      );
   const deps = await buildTransformSourceDeps(sourceId, paths, env, {
     commandArgs: ["data", "transform", sourceId, ...paths],
     terminal,
+    acquisition,
   });
   if (kinds !== undefined) {
     const recordKinds = new Set<string>(
@@ -74,6 +84,22 @@ export async function transformOneSource(
     };
   }
   return transformSource(sourceId, paths, { standalone }, deps);
+}
+
+async function assertRetainedAcquisition(
+  workspace: string,
+  sourceId: string,
+  acquisition: string,
+): Promise<void> {
+  if (await loadSourceStandalone(sourceId, SOURCES_ROOT))
+    throw new Error(
+      `${sourceId} has no acquisitions, so --acquisition cannot be used.`,
+    );
+  const retained = await retainedAcquiredInputs(workspace, sourceId);
+  if (!retained.includes(acquisition))
+    throw new Error(
+      `${acquisition} is not a completed acquisition of ${sourceId}. Completed:\n${retained.join("\n")}`,
+    );
 }
 
 /**

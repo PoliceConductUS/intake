@@ -56,6 +56,7 @@ CLI vocabulary (the data pipeline, ADR 0033/0034):
 ```bash
 intake data acquire   <source-id>            # download/scrape a source's raw inputs
 intake data transform <source-id>            # run its transform.ts to produce Artifacts
+  # --acquisition command/<run>/<source-id>/output reads an older completed acquisition, to compare its Artifacts
 intake data generate  <source-id>            # diff those Artifacts against the DB head → next chain entry
 intake data up        [--to <version>]       # apply pending chain entries in order
 intake data status                           # applied vs pending chain entries

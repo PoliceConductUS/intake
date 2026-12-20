@@ -66,3 +66,32 @@ test("data transform with no source skips only unacquired sources and exits 1 on
       "errored: a/acquired (database is unreachable)\n",
   });
 });
+
+test("data transform passes --acquisition on and refuses it without a source", async () => {
+  process.env.INTAKE_WORKSPACE = await workspaceWithAcquired([]);
+  vi.mocked(transformOneSource).mockResolvedValue({ artifactsPath: "/a" });
+  const folder = "command/x/a/acquired/output";
+  expect(
+    await runIntake([
+      "data",
+      "transform",
+      "a/acquired",
+      "--acquisition",
+      folder,
+    ]),
+  ).toMatchObject({ exitCode: 0 });
+  expect(vi.mocked(transformOneSource).mock.calls[0]).toEqual([
+    "a/acquired",
+    process.env,
+    process.stderr,
+    undefined,
+    folder,
+  ]);
+  expect(
+    await runIntake(["data", "transform", "--acquisition", folder]),
+  ).toMatchObject({
+    exitCode: 1,
+    stderr: expect.stringContaining("--acquisition needs a source"),
+  });
+  expect(transformOneSource).toHaveBeenCalledTimes(1);
+});

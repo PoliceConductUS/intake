@@ -17,7 +17,10 @@ Subcommands registered in `index.ts:registerCliCommand`:
   the number of skipped sources; a source whose call throws any other error or
   returns an error is listed as `errored`; and the exit code is 1 when a
   source is `errored`. Each transform writes its own command log and prints
-  it to `process.stderr`.
+  it to `process.stderr`. `--acquisition <folder>` reads that completed
+  acquisition of the source in place of the latest one, which stays the
+  latest. `data generate` refuses its `Artifacts` unless it is the latest. The
+  reports a source writes to its state folder are those of its last transform.
 - `data generate <source>` - checks that the database is at the head of the
   chain, imports the `Artifacts` with `dryImport`, and appends the difference
   as the next chain entry. The import is given `process.env` wrapped by
@@ -71,7 +74,7 @@ Subcommands registered in `index.ts:registerCliCommand`:
   `CommandResult`.
 - `reset.ts:resetConfiguredDatabase` - `(env)`; runs `supabase db reset`.
 - `source-pipeline.ts:transformOneSource` -
-  `(sourceId, env, terminal?, kinds?)` returns `{ artifactsPath }` or
+  `(sourceId, env, terminal?, kinds?, acquisition?)` returns `{ artifactsPath }` or
   `{ error }`. It can also throw: the steps before `transformSource` are not
   caught.
 - `source-pipeline.ts:generateOneSource` -

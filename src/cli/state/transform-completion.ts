@@ -60,16 +60,19 @@ async function writeCompletion(
 export async function beginTransform(state: string): Promise<void> {
   await writeCompletion(state, { status: "started" });
 }
+/** The latest acquired input, or `acquisition`, with the digest of its files. */
 export async function snapshotInput(
   workspace: string,
   state: string,
   standalone: boolean,
+  acquisition?: string,
 ) {
   if (standalone) return null;
-  const { latest } = await readCommandPointer(state, "acquire");
-  if (latest === undefined)
+  const input =
+    acquisition ?? (await readCommandPointer(state, "acquire")).latest;
+  if (input === undefined)
     throw new Error("No completed acquisition for transform.");
-  const directory = path.resolve(workspace, latest);
+  const directory = path.resolve(workspace, input);
   return { directory, digest: await directoryDigest(directory) };
 }
 export async function completeTransform(

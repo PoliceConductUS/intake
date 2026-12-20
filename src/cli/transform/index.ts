@@ -106,8 +106,10 @@ export class NoAcquiredInputError extends Error {}
 export async function sourceInputDir(
   workspace: string,
   sourceId: string,
+  acquisition?: string,
 ): Promise<string> {
-  // A source's inputs are its latest acquire output — there is no fallback. A
+  if (acquisition !== undefined) return path.join(workspace, acquisition);
+  // Without a named acquisition, a source's inputs are its latest acquire output — there is no fallback. A
   // source that has never been acquired cannot run; acquire it first, either by
   // running its module (`intake data acquire <source-id>`) or from local files
   // (`intake data acquire <source-id> --from-local <path>`).
@@ -364,6 +366,7 @@ export async function buildTransformSourceDeps(
   options: {
     commandArgs: string[];
     terminal: TerminalStream | false;
+    acquisition?: string;
   },
 ): Promise<TransformSourceDeps> {
   assertValidSourceId(sourceId);
@@ -377,7 +380,12 @@ export async function buildTransformSourceDeps(
     env,
     beginCompletion: async () => {
       await beginTransform(state);
-      input = await snapshotInput(intakeWorkspace(env), state, standalone);
+      input = await snapshotInput(
+        intakeWorkspace(env),
+        state,
+        standalone,
+        options.acquisition,
+      );
       if (input !== null) {
         const acquiredPaths = await sourceInputPaths(input.directory);
         if (
