@@ -89,7 +89,7 @@ export function createTransformDataContext(
   };
 
   return {
-    async resolvePersonnel({ agencyId, personnelName }) {
+    async resolvePersonnel({ agencyId, personnelName, startedBy }) {
       // agencyId is the agency's namespace-local source id; resolve it to the
       // canonical agency the ordinary way. A source id with no agency is a broken
       // reference — fail loud (ADR 0023).
@@ -109,8 +109,16 @@ export function createTransformDataContext(
         .filter((token) => token.length >= 2);
       if (tokens.length === 0) return null;
 
-      // Pre-filter the roster to personnel sharing a name token, then score.
+      // Pre-filter the roster to personnel sharing a name token whose job had
+      // started by the given date, then score.
       const candidates = (await roster(canonicalAgencyId)).filter((row) => {
+        const job = (row.agency_personnel ?? {}) as Record<string, unknown>;
+        if (
+          startedBy !== undefined &&
+          typeof job.start_date === "string" &&
+          job.start_date > startedBy
+        )
+          return false;
         const personnel = (row.personnel ?? {}) as Record<string, unknown>;
         const haystack = `${normalizeName(String(personnel.first_name ?? ""))} ${normalizeName(String(personnel.last_name ?? ""))}`;
         return tokens.some((token) => haystack.includes(token));

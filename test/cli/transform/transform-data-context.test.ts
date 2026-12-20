@@ -153,3 +153,53 @@ describe("createTransformDataContext.resolveAgency", () => {
     expect(await data.resolveAgency!({ agencyName: "PD" })).toBeNull();
   });
 });
+
+describe("createTransformDataContext.resolvePersonnel", () => {
+  const job = (id: string, start_date: string | null, last_name = "Smith") => ({
+    personnel: { first_name: "John", last_name },
+    agency_personnel: { id, start_date },
+  });
+  async function resolve(rows: unknown[], startedBy?: string) {
+    const client = {
+      query: async () => ({ rows }),
+    } as unknown as DatabaseClient;
+    const ledger = {
+      ...fakeLedger(),
+      read: async () => "agency-1",
+    } as unknown as SourceNameToCanonicalIdLedger;
+    const data = createTransformDataContext(client, ledger, "org.subs");
+    return data.resolvePersonnel({
+      agencyId: "a1",
+      personnelName: "John Smith",
+      startedBy,
+    });
+  }
+
+  it("does not match a job that started after the given date", async () => {
+    expect(await resolve([job("late", "2022-10-14")], "2021-05-06")).toBeNull();
+  });
+
+  it.each([
+    ["before the given date", "2021-05-05"],
+    ["on the given date", "2021-05-06"],
+    ["on an unknown date", null],
+  ])("matches a job that started %s", async (_when, start) => {
+    expect(await resolve([job("job", start)], "2021-05-06")).toEqual({
+      agencyPersonnelId: "src:job",
+    });
+  });
+
+  it("matches the job that had started when two people share the name", async () => {
+    const rows = [job("late", "2022-10-14"), job("early", "2012-01-03")];
+    expect(await resolve(rows, "2021-05-06")).toEqual({
+      agencyPersonnelId: "src:early",
+    });
+    expect(await resolve(rows, "2023-06-27")).toBeNull();
+  });
+
+  it("ignores start dates when no date is given", async () => {
+    expect(await resolve([job("late", "2022-10-14")])).toEqual({
+      agencyPersonnelId: "src:late",
+    });
+  });
+});

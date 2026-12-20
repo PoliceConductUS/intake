@@ -68,6 +68,8 @@ export type TransformDataContext = {
   resolvePersonnel(input: {
     agencyId: string;
     personnelName: string;
+    /** YYYY-MM-DD: a job at the agency that started after this date cannot match. */
+    startedBy?: string;
   }): Promise<ResolvedPersonnel | null>;
   // Resolve an agency name to an EXISTING agency's source id, or null (no unique
   // match). Optional: only sources that name agencies as free text need it.

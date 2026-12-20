@@ -112,11 +112,17 @@ export const transform: SourceTransform = async ({
         ? address
         : `${COURTLISTENER}${address}`;
 
+      const filed = text(docket.date_filed);
+      const startedBy = DATE.test(filed) ? filed.slice(0, 10) : undefined;
       const resolvedPersonnelIds = new Set<string>();
       for (const party of docket.parties ?? []) {
         const personnelName = text(party);
         if (!isPersonName(personnelName)) continue;
-        const match = await data.resolvePersonnel({ agencyId, personnelName });
+        const match = await data.resolvePersonnel({
+          agencyId,
+          personnelName,
+          startedBy,
+        });
         if (match !== null) resolvedPersonnelIds.add(match.agencyPersonnelId);
       }
       if (resolvedPersonnelIds.size === 0) {
@@ -128,7 +134,6 @@ export const transform: SourceTransform = async ({
       }
 
       const title = text(docket.case_name);
-      const filed = text(docket.date_filed);
       if (title === "" || !DATE.test(filed)) {
         const missing = [
           ...(title === "" ? ["a title"] : []),

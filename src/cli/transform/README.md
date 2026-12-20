@@ -135,6 +135,8 @@ transform access to personnel and agencies in the database.
     `NAME_FLOOR` (0.85), and on a tie: a second candidate at or above the
     floor, within `AMBIGUITY_BAND` (0.03) of the best, that the best does not
     beat on uncertainty. Neither constant is exported.
+  - Given `startedBy`, `resolvePersonnel` leaves out every job at the agency
+    whose `start_date` is later. A job with no `start_date` can match.
   - `resolveAgency` returns `null` unless exactly one agency's stored name or
     alternate name matches the normalized name, in `state` when it is given, and for a normalized name
     shorter than 3 characters. The normalized name writes `Independent School

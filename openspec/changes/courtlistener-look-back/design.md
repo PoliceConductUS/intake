@@ -6,9 +6,11 @@
 4. **Setting removed.** `COURTLISTENER_MIN_YEAR` is gone; the rule leaves nothing for it to set.
 5. **One search per name.** Agencies of one city or county search the same party name. It is searched once, from the earliest of their dates, and each agency keeps only the dockets filed since its own date. With a search per agency, half the requests were repeats.
 6. **Pace.** Requests are spaced to 70 a minute, under the account's limits of 75 a minute and 5,000 an hour, and a refused page is asked for again without starting its search over.
+7. **Start date.** The owner's one rule for links: none when the officer's job at the agency started after the case was filed. The job is left out before names are compared, so an officer of the same name who had already started can still match. A job with no start date can match. Officers are always looked up within one agency; a lookup by name alone is banned.
 
 ## Risks / Trade-offs
 
+- A case about a former officer can still be linked to a current officer of the same name who started before it was filed, when the former officer's job is not recorded. Minnesota gives no agency for most former officers.
 - 478 agencies have active officers who all joined after 2022. Their search starts later than before, so a case filed between 2022 and that date that names only former officers is no longer returned. Four cases now in the database are in that group.
 - When an agency's longest-serving officer leaves, its date moves forward and its searches are asked again.
 - A source's placeholder start date widens one agency's search: Oregon State Police has an active officer with a start date of 1901-01-01.

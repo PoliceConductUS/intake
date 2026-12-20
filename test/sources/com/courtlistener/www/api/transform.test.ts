@@ -33,17 +33,23 @@ function docket(id: number, overrides: Docket = {}): Docket {
 const irving = { id: "a1", name: "Irving Police Department", state: "TX" };
 
 function fakeData(resolved: Record<string, string> = { "John Smith": "ao-1" }) {
-  const calls: Array<{ agencyId: string; personnelName: string }> = [];
+  const calls: Array<{
+    agencyId: string;
+    personnelName: string;
+    startedBy?: string;
+  }> = [];
   return {
     calls,
     resolvePersonnel: async ({
       agencyId,
       personnelName,
+      startedBy,
     }: {
       agencyId: string;
       personnelName: string;
+      startedBy?: string;
     }) => {
-      calls.push({ agencyId, personnelName });
+      calls.push({ agencyId, personnelName, startedBy });
       const id = resolved[personnelName];
       return id === undefined ? null : { agencyPersonnelId: id };
     },
@@ -115,7 +121,7 @@ describe("com/courtlistener/www/api transform", () => {
       },
     });
     expect(data.calls).toEqual([
-      { agencyId: "a1", personnelName: "John Smith" },
+      { agencyId: "a1", personnelName: "John Smith", startedBy: "2023-04-01" },
     ]);
     expect(byKind.CivilCasePersonnel).toEqual({
       [`${caseId}|ao-1`]: {
