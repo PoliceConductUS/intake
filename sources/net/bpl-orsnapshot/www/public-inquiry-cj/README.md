@@ -162,7 +162,7 @@ Employments with no end date are emitted with `reported_employment`.
 - `manifest.ts:manifestSchema`, `manifest.ts:AcquisitionManifest` - the strict
   zod schema and type of `manifest.json`:
   `{ version: 1, complete, prefixes, searchFiles, officers, agencies }`.
-- `client.ts:createClient` - `({ fetch?, delayMs?, onSessionRenewal? }) => RequestHtml`.
+- `client.ts:createClient` - `({ fetch?, delayMs?, retryDelayMs?, onRetry?, onSessionRenewal? }) => RequestHtml`.
   A cookie-keeping, throttled requester (GET without a body, form POST with
   one) that renews the session once.
 - `client.ts:RequestHtml` - type `(url, body?: URLSearchParams) => Promise<string>`.
@@ -201,6 +201,9 @@ Employments with no end date are emitted with `reported_employment`.
   response that is not ok throws `Oregon request failed: HTTP <status> ...`. A
   transport failure or a timeout is rethrown as
   `Oregon request failed: <METHOD> <url>: <detail>`.
+- `client.ts:createClient` - a 302 to `Error.aspx` is asked again up to 5
+  times, after 1, 2, 4, 8 and 16 seconds, and logged each time. When that
+  outlasts the retries the acquire stops with an error.
 - `client.ts:createClient` - the session is renewed only on a 302 to
   `Logout.aspx`, and the original request is retried exactly once. The renewal
   is a GET of `EmployeeSearch.aspx`; it throws `Missing ASP.NET viewstate` when

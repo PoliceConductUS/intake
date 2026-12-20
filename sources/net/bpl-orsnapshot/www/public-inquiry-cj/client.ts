@@ -4,10 +4,14 @@ export type RequestHtml = (
   url: string,
   body?: URLSearchParams,
 ) => Promise<string>;
+const MAX_RETRIES = 5;
+
 export function createClient(
   options: {
     fetch?: typeof fetch;
     delayMs?: number;
+    retryDelayMs?: number;
+    onRetry?: (message: string) => void;
     onSessionRenewal?: () => void;
   } = {},
 ): RequestHtml {
@@ -59,19 +63,39 @@ export function createClient(
       );
     return response.text();
   };
-  return async (url, body) => {
-    let response = await send(url, body);
+  const redirectsTo = (response: Response, url: string, page: string) => {
     const location = response.headers.get("location");
-    if (
+    return (
       response.status === 302 &&
-      location &&
-      new URL(location, url).href === new URL("Logout.aspx", BASE_URL).href
-    ) {
+      location !== null &&
+      new URL(location, url).href === new URL(page, BASE_URL).href
+    );
+  };
+  // The site now and then answers with its error page for a page it serves when
+  // asked again.
+  const sendWithRetries = async (url: string, body?: URLSearchParams) => {
+    for (let retry = 1; ; retry += 1) {
+      const response = await send(url, body);
+      if (retry > MAX_RETRIES || !redirectsTo(response, url, "Error.aspx"))
+        return response;
+      const waitMs = (options.retryDelayMs ?? 1000) * 2 ** (retry - 1);
+      options.onRetry?.(
+        `Oregon answered with its error page for ${url}; trying again in ${waitMs / 1000}s (${retry} of ${MAX_RETRIES})`,
+      );
+      await setTimeout(waitMs);
+    }
+  };
+  return async (url, body) => {
+    let response = await sendWithRetries(url, body);
+    if (redirectsTo(response, url, "Logout.aspx")) {
       options.onSessionRenewal?.();
       const searchUrl = new URL("EmployeeSearch.aspx", BASE_URL).href;
-      const form = await requireSuccess(await send(searchUrl), searchUrl);
+      const form = await requireSuccess(
+        await sendWithRetries(searchUrl),
+        searchUrl,
+      );
       postbackFields(form);
-      response = await send(url, body);
+      response = await sendWithRetries(url, body);
     }
     return requireSuccess(response, url);
   };
