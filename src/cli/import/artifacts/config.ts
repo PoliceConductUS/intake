@@ -36,7 +36,6 @@ import {
   LocationPathGeometry,
 } from "../../../shared/io/index.js";
 import { recordOrigin } from "../../transform/source-transform.js";
-import { assertNoExistingImport } from "./existing-import.js";
 import {
   DatabaseMutations,
   type DatabaseMutationItem,
@@ -244,25 +243,6 @@ async function readArtifactsStage(
     );
   }
   return { ...context, artifacts, artifactMutation };
-}
-
-async function rejectExistingImportStage(
-  context: ImportArtifactsPipelineContext,
-): Promise<ImportArtifactsPipelineContext> {
-  if (context.artifacts === undefined) {
-    throw new Error(
-      "Artifacts must be read before checking for existing imports.",
-    );
-  }
-
-  context.commandInput.logger?.info("Checking for existing DatabaseMutations.");
-  await assertNoExistingImport(
-    context.artifacts,
-    context.commandInput.env === undefined
-      ? {}
-      : { env: context.commandInput.env },
-  );
-  return context;
 }
 
 async function validateArtifactRecordsStage(
@@ -773,7 +753,6 @@ const importArtifactsPipelineStages: ImportArtifactsPipelineStage[] = [
   // readArtifactsStage applies artifact mutations as part of reading (the reader
   // delegate), so there is no separate apply-mutations stage.
   readArtifactsStage,
-  rejectExistingImportStage,
   validateArtifactRecordsStage,
   // Prepares, validates, emits, and applies in one pass over a single DataContext.
   writeDatabaseMutationsStage,

@@ -233,7 +233,6 @@ describe("architecture boundaries", () => {
     expect(contents).toContain("const importArtifactsPipelineStages");
     for (const stageName of [
       "readArtifactsStage",
-      "rejectExistingImportStage",
       "validateArtifactRecordsStage",
       "writeDatabaseMutationsStage",
     ]) {

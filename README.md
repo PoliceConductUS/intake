@@ -231,8 +231,6 @@ Core invariants:
 - Intake maps source identity to canonical cuid2 IDs. New mappings are assigned
   by intake before database writes and persisted for reset/replay.
 - The database must never generate IDs for durable records.
-- `Artifacts` names are stable across time; re-filing the same envelope name with changed
-  content is rejected.
 - Intake can completely reconstruct derived state from accepted archived
   artifacts and the source-name mapping ledger.
 

@@ -280,53 +280,6 @@ describe("importArtifacts", () => {
     });
   });
 
-  test("fails on an existing successful Import for the same source Artifacts before reading mappings", async () => {
-    const rootDir = await mkdtemp(path.join(tmpdir(), "intake-run-existing-"));
-    const replayImportArtifactsId = "tz4a98xxat96iws9zmbrgj3a";
-    const artifactsPath = await writeSourceArtifactsFile(rootDir);
-    const existingPath = path.join(
-      rootDir,
-      "command",
-      `2026-06-08T00-00-00-000Z-${replayImportArtifactsId}`,
-      yamlResourceFileName(replayImportArtifactsId, "DatabaseMutations"),
-    );
-    await DatabaseMutations.write(
-      path.dirname(existingPath),
-      DatabaseMutations.new({
-        metadata: {
-          name: replayImportArtifactsId,
-          namespace: "com/site/my/mnitservices/post-license-search",
-          sourceArtifactsName: "test-run",
-        },
-        spec: { mutations: [] },
-      }),
-    );
-    const result = await importArtifacts({
-      artifactsPath,
-      env: { INTAKE_WORKSPACE: rootDir },
-      logger: {
-        info: () => {},
-        debug: () => {},
-      },
-      commandName: "test-command",
-      commandDirectory: path.join(
-        rootDir,
-        "command",
-        "2026-06-08T00-00-00-000Z-test-command",
-      ),
-    });
-
-    expect(result).toEqual({
-      ok: false,
-      error: new Error(
-        [
-          `DatabaseMutations already exists for source Artifacts test-run: ${existingPath}`,
-          `Replay the existing DatabaseMutations with: intake replay database-mutations ${existingPath}`,
-        ].join("\n"),
-      ),
-    });
-  });
-
   test("writes a replayable DatabaseMutations envelope after successful database import", async () => {
     const rootDir = await mkdtemp(path.join(tmpdir(), "intake-run-"));
     const runId = "tz4a98xxat96iws9zmbrgj3a";

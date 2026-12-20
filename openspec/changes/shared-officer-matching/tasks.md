@@ -27,7 +27,7 @@
      - the comments on `resolvePersonnel` in the same file and at the top of `src/cli/transform/personnel-resolver.ts`: the old result, the limit and the ambiguity band;
      - the comment on the name order in `sources/gov/irvingtx/arrests/arrest.ts`: the score.
   6. Tests: one acquisition imported twice with an answer saved in between, results in the order of the texts, a link and a reason from one text, one finding for each reason and none for `ai-not-reached`, blank names, and the date each source passes, with a date that has a time, and one from PSV that is not a real date.
-- [ ] 1.8 In a commit of its own: delete `existing-import.ts`, its stage in `config.ts`, its test and the one in `test/import/artifacts-command.test.ts`, its README lines, the line in the root `README.md` that says filing the same envelope name again with changed content is rejected, and `rejectExistingImportStage` in the stage list of `test/architecture.test.ts`.
+- [x] 1.8 In a commit of its own: delete `existing-import.ts`, its stage in `config.ts`, its test and the one in `test/import/artifacts-command.test.ts`, its README lines, the line in the root `README.md` that says filing the same envelope name again with changed content is rejected, and `rejectExistingImportStage` in the stage list of `test/architecture.test.ts`.
 
 ## 2. Verification
 

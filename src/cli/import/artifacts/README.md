@@ -9,8 +9,8 @@ database and writes the difference as a `DatabaseMutations` envelope.
 own: `src/cli/data/source-pipeline.ts:generateOneSource` calls it for
 `data generate <source>` with `dryImport: true`.
 
-`config.ts:importArtifacts` runs four stages in order: `readArtifactsStage`,
-`rejectExistingImportStage`, `validateArtifactRecordsStage` and
+`config.ts:importArtifacts` runs three stages in order: `readArtifactsStage`,
+`validateArtifactRecordsStage` and
 `writeDatabaseMutationsStage`. `data-context.ts:DataContext` holds one entity
 facade per source record, resolves IDs, slugs and annotations, and emits the
 ordered mutations. `resolver-kit.ts` holds the resolver building blocks the
@@ -111,7 +111,6 @@ slug allocator, and text helpers.
   `{ applied: false }` when the file is absent, otherwise
   `{ applied: true, reference }` with an
   `artifact-mutation.ts:ArtifactMutationReference` (`{ path, digest }`).
-- `existing-import.ts:assertNoExistingImport` - `(artifacts, { env? })`.
 - `validate-artifact-records.ts:validateArtifactRecords` - `(artifacts)`.
 - `assert-schema-current.ts:assertGeneratedSchemaCurrent` -
   `(appliedMigrations)`.
@@ -230,13 +229,6 @@ slug allocator, and text helpers.
     the target record is absent;
   - `Artifact mutation references malformed <entity> source name <name>.`
     when the target record has no `spec` object.
-- `existing-import.ts:assertNoExistingImport` - throws when a
-  `DatabaseMutations` file for the same namespace and source `Artifacts` name
-  already exists. It takes the workspace from `intakeWorkspace` and throws
-  that function's errors.
-- `existing-import.ts:existingImportCandidate` - throws
-  `Cannot check existing DatabaseMutations file because it is invalid: <path>`
-  when a candidate file cannot be read. Not exported.
 - `validate-artifact-records.ts:validateArtifactRecords` - throws on the first
   record whose `spec` fails its record schema. A record with
   `metadata.action: PATCH` is checked against a strict partial of that
@@ -314,11 +306,6 @@ slug allocator, and text helpers.
   database read through `readLocationPathsContainingPoint`.
 - `artifacts-reader.ts:readImportArtifacts` - reads the `Artifacts` file and
   the `ArtifactMutations` file beside it.
-- `existing-import.ts:findExistingImportPath` - lists
-  `<workspace>/command` and each directory in it, one level down, and reads
-  each `*.DatabaseMutations.yaml` until the first match. A missing
-  `<workspace>/command` means no existing import; any other listing error is
-  thrown. Not exported.
 - `current-row-reader.ts:CurrentRowReader.readBatch` - database `select`
   across the tables in `TABLE_BY_KIND`.
 - `current-row-reader.ts:CurrentRowReader.getRowsByColumns` - one database
