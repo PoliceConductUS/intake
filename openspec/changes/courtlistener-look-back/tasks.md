@@ -7,4 +7,4 @@
 ## 2. Data
 
 - [x] 2.1 Measure how many more dockets the new dates return, on a sample, and record it in `verify.md`.
-- [ ] 2.2 Acquire, transform, generate and up; record the cases added in `verify.md`. Not run on its own: tasks 2.2 and 2.3 of `courtlistener-agency-search` do it, after the owner has seen the links.
+- [x] 2.2 Acquire, transform, generate and up; record the cases added in `verify.md`.
