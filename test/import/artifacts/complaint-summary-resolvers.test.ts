@@ -434,13 +434,18 @@ describe("the address a message gives", () => {
 });
 
 describe("when a problem is tried again", () => {
-  test("a download that answered 404 is not requested again the next day", async () => {
+  test("a download that answered 404 is requested again after 24 hours, not before", async () => {
     const first = await summarize({ file: { status: 404 } });
-    first.h.advance(DAY_MS);
+    first.h.advance(DAY_MS / 2);
     const second = await summarize({}, { h: first.h, next: true });
 
     expect(second.world.work()).toMatchObject({ entries: 0, files: 0 });
     expect(second.result).toEqual(first.result);
+
+    first.h.advance(DAY_MS);
+    const third = await summarize({}, { h: first.h, next: true });
+    expect(third.world.work()).toMatchObject({ entries: 0, files: 1 });
+    expect(third.result.findings).toEqual([]);
   });
 
   test("the entries are fetched again after 120 days, and a complaint they now identify is summarized", async () => {

@@ -274,9 +274,12 @@ describe("CourtListenerClient", () => {
 
   test("throttling that outlasts the retries skips this and later calls", async () => {
     const h = await harness();
-    const web = api({
-      [ENTRIES]: { status: 429, headers: { "retry-after": "300" } },
-    });
+    let checks = 0;
+    const web = fakeFetch((url) =>
+      url === CHECK && ++checks === 1
+        ? json({})
+        : { status: 429, headers: { "retry-after": "300" } },
+    );
     const client = build(h.deps, web);
 
     const skipped = await client.docketEntries("123");
@@ -292,6 +295,7 @@ describe("CourtListenerClient", () => {
       CHECK,
       ENTRIES,
       ENTRIES,
+      CHECK,
     ]);
     expect(client.skips()).toEqual([
       {

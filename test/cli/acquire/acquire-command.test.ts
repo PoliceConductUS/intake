@@ -192,16 +192,18 @@ describe("acquireSource", () => {
     ]);
   });
 
-  it("ends by naming a service that went down, and still succeeds", async () => {
+  it("fails when calls were skipped because a service went down, and is not recorded as completed", async () => {
     const workspace = await makeWorkspace();
-    vi.stubGlobal("fetch", async (url: string) =>
-      new URL(url).pathname === "/"
-        ? new Response("")
-        : new Response("", {
-            status: 503,
-            headers: { "retry-after": "0" },
-          }),
-    );
+    let checks = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (new URL(url).pathname !== "/")
+        return new Response("", {
+          status: 503,
+          headers: { "retry-after": "0" },
+        });
+      if (++checks > 1) throw new Error("no answer");
+      return new Response("");
+    });
     const result = await acquireSource(
       "acquire-source",
       baseDeps(workspace, {
@@ -215,10 +217,16 @@ describe("acquireSource", () => {
     );
     vi.unstubAllGlobals();
 
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toMatch(
-      /^acquire-source: download files\.example\.org: went down at \S+; 1 call\(s\) skipped\. Try again after \S+\.\n$/,
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toMatch(
+      /^acquire-source: the acquire is not complete\. Run it again to make the skipped calls\.\ndownload files\.example\.org: went down at \S+; 1 call\(s\) skipped\. Try again after \S+\.\n$/,
     );
+    const pointer = await readFile(
+      path.join(workspace, "state", "acquire-source", "acquire.yaml"),
+      "utf8",
+    );
+    expect(pointer).toContain("resume:");
+    expect(pointer).not.toContain("latest:");
   });
 
   it("resumes a prior in-progress acquire and reports how to start fresh", async () => {

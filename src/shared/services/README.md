@@ -19,8 +19,8 @@ Every client method returns one of three results:
 - `{ status: "succeeded", ..., outcome }` - the value, and the `CallOutcome`
   it came from.
 - `{ status: "failed", error: { kind: "item", message }, outcome }` - a
-  failure of the one item. It is cached with no `retryAfter`, so it is
-  returned again until the request changes.
+  failure of the one item. It is cached for 24 hours; after that the call is
+  made again.
 - `{ status: "skipped", service, retryAfter }` - the service is down. The
   caller leaves alone whatever the call would have filled.
 
@@ -129,7 +129,7 @@ The base:
 - `client-base.ts:httpGet` - `(fetch, url, { headers?, timeoutMs })` returns
   `{ kind: "answer", status, headers, body }` or `{ kind: "outage", message }`.
 - `client-base.ts:httpFailure` - `(answer, url, now)` returns `undefined` for
-  a 2xx status, an `outage` attempt for 429 and 5xx, and an `item-failure`
+  a 2xx status, an `outage` attempt for 401, 403, 429 and 5xx, and an `item-failure`
   attempt for any other status.
 - `client-base.ts:retryAfterSeconds` - `(headers, now)` reads `Retry-After`
   as seconds or as a date.
@@ -159,7 +159,10 @@ The base:
      retries is recorded as a failed outcome with error kind `service` and a
      `retryAfter` of the service's `Retry-After`, or one hour, after the
      failure; the service is then marked down for the rest of the command.
-     An item failure is recorded with error kind `item` and no `retryAfter`.
+     Before that, `recheck` (the check when not given) is asked: when the
+     service answers it, the failure is an item failure instead.
+     An item failure is recorded with error kind `item` and a `retryAfter` 24
+     hours later.
      A success is recorded with a `retryAfter` only when `refreshAfterMs` was
      given.
 - `client-base.ts:cachedCall` - calls that reach the service run one at a

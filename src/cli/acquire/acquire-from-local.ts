@@ -3,7 +3,7 @@ import { glob, stat, cp, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { createCommandDirectory } from "../command-directory.js";
 import { buildServiceClients } from "../service-clients.js";
-import { formatServiceSkips } from "../../shared/services/client-base.js";
+import { requireNoSkips } from "../../shared/services/client-base.js";
 import type {
   SourceAcquire,
   AcquireDataContext,
@@ -186,8 +186,7 @@ export async function acquireFromLocal(
         logger,
         clients,
       });
-      for (const line of formatServiceSkips(clients.skips()))
-        logger.info(`${sourceId}: ${line}`);
+      requireNoSkips(sourceId, clients.skips());
     }
     await deps.writeCommandPointer(deps.state, "acquire", {
       latest: outputRelative,

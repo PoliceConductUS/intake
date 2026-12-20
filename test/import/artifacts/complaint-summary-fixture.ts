@@ -75,16 +75,28 @@ export type Outside = {
 /** The service clients over one fake of every outside service. */
 export function outside(deps: ClientDeps, answers: Outside = {}) {
   const pages = answers.pages ?? PAGES;
+  // A service whose answer is a 5xx is down: it answers its first check only.
+  const checked = new Set<string>();
+  const check = (
+    host: string,
+    work: FakeAnswer | undefined,
+    up: FakeAnswer,
+  ) => {
+    const again = checked.has(host);
+    checked.add(host);
+    const down = work !== undefined && "status" in work && work.status >= 500;
+    return again && down ? new Error("no answer") : up;
+  };
   const web = fakeFetch((url) => {
     const { host, pathname } = new URL(url);
     if (host === "www.courtlistener.com")
       return pathname === "/api/rest/v4/courts/"
-        ? json({ results: [] })
+        ? check(host, answers.entries, json({ results: [] }))
         : (answers.entries ??
             json({ results: [complaintEntry()], next: null }));
     if (host === "storage.courtlistener.com")
       return pathname === "/"
-        ? { status: 200 }
+        ? check(host, answers.file, { status: 200 })
         : (answers.file ?? {
             status: 200,
             headers: { "content-type": "application/pdf" },

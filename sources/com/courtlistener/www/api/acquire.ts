@@ -203,8 +203,7 @@ export const acquire: SourceAcquire = async ({
   await mkdir(sourceDir, { recursive: true });
 
   let written = 0;
-  let failed = 0;
-  let skipped = 0;
+  const missing: string[] = [];
 
   const processAgency = async (
     { record, name: agencyName, courts, filedAfter, parties }: AgencySearch,
@@ -213,6 +212,7 @@ export const acquire: SourceAcquire = async ({
     const agencyId = record.agencyId;
     const dockets: Docket[] = [];
     const seen = new Set<string>();
+    let complete = true;
     for (const partyName of parties) {
       const search = await clients.courtListener.searchDockets(
         {
@@ -222,19 +222,17 @@ export const acquire: SourceAcquire = async ({
         },
         { refreshAfterMs: REFRESH_DAYS * 86_400_000 },
       );
-      if (search.status === "skipped") {
-        skipped += 1;
-        log.info(
-          `${SOURCE}: ${agencyName} (${agencyId}): no dockets file written, because CourtListener is down; try again after ${search.retryAfter}.`,
+      if (search.status !== "succeeded") {
+        missing.push(
+          `${agencyName} (${agencyId}), party ${JSON.stringify(partyName)}: ${
+            search.status === "failed"
+              ? `failed (${search.error.message}); try again after ${search.outcome.retryAfter}`
+              : `skipped, because CourtListener is down; try again after ${search.retryAfter}`
+          }`,
         );
-        return;
-      }
-      if (search.status === "failed") {
-        failed += 1;
-        log.info(
-          `${SOURCE}: ${agencyName} (${agencyId}): no dockets file written, because the search for party ${JSON.stringify(partyName)} failed (${search.error.message}).`,
-        );
-        return;
+        log.info(`${SOURCE}: ${missing.at(-1)}`);
+        complete = false;
+        continue;
       }
       for (const hit of search.results) {
         const docket = docketOfHit(hit, agencyId, partyName);
@@ -245,6 +243,8 @@ export const acquire: SourceAcquire = async ({
         dockets.push(docket);
       }
     }
+
+    if (!complete) return;
 
     await writeFile(
       path.join(sourceDir, `${encodeURIComponent(agencyId)}.dockets.json`),
@@ -285,7 +285,10 @@ export const acquire: SourceAcquire = async ({
   const searchedFrom = earliestDates(agencies);
   for (const agency of agencies) await processAgency(agency, searchedFrom);
 
-  log.info(
-    `${SOURCE}: ${written} agencies written, ${failed} left out after a failed search, ${skipped} left out while CourtListener was down.`,
-  );
+  log.info(`${SOURCE}: ${written} of ${agencies.length} agencies written.`);
+  if (missing.length > 0) {
+    throw new Error(
+      `${SOURCE}: ${missing.length} search(es) gave no answer. Running the acquire again after the time given makes only these:\n${missing.join("\n")}`,
+    );
+  }
 };

@@ -333,50 +333,62 @@ describe("com/courtlistener/www/api acquire", () => {
     expect(result.files).toEqual([]);
   });
 
-  test("a search that fails for one agency writes no file for it, says so, and the next agency is searched", async () => {
+  test("a search that fails for one agency writes no file for it, the next agency is searched, and the acquire fails naming it", async () => {
     const h = await harness();
     const web = courtListener((partyName) =>
       partyName === "Odd Police Department"
-        ? { status: 400, body: "{}" }
+        ? { status: 500, body: "" }
         : page([hit(601, ["Ann Lee"])]),
     );
-    const result = await run(h, web, [
+    const agencies = [
       agency("odd", "Odd Police Department", "TX"),
       agency("next", "Next Police Department", "TX"),
-    ]);
+    ];
+    const result = await run(h, web, agencies);
 
-    expect(result.error).toBeUndefined();
     expect(result.files).toEqual(["next.dockets.json"]);
-    expect(result.lines).toContainEqual(
-      expect.stringMatching(
-        /^com\/courtlistener\/www\/api: Odd Police Department \(odd\): no dockets file written, because the search for party "Odd Police Department" failed \(HTTP 400 for /,
-      ),
-    );
     expect(result.lines.at(-1)).toBe(
-      "com/courtlistener/www/api: 1 agencies written, 1 left out after a failed search, 0 left out while CourtListener was down.",
+      "com/courtlistener/www/api: 1 of 2 agencies written.",
     );
+    expect(result.error).toBe(
+      `com/courtlistener/www/api: 1 search(es) gave no answer. Running the acquire again after the time given makes only these:
+Odd Police Department (odd), party "Odd Police Department": failed (HTTP 500 from www.courtlistener.com); try again after 2026-11-18T12:00:00.000Z`,
+    );
+
+    // A day later only the search that failed is made.
+    h.advance(DAY_MS);
+    const up = courtListener(() => page([hit(602, ["Ann Lee"])]));
+    const again = await run(h, up, agencies, { deps: h.nextCommand() });
+    expect(again.error).toBeUndefined();
+    expect(
+      again.searches.map((url) => url.searchParams.get("party_name")),
+    ).toEqual(["Odd Police Department"]);
+    expect(again.files).toEqual(["next.dockets.json", "odd.dockets.json"]);
   });
 
-  test("when CourtListener goes down during the run, the agencies not yet searched get no file and are counted", async () => {
+  test("when CourtListener goes down during the run, the acquire fails naming each agency not searched", async () => {
     const h = await harness();
-    const web = courtListener((partyName) =>
-      partyName === "First Police Department"
+    let checks = 0;
+    const web = fakeFetch((url) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname === "/api/rest/v4/courts/")
+        return ++checks === 1 ? page([]) : { status: 503, body: "" };
+      return searchParams.get("party_name") === "First Police Department"
         ? page([hit(701, ["Ann Lee"])])
-        : { status: 503, body: "" },
-    );
+        : { status: 503, body: "" };
+    });
     const result = await run(h, web, [
       agency("first", "First Police Department", "TX"),
       agency("second", "Second Police Department", "TX"),
       agency("third", "Third Police Department", "TX"),
     ]);
 
-    expect(result.error).toBeUndefined();
     expect(result.files).toEqual(["first.dockets.json"]);
     expect(
       result.searches.map((url) => url.searchParams.get("party_name")),
     ).toEqual(["First Police Department", "Second Police Department"]);
-    expect(result.lines.at(-1)).toBe(
-      "com/courtlistener/www/api: 1 agencies written, 0 left out after a failed search, 2 left out while CourtListener was down.",
+    expect(result.error).toMatch(
+      /^com\/courtlistener\/www\/api: 2 search\(es\) gave no answer\. .*\nSecond Police Department \(second\), .*skipped, .*\nThird Police Department \(third\), .*skipped, /,
     );
   });
 });

@@ -94,12 +94,18 @@ export class ServiceUnavailableError extends Error {
 }
 
 const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 const INLINE_RESPONSE_LIMIT = 256 * 1024;
 
 export type ServiceClientBase = ReturnType<typeof createServiceClientBase>;
 
 export function createServiceClientBase(
-  deps: ClientDeps & { service: string; check: () => Promise<ServiceCheck> },
+  deps: ClientDeps & {
+    service: string;
+    check: () => Promise<ServiceCheck>;
+    /** Asked after a call fails through every retry. The check when not given. */
+    recheck?: () => Promise<ServiceCheck>;
+  },
 ) {
   const maxRetries = deps.maxRetries ?? 5;
   const maxBackoffMs = deps.maxBackoffMs ?? 60_000;
@@ -215,6 +221,7 @@ export function createServiceClientBase(
         ...common,
         status: "failed",
         error: { kind: "item", message: result.message },
+        retryAfter: after(DAY_MS),
       };
     } else {
       const stale =
@@ -273,7 +280,13 @@ export function createServiceClientBase(
     if (down !== undefined) return skip(down.retryAfter);
     await ensureChecked();
     const startedAt = deps.now().toISOString();
-    const result = await attemptWithRetries(call);
+    let result = await attemptWithRetries(call);
+    if (result.kind === "outage") {
+      const { kind, retryAfterSeconds, progressed, ...facts } = result;
+      // A service that still answers its check is up: only this call failed.
+      if ((await (deps.recheck ?? deps.check)()).ok)
+        result = { ...facts, kind: "item-failure" };
+    }
     const outcome = await record(request, startedAt, result, refreshAfterMs);
     if (result.kind === "outage") {
       down = { at: outcome.completedAt, retryAfter: outcome.retryAfter! };
@@ -377,15 +390,15 @@ export function retryAfterSeconds(
   return Math.max(0, Math.ceil((at - now.getTime()) / 1000));
 }
 
-// Design section 4: 429 and 5xx are the service's failure; any other status
-// that is not a success is a failure of the one item asked for.
+// Design section 4: 401, 403, 429 and 5xx can be the service's failure; any other
+// status that is not a success is a failure of the one item asked for.
 export function httpFailure(
   answer: Extract<HttpAnswer, { kind: "answer" }>,
   url: string,
   now: Date,
 ): Extract<CallAttempt, { kind: "item-failure" | "outage" }> | undefined {
   if (answer.status >= 200 && answer.status < 300) return undefined;
-  if (answer.status === 429 || answer.status >= 500) {
+  if ([401, 403, 429].includes(answer.status) || answer.status >= 500) {
     const seconds = retryAfterSeconds(answer.headers, now);
     return {
       kind: "outage",
@@ -407,4 +420,15 @@ export function formatServiceSkips(skips: readonly ServiceSkips[]): string[] {
       ? `${entry.service}: ${entry.skipped} call(s) skipped while waiting after an earlier outage. Try again after ${entry.retryAfter}.`
       : `${entry.service}: went down at ${entry.downAt}; ${entry.skipped} call(s) skipped. Try again after ${entry.retryAfter}.`,
   );
+}
+
+/** An acquire that skipped calls is not complete. */
+export function requireNoSkips(
+  sourceId: string,
+  skips: readonly ServiceSkips[],
+): void {
+  if (skips.length > 0)
+    throw new Error(
+      `${sourceId}: the acquire is not complete. Run it again to make the skipped calls.\n${formatServiceSkips(skips).join("\n")}`,
+    );
 }

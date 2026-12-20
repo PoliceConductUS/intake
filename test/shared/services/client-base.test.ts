@@ -42,6 +42,13 @@ function client(
   return { base, checks: () => checks };
 }
 
+// Answers its check before the first call, and not when asked again.
+function goesDown(): () => Promise<ServiceCheck> {
+  let asked = 0;
+  return async () =>
+    ++asked === 1 ? { ok: true } : { ok: false, reason: "no answer" };
+}
+
 function scripted(...attempts: CallAttempt[]) {
   let calls = 0;
   return {
@@ -217,7 +224,7 @@ describe("cachedCall and the cache", () => {
 });
 
 describe("item failures and outages (design section 4)", () => {
-  test("an item failure is recorded with no retryAfter and returned; the command goes on", async () => {
+  test("an item failure is returned and tried again 24 hours later; the command goes on", async () => {
     const h = await harness();
     const { base } = client(h.deps);
     const missing = scripted({
@@ -250,6 +257,7 @@ describe("item failures and outages (design section 4)", () => {
           message: "HTTP 404 for https://api.example.org/items/1",
         },
         httpStatus: 404,
+        retryAfter: "2026-11-18T12:00:00.000Z",
         commandId: "command-1",
         intakeVersion: "test-version",
       },
@@ -292,7 +300,6 @@ describe("item failures and outages (design section 4)", () => {
         usage: { input_tokens: 10, output_tokens: 0 },
       },
     ]);
-    expect((await h.outcomes(model))[0].retryAfter).toBeUndefined();
   });
 
   test("a service that is down at the start stops the command and records nothing", async () => {
@@ -319,7 +326,7 @@ describe("item failures and outages (design section 4)", () => {
 
   test("an outage that outlasts the retries is recorded, marks the service down and skips", async () => {
     const h = await harness();
-    const { base } = client(h.deps);
+    const { base } = client(h.deps, goesDown());
     const down = scripted({
       kind: "outage",
       message: "HTTP 503 from api.example.org",
@@ -364,9 +371,35 @@ describe("item failures and outages (design section 4)", () => {
     });
   });
 
+  test("a call that fails through every retry while the service answers its check is that call's failure", async () => {
+    const h = await harness();
+    const { base, checks } = client(h.deps);
+
+    const failed = await base.cachedCall(
+      request,
+      scripted({
+        kind: "outage",
+        message: "HTTP 500 from api.example.org",
+        httpStatus: 500,
+      }).call,
+    );
+    const next = await base.cachedCall(other, scripted(answer).call);
+
+    expect(failed).toMatchObject({
+      status: "failed",
+      error: { kind: "item", message: "HTTP 500 from api.example.org" },
+    });
+    expect(next.status).toBe("succeeded");
+    expect(checks()).toBe(2);
+    expect(base.skips()).toBeUndefined();
+    expect(await h.outcomes(request)).toMatchObject([
+      { status: "failed", retryAfter: "2026-11-18T12:00:03.000Z" },
+    ]);
+  });
+
   test("an outage takes its retryAfter from the service's Retry-After", async () => {
     const h = await harness();
-    const { base } = client(h.deps);
+    const { base } = client(h.deps, goesDown());
 
     const skipped = await base.cachedCall(
       request,
@@ -403,7 +436,7 @@ describe("item failures and outages (design section 4)", () => {
 
   test("the next run skips until retryAfter, then makes the skipped call", async () => {
     const h = await harness();
-    await client(h.deps).base.cachedCall(
+    await client(h.deps, goesDown()).base.cachedCall(
       request,
       scripted({ kind: "outage", message: "no answer" }).call,
     );
@@ -508,13 +541,13 @@ describe("HTTP helpers", () => {
         now,
       );
     expect(at(200)).toBeUndefined();
-    for (const status of [400, 401, 403, 404, 410])
+    for (const status of [400, 404, 410])
       expect(at(status)).toEqual({
         kind: "item-failure",
         message: `HTTP ${status} for https://example.org/a`,
         httpStatus: status,
       });
-    for (const status of [429, 500, 502, 503])
+    for (const status of [401, 403, 429, 500, 502, 503])
       expect(at(status)).toEqual({
         kind: "outage",
         message: `HTTP ${status} from example.org`,

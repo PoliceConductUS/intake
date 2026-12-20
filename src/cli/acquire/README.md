@@ -27,10 +27,10 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
   It does not throw: a failure to load the source's `acquire` and any later
   error are returned as `{ exitCode: 1, stderr }`. The source's `acquire` is
   passed `clients`, built by `buildServiceClients` for the source's namespace
-  and this command. When a service went down during the acquire, the result
-  is still exit code 0 and `stdout` has one line for each such service: the
-  source, the service, the time it went down, the calls skipped and the time
-  to try again.
+  and this command. When a service went down during the acquire and calls were
+  skipped, the result is exit code 1, `stderr` names the service, the time it
+  went down, the calls skipped and the time to try again, and the acquire is
+  not recorded as completed.
 - `acquire-data-context.ts:createAcquireDataContext` -
   `(client, ledger, namespace)` returns an `AcquireDataContext` with
   `agencies(query)` and `search(kind, query)`.
@@ -96,8 +96,8 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
 - `acquire-from-local.ts:acquireFromLocal` - creates a command directory and
   opens its command log; copies the local files into the command's
   `<source-id>/output/`; reads and writes the `acquire` command pointer; runs
-  the source's `acquire` function when the source has one, then logs one line
-  for each service that went down; calls `recordCompletedAcquisition`; logs
+  the source's `acquire` function when the source has one, and throws when it
+  skipped calls because a service went down; calls `recordCompletedAcquisition`; logs
   one `staged` line; records a caught error as the log's last record and
   closes the log.
 - `acquire-data-context.ts:createAcquireDataContext` - `select` on `agency`,

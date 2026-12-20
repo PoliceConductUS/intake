@@ -132,6 +132,9 @@ export function createClaudeCodeClient(
               "claude is not logged in to a Claude subscription; run `claude auth login`",
           };
     },
+    // The login still answers at a usage limit, so it cannot show that Claude
+    // is up. Every later text would fail too.
+    recheck: async () => ({ ok: false, reason: "claude stopped answering" }),
   });
 
   async function ask(

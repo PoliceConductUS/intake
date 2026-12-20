@@ -283,7 +283,6 @@ describe("InferenceClient", () => {
         model: "claude-opus-5-5",
         usage,
       });
-      expect(stored.retryAfter).toBeUndefined();
       expect(client.skips()).toEqual([]);
     },
   );
@@ -385,7 +384,11 @@ describe("InferenceClient", () => {
     "%s that outlasts the retries skips this and later calls",
     async (_label, answer, retryAfter) => {
       const h = await harness();
-      const web = anthropic(answer);
+      let checks = 0;
+      const web = fakeFetch((url) => {
+        if (new URL(url).pathname !== "/v1/models") return answer();
+        return ++checks === 1 ? MODELS : { status: 503 };
+      });
       const client = build(h.deps, web);
 
       const skipped = await client.structuredAnswer(input);
