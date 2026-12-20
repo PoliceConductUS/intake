@@ -11,7 +11,7 @@ Intake SHALL have one shared client each for CourtListener, inference, file down
 
 ### Requirement: Only the resolved-property store writes call results
 
-Within intake, call entries SHALL be read and written only through the resolved-property store. A file's bytes SHALL be written only through one store operation, which the clients and the `photo` command use.
+Within intake, call entries SHALL be read and written only through the resolved-property store, or by the shared officer matcher, which saves one answer for each text. A file's bytes SHALL be written only through one store operation, which the clients and the `photo` command use.
 
 #### Scenario: A photo is imported
 
@@ -34,7 +34,7 @@ Before its first call in a command that the cache does not answer, a client SHAL
 
 ### Requirement: A failed check ends the command non-zero
 
-After a failed check the command SHALL exit non-zero. `data update` SHALL first go on with its next source; every other command SHALL run no later source.
+After a failed check the command SHALL exit non-zero, except when only the shared officer matcher needed the service: the transform then goes on and logs the texts not read. `data update` SHALL first go on with its next source; every other command SHALL run no later source.
 
 #### Scenario: An update with a source whose service is down
 

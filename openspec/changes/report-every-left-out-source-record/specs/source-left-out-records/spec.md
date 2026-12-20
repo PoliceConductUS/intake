@@ -64,7 +64,7 @@ When a transform builds a valid record and had to correct, replace or leave off 
 #### Scenario: One officer of two does not resolve
 
 - **WHEN** an approved submission names two officers and one resolves
-- **THEN** the review is emitted for the resolved officer and carries a finding about the other, naming the officer by position in the submission and holding none of the submitter's text
+- **THEN** the review is emitted for the resolved officer and carries a finding about the other, naming the officer by position in the submission and holding none of the submitter's text, unless the other was not matched only because AI could not be reached
 
 ### Requirement: A run that did not cover an authority leaves its annotations
 

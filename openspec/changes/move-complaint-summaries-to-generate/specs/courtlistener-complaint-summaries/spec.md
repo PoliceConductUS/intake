@@ -291,7 +291,7 @@ A docket with no party who matches an officer of its agency SHALL be left out of
 
 - **WHEN** none of a docket's parties matches an officer of the agency
 - **THEN** no case is written for it
-- **AND** the log names the docket, its URL and "no matching officer"
+- **AND** the log names the docket, its URL and "no officer linked"
 
 ### Requirement: No document review outside the pipeline
 

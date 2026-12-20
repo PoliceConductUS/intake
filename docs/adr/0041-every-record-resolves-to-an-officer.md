@@ -48,7 +48,8 @@ accounted for under ADR 0042 and is never stored at agency level instead.
 **3. One matching rule.** A name in a source becomes an officer link when the
 state, the agency and the officer's name match exactly one officer. Every
 source resolves officers through `resolvePersonnel`, and agencies through
-`resolveAgency` scoped by state. No source has its own matcher. No person
+`resolveAgency` scoped by state. Only the daily
+news search has its own matcher, for now. No person
 checks a link. `openspec/changes/shared-officer-matching` proposes what the
 matcher does with name variants, leftover words and the record's date.
 
@@ -70,8 +71,9 @@ officer.
   already holds it.
 - `resolveAgency` takes the state. Today a name shared by agencies in two states
   resolves to nothing.
-- `com/serpapi/landing-page-search` uses `resolvePersonnel` in place of
-  `bodyNameMatcher`.
+- The daily news search (`com/serpapi/landing-page-search`) keeps its own
+  matcher, `bodyNameMatcher`, for now. Moving it to the shared one is a later
+  change (owner, 2026-12-20).
 - `emit` for a kind that names an officer takes the agency personnel reference
   that only `resolvePersonnel` returns (ADR 0044).
 

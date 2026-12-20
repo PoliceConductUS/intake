@@ -1,16 +1,18 @@
 ## Why
 
-Six sources link records to officers through `resolvePersonnel`, but each prepares the name its own way, and news search has its own matcher. The shared matcher misses common forms: "Sgt. Steve Hall", "Bob Smith" and "Jeffrey Wayne Cotton" do not match Steven Hall, Robert Smith and Jeffrey W. Cotton. Only CourtListener leaves out officers whose job started after the record's date.
+Six sources (CourtListener, Clearinghouse, submissions, the Police Sexual Violence Project (PSV), YouTube and Irving arrests) link records to officers through `resolvePersonnel`, but three of them (CourtListener, Clearinghouse and YouTube) first drop texts that do not look like a person's name. The shared matcher misses common forms: "Sgt. Steve Hall" and "Bob Smith" do not match Steven Hall and Robert Smith. Only CourtListener leaves out officers whose job started after the record's date.
 
 ## What Changes
 
-- `resolvePersonnel` takes the agency, the text that names a person, and the record's date. All matching rules are inside it. A source has none of its own.
-- It makes the variants of the officer's name and of the person's name in the text. They match when the longest form of either one is among the variants of the other.
-- Ranks and standard wording are left out. When that does not give a match, AI reads the text and returns the person's name, and intake compares it.
-- A clear AI answer, a name or not a name, is saved by the text it was asked about and is not asked again. Anything else is not saved.
+- `resolvePersonnel` takes the agency, the text that names a person, and the record's date. All matching rules are in the matcher it calls. A source has none of its own.
+- It makes the variants of the officer's name and of the person's name in the text. They match when the first, middle and last names each fit: either side, as written, is a variant of the other, with a stricter rule when only one name has a middle name (design decision 6).
+- Ranks and standard wording, such as "individually" or "official capacity", are left out. When an officer of the agency could fit (a candidate, design decision 3) and the text is not just a name that matches one (a plain name, decision 4), AI reads the text and returns the name of each person in it, and intake compares them.
+- A clear AI answer, a name or not a name, is saved by the text it was asked about, and that source does not ask about it again until the prompt or the effort changes. Anything else is not saved as an answer, and the next run asks again.
 - The date is required. A source with no date says so.
-- `com/serpapi/landing-page-search` uses `resolvePersonnel`; `bodyNameMatcher` and `personnelSearchNames` are removed.
+- `data transform` can read an older acquisition, so that the links of every acquisition can be shown to the owner before a reset loads them. The option does not change which acquisition is the latest.
+- A link the owner does not want can be left out with the source's `excluded.yaml`, which today works only when a licensing authority (the state body that licenses officers, on whose page the exclusion is shown) can hold it.
 - The similarity score and its 0.85 limit are removed.
+- Not changed: the daily news search, which keeps its own matcher.
 
 ## Capabilities
 
@@ -20,10 +22,15 @@ Six sources link records to officers through `resolvePersonnel`, but each prepar
 
 ### Modified Capabilities
 
-- `civil-party-names`: its two requirements are replaced by `officer-matching`.
+- `civil-party-names`: retired. `officer-matching` replaces its two requirements.
+- `config-driven-source-import`: a transform can ask AI for the names in a text, `data transform` can read an older acquisition, and the same input can be imported again.
+- `source-exclusions`: a record can be excluded when no licensing authority can hold the exclusion; it is then only logged.
+- `artifacts-database-import`: the rule against importing the same input again is removed, with its check, which refuses nothing today.
 
 ## Impact
 
-- Code: `src/cli/transform/personnel-resolver.ts`, `src/cli/import/artifacts/name-similarity.ts`, `sources/lib/{civil-defendants,news,personnel-names}.ts`, and the transform of each source that links officers.
-- Data: links of every source can change. Each source's links before and after are compared and shown to the owner before anything is loaded.
-- ADR 0041 records the rule.
+- Code: `src/shared/names/`, `src/cli/transform/{personnel-resolver,source-transform,index}.ts`, `src/cli/transform/exclusion-annotations.ts`, `src/cli/service-clients.ts`, `src/cli/data/{index,source-pipeline}.ts` and `src/cli/state/transform-completion.ts` (`data transform --acquisition`), `test/architecture.test.ts`, `src/cli/import/artifacts/{config,existing-import}.ts` (the check for a second import deleted), `src/cli/import/artifacts/name-similarity.ts` (deleted), `sources/lib/civil-defendants.ts`, `sources/org/psvproject/arrest-tracker/read-articles.ts`, and the transform of each source that links officers.
+- No migration and no new generated types. The site shows the stored message of a finding (a note about a problem with a record); it does not read the codes. New links reach the site with its next release.
+- Data: links of every source can change. Each source's links before and after are compared and shown to the owner before the reset. One exception: when AI could not read a text before, but can during the reset, a link from it is shown to the owner after the reset, before a release. The owner sees the list of those texts before.
+- Data: intake does not delete links, so links that no longer match leave the database only with a reset.
+- ADR 0041 and `docs/product.md` record the rule, and that the owner can leave a link out. ADRs 0037 and 0041 no longer describe the old score. ADR 0045 gets the workspace's `backup/command/`. ADR 0002 no longer refuses a second import. ADR 0022 no longer calls the matching fuzzy. ADR 0040 notes that only the public record of an exclusion needs a licensing authority. ADR 0023 records the new input, result and matching rule. ADRs 0023, 0030, 0032, 0036, 0037, 0039 and 0044 record that a transform can ask AI (design decision 17).

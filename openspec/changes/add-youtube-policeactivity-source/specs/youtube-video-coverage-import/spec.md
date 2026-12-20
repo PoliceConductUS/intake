@@ -46,7 +46,7 @@ caption text.
 
 ### Requirement: Run resolves officers at the acquired agency and never guesses
 
-The `run.ts` phase MUST be deterministic and MUST link a video only to
+The `run.ts` phase MUST link a video only to
 **existing** personnel at the agency the acquire stamped — it MUST NOT mint an
 agency or personnel record, MUST NOT resolve an agency from free text, and MUST
 NOT infer an officer from appearance, geography, title fragments, or comments.
@@ -68,7 +68,11 @@ to an existing civil case is a planned extension, gated on a match-only `resolve
 - **WHEN** a video resolves to no existing officer or case
 - **THEN** no CoverageLink is emitted for it (a visible unmatched result, not silent success)
 
+### Requirement: Run is deterministic
+
+The `run.ts` phase MUST be deterministic, except for names that AI has not read yet.
+
 #### Scenario: run is deterministic
 
-- **WHEN** `run()` executes twice on the same acquired evidence
+- **WHEN** `run()` executes twice on the same acquired evidence and every text that needs AI has a saved answer
 - **THEN** the two returned manifests and emitted records are deep-equal

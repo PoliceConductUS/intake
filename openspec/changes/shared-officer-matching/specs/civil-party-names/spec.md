@@ -2,7 +2,7 @@
 
 ### Requirement: Resolve titled party names consistently
 
-**Reason**: `officer-matching` covers every rank and every source.
+**Reason**: `officer-matching` handles ranks, institutions and people with no name for every source.
 
 **Migration**: None.
 
