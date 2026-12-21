@@ -59,7 +59,7 @@ Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-pl
 
 - [ ] **Step 1:** Record the website rule and count inventory in `design.md`.
 - [ ] **Step 2:** Write failing SQL tests per scenario in the selection and count specs.
-- [ ] **Step 3:** Write the view migration; make the tests pass. The five count views in `supabase/migrations/20261122000000_site_public_counts.sql` are done (task 6.3); this step covers task 6.3a.
+- [ ] **Step 3:** Write the view migration; make the tests pass. The five count views are done (`site_agency_personnel_employment` in `supabase/migrations/20261122000000_site_public_counts.sql`, the others in `supabase/migrations/20261123200000_site_page_views.sql`) (task 6.3); this step covers task 6.3a.
 - [ ] **Step 4:** Run the comparison against current website counts; report differences; commit.
 
 ## Task 7: Build projections (tasks 7.1-7.3)

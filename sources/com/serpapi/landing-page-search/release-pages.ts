@@ -237,7 +237,7 @@ async function readReleasePages(
 
 /**
  * The roster of a release. The first call reads every officer page and saves
- * the result with the daily agency_personnel row's own records; later calls read that record.
+ * the result with the daily job's own records; later calls read that record.
  */
 export async function releaseRoster(
   store: NewsStorage,

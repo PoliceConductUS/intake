@@ -194,9 +194,10 @@ Every docket row the transform reads ends in one of four outcomes:
   already written stay. The CourtListener client throws
   `ServiceUnavailableError` when the service is down, or
   `COURTLISTENER_API_TOKEN` is not set, before the first search.
-- `acquire.ts:acquire` - a search answer that cannot be read, saved or fresh,
-  or one with a result that has no docket or document ID, gets one forced
-  request. When the fresh answer cannot be used either, that search fails: its
+- `acquire.ts:acquire` - a saved search answer, from an earlier acquire, that
+  cannot be read, or one with a result that has no docket or document ID, gets
+  one forced request; a fresh answer gets none. When the fresh answer cannot be
+  used, that search fails: its
   agencies get no file, the other searches still run, and the acquire throws
   at its end with `<n> search(es) could not be read` and the line
   `<name> (<agency ID>), ...: search result {"docket_id":...,"id":...} has no docket ID`

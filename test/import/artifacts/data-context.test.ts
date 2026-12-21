@@ -2351,6 +2351,7 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
       docketParties: async () => {
         throw new Error("No parties are asked for by an import.");
       },
+      saved: () => true,
       docket: async () => {
         throw new Error("No docket is asked for by an import.");
       },

@@ -74,21 +74,31 @@ Only a readable answer that lacks data SHALL leave a case out; the acquire SHALL
 
 ### Requirement: An answer that cannot be read is asked for again once
 
-A `parties` or search answer that cannot be read, saved or fresh, SHALL fire one forced request before the case or the search fails (owner, 2026-12-21).
+A saved `parties` or search answer, from an earlier acquire, that cannot be read SHALL fire one forced request before the case or the search fails. A fresh answer that cannot be read SHALL fail the case or the search with no forced request (owner, 2026-12-21).
 
 #### Scenario: Parties answer that cannot be read gets one forced request
 
-- **WHEN** a case's `parties` answer, saved or fresh, cannot be read
-- **THEN** one forced request is made; a fresh answer that can be read is used and the case goes on, and one that cannot fails the case, naming it (owner, 2026-12-21)
+- **WHEN** a case's saved `parties` answer cannot be read
+- **THEN** one forced request is made; a fresh answer that can be read is used and the case goes on, and one that cannot fails the case, naming it, with no time to try again (owner, 2026-12-21)
+
+#### Scenario: Fresh parties answer that cannot be read gets no forced request
+
+- **WHEN** a case's `parties` answer made in this acquire cannot be read
+- **THEN** no forced request is made, and the case fails, naming it, with no time to try again (owner, 2026-12-21)
 
 #### Scenario: Search answer that cannot be read gets one forced request
 
-- **WHEN** a search answer, saved or fresh, cannot be read, or has a result with no docket or document ID
+- **WHEN** a saved search answer cannot be read, or has a result with no docket or document ID
 - **THEN** one forced request is made; a fresh answer that can be read is used, and one that cannot fails that search: its agencies get no file, the other searches still run, and the acquire throws at its end naming the agencies of the search and the result (owner, 2026-12-21)
 
 ### Requirement: One docket in several files is the same
 
-The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states. It SHALL stop when two dockets give different records of the same case, naming both (owner, 2026-12-21).
+The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states. It SHALL stop when two dockets give different records of the same case, naming both (accepted as built, pending owner ruling).
+
+#### Scenario: Fresh search answer that cannot be read gets no forced request
+
+- **WHEN** a search answer made in this acquire cannot be read, or has a result with no docket or document ID
+- **THEN** no forced request is made, and that search fails: its agencies get no file, the other searches still run, and the acquire throws at its end naming the agencies of the search and the result (owner, 2026-12-21)
 
 #### Scenario: Different copies of one docket
 

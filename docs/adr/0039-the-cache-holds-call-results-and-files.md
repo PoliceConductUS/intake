@@ -72,10 +72,22 @@ by hand.
 
 **3a. One exception: a forced call.** A client call with `force: true` skips the
 standing outcome and any call already running for the same request, and appends
-its outcome, success or failure, like any other. The CourtListener acquire makes
-one such `docket-entries` call for a case when a document its search returned is
-missing or blank in the saved answer, or when the saved or new result failed or
-cannot be read.
+its outcome, success or failure, like any other. Four calls are forced, each
+at most once for one request in a command:
+
+- The CourtListener acquire makes one `docket-entries` call for a case when a
+  document its search returned is missing or blank in the saved answer, or when
+  the saved or new result failed or cannot be read.
+- The CourtListener acquire makes one `parties` call for a case when the saved
+  answer cannot be read (ruling (d), owner, 2026-12-21).
+- The CourtListener acquire makes one search call when the saved answer cannot
+  be read or has a result with no docket or document ID (ruling (d), owner,
+  2026-12-21).
+- The PDF text client reads a file again once when its saved page count or page
+  text cannot be used (Drift 14, owner, 2026-12-21).
+
+A fresh `parties`, search, page count or page text answer that cannot be used
+gets no forced call: it fails.
 
 **3b. A second exception: keeping successes.** With `keepSucceeded`
 (`data reset --no-acquire`), the last succeeded outcome stands whatever its

@@ -23,6 +23,7 @@ import {
   type RecordDay,
 } from "../../shared/names/agency-personnel-on-date.js";
 import { textKey } from "../../shared/names/text-marks.js";
+import { zodProblems } from "../../shared/zod-problems.js";
 import type {
   PersonNameReader,
   PersonNames,
@@ -77,7 +78,6 @@ type Agency = {
   id: string;
   size: number;
   officers: RosterOfficer[];
-  agencyPersonnelIds: Set<string>;
   /** The filing period of the agency's state; throws when there is none. */
   filingYears: () => number;
 };
@@ -239,11 +239,6 @@ export function createTransformDataContext({
       id: String(about.id),
       size: Number(about.size),
       officers,
-      agencyPersonnelIds: new Set(
-        officers.flatMap(({ agencyPersonnel }) =>
-          agencyPersonnel.map((agencyPersonnelRow) => agencyPersonnelRow.id),
-        ),
-      ),
       filingYears: () => {
         if (years !== null) return years;
         throw new Error(
@@ -325,20 +320,19 @@ export function createTransformDataContext({
     const parsed = savedMatch.safeParse(outcome.response);
     if (!parsed.success)
       throw new Error(
-        `${namespace}: the saved match of record ${record} cannot be read: ${parsed.error.message}`,
+        `${namespace}: the saved match of record ${record} cannot be read: ${zodProblems(parsed.error)}`,
         { cause: parsed.error },
       );
     return parsed.data.agencyPersonnelIds;
   }
 
-  // Saves the agency_personnel source IDs matched in a text, once.
+  // Saves the agency_personnel source IDs matched in a text. A record and text
+  // is matched once in a run, so it is saved once.
   async function saveMatch(
     request: CallRequest,
-    record: string,
     startedAt: string,
     agencyPersonnelIds: string[],
   ): Promise<void> {
-    if ((await savedMatchOf(request, record)) !== undefined) return;
     await cache.appendOutcome(request, {
       status: "succeeded",
       startedAt,
@@ -411,7 +405,20 @@ export function createTransformDataContext({
         names?: PersonName[];
       }[] = [];
       const startedAt = now().toISOString();
+      // A record and text is matched once in a run: a later query with the
+      // same record and text gets the first one's result, whatever agencies
+      // it gives, as a saved match would in the next run.
+      const firstOf = new Map<string, number>();
+      const sameAs = new Map<number, number>();
+      const linked = new Set<string>();
       for (const [index, query] of queries.entries()) {
+        const key = JSON.stringify([query.record, textKey(query.text)]);
+        const first = firstOf.get(key);
+        if (first !== undefined) {
+          sameAs.set(index, first);
+          continue;
+        }
+        firstOf.set(key, index);
         // A saved match comes first: no officer lookup, no reading of names,
         // no AI (design decision 25).
         const saved = await savedMatchOf(
@@ -422,6 +429,7 @@ export function createTransformDataContext({
           results[index] = saved.map((agencyPersonnelId) => ({
             agencyPersonnelId,
           }));
+          linked.add(query.text);
           continue;
         }
         const on = dayOf(query);
@@ -465,7 +473,6 @@ export function createTransformDataContext({
           `${namespace}: AI gave ${answers.length} answer(s) for ${open.length} text(s).`,
         );
       const answerOf = new Map(open.map((entry, at) => [entry, answers[at]!]));
-      const linked = new Set<string>();
       const answered = new Map<string, PersonNames>();
       const notReached = new Set<string>();
       for (const entry of read) {
@@ -505,7 +512,6 @@ export function createTransformDataContext({
         if (ids.length > 0) {
           await saveMatch(
             matchRequest(query.record, query.text),
-            query.record,
             startedAt,
             ids,
           );
@@ -525,6 +531,7 @@ export function createTransformDataContext({
       logger.info(
         `${namespace}: ${notReached.size} text(s) not asked because AI was not reached.`,
       );
+      for (const [index, first] of sameAs) results[index] = results[first]!;
       return results;
     },
 

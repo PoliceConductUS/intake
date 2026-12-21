@@ -205,8 +205,9 @@ return no value for either field, report nothing and call
   field `ai_complaint_summary`, the docket ID as its source record ID, and
   evidence of the docket, the complaint document once one is identified, and
   the downloaded file (with `retrieved_at` and `sha256`) once there is one.
-  Its value is null before a complaint is identified and for
-  `complaint-entries`, the HTTP status for
+  Its value is null before a complaint is identified, for
+  `complaint-entries`, and for `complaint-no-date`, whose evidence is the
+  docket only, because no complaint document is identified; the HTTP status for
   `complaint-download`, `{ recordedSha1, servedSha1, servedSha256, bytes }`
   for `complaint-mismatch`, and the document number otherwise. The state's
   `detail` is the finding's message, its `sourceUrl` the address the message

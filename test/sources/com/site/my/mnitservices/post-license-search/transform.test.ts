@@ -1719,7 +1719,7 @@ describe("com/site/my/mnitservices/post-license-search discipline workbook perso
         field: "agencyName",
         value: "Missing Police",
         message:
-          "A past agency_personnel row at Missing Police (1995-02-03 to 2001-04-05) for license 12345 was left out because the state's license search did not return exactly one agency with that name.",
+          "A past job at Missing Police (1995-02-03 to 2001-04-05) for license 12345 was left out because the state's license search did not return exactly one agency with that name.",
         evidence: [
           {
             file: "Law Enforcement Agencies request item 3 agency history DL 2026.xlsx",
@@ -1928,7 +1928,7 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
           type: "error",
           field,
           value,
-          message: `Mary Ann Jones is on the roster of Alpha Police Dept., but the roster gives no ${missing} for this officer, so the officer's agency_personnel row at the agency was left out.`,
+          message: `Mary Ann Jones is on the roster of Alpha Police Dept., but the roster gives no ${missing} for this officer, so the officer's job at the agency was left out.`,
           evidence: [{ file: rosterFile, row: 1 }],
           source_namespace: namespace,
           source_record_id: "a2jALPHA|a2jLIC32",

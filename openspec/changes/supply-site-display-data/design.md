@@ -111,7 +111,7 @@ These views become the materialized page views in "Page-shaped views", with the 
 
 Every count is distinct and comes from recorded rows. Civil-case scopes follow the website `AGENTS.md` rule.
 
-**Done.** The migration `supabase/migrations/20261122000000_site_public_counts.sql` created five views:
+**Done.** `supabase/migrations/20261122000000_site_public_counts.sql` creates `site_agency_personnel_employment`; the other four views are materialized views in `supabase/migrations/20261123200000_site_page_views.sql`:
 
 | View                               | Columns and rule                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -123,15 +123,12 @@ Every count is distinct and comes from recorded rows. Civil-case scopes follow t
 
 `publish-from-selected-agencies` makes these count views and `site_location_count` materialized, and limits location counts and lists to reached rows.
 
-**Still to do:**
+**Still to do.** Done since this table was written, in `supabase/migrations/20261123200000_site_page_views.sql`: `site_location_count` (`agency_count`, `current_personnel_count`, `report_count`, `civil_case_count`) and `site_licensing_authority_count`. An agency's `report_count`, `civil_case_count` and `discipline_count` are computed in `site_agency_page`, and a person's `report_count` and `discipline_count` in `site_personnel_page`, not in the count views. The columns below are still to do, except a person's `report_count` and `discipline_count`:
 
-| View                             | Columns                                                                                                                                                                                                                                                                                                                         |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `site_agency_count`              | add `report_count` (distinct `reviews` linked through `review_personnel` to that agency's `agency_personnel` rows), `civil_case_count` (distinct cases linked to that agency's own `agency_personnel` rows), `discipline_count` (distinct `discipline` rows linked through `discipline_agency_personnel` to that agency's rows) |
-| `site_location_count`            | `agency_count` (`site_agency_page` agencies located within), `current_personnel_count` (distinct personnel with a `Current` assignment at those agencies), `report_count` (distinct reports whose `location_path_id` is within), `civil_case_count` (distinct cases linked to `agency_personnel` rows of every agency within)   |
-| `site_personnel_count`           | add `agency_count`, `report_count`, `discipline_count` (discipline from any source, owner answer Q29), `discipline_license_action_count` (`license_action_type.category = 'discipline'`)                                                                                                                                        |
-| `site_federal_agency_count`      | add `branch_count`, `report_count`, `civil_case_count` over its branches                                                                                                                                                                                                                                                        |
-| `site_licensing_authority_count` | the counts the licensing-authority pages show; task 6.1 lists them                                                                                                                                                                                                                                                              |
+| View                        | Columns                                                                                                                                                                                  |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `site_personnel_count`      | add `agency_count`, `report_count`, `discipline_count` (discipline from any source, owner answer Q29), `discipline_license_action_count` (`license_action_type.category = 'discipline'`) |
+| `site_federal_agency_count` | add `branch_count`, `report_count`, `civil_case_count` over its branches                                                                                                                 |
 
 "Within" uses `site_location_ancestor` ("Page-shaped views"), not path prefixes.
 

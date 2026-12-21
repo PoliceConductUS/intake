@@ -6,7 +6,7 @@ The scheduled workflow in this repository reads finalized Search Console query a
 
 ## Activation
 
-After the website release and its public/private access checks have been verified, configure the repository variables and secrets listed in `.github/workflows/discover-news.yml`. Set the release function variable last to enable the scheduled agency_personnel row. The workflow runs at 7 a.m. Chicago time. A manual dispatch uses the same production publication path.
+After the website release and its public/private access checks have been verified, configure the repository variables and secrets listed in `.github/workflows/discover-news.yml`. Set the release function variable last: the workflow's `discover` job runs only when `NEWS_RELEASE_FUNCTION` is set. The workflow runs at 7 a.m. Chicago time. A manual dispatch uses the same production publication path.
 
 Use a Search Console service account with read access to the configured property, a free SerpApi key, and an inference endpoint that accepts OpenAI-compatible chat completions. The website infrastructure provides the private artifact bucket, site bucket, publisher role and release function. Keep query matches, saved bodies, selectors and paragraph records in private storage.
 

@@ -31,8 +31,6 @@ What breaks the rule today:
 - Clearinghouse falls back when a case has no docket number: its ID becomes
   `<court token>:slugify(title)` and its `cause_number` that ID. An unmapped
   court name falls back to its slug (`sources/lib/civil-case-id.ts`).
-- Clearinghouse matches officers by the case's `filing_year` when its filing
-  date cannot be read (`recordDate` in `net/clearinghouse/api/transform.ts`).
 - `mutation-plan.ts` falls back to input order on a self-reference cycle.
 - Four transforms write files of their own into `state`: submissions
   (`review-report.json`, the held and rejected reports), Irving arrests

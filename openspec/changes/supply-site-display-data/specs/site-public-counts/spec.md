@@ -2,7 +2,7 @@
 
 ### Requirement: Public counts are defined by database views
 
-Every count the site shows SHALL come from one of these views: `site_agency_count`, `site_location_count`, `site_personnel_count`, `site_personnel_state_count`, `site_federal_agency_count` and `site_licensing_authority_count`. Every count SHALL be a count of distinct records. Employment status in these views SHALL come from `site_agency_personnel_employment`.
+Every count the site shows SHALL come from one of these views: `site_agency_count`, `site_location_count`, `site_personnel_count`, `site_personnel_state_count`, `site_federal_agency_count`, `site_licensing_authority_count`, and the counts computed in `site_agency_page` and `site_personnel_page`. Every count SHALL be a count of distinct records. Employment status in these views SHALL come from `site_agency_personnel_employment`.
 
 #### Scenario: Same count on two pages
 
@@ -43,7 +43,7 @@ A current staff count SHALL count distinct `personnel_id` values with an `agency
 
 ### Requirement: Civil case counts follow the scope rules
 
-`site_personnel_count.civil_case_count` SHALL count cases linked to any of the person's `agency_personnel` rows. `site_agency_count.civil_case_count` SHALL count cases linked to that agency's own `agency_personnel` rows only. `site_location_count.civil_case_count` SHALL count cases linked to the `agency_personnel` rows of every agency located within the location through `site_location_ancestor`. No count SHALL use `civil_cases.location_path_id`.
+`site_personnel_count.civil_case_count` SHALL count cases linked to any of the person's `agency_personnel` rows. `site_agency_page.civil_case_count` SHALL count cases linked to that agency's own `agency_personnel` rows only. `site_location_count.civil_case_count` SHALL count cases linked to the `agency_personnel` rows of every agency located within the location through `site_location_ancestor`. No count SHALL use `civil_cases.location_path_id`.
 
 #### Scenario: Case from another agency_personnel row
 
@@ -57,4 +57,4 @@ Report counts SHALL count distinct `reviews` linked through `review_personnel` t
 #### Scenario: Discipline from two sources
 
 - **WHEN** a person has one discipline row from MN POST and one from a curated source
-- **THEN** `site_personnel_count.discipline_count` is 2
+- **THEN** `site_personnel_page.discipline_count` is 2

@@ -390,12 +390,15 @@ export async function findCase(
       ({ name }) =>
         name !== undefined && name !== null && typeof name !== "string",
     );
-  // A saved answer that cannot be read gets one forced request (owner,
-  // 2026-12-21).
+  // A saved answer that cannot be read gets one forced request; a fresh one
+  // fails with none (owner, 2026-12-21). Only a saved answer can be a failure
+  // whose outcome succeeded: the client checks a fresh answer's shape first.
   let parties = await client.docketParties(docketId, CALL);
   if (
     (parties.status === "failed" && parties.outcome.status === "succeeded") ||
-    (parties.status === "succeeded" && wrongNameOf(parties) !== -1)
+    (parties.status === "succeeded" &&
+      client.saved(parties.outcome) &&
+      wrongNameOf(parties) !== -1)
   )
     parties = await client.docketParties(docketId, { ...CALL, force: true });
   if (parties.status === "skipped") return { kind: "skipped" };
@@ -592,12 +595,14 @@ export const acquire: SourceAcquire = async ({
       }
       return { cases };
     };
-    // A saved answer that cannot be read gets one forced request (owner,
-    // 2026-12-21).
+    // A saved answer that cannot be read gets one forced request; a fresh one
+    // fails with none (owner, 2026-12-21).
     let search = await client.searchComplaints(input, CALL);
     if (
       (search.status === "failed" && search.outcome.status === "succeeded") ||
-      (search.status === "succeeded" && "unread" in read(search.results))
+      (search.status === "succeeded" &&
+        client.saved(search.outcome) &&
+        "unread" in read(search.results))
     )
       search = await client.searchComplaints(input, { ...CALL, force: true });
     if (search.status === "failed" && search.outcome.status === "succeeded") {

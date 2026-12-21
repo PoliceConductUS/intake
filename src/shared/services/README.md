@@ -42,18 +42,25 @@ Clients:
   `fetch`, `readToken`, optional `timeoutMs` and optional `requestIntervalMs`
   (the wait between requests, by default `Math.ceil(60_000 / 70)` ms); returns
   `courtlistener-client.ts:CourtListenerClient`:
-  - `searchComplaints({ names, courts, filedAfter }, { refreshAfterMs }?)` -
+  - `searchComplaints({ names, courts, filedAfter }, { refreshAfterMs, force }?)` -
     a search of documents (`type=rd`) whose `plain_text` has one of the
     phrases of `complaintSearchPhrases(names)`, joined by `OR`, and whose
     `description` or `short_description` has "complaint". Succeeded:
     `{ results }`, the hits of every page as CourtListener gave them.
+    `force: true` skips the saved answer and any running call for the same
+    request.
   - `docketEntries(docketId, { refreshAfterMs, force }?)` - succeeded:
     `{ entries }`, the entries of every page. `force: true` skips the saved
     answer and any running call for the same request.
-  - `docketParties(docketId, { refreshAfterMs }?)` - succeeded: `{ parties }`,
-    every party of the docket, not only those in its caption.
+  - `docketParties(docketId, { refreshAfterMs, force }?)` - succeeded:
+    `{ parties }`, every party of the docket, not only those in its caption.
+    `force: true` skips the saved answer and any running call for the same
+    request.
   - `docket(docketId, { refreshAfterMs }?)` - succeeded: `{ docket }`, the
     one object of `dockets/<id>/`.
+  - `saved(outcome)` - true when the outcome was saved by an earlier command,
+    not made by this one; the acquire forces a request only for a saved
+    answer that cannot be read (owner, 2026-12-21).
   - `skips()`.
 - `courtlistener-client.ts:searchComplaintsRequest`,
   `courtlistener-client.ts:docketEntriesRequest`,
@@ -290,9 +297,11 @@ The base:
   `pdf-text: a program exited with a status, but no program was run (invariant broken).`
   A saved answer of the wrong shape (a page count is a non-negative integer
   `pages`; a page is `{ page, method: "text" | "ocr", text }`), or a saved page
-  whose `page` is not the page asked for, makes the client read the PDF again
-  once and append the fresh answer, which it uses (owner, 2026-12-21). Only
-  when the fresh answer cannot be used either does it throw
+  whose `page` is not the page asked for, or a saved answer whose file is not
+  JSON, makes the client read the PDF again once and append the fresh answer,
+  which it uses (owner, 2026-12-21). A saved answer is one an earlier command
+  saved. When the fresh answer, made in this command, cannot be used, it
+  throws with no second read
   `pdf-text: the saved page count of <sha256> cannot be read (<problems>).`,
   `pdf-text: the saved text of page <n> of <sha256> cannot be read (<problems>).`
   or

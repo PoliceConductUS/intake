@@ -55,8 +55,10 @@ export type ComplaintSearch = {
 type CallOptions = { refreshAfterMs?: number };
 
 export type CourtListenerClient = {
-  /** Complaint documents whose text has one of the names (`type=rd`). */
-  /** `force: true` skips the saved answer and any running call for it. */
+  /**
+   * Complaint documents whose text has one of the names (`type=rd`).
+   * `force: true` skips the saved answer and any running call for it.
+   */
   searchComplaints(
     input: ComplaintSearch,
     options?: CallOptions & { force?: true },
@@ -78,6 +80,8 @@ export type CourtListenerClient = {
     docketId: string,
     options?: CallOptions,
   ): Promise<CourtListenerDocketResult>;
+  /** Whether the outcome was saved by an earlier command, not made by this one. */
+  saved(outcome: CallOutcome): boolean;
   skips(): ServiceSkips[];
 };
 
@@ -382,6 +386,7 @@ export function createCourtListenerClient(
         outcome: result.outcome,
       };
     },
+    saved: (outcome) => outcome.commandId !== deps.commandId,
     skips: () => {
       const skips = base.skips();
       return skips === undefined ? [] : [skips];

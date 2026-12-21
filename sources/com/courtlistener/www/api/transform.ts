@@ -295,7 +295,7 @@ export const transform: SourceTransform = async ({
     };
     const origin = `docket ${docketId} in ${file}`;
     const earlier = civilCases[caseId];
-    // Different records of one case stop the transform (owner, 2026-12-21).
+    // Different records of one case stop the transform (pending owner ruling).
     if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec))
       throw new Error(
         `${SOURCE}: case ${caseId} from ${origin} is different from the same case from ${originOfCase.get(caseId)}.`,

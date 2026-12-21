@@ -505,7 +505,7 @@ export const transform: SourceTransform = async ({ paths }) => {
             (startDate === null
               ? asString(row.originalLicenseIssueDate)
               : asString(row.licenseType)) ?? null,
-          message: `${[name.first, name.middle, name.last].filter((part) => part !== null).join(" ")} is on the roster of ${agency.name}, but the roster gives no ${missing} for this officer, so the officer's agency_personnel row at the agency was left out.`,
+          message: `${[name.first, name.middle, name.last].filter((part) => part !== null).join(" ")} is on the roster of ${agency.name}, but the roster gives no ${missing} for this officer, so the officer's job at the agency was left out.`,
         });
         continue;
       }
@@ -611,7 +611,7 @@ export const transform: SourceTransform = async ({ paths }) => {
               type: "error",
               field: "agencyName",
               value: employment.agencyName,
-              message: `A past agency_personnel row at ${employment.agencyName} (${employment.startDate} to ${employment.endDate}) for license ${person.licenseNumber} was left out because the state's license search did not return exactly one agency with that name.`,
+              message: `A past job at ${employment.agencyName} (${employment.startDate} to ${employment.endDate}) for license ${person.licenseNumber} was left out because the state's license search did not return exactly one agency with that name.`,
               evidence: [
                 { file: WORKBOOK_FILES.history, row: employment.sourceRow },
               ],
