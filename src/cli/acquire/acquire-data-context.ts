@@ -82,7 +82,8 @@ export function createAcquireDataContext(
       if (cursor !== undefined && cursor !== "") {
         const { officerCount, id } = decodeCursor(cursor);
         params.push(officerCount, id);
-        having = "having (count(ao.id), a.id) < ($3::int, $4::text)";
+        having =
+          "and (coalesce(people.officer_count, 0), a.id) < ($3::int, $4::text)";
       }
       params.push(pageSize + 1);
       const limitParam = `$${params.length}`;
@@ -91,11 +92,9 @@ export function createAcquireDataContext(
         await client.query(
           `select a.id as id, a.name as name, a.state as state,
                   parent.display_name as county, lp.display_name as place,
-                  count(ao.id)::int as officer_count,
-                  (min(${JOB_START}) filter (
-                    where public.employment_status(ao, $2::date) = 'Current'
-                  ))::text as earliest_current_start,
-                  (min(${JOB_START}))::text as earliest_start,
+                  coalesce(people.officer_count, 0) as officer_count,
+                  people.earliest_current_start::text as earliest_current_start,
+                  people.earliest_start::text as earliest_start,
                   (select coalesce(array_agg(an.name order by an.name), '{}')
                      from agency_alternate_name an
                     where an.agency_id = a.id) as alternate_names
@@ -104,9 +103,20 @@ export function createAcquireDataContext(
            left join location_path lp on lp.location_path_id = a.location_path_id
            left join location_path parent
              on parent.location_path_id = lp.parent_location_path_id
-           left join agency_personnel ao on ao.agency_id = a.id
+           left join (
+             -- Each agency's people, reduced to one narrow row per agency
+             -- before the join, so the wide agency_personnel rows are never
+             -- sorted.
+             select ao.agency_id,
+                    count(ao.id)::int as officer_count,
+                    min(${JOB_START}) filter (
+                      where public.employment_status(ao, $2::date) = 'Current'
+                    ) as earliest_current_start,
+                    min(${JOB_START}) as earliest_start
+               from agency_personnel ao
+              group by ao.agency_id
+           ) people on people.agency_id = a.id
            where ($1::text[] is null or a.state = any($1))
-           group by a.id, parent.display_name, lp.display_name
            ${having}
            order by officer_count desc, a.id desc
            limit ${limitParam}`,
