@@ -80,6 +80,9 @@ correction or replace the source with its transformed representation.
 Source acquisition owns network downloads. Transforms use saved inputs and
 explicit injected capabilities. Sources that need existing agencies, personnel,
 or cases use the supplied data context rather than direct database access.
+`data.resolvePersonnel` asks AI who a text names when the text is not a plain
+name (`src/shared/names/person-name-reader.ts`), and saves each match in the
+source's call cache.
 
 ## Stable Identity And References
 
@@ -116,16 +119,16 @@ nested source-specific schema for a kind that intake already defines.
 
 ## Civil Cases Require A Resolved Officer
 
-The redesign's Clearinghouse and CourtListener transforms retain a case only
+The Clearinghouse and CourtListener transforms retain a case only
 when at least one named officer resolves through
 `data.resolvePersonnel([{ record, agencyIds, text, recordDate }])`. They emit `CivilCases`,
 `CivilCasePersonnel`, and `CivilCaseLinks` using the shared schemas. Cases with
 no resolved officer are skipped by those transforms; their acquired source
 records remain available for inspection.
 
-An unidentified-officer placeholder does not satisfy this requirement. The
-abandoned draft's nested `involvement`, `unknownOfficer`, and mandatory
-`evidence` array with attachment hashes are not the redesign CivilCase contract.
+An unidentified-officer placeholder does not satisfy this requirement. A
+CivilCase record has no nested `involvement`, no `unknownOfficer`, and no
+mandatory `evidence` array with attachment hashes.
 Preserving source evidence and artifact digests remains required; it is distinct
 from a mandatory attachment field on every civil-case record.
 

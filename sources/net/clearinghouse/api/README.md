@@ -132,6 +132,8 @@ Shared code used: `slugify` from
   `data.resolvePersonnel` with the case's `filing_date`, or its `filing_year`
   when that date is absent or cannot be read, as a `filed` date, so an officer
   whose job ended more than the state's filing period before it is not linked.
+  The filing period is the number of years in the `state_filing_period` row
+  for the agency's state.
 - `transform.ts:caseIdentity` (not exported) - the case `id` is
   `civilCaseNaturalId(courtToken, docketNumber)` when the docket number is not
   empty, otherwise `<courtToken>:<slugify(title)>`:

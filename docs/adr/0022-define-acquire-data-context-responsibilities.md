@@ -43,13 +43,18 @@ constructs a database client, and it never issues SQL.
 `AcquireDataContext` is responsible for:
 
 - exposing typed, purpose-built read queries an acquire needs to decide what to
-  download — today `agencies(query)`, returning agencies with their location
+  download — today `agencies(query)`, returning the agencies in
+  `public.selected_agency(selectedOn)`, limited to `states` when the query gives
+  them, with their location
   context (state, county, place), their alternate names, the earliest start of
   their current officers (`earliestCurrentStart`) and of all their officers,
   current or former (`earliestStart`), ordered by officer count and
   keyset-paginated on `(officer_count desc, id desc)`; each is an
   `AcquireAgencyRecord`; and `agencyNamesInState(state, agencyId)`, the stored and
-  alternate names of the state's other agencies
+  alternate names of the state's other agencies; and `search(kind, query)`, a
+  text search over one entity kind (`LocationPath`, `Agency`, `AgencyPersonnel`,
+  `Review` or `CivilCase`) that returns namespace-local source ids, or the
+  location `path` for `LocationPath`
 - returning entities with a **namespace-local source id, never a canonical id**
   (ADR 0023): an acquire stamps that source id onto the raw records it writes,
   and the import resolves it to canonical through the ordinary resolver path — an
@@ -82,18 +87,18 @@ The interface is a deliberately small set of named queries, extended by adding a
 focused method for a concrete acquire need — never widened into a general query
 runner or a service locator (mirroring ADR 0011's stance for the import context).
 
-### The default API-source shape: search by agency in acquire, resolve in run
+### The default API-source shape: search by agency in acquire, resolve in transform
 
 An API source's **default** shape is: **acquire searches the external API once
 per agency** — driving its queries from `agencies(query)` and stamping each raw
-record with that agency's namespace-local source id — and **`run` then resolves
+record with that agency's namespace-local source id — and **`transform` then resolves
 one or more officers (and any other artifacts) at that known agency** through the
-intake-owned run context (`resolvePersonnel`, ADR 0023) to decide which artifacts
+intake-owned transform context (`resolvePersonnel`, ADR 0023) to decide which artifacts
 are created. `courtlistener`, `clearinghouse-api`, and `youtube.policeactivity`
 all follow it.
 
 This is the default because it puts agency identity where it is exact and cheap —
-the acquire fixes it as a ledger-backed source id, so `run` never resolves an
+the acquire fixes it as a ledger-backed source id, so `transform` never resolves an
 agency from free text and never guesses one; the only names
 left to match are those of officers and cases, inside an intake-owned context. It also
 keeps sources isolated (ADR 0015) and runnable in dependency order (ADR 0021).

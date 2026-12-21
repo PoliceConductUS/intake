@@ -2,14 +2,21 @@
 
 ## Overview
 
-Code shared by intake sources. It holds nine modules: the civil-case ID and
-court token helpers, the slug helper for civil defendants, the counts and log
-text of officer match results, news article extraction, matching and merging,
-the news inference client, Common Crawl domain-rank lookup, the personnel name
-variants the daily news search uses, the `LicensingAuthorities` records that
-carry a source's findings by state, and a YouTube Data API v3 client built over
-injected fetchers. Officer matching is not here: it is in `src/shared/names`. No module here reads `process.env`,
-writes to disk, or reaches the database.
+Code shared by intake sources. It holds nine modules:
+
+- `civil-case-id.ts`: the civil-case ID and court token helpers.
+- `civil-defendants.ts`: the slug helper for civil defendants.
+- `officer-results.ts`: the counts and log text of officer match results.
+- `news.ts`: news article extraction, matching and merging.
+- `news-inference.ts`: the news inference client.
+- `news-ranks.ts`: Common Crawl domain-rank lookup.
+- `personnel-names.ts`: the personnel name variants the daily news search uses.
+- `state-authority-findings.ts`: the `LicensingAuthorities` records that carry
+  a source's findings by state.
+- `youtube.ts`: a YouTube Data API v3 client built over injected fetchers.
+
+Officer matching is not here: it is in `src/shared/names`. No module here reads
+`process.env`, writes to disk, or reaches the database.
 
 ## Interface
 

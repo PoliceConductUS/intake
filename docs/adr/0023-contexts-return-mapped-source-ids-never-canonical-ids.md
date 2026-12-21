@@ -34,7 +34,7 @@ name-based resolution at import and required both sides to agree on an exact
 normalization.
 
 We need a source to reference an intake-owned entity across phases (acquire →
-run) using only a namespace-local id, resolved through the one resolver path
+transform) using only a namespace-local id, resolved through the one resolver path
 every other foreign key already uses.
 
 ## Decision
@@ -48,7 +48,7 @@ id, never a canonical id**. This holds for both the acquire `AcquireDataContext`
   ordinary forward mapping `source_id → canonical`. It is not derived from the
   entity's contents; there is no fingerprint or natural key to agree on.
 - **Resolution is uniform.** A source id a source stamped resolves to its
-  canonical id at run through the ordinary resolver path
+  canonical id at transform through the ordinary resolver path
   (`findOrCreateCanonicalId` / `ledger.read`) — the same path every foreign key
   uses. There is no per-entity resolver and no name- or fingerprint-based
   matching (ADR 0016: one generic resolver, not entity-specific backends).
@@ -72,7 +72,7 @@ id, never a canonical id**. This holds for both the acquire `AcquireDataContext`
   records, not a bulk pre-load.
 
 This yields a **round-trip guarantee**: a source that creates an entity passes a
-source id to `create`, which maps to a canonical id; any later acquire or run
+source id to `create`, which maps to a canonical id; any later acquire or transform
 call in that namespace hands back that same source id. A source that only
 references an entity gets a freshly minted source id on first return, stable
 forever after.
@@ -91,17 +91,21 @@ phase that needs it:
   re-acquire returns the same id (reverse record), so an agency can never map
   differently between acquire, run, or successive runs. Agencies are pinned by
   id — **never resolved by name**.
-- **Match-driven, at run** (`resolvePersonnel([{ record, agencyIds, text, recordDate }])`): the
-  source's run phase calls a resolver injected into it. `record` is the source's
+- **Match-driven, at transform** (`resolvePersonnel([{ record, agencyIds, text, recordDate }])`): the
+  source's transform phase calls a resolver injected into it. `record` is the source's
   key of the record the text is in. Scoped by the agency **source ids**, the
   resolver resolves them to canonical agencies, tries them with the most
   `agency_personnel` rows first, finds the people each text names among those
   rosters, **decides each match itself** (by the rule of ADR 0041, because the
   accept decision is where the canonical is known), and — **only on a match** —
   mints (or reuses) the source id for that person-at-agency. It saves each match
-  under the source, the record, the text and the name as read, and a later run
-  uses the saved match before it ranks officers. For each text it returns one result per person the text
-  names: `{ agencyPersonnelId }`, or the reason there is no link. The mint
+  under a key of the source, the record, a SHA-256 of `textKey(text)` and
+  `nameWords(name).join("")` (the name as read, without capitals, accents,
+  punctuation or spaces); a later run uses the saved match before it ranks
+  officers, and a new outcome is added only when the match differs from the saved
+  one. For each text it returns one result per person the text names,
+  `{ agencyPersonnelId }`, or one reason there is no link (`not-a-person`,
+  `no-officer`, `name-unknown` or `ai-not-reached`). The mint
   happens inside this one call: a source-initiated "mint on accept" is
   impossible, because the source has no canonical to identify the officer by. The
   source stamps the returned source ids and skips the case if no text links
@@ -126,7 +130,7 @@ ledger path; the import performs no database matching.
 - The ledger gains a second record per mapping (a reverse record keyed by
   canonical) and a live in-memory cache — but **no directory scan and no bulk
   pre-load**, honoring the ledger's standing no-scan rule.
-- Acquire and run are symmetric: both return source ids, and a source id round-
+- Acquire and transform are symmetric: both return source ids, and a source id round-
   trips across phases and re-runs.
 - Cost is bounded: a mapping is written or read only when a source actually
   references an entity (today `courtlistener` → `Agency`, and the officer roster

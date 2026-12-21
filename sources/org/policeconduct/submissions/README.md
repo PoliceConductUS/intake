@@ -178,7 +178,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   not linked: `officer-name-or-agency-blank`, `officer-agency-not-found`,
   `officer-not-on-agency-roster`, `officer-name-not-a-person` or
   `officer-name-unclear`. The message says
-  whether the entry is not linked or only partly linked. AI not reached gives no
+  whether the entry is not linked or only partly linked. When AI could not be reached, there is no
   finding, because the next run asks again. The findings go on the emitted
   `Review`, with the field `officers[<position>]`, the value null, and evidence
   `{ file, officer }` giving the submission file and the officer's position

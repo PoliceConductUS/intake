@@ -4,8 +4,8 @@
 
 One client for each outside service intake calls through the cache of call
 results and files (ADR 0039): CourtListener, the Anthropic API, the `claude`
-program, file downloads, and the programs that read a PDF's text. A client builds the request, looks in the cache, calls the service
-only when no outcome stands, records the outcome, and returns a result, a
+program, file downloads, and the programs that read a PDF's text. A client
+builds the request, looks in the cache, calls the service only when no outcome stands, records the outcome, and returns a result, a
 failure of the one item asked for, or `skipped` when the service has gone
 down.
 
@@ -59,7 +59,8 @@ Clients:
   `courtlistener-client.ts:docketPartiesRequest`,
   `courtlistener-client.ts:docketRequest` - the `CallRequest` of each
   operation: `service: "courtlistener"`, `operation: "search"`,
-  `"docket-entries"`, `"parties"` or `"docket"`, and the `url` of the first page (`"docket"` has one object, not pages).
+  `"docket-entries"`, `"parties"` or `"docket"`, and the `url` of the first
+  page (`"docket"` has one object, not pages).
 - `courtlistener-client.ts:nameSpellings` - `(name)` returns the spellings
   CourtListener treats as different: a name with an apostrophe, or with the
   word "Sheriffs", with a straight apostrophe, a curly one and none. A slash,
@@ -148,8 +149,8 @@ The base:
 - `client-base.ts:httpGet` - `(fetch, url, { headers?, timeoutMs })` returns
   `{ kind: "answer", status, headers, body }` or `{ kind: "outage", message }`.
 - `client-base.ts:httpFailure` - `(answer, url, now)` returns `undefined` for
-  a 2xx status, an `outage` attempt for 401, 403, 429 and 5xx, and an `item-failure`
-  attempt for any other status.
+  a 2xx status, an `outage` attempt for 401, 403, 429 and 5xx, and an
+  `item-failure` attempt for any other status.
 - `client-base.ts:retryAfterSeconds` - `(headers, now)` reads `Retry-After`
   as seconds or as a date.
 - `client-base.ts:formatServiceSkips` - `(skips)` returns one line for each
@@ -234,14 +235,13 @@ The base:
   `Content-Type` without parameters, or `application/octet-stream`. Its
   extension comes from a known content type, else from the URL's path, else
   `bin`.
-
 - `pdf-text-client.ts:createPdfTextClient` - the check runs `pdfinfo -v`,
   `pdftotext -v`, `pdftoppm -v` and `tesseract --version`, all four, and
   reports the service down when any cannot be run, with one reason that names
   every such program:
   ``<programs> cannot be run; `mise install` provides the PDF tools (<program>: <error>; ...)``.
-  `mise.toml` pins `conda:poppler` and `conda:tesseract`. A file has one call result for its page
-  count and one for each page, each keyed by the file's SHA-256, so no
+  `mise.toml` pins `conda:poppler` and `conda:tesseract`. A file has one call
+  result for its page count and one for each page, each keyed by the file's SHA-256, so no
   result is too large for the cache to keep inline. A page is read from its
   text layer with `pdftotext -layout`; a page `needsOcr` is rendered at 300
   dpi with `pdftoppm` and read with `tesseract`. The image is written under

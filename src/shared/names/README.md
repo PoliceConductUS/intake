@@ -1,4 +1,4 @@
-# Names
+# names
 
 ## Overview
 
@@ -25,11 +25,31 @@ match for each name before it ranks officers, and saves the match it makes
   order.
 - `name-variants.ts:nameVariants(name, shortNames)` returns the forms of a
   name's first, middle and last part. It matches nothing.
-- `short-names.ts` reads `short-names.yaml`, the list of short forms of first
-  names. Its license is in `short-names.LICENSE`.
+- `name-variants.ts:nameWords(value)` returns the words of a name or text,
+  without capitals, accents or punctuation; an apostrophe joins ("O'Brien" is
+  one word).
+- `name-variants.ts:spellings(name)` returns a name without punctuation; a name
+  of initials only has two spellings ("K C" and "KC").
+- `short-names.ts:loadShortNames()` returns the list in `short-names.yaml`, the
+  short forms of first names, as `ShortNames`. Its license is in
+  `short-names.LICENSE`.
+- `short-names.ts:shortNamesFrom(list)` returns `ShortNames` for a list, looked
+  up both ways: Robert gives Bob, and Bob gives Robert.
+- `text-marks.ts:canNameSeveral(text)` tells whether a text has a mark or the
+  word "and" that can join two people or add a nickname.
+- `text-marks.ts:textKey(text)` returns the key under which texts ask the same
+  question: capitals, accents, spaces and punctuation make no difference, except
+  the marks that can separate people or add a nickname.
+  `src/cli/transform/personnel-resolver.ts` builds the saved match's key with it.
+- `job-on-date.ts:Job` - type; a job's `id`, `title`, `startDate` and `endDate`.
+- `job-on-date.ts:RecordDay` - type; a record's date as the matcher compares
+  it: its `kind` (`filed` or `event`), its `first` day and its `last` day.
 - `job-on-date.ts:readRecordDate(value)` reads a date, a year and month, or a
   year: `date` is its last day, compared with a start, and `first` its first
   day, compared with an end.
+- `job-on-date.ts:startedBy(job, on)` tells whether a job had started by the
+  record's last day; a job with no start date, or a record with no date, counts
+  as started.
 - `job-on-date.ts:inRange(job, on, filingYears)` tells whether a job is in range
   on a `RecordDay`: started by its last day and, for a `filed` date, ended no
   longer before its first day than the filing period.
@@ -54,7 +74,8 @@ match for each name before it ranks officers, and saves the match it makes
 
 - `person-name-reader.ts` calls the inference client it is given, and reads and
   writes the cache of call results it is given. `short-names.ts` reads
-  `short-names.yaml`. The other files have none.
+  `short-names.yaml`. The other files, `officer-match.ts`, `name-variants.ts`,
+  `job-on-date.ts` and `text-marks.ts`, have none.
 
 ## Verification
 

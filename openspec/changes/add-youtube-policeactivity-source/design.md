@@ -47,9 +47,10 @@ a `CoverageLinkCivilCase`. A video with no resolved officer emits no case link.
 Every emitted link carries the supporting passage in the link's `notes`.
 Captions are never fetched: the timedtext track is served from
 `www.youtube.com/api/timedtext`, a path that host's robots.txt disallows. An officer name must appear as a
-contiguous full-name mention and resolve to one existing officer at the acquired
+contiguous full-name mention and resolve to an existing officer at the acquired
 agency; appearance, geography, title fragments, and comments are never evidence.
-Several officers fit → the first in the matcher's order (ADR 0041).
+When several officers fit, one is linked: the first in the order of decision 23
+of `shared-officer-matching` (ADR 0041).
 
 ## Identity / idempotency
 

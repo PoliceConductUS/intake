@@ -13,6 +13,8 @@ The parties in the newest CourtListener acquisition, all cases, with a name read
 | `several-officers`, no AI   | 219         |
 | All                         | 4,448,369   |
 
+The `several-officers` result no longer exists: decision 23 links the first officer in its order instead.
+
 - 2,095 different texts go to AI, which is 42 calls.
 - 125 different texts fit two or more officers without AI.
 - The run took 57 seconds, so officers are not looked up by a word of their last name first.

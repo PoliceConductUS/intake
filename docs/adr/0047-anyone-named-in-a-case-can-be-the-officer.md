@@ -33,7 +33,7 @@ in the summary says the person suing worked for the FBI.
 ### How CourtListener was searched before `courtlistener-agency-search`
 
 No search uses an officer's name. Each agency with officers is searched by the
-names of the agency and its city or county (`acquire.ts:partyNames`):
+names of the agency and its city or county (`acquire.ts:partyNames`, now removed):
 
 | Agency                                                     | Names searched                                                     |
 | ---------------------------------------------------------- | ------------------------------------------------------------------ |

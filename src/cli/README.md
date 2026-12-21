@@ -48,8 +48,8 @@ Parameter Store.
   `runReplayDatabaseMutationsCommand`.
 - `intake-source.ts:IntakeSource` - the contract each `intake.source.ts`
   exports: optional `description`, `standalone`, `acquire`, `request`,
-  `portalForm` and `daily` (`(env) => Promise<void>`); `transform` and `produces` are given together or
-  not at all.
+  `portalForm` and `daily` (`(env) => Promise<void>`); `transform` and
+  `produces` are given together or not at all.
 - `source-discovery.ts:loadIntakeSource` - `(sourceId, root)` returns the
   `IntakeSource`.
 - `source-discovery.ts:discoverSources` - `(root)` returns

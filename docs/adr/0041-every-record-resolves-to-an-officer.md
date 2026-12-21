@@ -24,8 +24,8 @@ Officer links are made two ways today:
   (`src/cli/transform/personnel-resolver.ts`), scopes by the agency's source ID
   and matches the name by decision 3. CourtListener, Clearinghouse, submissions, PSV,
   YouTube and Irving arrests use it. `resolveAgency`, in the same file, matches
-  the agency name alone, with no state, and returns null when more than one
-  agency shares the name.
+  the agency name, and the state when the caller gives one, and returns null
+  when more than one agency matches.
 - `com/serpapi/landing-page-search` matches names in article text with its own
   matcher: `bodyNameMatcher` in `sources/lib/news.ts`, used through
   `sources/lib/personnel-names.ts`.
@@ -76,7 +76,7 @@ The matcher is `src/shared/names`:
 **4. Several officers fit: the first in a set order is linked.** When the name
 matches more than one officer at the agency, the officer with the closest name
 fit is linked; among equal fits, the longest service at the agency by the record's
-date, then the lowest database ID of the job (owner, 2026-12-20). When the agency name matches more than one agency in the
+date, then the first job by ID (owner, 2026-12-20). When the agency name matches more than one agency in the
 state, nothing is linked and the row is left out with that reason.
 
 **5. The officer link is the only fact.** Article, video and submitter text
@@ -91,8 +91,9 @@ officer.
 - PR #82 (Fatal Force) has no records to keep and should be closed.
 - A report whose named officer does not resolve is not published. ADR 0029 §5
   already holds it.
-- `resolveAgency` takes the state. Today a name shared by agencies in two states
-  resolves to nothing.
+- `resolveAgency` takes the state, but `sources/gov/irvingtx/arrests/transform.ts`
+  and `sources/org/policeconduct/submissions/transform.ts` do not pass it. For
+  those two sources, a name shared by agencies in two states resolves to nothing.
 - The daily news search (`com/serpapi/landing-page-search`) keeps its own
   matcher, `bodyNameMatcher`, for now. Moving it to the shared one is a later
   change (owner, 2026-12-20).

@@ -61,7 +61,7 @@ the item is dropped:
   (e.g. r/Austin → Austin PD). A curated `SUBREDDIT_AGENCY` map (small, explicit,
   fail-loud like other hand-lists) supplies this.
 - **An agency/city named in the post** that `data.resolveAgency` resolves to exactly
-  one agency (the same resolver the submissions/courtlistener sources use).
+  one agency (the same resolver the submissions and arrest sources use).
 - Otherwise **drop** — a national subreddit post naming only "Officer Smith" has no
   resolvable scope and is never added.
 
@@ -69,7 +69,8 @@ the item is dropped:
 agency, extract officer mentions with the shared role-prefix extractor
 (`sources/lib`, the one the YouTube source uses — "Officer Smith", "Sgt. Jones") and
 resolve them all in one call of `data.resolvePersonnel([{ record, agencyIds, text, recordDate }])`,
-which has the matching rule of ADR 0041 (several officers fit: the first in its order). We do **not** add a new or looser matcher. An unresolved name
+which has the matching rule of ADR 0041 (several officers fit: the first in the order of decision 23 of
+`openspec/changes/shared-officer-matching/design.md` is linked). We do **not** add a new or looser matcher. An unresolved name
 yields no link — the item may then produce zero links and is not added.
 
 **4. acquire is the only non-deterministic step (ADR 0022).** acquire authenticates to

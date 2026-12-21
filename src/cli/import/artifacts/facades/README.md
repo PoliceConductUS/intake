@@ -66,8 +66,9 @@ effect goes through an adapter passed in.
   `({ docketUrl, docketId, sourceNamespace, clients, prompt? })` returns
   `{ status: "skipped" }` or
   `{ status: "done", ai_complaint_summary, complaint_summary_unavailability, findings }`.
-- `complaint-summary-resolvers.ts:selectComplaint` - `(entries)` returns
-  `{ doc, date }` for the latest identified complaint, or `undefined`.
+- `complaint-summary-resolvers.ts` picks the complaint with
+  `src/shared/courtlistener-complaint.ts:latestComplaint`: `(entries)` returns
+  `{ doc, date, hasText }` for the latest complaint, or `undefined`.
 - `complaint-summary-resolvers.ts:COMPLAINT_SUMMARY_MODEL`,
   `complaint-summary-resolvers.ts:COMPLAINT_SUMMARY_PROMPT` - the model
   asked for (`claude-opus-5`) and the prompt sent with a complaint's text. The
@@ -171,20 +172,23 @@ effect goes through an adapter passed in.
   the `courtlistener-complaint-summaries` spec. The complaint's address is
   its page on `https://www.courtlistener.com`, and the docket's address when
   the document has no page there.
-- `complaint-summary-resolvers.ts:selectComplaint` - a document that is not
-  an attachment is a candidate when its description or its entry's
-  description starts with a complaint label: an optional ordinal, then any
-  of "amended", "corrected" or "supplemental", then "complaint". An
-  attachment is a candidate only when its entry's description starts with a
-  complaint label and its own description is only a complaint label,
-  optionally after "Additional Page(s)" or "Plaintiff's". An unnumbered
-  entry's document is left out when it has no document number, PACER id,
-  file, SHA-1 or URL, is not available, and a numbered complaint entry has
-  the same `docket`, `date_filed`, `time_filed` and `recap_sequence_number`.
-  The candidate with the highest entry number is selected; on a tie, an
-  attachment comes first. It throws a `ZodError` when an entry's
-  `recap_documents`, a candidate document, its entry's `date_filed` or its
-  entry's `entry_number` does not parse.
+- `src/shared/courtlistener-complaint.ts:latestComplaint` - a document that
+  is not an attachment is a candidate when its description or its entry's
+  description starts with a complaint label: an optional "Plaintiff",
+  "Plaintiff's" or "Plaintiffs'", an optional ordinal, then any of "amended",
+  "corrected" or "supplemental", then "complaint". An attachment is a
+  candidate only when its entry's description starts with a complaint label
+  and its own description is only a complaint label, optionally after
+  "Additional Page(s)". An unnumbered entry's document is left out when it has
+  no document number, PACER id, file, SHA-1 or URL, is not available, and a
+  numbered complaint entry has the same `docket`, `date_filed`, `time_filed`
+  and `recap_sequence_number`. The latest complaint is the candidate with text
+  that has the highest entry number (an entry with no number after every
+  numbered one), then an attachment before its main document, then the highest
+  document ID. When no candidate has text, it is the latest candidate without
+  text by the same order. It throws a `ZodError` when an entry's
+  `recap_documents`, a candidate's ID or text, or the chosen document does not
+  parse.
 - `path-resolver.ts:childPathResolver` - a value supplied in the record is
   returned without any check. Otherwise it throws on a missing reference
   field, a missing foreign-key target, a target whose property is empty, an
