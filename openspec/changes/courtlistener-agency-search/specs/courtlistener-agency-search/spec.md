@@ -180,9 +180,18 @@ Agencies with the same list of names and the same courts SHALL share one search,
 - **WHEN** two agencies share a search, from 2001 and from 2015, and it returns a case filed in 2005
 - **THEN** only the agency with the date in 2001 gets the case
 
+### Requirement: Forced requests for answers that cannot be read
+
+An acquire SHALL make at most one forced request of each kind: `docket-entries`, when a returned document is missing or blank in the saved answer or the result is a failure; `parties` and search, when the saved answer cannot be read (owner, 2026-12-21); and `dockets/<id>/`, when the saved answer cannot be read (owner, 2026-12-22).
+
+#### Scenario: Saved docket answer that cannot be read
+
+- **WHEN** the saved `dockets/<id>/` answer of a case does not fit its shape
+- **THEN** the docket is asked for once more, skipping the saved answer, and the case fails only when the fresh answer cannot be read either
+
 ### Requirement: One request for each case
 
-The complaints and the parties of a case SHALL be asked for once in an acquire, whatever agencies found it, plus at most one forced `docket-entries` request when a document the search returned is missing or blank in the saved answer, or the `docket-entries` result is a failure, at most one forced `parties` request when a saved `parties` answer cannot be read. The saved file SHALL list the names searched, and SHALL NOT have its county or city.
+The complaints, the parties and the docket of a case SHALL be asked for once in an acquire, whatever agencies found it, plus the forced requests of the requirement "Forced requests for answers that cannot be read". The saved file SHALL list the names searched, and SHALL NOT have its county or city.
 
 #### Scenario: Returned document missing from the saved answer
 

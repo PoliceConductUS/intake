@@ -14,6 +14,7 @@ import type { InputAccounting } from "../../../../src/cli/transform/accounting.j
 import {
   isRealDay,
   readRecordDate,
+  TIME_ZONE,
 } from "../../../../src/shared/names/agency-personnel-on-date.js";
 import {
   checkAnswerCount,
@@ -481,7 +482,7 @@ export const transform: SourceTransform = async ({
     // A time with no time zone stops the transform (owner, 2026-12-22).
     if (
       /^\d{4}-\d{2}-\d{2}[T ]\d/.test(incidentDate) &&
-      !/(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(incidentDate)
+      !new RegExp(`(?:${TIME_ZONE})$`).test(incidentDate)
     )
       throw new Error(
         `${SOURCE}: submission ${report.submissionId} has an incident date with a time but no time zone: ${JSON.stringify(report.incidentDate)}.`,

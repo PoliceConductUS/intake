@@ -117,7 +117,7 @@ These aggregates support counts, charge distributions and charges per booking. P
 - `acquire.ts:acquire` writes `<sourceDir>/evidence/arrests.xlsx`, a copy of `geography/` at `<sourceDir>/evidence/geography`, `<sourceDir>/arrests-normalized.jsonl`, and `<sourceDir>/analytics-provenance.json`.
 - `acquire.ts:acquire` makes no network call. It copies the receipt's `addressPointService` URL into the provenance.
 - `workbook.ts:readChildSheets` reads the workbook file.
-- `transform.ts:transform` reads the two files written by acquire, calls `data.resolveAgency` once and `data.resolvePersonnel` once with every distinct officer name and no date, and writes `<state>/arrest-report.json`.
+- `transform.ts:transform` reads the two files written by acquire, calls `data.resolveAgency` once and `data.resolvePersonnel` once with every distinct officer name that is not blank, and no date, and writes `<state>/arrest-report.json`.
 - `acquire.ts:acquire` and `transform.ts:transform` log counts through the injected `logger`.
 
 ## Verification

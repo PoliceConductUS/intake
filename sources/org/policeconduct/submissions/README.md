@@ -20,7 +20,8 @@ submission, every `verify` record and every `status` record. The verdict it
 applies is the `status` recorded in `submissions/status/`. It emits a `Review`
 only for a verified, approved submission with at least one officer that
 resolves and a usable location. A person who does not resolve is left off
-and reported as a finding on the `Review`. A submission that is verified and
+and reported as a finding on the `Review`, except when AI is unsure of the
+entry or is not reached: then the transform stops (owner, 2026-12-22). A submission that is verified and
 not emitted is written to `review-report.json` in state with a reason code,
 unless it is rejected. Every submission, verify record and status record is
 counted in the row accounting. Submitter PII never persists, and no finding,
@@ -174,7 +175,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
     the transform throws
     `org/policeconduct/submissions: submission <ID> has an incident date that is not a real day: <incidentDate as JSON>.`;
   - an approved submission whose incident date has a time but no time zone
-    (owner, 2026-12-22): the transform throws
+    (owner, 2026-12-22; a time zone is `Z` or an offset of hours and minutes,
+    `src/shared/names/agency-personnel-on-date.ts:TIME_ZONE`, so a short
+    offset such as `+05` is not a real day): the transform throws
     `org/policeconduct/submissions: submission <ID> has an incident date with a time but no time zone: <incidentDate as JSON>.`;
   - an approved submission with an officer entry whose department is not
     found (owner, 2026-12-22): the transform throws

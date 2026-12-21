@@ -281,8 +281,10 @@ slug allocator, and text helpers.
   `ledger.findOrCreate("intake", kind, key, resolve)`: the mapping is written
   under the fixed namespace `intake`.
 - `data-context.ts:DataContext.visitMutations` - when a source's agency name
-  differs from the stored name in more than case, punctuation and spacing, it
-  also emits an `AgencyAlternateName` holding the source's name, title-cased.
+  differs, in more than case, punctuation and spacing, from the name this
+  import writes for the agency (after its title-casing and spelling out of
+  abbreviations), it also emits an `AgencyAlternateName` holding the source's
+  name, title-cased.
 - `data-context.ts:DataContext.visitMutations` - with a database client it
   reads the `DataAnnotation` rows where `producer_namespace = 'intake'`. It
   builds `DataAnnotation` facades in namespace `intake` and emits their

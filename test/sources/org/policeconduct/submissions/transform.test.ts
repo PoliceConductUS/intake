@@ -1042,7 +1042,9 @@ describe("submissions inputs that good data cannot have", () => {
     expect(dates).toEqual([{ kind: "event", value: "2023-12-04T08:30:00Z" }]);
   });
 
-  it.each(["2023-02-30", "2023-05", "unknown"])(
+  // A short time-zone offset (`+05`) is read as the date reader reads it: not
+  // a date (src/shared/names/agency-personnel-on-date.ts:TIME_ZONE).
+  it.each(["2023-02-30", "2023-05", "unknown", "2023-12-04T08:30+05"])(
     "stops on an approved report whose incident date %s is not a real day, naming the submission and the date",
     async (incidentDate) => {
       const { dir, submissions, state } = await bucket();

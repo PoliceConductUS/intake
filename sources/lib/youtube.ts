@@ -7,9 +7,11 @@ import { z } from "zod";
 import { zodProblems } from "../../src/shared/zod-problems.js";
 
 // The shape of every field read from a Data API answer. A field that is
-// missing or null holds no data; one of another type is a changed shape, and
-// the acquire stops naming it (owner, 2026-12-22: response shapes are
-// validated with zod; a changed shape never fails silently).
+// missing or null holds no data; one of another type is a changed shape
+// (owner, 2026-12-22: response shapes are validated with zod; a changed shape
+// never fails silently). A channel answer that does not fit stops the acquire.
+// A search answer that does not fit fails only that agency's search, and the
+// acquire fails at its end (owner, 2026-12-22).
 const channelsAnswer = z
   .object({
     items: z
@@ -80,14 +82,24 @@ function record(value: unknown): Record<string, unknown> {
  */
 export class YoutubeShapeError extends Error {}
 
-/** Thrown when the YouTube quota is exhausted, to halt a run (not skip). */
+/**
+ * Thrown when a search reaches the API's limit of 500 videos. It fails only
+ * that search; the acquire fails at its end (ruling K).
+ */
+export class YoutubeLimitError extends Error {}
+
+/**
+ * Thrown when the YouTube quota is exhausted: no later search is made, and the
+ * acquire fails at its end (ruling K).
+ */
 export class YoutubeQuotaError extends Error {}
 
 // A YouTube quota/rate signal, in either shape Google uses: the older 403 with a
 // `reason` (quotaExceeded/dailyLimitExceeded — daily budget spent) and the newer
 // 429 RESOURCE_EXHAUSTED with `reason: rateLimitExceeded` (Search Queries limit).
-// Both halt the run rather than skip-and-retry the next agency, which would just
-// hammer the same exhausted quota.
+// Both stop every later search, and the acquire fails at its end (ruling K),
+// rather than skip-and-retry the next agency, which would just hammer the same
+// exhausted quota.
 const QUOTA_REASONS = new Set([
   "quotaExceeded",
   "dailyLimitExceeded",
@@ -210,8 +222,10 @@ export function createYoutubeApi(deps: {
         for (const item of body.items) {
           received += 1;
           const videoId = item.id?.videoId ?? "";
+          // A hit with no video ID is an answer that does not fit its shape
+          // (owner, 2026-12-22).
           if (videoId === "") {
-            throw new Error(
+            throw new YoutubeShapeError(
               `YouTube search for ${JSON.stringify(query)} in channel ${channelId} returned a hit with no video ID.`,
             );
           }
@@ -228,7 +242,7 @@ export function createYoutubeApi(deps: {
           });
         }
         if (received >= CHANNEL_SEARCH_VIDEO_LIMIT) {
-          throw new Error(
+          throw new YoutubeLimitError(
             `YouTube search for ${JSON.stringify(query)} in channel ${channelId} reached the API limit of ${CHANNEL_SEARCH_VIDEO_LIMIT} videos; the videos past the limit cannot be read. Search a shorter date window.`,
           );
         }

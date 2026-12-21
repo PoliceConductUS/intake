@@ -166,7 +166,11 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `YouTube search for "<query>" in channel <channel ID> does not have the expected shape (<problems>).`
   (owner, 2026-12-22: a changed shape never fails silently).
 - `youtube.ts:YoutubeShapeError` - `Error` subclass for a search answer that
-  does not fit its shape; the acquire fails only that search with it.
+  does not fit its shape or has a hit with no video ID; the acquire fails only
+  that search with it (owner, 2026-12-22).
+- `youtube.ts:YoutubeLimitError` - `Error` subclass for a search that reaches
+  the API limit of 500 videos; the acquire fails only that search with it
+  (ruling K).
 - `youtube.ts:YoutubeQuotaError` - `Error` subclass. Nothing in this folder
   throws it.
 - `youtube.ts:isQuotaExhaustedBody` - `(body) => boolean`. True for

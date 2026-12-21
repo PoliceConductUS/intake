@@ -9,6 +9,7 @@ import {
   createYoutubeApi,
   isQuotaExhaustedBody,
   quotaResetHint,
+  YoutubeLimitError,
   YoutubeQuotaError,
   YoutubeShapeError,
 } from "../../../lib/youtube.js";
@@ -222,11 +223,13 @@ export const acquire: SourceAcquire = async ({
         // Quota exhausted stops every later search (each would fail the same
         // way); a failed call is one agency's, left uncached so a later run
         // retries it, and so is an answer that does not fit its shape (owner,
-        // 2026-12-22). Any other error stops the acquire at once.
+        // 2026-12-22) and a search that reaches 500 videos (ruling K). Any
+        // other error stops the acquire at once.
         if (
           !(error instanceof YoutubeQuotaError) &&
           !(error instanceof YoutubeCallError) &&
-          !(error instanceof YoutubeShapeError)
+          !(error instanceof YoutubeShapeError) &&
+          !(error instanceof YoutubeLimitError)
         )
           throw error;
         searchFailure = { year, error: errorMessage(error) };

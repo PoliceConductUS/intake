@@ -982,7 +982,10 @@ it("links an officer at a Minnesota agency to the MN POST roster agency_personne
         canonical.get(`${ns}|${kind}|${sourceName}`),
       sourceIdFor: async (ns: string, kind: string, canonicalId: string) => {
         const key = `${ns}|${kind}|${canonicalId}`;
-        const sourceName = sourceNameOf.get(key) ?? `${kind}-${canonicalId}`;
+        // A source name that does not hold the canonical id, so the search
+        // of the manifest below can find a canonical id only if one leaks.
+        const sourceName =
+          sourceNameOf.get(key) ?? `${kind}-source-${sourceNameOf.size + 1}`;
         sourceNameOf.set(key, sourceName);
         canonical.set(`${ns}|${kind}|${sourceName}`, canonicalId);
         return sourceName;
@@ -1121,6 +1124,10 @@ it("links an officer at a Minnesota agency to the MN POST roster agency_personne
     expect(links[0].spec).toMatchObject({
       agency_personnel_id: person.agencyPersonnelId,
     });
+    // config-driven-source-import: the manifest carries no canonical ids.
+    const manifest = JSON.stringify(result);
+    expect(manifest).not.toContain("roster-row-canonical");
+    expect(manifest).not.toContain("agency-canonical");
   } finally {
     await rm(mnDir, { recursive: true, force: true });
     await rm(dir, { recursive: true, force: true });

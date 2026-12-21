@@ -169,7 +169,7 @@ export const acquire: SourceAcquire = async ({
     });
     let url = `${API}/cases/?${params.toString()}`;
     // The pages already read: a next link that repeats one, or leaves the
-    // API, fails that agency's search (owner, 2026-12-22).
+    // API, fails that agency's search (ruling K, owner, 2026-12-22).
     const seen = new Set<string>();
     while (url !== "") {
       seen.add(url);

@@ -110,6 +110,23 @@ describe("claude code client", () => {
   test.each([
     ["does not fit the schema", { structured_output: { officers: [1] } }],
     ["is missing", { structured_output: undefined }],
+  ])(
+    "gives a changed-shape failure when its answer %s (owner, 2026-12-22)",
+    async (_name, failure) => {
+      const { claude } = await client(answer(failure));
+      const result = await claude.structuredAnswer(input);
+      expect(result).toMatchObject({
+        status: "failed",
+        error: { kind: "shape" },
+      });
+      expect(result.status === "failed" && result.error.message).toMatch(
+        /^The model's answer does not fit the schema: /,
+      );
+      expect(claude.skips()).toEqual([]);
+    },
+  );
+
+  test.each([
     [
       "never fitted the schema",
       { is_error: true, subtype: "error_max_structured_output_retries" },
@@ -122,5 +139,26 @@ describe("claude code client", () => {
       error: { kind: "item" },
     });
     expect(claude.skips()).toEqual([]);
+  });
+
+  test("treats output that is not JSON as an outage", async () => {
+    const { claude } = await client("not JSON");
+    expect(await claude.structuredAnswer(input)).toMatchObject({
+      status: "skipped",
+    });
+  });
+
+  test("stops with the zod problems on JSON output that does not fit the claude answer shape (owner, 2026-12-22)", async () => {
+    const { claude } = await client({ subtype: 7, is_error: false });
+    await expect(claude.structuredAnswer(input)).rejects.toThrow(
+      /^claude gave an answer of a changed shape \(subtype: /,
+    );
+  });
+
+  test("stops with the zod problems on a login status of a changed shape (owner, 2026-12-22)", async () => {
+    const { claude } = await client(answer(), { loggedIn: "yes" });
+    await expect(claude.structuredAnswer(input)).rejects.toThrow(
+      /^claude auth status gave an answer of a changed shape \(loggedIn: /,
+    );
   });
 });

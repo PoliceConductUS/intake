@@ -788,7 +788,7 @@ A submission with a linked officer SHALL get one finding for each officer entry 
 #### Scenario: AI not reached for a submission
 
 - **WHEN** AI is not reached for an officer entry of an approved submission
-- **THEN** the transform stops, naming the submission; there is no retry in a later run without the stop (owner, 2026-12-22)
+- **THEN** the transform stops, naming the submission and the entry's position (`officers[<index>]`); there is no retry in a later run without the stop (owner, 2026-12-22)
 
 #### Scenario: One of two people linked
 

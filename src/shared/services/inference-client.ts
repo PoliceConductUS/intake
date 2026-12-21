@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ANSWER_DOES_NOT_FIT, zodProblems } from "../zod-problems.js";
+import { zodProblems } from "../zod-problems.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
@@ -216,8 +216,8 @@ export function createInferenceClient(
     const parsed = input.schema.safeParse(answer);
     if (!parsed.success)
       return {
-        kind: "item-failure",
-        message: `${ANSWER_DOES_NOT_FIT}: ${zodProblems(parsed.error)}.`,
+        kind: "shape-failure",
+        message: `The model's answer does not fit the schema: ${zodProblems(parsed.error)}.`,
         ...facts,
       };
     return { kind: "response", response: parsed.data, ...facts };

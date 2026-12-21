@@ -56,7 +56,7 @@ const outcomeSchema = z
     response: z.unknown().optional(),
     file: sha256.optional(),
     error: z
-      .object({ kind: z.enum(["item", "service"]), message: text })
+      .object({ kind: z.enum(["item", "shape", "service"]), message: text })
       .strict()
       .optional(),
     httpStatus: z.number().int().optional(),

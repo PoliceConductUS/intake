@@ -89,7 +89,7 @@ Envelope IO objects:
   `parameters`, `prompt`, `inputs` of `{ name, sha256 }`) and `spec.outcomes`,
   each with `status`, `startedAt`, `completedAt`, `commandId`,
   `intakeVersion` and optional `response`, `file`, `error`
-  (`{ kind: "item" | "service", message }`), `httpStatus`, `requestId`,
+  (`{ kind: "item" | "shape" | "service", message }`), `httpStatus`, `requestId`,
   `stopReason`, `requestedModel`, `model`, `usage`, `retryAfter`,
   `producedBy`. `read(filePath)`;
   `write(directory, envelope)` returns `{ path }`. Also

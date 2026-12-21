@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { ANSWER_DOES_NOT_FIT } from "../zod-problems.js";
 import { z } from "zod";
 import type { CallRequest } from "../io/CallResult.js";
 import { ServiceUnavailableError } from "../services/client-base.js";
@@ -153,7 +152,7 @@ export function createPersonNameReader(deps: {
       // An answer that does not fit the schema is a changed shape, not a bad
       // text: the run stops (owner, 2026-12-22: a changed shape never fails
       // silently).
-      if (result.error.message.startsWith(ANSWER_DOES_NOT_FIT))
+      if (result.error.kind === "shape")
         throw new Error(
           `${deps.namespace}: Claude's person-name answer has a changed shape, so the run stops: ${result.error.message}`,
         );

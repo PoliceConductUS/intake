@@ -194,7 +194,10 @@ transform access to personnel and agencies in the database.
     no log, and no new outcome. Only a text with no saved match is matched.
   - It asks AI who a text names when the text is not a plain name, once for all
     such texts. When AI is not reached, the result is `ai-not-reached` and
-    nothing is saved, so the next `data transform` asks again.
+    nothing is saved, so the next `data transform` asks again, except in
+    `org/policeconduct/submissions`, whose transform stops (owner,
+    2026-12-22). An answer of a changed shape stops the run (owner,
+    2026-12-22).
   - The log has each record date that is not a date, each AI answer of names
     or of no person whose text linked nobody (not an answer that the name is
     unknown), and, every time, the number of texts not asked because AI was

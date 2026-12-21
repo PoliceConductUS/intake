@@ -19,7 +19,9 @@ Every client method returns one of three results:
 - `{ status: "succeeded", ..., outcome }` - the value, and the `CallOutcome`
   it came from.
 - `{ status: "failed", error: { kind: "item", message }, outcome }` - a
-  failure of the one item. An item failure that `cachedCall` records is
+  failure of the one item. A model answer that does not fit its schema has
+  kind `shape` instead: a changed shape, which a caller never takes for a bad
+  item (owner, 2026-12-22). An item failure that `cachedCall` records is
   cached for 24 hours; after that the call is made again. A failure found
   while reading a saved answer (a file that is not JSON or does not fit) is
   not recorded; the caller may force one request at once.
@@ -113,7 +115,12 @@ Clients:
 - `claude-code-client.ts:createClaudeCodeClient` - `(deps)` with the optional
   `runClaude`; returns an `InferenceClient` that asks through the `claude`
   program and the Claude subscription it is logged in to. `maxTokens` is not
-  used: the program has no such option.
+  used: the program has no such option. Output that is not JSON is an
+  outage. JSON output that does not fit the program's answer shape, or a
+  `claude auth status` answer that does not fit, throws
+  `claude gave an answer of a changed shape (<problems>).` or
+  `claude auth status gave an answer of a changed shape (<problems>).`
+  (owner, 2026-12-22).
 - `claude-code-client.ts:claudeCodeRequest` - the `CallRequest`:
   `service: "claude-code"`, `operation: "print"`,
   `parameters: { effort?, runId?, outputSchema }`, `prompt`, and `inputs` as in
@@ -164,8 +171,8 @@ The base:
     `client-base.ts:CachedCallResult`. With `force: true` it skips the standing
     outcome and any call already running for the same request, and appends
     the new outcome like any other. `call` makes one attempt and returns a
-    `client-base.ts:CallAttempt`: `response`, `file`, `item-failure` or
-    `outage`.
+    `client-base.ts:CallAttempt`: `response`, `file`, `item-failure`,
+    `shape-failure` (recorded with error kind `shape`) or `outage`.
   - `jsonResponse(outcome)` returns the response of a succeeded outcome.
   - `binaryFile(outcome)` returns the `StoredBinaryFile` an outcome names.
   - `skips()` returns `{ service, downAt?, skipped, retryAfter }`, or

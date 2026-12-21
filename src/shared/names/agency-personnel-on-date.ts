@@ -29,6 +29,12 @@ export function isRealDay(value: string): boolean {
 }
 
 /**
+ * A time-zone designator as the date reader accepts it: `Z`, or an offset of
+ * hours and minutes (`+05:00`, `+0500`). A short offset (`+05`) is not one.
+ */
+export const TIME_ZONE = "Z|[+-]\\d{2}:?\\d{2}";
+
+/**
  * A record's date as YYYY-MM-DD. `date` is the last day of a year or a month,
  * because an officer is left out only when the agency_personnel row certainly started after the
  * record, and `first` is its first day, compared with an end. Both are null
@@ -43,10 +49,9 @@ export function readRecordDate(value: string | null): {
 } {
   const text = value?.trim() ?? "";
   if (text === "") return { date: null, first: null, skipped: false };
-  const parts =
-    /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?)?)?$/.exec(
-      text,
-    );
+  const parts = new RegExp(
+    `^(\\d{4})(?:-(\\d{2})(?:-(\\d{2})(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:${TIME_ZONE})?)?)?)?$`,
+  ).exec(text);
   if (parts === null) return { date: null, first: null, skipped: true };
   const [, year, month, day] = parts;
   const lastDay = new Date(

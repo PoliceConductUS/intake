@@ -15,7 +15,6 @@ import {
   ServiceUnavailableError,
   type CallCache,
 } from "../../../src/shared/services/client-base.js";
-import { ANSWER_DOES_NOT_FIT } from "../../../src/shared/zod-problems.js";
 
 let rootDir: string;
 beforeEach(async () => {
@@ -56,8 +55,9 @@ function run(
           return {
             status: "failed",
             error: {
-              kind: "item",
-              message: `${ANSWER_DOES_NOT_FIT}: answers.0.type: Invalid input.`,
+              kind: "shape",
+              message:
+                "The model's answer does not fit the schema: answers.0.type: Invalid input.",
             },
           };
         return {
@@ -194,7 +194,7 @@ describe("createPersonNameReader", () => {
     await expect(
       one.read(["Director Joe Longway", "Miller Company"]),
     ).rejects.toThrow(
-      `org.example/source: Claude's person-name answer has a changed shape, so the run stops: ${ANSWER_DOES_NOT_FIT}: answers.0.type: Invalid input.`,
+      `org.example/source: Claude's person-name answer has a changed shape, so the run stops: The model's answer does not fit the schema: answers.0.type: Invalid input.`,
     );
     expect(one.asked).toHaveLength(1);
   });

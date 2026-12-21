@@ -302,6 +302,10 @@ describe("InferenceClient", () => {
 
     if (result.status !== "failed") throw new Error(result.status);
     expect(result.error.message).toMatch(expected);
+    // Only an answer that does not fit the schema is a changed shape.
+    expect(result.error.kind).toBe(
+      typeof expected === "string" ? "item" : "shape",
+    );
     expect(result.outcome.stopReason).toBe("end_turn");
   });
 

@@ -97,12 +97,12 @@ saved match of a text before it calls the matcher, and saves the match it makes
   also records each batch call under the command's `runId`, so a later run
   never reuses those records. A text
   whose answer is `unknown`, or that AI was not reached for, is asked again in
-  the next run. A name with no words, or with a word the text does not have, is
+  the next run, except in `org/policeconduct/submissions`, whose transform
+  stops (owner, 2026-12-22). A name with no words, or with a word the text does not have, is
   `unknown` (owner, 2026-12-21).
   Once AI is not reached, the reader asks nothing more in that run. A batch
   that fails is asked again in halves, down to one text. An answer that does
-  not fit the schema (its failure message starts with
-  `src/shared/zod-problems.ts:ANSWER_DOES_NOT_FIT`) throws
+  not fit the schema (a failure with error kind `shape`) throws
   `<namespace>: Claude's person-name answer has a changed shape, so the run stops: <message>`
   (owner, 2026-12-22: a changed shape never fails silently).
 

@@ -466,6 +466,32 @@ describe("com/youtube/policeactivity acquire", () => {
     },
   );
 
+  it("fails only the search whose answer has a hit with no video ID; the next agency is searched and the acquire fails at its end (owner, 2026-12-22)", async () => {
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith("/channels"))
+        return Response.json({ items: [{ id: "UCpa" }] });
+      if (url.searchParams.get("q") === "Alpha Police Department")
+        return Response.json({ items: [{ id: {}, snippet: { title: "x" } }] });
+      return Response.json({ items: [searchItem("vB")] });
+    });
+    const { result, files } = await run([
+      agency("sa-a", "Alpha Police Department", "TX", ""),
+      agency("sa-b", "Bravo Police Department", "TX", ""),
+    ]);
+    const error = await result.then(
+      () => undefined,
+      (thrown: Error) => thrown,
+    );
+    expect(error?.message).toBe(
+      [
+        "com/youtube/policeactivity: 1 agency search(es) failed, so those agency-years were not searched. Running the acquire again searches them:",
+        'Alpha Police Department (sa-a) 2026: YouTube search for "Alpha Police Department" in channel UCpa returned a hit with no video ID.',
+      ].join("\n"),
+    );
+    expect(await files()).toEqual(["sa-b.videos.json"]);
+  });
+
   it("goes on after a failed search call, then names both the failed and the quota-stopped agency-years", async () => {
     const searches = stubFetch({
       search: (_url, call) =>
@@ -503,29 +529,32 @@ describe("com/youtube/policeactivity acquire", () => {
     expect(await files()).toEqual(["sa-b.videos.json"]);
   });
 
-  it("stops at once on a search that reaches 500 videos, and asks nothing for the next agency", async () => {
+  it("fails only a search that reaches 500 videos; the next agency is searched and the acquire fails at its end (ruling K)", async () => {
     const searches = stubFetch({
-      search: (_url, call) => ({
-        status: 200,
-        body: {
-          items: Array.from({ length: 50 }, (_, index) =>
-            searchItem(`v${call}-${index}`),
-          ),
-          nextPageToken: `page-${call + 1}`,
-        },
-      }),
+      search: (url, call) =>
+        url.searchParams.get("q") === "Alpha Police Department"
+          ? {
+              status: 200,
+              body: {
+                items: Array.from({ length: 50 }, (_, index) =>
+                  searchItem(`v${call}-${index}`),
+                ),
+                nextPageToken: `page-${call + 1}`,
+              },
+            }
+          : { status: 200, body: { items: [searchItem("vB")] } },
     });
-    const { result } = await run([
+    const { result, files } = await run([
       agency("sa-a", "Alpha Police Department", "TX", ""),
       agency("sa-b", "Bravo Police Department", "TX", ""),
     ]);
     await expect(result).rejects.toThrow(
-      'YouTube search for "Alpha Police Department" in channel UCpa reached the API limit of 500 videos; the videos past the limit cannot be read. Search a shorter date window.',
+      'Alpha Police Department (sa-a) 2026: YouTube search for "Alpha Police Department" in channel UCpa reached the API limit of 500 videos; the videos past the limit cannot be read. Search a shorter date window.',
     );
-    expect(searches).toHaveLength(10);
     expect(new Set(searches.map((url) => url.searchParams.get("q")))).toEqual(
-      new Set(["Alpha Police Department"]),
+      new Set(["Alpha Police Department", "Bravo Police Department"]),
     );
+    expect(await files()).toEqual(["sa-b.videos.json"]);
   });
 
   it("stops at once when the call log cannot be written, and asks nothing for the next agency", async () => {
