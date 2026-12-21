@@ -2,37 +2,48 @@ import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { acquire } from "../../../../../../sources/com/courtlistener/www/api/acquire.js";
-import type { AcquireAgencyRecord } from "../../../../../../src/cli/transform/source-transform.js";
-import { createCourtListenerClient } from "../../../../../../src/shared/services/courtlistener-client.js";
+import {
+  acquire,
+  findCase,
+  shortForms,
+} from "../../../../../../sources/com/courtlistener/www/api/acquire.js";
+import { transform } from "../../../../../../sources/com/courtlistener/www/api/transform.js";
+import { readXlsx } from "../../../../../../src/cli/transform/read-xlsx.js";
+import type {
+  AcquireAgencyNames,
+  AcquireAgencyRecord,
+} from "../../../../../../src/cli/transform/source-transform.js";
+import {
+  createCourtListenerClient,
+  docketEntriesRequest,
+  docketPartiesRequest,
+  docketRequest,
+} from "../../../../../../src/shared/services/courtlistener-client.js";
 import {
   fakeFetch,
   harness,
+  START,
   unusedServiceClients,
   type FakeAnswer,
   type Harness,
 } from "../../../../../shared/services/harness.js";
+import { personnelResolver } from "../../../../personnel-resolver.js";
 
 const DAY_MS = 86_400_000;
+const AFTER_120_DAYS = new Date(Date.parse(START) + 120 * DAY_MS).toISOString();
+const IRVING_TEXT = "Plaintiff sues the Irving Police Department and others.";
 
-function hit(docketId: number, party: string[]) {
-  return {
-    docket_id: docketId,
-    caseName: `Doe v. Agency ${docketId}`,
-    docketNumber: `3:23-cv-${docketId}`,
-    court_id: "txnd",
-    dateFiled: "2023-04-01",
-    dateTerminated: null,
-    cause: "42:1983 Civil Rights Act",
-    docket_absolute_url: `/docket/${docketId}/doe-v-agency/`,
-    party,
-  };
-}
+const json = (body: unknown): FakeAnswer => ({
+  status: 200,
+  body: JSON.stringify(body),
+});
+const page = (results: unknown[]): FakeAnswer => json({ results, next: null });
 
 function agency(
   agencyId: string,
   name: string,
-  state: string,
+  state = "TX",
+  more: Partial<AcquireAgencyRecord> = {},
 ): AcquireAgencyRecord {
   return {
     agencyId,
@@ -40,37 +51,129 @@ function agency(
     state,
     place: null,
     county: null,
-    earliestCurrentStart: "2022-01-01",
+    earliestCurrentStart: null,
+    earliestStart: "2022-01-01",
+    alternateNames: [],
+    ...more,
   };
 }
 
-function courtListener(
-  search: (partyName: string, courts: string) => FakeAnswer,
+/** A search result: one document of a docket. */
+function hit(docketId: number, documentId: number) {
+  return {
+    docket_id: docketId,
+    id: documentId,
+    document_number: "1",
+    attachment_number: null,
+    description: "COMPLAINT",
+    short_description: "Complaint",
+    entry_date_filed: "2023-04-01",
+    is_available: true,
+  };
+}
+
+function document(id: number, more: Record<string, unknown> = {}) {
+  return {
+    id,
+    document_number: String(id),
+    attachment_number: null,
+    description: "",
+    is_available: false,
+    filepath_local: null,
+    sha1: "",
+    absolute_url: `/docket/doc/${id}/`,
+    plain_text: IRVING_TEXT,
+    ...more,
+  };
+}
+
+function entry(
+  number: number | null,
+  description: string,
+  documents: Record<string, unknown>[],
+  date: string | null = "2023-04-01",
 ) {
-  return fakeFetch((url) => {
-    const { pathname, searchParams } = new URL(url);
-    if (pathname === "/api/rest/v4/courts/")
-      return { status: 200, body: JSON.stringify({ results: [] }) };
-    return search(
-      searchParams.get("party_name") ?? "",
-      searchParams.get("court") ?? "",
-    );
+  return {
+    entry_number: number,
+    date_filed: date,
+    description,
+    recap_documents: documents,
+  };
+}
+
+/** The docket entries of a case whose only entry is its complaint. */
+const complaintOnly = (documentId: number, text = IRVING_TEXT) =>
+  page([entry(1, "COMPLAINT", [document(documentId, { plain_text: text })])]);
+
+function docketAnswer(docketId: number, more: Record<string, unknown> = {}) {
+  return json({
+    id: docketId,
+    case_name: `Doe v. Agency ${docketId}`,
+    docket_number: `3:23-cv-${docketId}`,
+    court_id: "txnd",
+    date_filed: "2023-04-01",
+    date_terminated: null,
+    cause: "42:1983 Civil Rights Act",
+    absolute_url: `/docket/${docketId}/doe-v-agency/`,
+    ...more,
   });
 }
 
-const page = (results: unknown[]): FakeAnswer => ({
-  status: 200,
-  body: JSON.stringify({ results, next: null }),
-});
+type World = {
+  /** The search answer for its `q`. */
+  search?: (q: string) => FakeAnswer;
+  /** Successive answers; the last one repeats. */
+  entries?: Record<string, FakeAnswer | FakeAnswer[]>;
+  parties?: Record<string, FakeAnswer>;
+  dockets?: Record<string, FakeAnswer>;
+  check?: () => FakeAnswer;
+};
+
+function courtListener(world: World) {
+  const asked = new Map<string, number>();
+  return fakeFetch((url) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === "/api/rest/v4/courts/") return world.check?.() ?? page([]);
+    if (pathname === "/api/rest/v4/search/")
+      return (world.search ?? (() => page([])))(searchParams.get("q") ?? "");
+    const docketId =
+      searchParams.get("docket") ??
+      /^\/api\/rest\/v4\/dockets\/(\d+)\/$/.exec(pathname)?.[1] ??
+      "";
+    if (pathname === "/api/rest/v4/docket-entries/") {
+      const answers = world.entries?.[docketId];
+      if (answers === undefined) return complaintOnly(Number(docketId) * 10);
+      if (!Array.isArray(answers)) return answers;
+      const n = asked.get(docketId) ?? 0;
+      asked.set(docketId, n + 1);
+      return answers[Math.min(n, answers.length - 1)]!;
+    }
+    if (pathname === "/api/rest/v4/parties/")
+      return (
+        world.parties?.[docketId] ??
+        page([{ name: "Irving Police Department" }, { name: " John Smith " }])
+      );
+    return world.dockets?.[docketId] ?? docketAnswer(Number(docketId));
+  });
+}
+
+/** A search that returns the hits when its query has the phrase. */
+function searchFor(byPhrase: Record<string, unknown[]>) {
+  return (q: string) =>
+    page(
+      Object.entries(byPhrase)
+        .filter(([phrase]) => q.includes(`"${phrase}"`))
+        .flatMap(([, hits]) => hits),
+    );
+}
 
 async function run(
   h: Harness,
   web: ReturnType<typeof fakeFetch>,
   agencies: AcquireAgencyRecord[],
   options: {
-    env?: Record<string, string>;
     deps?: Harness["deps"];
-    maxRetries?: number;
+    others?: Record<string, AcquireAgencyNames[]>;
   } = {},
 ) {
   const sourceDir = await mkdtemp(path.join(tmpdir(), "courtlistener-out-"));
@@ -80,8 +183,12 @@ async function run(
     acquire({
       sourceDir,
       state,
-      env: options.env ?? {},
-      data: { agencies: async () => ({ items: agencies }) },
+      env: {},
+      data: {
+        agencies: async () => ({ items: agencies }),
+        agencyNamesInState: async (_state, agencyId) =>
+          options.others?.[agencyId] ?? [],
+      },
       logger: { info: (line) => lines.push(line) },
       clients: {
         ...unusedServiceClients(),
@@ -89,61 +196,76 @@ async function run(
           ...(options.deps ?? h.deps),
           fetch: web.fetch,
           readToken: () => "fixture-token",
-          maxRetries: options.maxRetries ?? 0,
+          maxRetries: 0,
           requestIntervalMs: 0,
         }),
       },
     }),
   ]);
-  const searches = web.calls
+  const requests = web.calls
     .map((call) => new URL(call.url))
     .filter((url) => url.pathname !== "/api/rest/v4/courts/");
+  const read = async (name: string) =>
+    JSON.parse(await readFile(path.join(sourceDir, name), "utf8"));
   return {
+    sourceDir,
     error:
       settled[0].status === "rejected"
         ? (settled[0].reason as Error).message
         : undefined,
     files: (await readdir(sourceDir)).sort(),
-    stateFiles: await readdir(state),
-    read: async (name: string) =>
-      JSON.parse(await readFile(path.join(sourceDir, name), "utf8")),
-    searches,
+    read,
+    ids: async (name: string) =>
+      (await read(name)).dockets.map((docket: { id: string }) => docket.id),
+    requests,
+    searches: requests.filter((url) => url.pathname === "/api/rest/v4/search/"),
+    asked: (kind: "docket-entries" | "parties" | "dockets") =>
+      requests.filter((url) => url.pathname.startsWith(`/api/rest/v4/${kind}/`))
+        .length,
     lines,
   };
 }
 
-describe("com/courtlistener/www/api acquire", () => {
-  test("makes only searches and writes one dockets.json for each agency and nothing else", async () => {
-    const h = await harness();
-    const web = courtListener((partyName) =>
-      page(
-        partyName === "Irving Police Department"
-          ? [hit(101, ["City of Irving", " John Smith "])]
-          : [],
+async function transformed(sourceDir: string) {
+  const manifest = await transform({
+    paths: [sourceDir],
+    readXlsx,
+    state: sourceDir,
+    emit: async () => {},
+    data: {
+      resolvePersonnel: personnelResolver((query) =>
+        query.text === "John Smith" ? "ao-1" : undefined,
       ),
-    );
+    },
+  });
+  const cases = manifest.artifacts.find((a) => a.kind === "CivilCases")!;
+  return Object.values(cases.records).map((record) => record.spec);
+}
+
+const irving = agency("irving-1", "Irving Police Department");
+
+describe("com/courtlistener/www/api acquire", () => {
+  test("searches the complaints by the agency's names and saves each case with its parties and its complaint", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(101, 1010)] }),
+    });
     const result = await run(h, web, [
-      agency("irving-1", "Irving Police Department", "TX"),
+      irving,
       agency("edina-1", "Edina Police Department", "MN"),
     ]);
 
     expect(result.error).toBeUndefined();
-    expect(result.searches.map((url) => url.pathname)).toEqual([
-      "/api/rest/v4/search/",
-      "/api/rest/v4/search/",
-    ]);
     expect(result.files).toEqual([
       "edina-1.dockets.json",
       "irving-1.dockets.json",
     ]);
-    expect(result.stateFiles).toEqual([]);
     expect(await result.read("irving-1.dockets.json")).toEqual({
       agency: {
         id: "irving-1",
         name: "Irving Police Department",
         state: "TX",
-        county: "",
-        place: "",
+        names: ["Irving PD", "Irving Police", "Irving Police Department"],
       },
       dockets: [
         {
@@ -155,240 +277,674 @@ describe("com/courtlistener/www/api acquire", () => {
           date_terminated: null,
           cause: "42:1983 Civil Rights Act",
           absolute_url: "/docket/101/doe-v-agency/",
-          parties: ["City of Irving", "John Smith"],
+          parties: ["Irving Police Department", "John Smith"],
+          complaint: {
+            document_number: "1010",
+            absolute_url: "/docket/doc/1010/",
+          },
         },
       ],
     });
     expect((await result.read("edina-1.dockets.json")).dockets).toEqual([]);
+    expect(Object.fromEntries(result.searches[0]!.searchParams)).toEqual({
+      type: "rd",
+      q: 'plain_text:("Irving PD" OR "Irving Police" OR "Irving Police Department") AND (description:complaint OR short_description:complaint)',
+      court: "txed txnd txsd txwd",
+      filed_after: "2022-01-01",
+    });
+    expect([
+      result.asked("docket-entries"),
+      result.asked("parties"),
+      result.asked("dockets"),
+    ]).toEqual([1, 1, 1]);
   });
 
-  test("two agencies with one name in different states each keep their own file, named by the agency's source ID", async () => {
+  test("a transform reads the saved file and gives the case", async () => {
     const h = await harness();
-    const web = courtListener((_partyName, courts) =>
-      page([
-        hit(courts.includes("ilcd") ? 201 : 301, ["Springfield", "Ann Lee"]),
-      ]),
-    );
-    const result = await run(h, web, [
-      agency("il/springfield", "Springfield Police Department", "IL"),
-      agency("mo/springfield", "Springfield Police Department", "MO"),
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(101, 1010)] }),
+    });
+    const result = await run(h, web, [irving]);
+    expect(await transformed(result.sourceDir)).toMatchObject([
+      { id: "txnd:3:23-cv-101", filed_date: "2023-04-01" },
     ]);
+  });
 
-    expect(result.error).toBeUndefined();
-    expect(result.files).toEqual([
-      "il%2Fspringfield.dockets.json",
-      "mo%2Fspringfield.dockets.json",
+  test("every request is made with a 120-day refreshAfterMs", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(101, 1010)] }),
+    });
+    await run(h, web, [irving]);
+    const search = web.calls.find((call) => call.url.includes("/search/"))!;
+    for (const request of [
+      { service: "courtlistener", operation: "search", url: search.url },
+      docketEntriesRequest("101"),
+      docketPartiesRequest("101"),
+      docketRequest("101"),
+    ])
+      expect(
+        (await h.outcomes(request)).map((outcome) => outcome.retryAfter),
+      ).toEqual([AFTER_120_DAYS]);
+  });
+
+  test("alternate names and the short forms of the stored name are searched, every spelling of a stored X Sheriffs Office", async () => {
+    const h = await harness();
+    const result = await run(h, courtListener({}), [
+      agency("polk-1", "Polk County Sheriffs Office", "FL", {
+        alternateNames: ["PCSO"],
+      }),
     ]);
-    const illinois = await result.read("il%2Fspringfield.dockets.json");
-    const missouri = await result.read("mo%2Fspringfield.dockets.json");
-    expect(illinois.agency).toMatchObject({
-      id: "il/springfield",
-      state: "IL",
-    });
-    expect(illinois.dockets.map((docket: { id: string }) => docket.id)).toEqual(
-      ["201"],
+    expect(result.searches.map((url) => url.searchParams.get("q"))).toEqual([
+      `plain_text:("PCSO" OR "Polk County Sheriff" OR "Polk County Sheriff's Department" OR "Polk County Sheriff's Office" OR "Polk County Sheriffs Department" OR "Polk County Sheriffs Office" OR "Polk County Sheriff\u2019s Department" OR "Polk County Sheriff\u2019s Office") AND (description:complaint OR short_description:complaint)`,
+    ]);
+    expect(result.searches[0]!.searchParams.get("court")).toBe(
+      "flmd flnd flsd",
     );
-    expect(missouri.agency).toMatchObject({
-      id: "mo/springfield",
-      state: "MO",
-    });
-    expect(missouri.dockets.map((docket: { id: string }) => docket.id)).toEqual(
-      ["301"],
+  });
+
+  test("short forms are made from the stored name only", () => {
+    expect(shortForms("Irving Police Department")).toEqual([
+      "Irving Police",
+      "Irving PD",
+    ]);
+    expect(shortForms("Harris County Sheriff's Office")).toEqual([
+      "Harris County Sheriff",
+      "Harris County Sheriff's Department",
+    ]);
+    expect(shortForms("Polk County Sheriffs Office")).toEqual([
+      "Polk County Sheriff",
+      "Polk County Sheriff's Department",
+    ]);
+    expect(shortForms("Harris County Sheriff\u2019s Office")).toEqual([
+      "Harris County Sheriff",
+      "Harris County Sheriff's Department",
+    ]);
+    expect(shortForms("Harris County Constable Precinct 4")).toEqual([
+      "Harris County Precinct 4 Constable",
+    ]);
+    expect(shortForms("Texas Department of Public Safety")).toEqual([]);
+  });
+
+  test("California's four district courts are searched without ca9", async () => {
+    const h = await harness();
+    const result = await run(h, courtListener({}), [
+      agency("la-1", "Los Angeles Police Department", "CA"),
+    ]);
+    expect(result.searches[0]!.searchParams.get("court")).toBe(
+      "cacd caed cand casd",
     );
   });
 
   test("an agency with a blank name stops the acquire, naming the agency, before any agency is searched", async () => {
     const h = await harness();
-    const web = courtListener(() => page([]));
-    const result = await run(h, web, [
-      agency("first", "First Police Department", "TX"),
-      agency("nameless-7", "   ", "TX"),
-      agency("later", "Later Police Department", "TX"),
+    const result = await run(h, courtListener({}), [
+      agency("first", "First Police Department"),
+      agency("nameless-7", "   "),
     ]);
-
     expect(result.error).toBe(
       "com/courtlistener/www/api: agency nameless-7 has no name.",
     );
-    expect(result.searches).toEqual([]);
+    expect(result.requests).toEqual([]);
     expect(result.files).toEqual([]);
   });
 
-  test("an agency in a state with no court list stops the acquire, naming the agency, before any later agency is searched", async () => {
+  test("an agency in a state with no court list stops the acquire before any search", async () => {
     const h = await harness();
-    const web = courtListener(() => page([]));
-    const result = await run(h, web, [
+    const result = await run(h, courtListener({}), [
       agency("samoa-3", "Pago Pago Police Department", "AS"),
-      agency("later", "Later Police Department", "TX"),
     ]);
-
     expect(result.error).toBe(
       'com/courtlistener/www/api: agency samoa-3 is in state "AS", which has no court list.',
     );
-    expect(result.searches).toEqual([]);
-    expect(result.files).toEqual([]);
+    expect(result.requests).toEqual([]);
   });
 
-  test("an agency is searched back to the earliest start date of its current officers, and to 2022 when it has none", async () => {
-    const web = courtListener(() => page([]));
-    const result = await run(await harness(), web, [
-      {
-        ...agency("first", "First Police Department", "TX"),
-        earliestCurrentStart: "1988-11-21",
-      },
-      {
-        ...agency("second", "Second Police Department", "TX"),
-        earliestCurrentStart: null,
-      },
-    ]);
-
-    expect(
-      result.searches.map((url) => [
-        url.searchParams.get("party_name"),
-        url.searchParams.get("filed_after"),
-      ]),
-    ).toEqual([
-      ["First Police Department", "1988-11-21"],
-      ["Second Police Department", "2022-01-01"],
-    ]);
-  });
-
-  test("agencies of one city share one search of its name, and each keeps only dockets filed since its own date", async () => {
+  test("an agency is searched from its earliest start, and from 2022 when it has none", async () => {
     const h = await harness();
-    const web = courtListener((partyName) =>
-      page(
-        partyName === "City of Irving"
-          ? [
-              { ...hit(801, ["Ann Lee"]), dateFiled: "2015-03-01" },
-              { ...hit(802, ["Ann Lee"]), dateFiled: "1999-03-01" },
-            ]
-          : [],
-      ),
-    );
-    const irving = (
-      id: string,
-      name: string,
-      earliestCurrentStart: string,
-    ) => ({
-      ...agency(id, name, "TX"),
-      place: "Irving",
-      earliestCurrentStart,
+    const result = await run(h, courtListener({}), [
+      agency("first", "First Police Department", "TX", {
+        earliestStart: "1988-11-21",
+        earliestCurrentStart: "2001-01-01",
+      }),
+      agency("second", "Second Police Department", "TX", {
+        earliestStart: null,
+      }),
+    ]);
+    expect(
+      result.searches.map((url) => url.searchParams.get("filed_after")),
+    ).toEqual(["1988-11-21", "2022-01-01"]);
+  });
+
+  test("two agencies with the same names share one search from the earlier date, and each keeps the cases since its own date", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Polk County Sheriff's Office": [hit(801, 8010)] }),
+      dockets: { "801": docketAnswer(801, { date_filed: "2005-03-01" }) },
     });
     const result = await run(h, web, [
-      irving("new-1", "Irving Fire Marshal", "2015-03-01"),
-      irving("old-1", "Irving Police Department", "1988-11-21"),
+      agency("old", "Polk County Sheriff's Office", "TX", {
+        earliestStart: "2001-01-01",
+      }),
+      agency("new", "Polk County Sheriff's Office", "TX", {
+        earliestStart: "2015-01-01",
+      }),
     ]);
-
     expect(
-      result.searches
-        .filter(
-          (url) => url.searchParams.get("party_name") === "City of Irving",
-        )
-        .map((url) => url.searchParams.get("filed_after")),
-    ).toEqual(["1988-11-21"]);
-    const ids = async (name: string) =>
-      (await result.read(name)).dockets.map((d: { id: string }) => d.id);
-    expect(await ids("new-1.dockets.json")).toEqual(["801"]);
-    expect(await ids("old-1.dockets.json")).toEqual(["801", "802"]);
+      result.searches.map((url) => url.searchParams.get("filed_after")),
+    ).toEqual(["2001-01-01"]);
+    expect(await result.ids("old.dockets.json")).toEqual(["801"]);
+    expect(await result.ids("new.dockets.json")).toEqual([]);
+  });
+
+  test("a case filed in 2005 returned through a 2016 amended complaint is left out of an agency whose date is 2015", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(802, 8022)] }),
+      entries: {
+        "802": page([
+          entry(
+            1,
+            "COMPLAINT",
+            [document(8021, { plain_text: "" })],
+            "2005-02-01",
+          ),
+          entry(40, "AMENDED COMPLAINT", [document(8022)], "2016-05-01"),
+        ]),
+      },
+      dockets: { "802": docketAnswer(802, { date_filed: "2005-02-01" }) },
+    });
+    const result = await run(h, web, [
+      { ...irving, earliestStart: "2015-01-01" },
+    ]);
+    expect(await result.ids("irving-1.dockets.json")).toEqual([]);
+  });
+
+  test("a case found by two agencies is asked for once and saved in both files", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({
+        "Houston Police Department": [hit(901, 9010)],
+        "Harris County Sheriff's Office": [hit(901, 9010)],
+      }),
+      entries: {
+        "901": complaintOnly(
+          9010,
+          "Houston Police Department and Harris County Sheriff's Office",
+        ),
+      },
+    });
+    const result = await run(h, web, [
+      agency("hpd", "Houston Police Department"),
+      agency("hcso", "Harris County Sheriff's Office"),
+    ]);
+    expect(result.searches).toHaveLength(2);
+    expect([
+      result.asked("docket-entries"),
+      result.asked("parties"),
+      result.asked("dockets"),
+    ]).toEqual([1, 1, 1]);
+    expect(await result.ids("hpd.dockets.json")).toEqual(["901"]);
+    expect(await result.ids("hcso.dockets.json")).toEqual(["901"]);
+  });
+
+  test("a case is kept by an amended complaint that names the agency when the original does not", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(102, 1022)] }),
+      entries: {
+        "102": page([
+          entry(1, "COMPLAINT", [
+            document(1021, { plain_text: "A complaint about someone else." }),
+          ]),
+          entry(9, "FIRST AMENDED COMPLAINT", [document(1022)]),
+        ]),
+      },
+    });
+    const result = await run(h, web, [irving]);
+    expect(await result.ids("irving-1.dockets.json")).toEqual(["102"]);
+    expect(
+      (await result.read("irving-1.dockets.json")).dockets[0].complaint,
+    ).toEqual({ document_number: "1022", absolute_url: "/docket/doc/1022/" });
+  });
+
+  test("a case is left out when only a court order names the agency", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(103, 1032)] }),
+      entries: {
+        "103": page([
+          entry(1, "COMPLAINT", [
+            document(1031, { plain_text: "A complaint about someone else." }),
+          ]),
+          entry(20, "ORDER on the Complaint", [document(1032)]),
+        ]),
+      },
+    });
+    const result = await run(h, web, [irving]);
+    expect(await result.ids("irving-1.dockets.json")).toEqual([]);
+    expect(result.asked("parties")).toBe(0);
+    expect(result.lines).toContain(
+      "com/courtlistener/www/api: docket 103 left out: its latest complaint with text (document 1031) does not name the agency.",
+    );
+  });
+
+  test("a case whose returned complaints all have no text is left out and logged, after one forced request", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(104, 1040)] }),
+      entries: { "104": complaintOnly(1040, "   ") },
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.asked("docket-entries")).toBe(2);
+    expect(await result.ids("irving-1.dockets.json")).toEqual([]);
+    expect(result.lines).toContain(
+      "com/courtlistener/www/api: docket 104 left out: no complaint with text; returned document(s) 1040 missing or blank in the docket entries.",
+    );
+  });
+
+  test("a returned document missing from the saved answer asks for the entries once more, and the complaint is chosen from the new answer", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(105, 1052)] }),
+      entries: {
+        "105": [
+          complaintOnly(1051, "A complaint about someone else."),
+          page([
+            entry(1, "COMPLAINT", [
+              document(1051, { plain_text: "A complaint about someone else." }),
+            ]),
+            entry(7, "AMENDED COMPLAINT", [document(1052)]),
+          ]),
+        ],
+      },
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.asked("docket-entries")).toBe(2);
+    expect(await result.ids("irving-1.dockets.json")).toEqual(["105"]);
+    expect(
+      (await h.outcomes(docketEntriesRequest("105"))).map((o) => o.status),
+    ).toEqual(["succeeded", "succeeded"]);
+  });
+
+  test("a failed docket-entries result gets one forced request; when that fails too the case is left out and logged", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(106, 1060)] }),
+      entries: { "106": { status: 404 } },
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.error).toBeUndefined();
+    expect(result.asked("docket-entries")).toBe(2);
+    expect(await result.ids("irving-1.dockets.json")).toEqual([]);
+    expect(result.lines).toContain(
+      "com/courtlistener/www/api: docket 106 left out: its docket entries could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/docket-entries/?docket=106&order_by=entry_number).",
+    );
+
+    // The failure saved by that acquire also gets one forced request.
+    const later = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(106, 1060)] }),
+      entries: { "106": [complaintOnly(1060)] },
+    });
+    const again = await run(h, later, [irving], { deps: h.nextCommand() });
+    expect(again.asked("docket-entries")).toBe(1);
+    expect(await again.ids("irving-1.dockets.json")).toEqual(["106"]);
+  });
+
+  test("an unreadable docket-entries answer gets one forced request, then the case is left out and logged", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(107, 1070)] }),
+      entries: { "107": page([{ entry_number: 1, description: "COMPLAINT" }]) },
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.asked("docket-entries")).toBe(2);
+    expect(result.lines).toContain(
+      "com/courtlistener/www/api: docket 107 left out: its docket entries could not be read.",
+    );
+  });
+
+  test.each([
+    [
+      "parties",
+      { parties: { "108": { status: 404 } } },
+      "its parties could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/parties/?docket=108)",
+    ],
+    [
+      "dockets",
+      { dockets: { "108": { status: 404 } } },
+      "its docket could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/dockets/108/)",
+    ],
+    [
+      "parties",
+      { parties: { "108": page([{ name: 5 }]) } },
+      "its parties could not be read",
+    ],
+  ] as const)(
+    "a %s request that fails for that case leaves it out of every file and logs it",
+    async (_kind, world, reason) => {
+      const h = await harness();
+      const web = courtListener({
+        search: searchFor({
+          "Irving Police Department": [hit(108, 1080)],
+          "Dallas Police Department": [hit(108, 1080)],
+        }),
+        entries: {
+          "108": complaintOnly(
+            1080,
+            "Irving Police Department and Dallas Police Department",
+          ),
+        },
+        ...world,
+      });
+      const result = await run(h, web, [
+        irving,
+        agency("dallas-1", "Dallas Police Department"),
+      ]);
+      expect(result.error).toBeUndefined();
+      expect(await result.ids("irving-1.dockets.json")).toEqual([]);
+      expect(await result.ids("dallas-1.dockets.json")).toEqual([]);
+      expect(result.lines).toContain(
+        `com/courtlistener/www/api: docket 108 left out: ${reason}.`,
+      );
+    },
+  );
+
+  test("a per-case request skipped in an outage writes no file for the agencies whose search returned the case, and the acquire throws", async () => {
+    const h = await harness();
+    let checks = 0;
+    const web = courtListener({
+      check: () => (++checks === 1 ? page([]) : { status: 503 }),
+      search: searchFor({ "Irving Police Department": [hit(109, 1090)] }),
+      parties: { "109": { status: 503 } },
+    });
+    const result = await run(h, web, [
+      irving,
+      agency("edina-1", "Edina Police Department", "MN"),
+    ]);
+    expect(result.files).toEqual(["edina-1.dockets.json"]);
+    expect(result.error).toMatch(
+      /^com\/courtlistener\/www\/api: the acquire is not complete\. Run it again to make the skipped calls\.\ncourtlistener: went down at /,
+    );
+  });
+
+  test("a refused search writes no file for the agencies sharing it, the other searches run, files already written stay, and the acquire throws", async () => {
+    const h = await harness();
+    const irvingSearch = searchFor({
+      "Irving Police Department": [hit(110, 1100)],
+    });
+    const web = courtListener({
+      search: (q) =>
+        q.includes('"Odd Police Department"')
+          ? { status: 400 }
+          : irvingSearch(q),
+    });
+    const result = await run(h, web, [
+      agency("odd-1", "Odd Police Department"),
+      agency("odd-2", "Odd Police Department"),
+      irving,
+    ]);
+    expect(result.files).toEqual(["irving-1.dockets.json"]);
+    expect(await result.ids("irving-1.dockets.json")).toEqual(["110"]);
+    expect(result.error).toMatch(
+      /^com\/courtlistener\/www\/api: 1 search\(es\) gave no answer\. Running the acquire again after the time given makes only these:\nOdd Police Department \(odd-1\), Odd Police Department \(odd-2\): failed \(HTTP 400 for .*\); try again after 2026-11-18T12:00:00\.000Z$/,
+    );
+  });
+
+  test("a search result with no docket ID stops the acquire, naming the agency", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: () => page([{ ...hit(111, 1110), docket_id: null }]),
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.error).toBe(
+      "com/courtlistener/www/api: a search result for agency irving-1 has no docket ID.",
+    );
+    expect(result.files).toEqual([]);
   });
 
   test("a search is asked again only after 120 days", async () => {
     const h = await harness();
-    const agencies = [agency("first", "First Police Department", "TX")];
-    const first = courtListener(() => page([hit(401, ["Ann Lee"])]));
-    await run(h, first, agencies);
+    const first = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(401, 4010)] }),
+    });
+    await run(h, first, [irving]);
 
     h.advance(119 * DAY_MS);
-    const within = courtListener(() => page([]));
-    const cached = await run(h, within, agencies, { deps: h.nextCommand() });
+    const within = courtListener({});
+    const cached = await run(h, within, [irving], { deps: h.nextCommand() });
     expect(within.calls).toEqual([]);
-    expect(
-      (await cached.read("first.dockets.json")).dockets.map(
-        (docket: { id: string }) => docket.id,
-      ),
-    ).toEqual(["401"]);
+    expect(await cached.ids("irving-1.dockets.json")).toEqual(["401"]);
 
     h.advance(2 * DAY_MS);
-    const after = courtListener(() => page([hit(402, ["Ann Lee"])]));
-    const refreshed = await run(h, after, agencies, { deps: h.nextCommand() });
-    expect(refreshed.searches).toHaveLength(1);
-    expect(
-      (await refreshed.read("first.dockets.json")).dockets.map(
-        (docket: { id: string }) => docket.id,
-      ),
-    ).toEqual(["402"]);
-  });
-
-  test("a search result with no docket ID stops the acquire, naming the agency and the party searched", async () => {
-    const h = await harness();
-    const web = courtListener(() =>
-      page([{ ...hit(501, ["Ann Lee"]), docket_id: null }]),
-    );
-    const result = await run(h, web, [
-      agency("first", "First Police Department", "TX"),
-    ]);
-
-    expect(result.error).toBe(
-      'com/courtlistener/www/api: a search result for agency first (party "First Police Department") has no docket ID.',
-    );
-    expect(result.files).toEqual([]);
-  });
-
-  test("a search that fails for one agency writes no file for it, the next agency is searched, and the acquire fails naming it", async () => {
-    const h = await harness();
-    const web = courtListener((partyName) =>
-      partyName === "Odd Police Department"
-        ? { status: 500, body: "" }
-        : page([hit(601, ["Ann Lee"])]),
-    );
-    const agencies = [
-      agency("odd", "Odd Police Department", "TX"),
-      agency("next", "Next Police Department", "TX"),
-    ];
-    const result = await run(h, web, agencies);
-
-    expect(result.files).toEqual(["next.dockets.json"]);
-    expect(result.lines.at(-1)).toBe(
-      "com/courtlistener/www/api: 1 of 2 agencies written.",
-    );
-    expect(result.error).toBe(
-      `com/courtlistener/www/api: 1 search(es) gave no answer. Running the acquire again after the time given makes only these:
-Odd Police Department (odd), party "Odd Police Department": failed (HTTP 500 from www.courtlistener.com); try again after 2026-11-18T12:00:00.000Z`,
-    );
-
-    // A day later only the search that failed is made.
-    h.advance(DAY_MS);
-    const up = courtListener(() => page([hit(602, ["Ann Lee"])]));
-    const again = await run(h, up, agencies, { deps: h.nextCommand() });
-    expect(again.error).toBeUndefined();
-    expect(
-      again.searches.map((url) => url.searchParams.get("party_name")),
-    ).toEqual(["Odd Police Department"]);
-    expect(again.files).toEqual(["next.dockets.json", "odd.dockets.json"]);
-  });
-
-  test("when CourtListener goes down during the run, the acquire fails naming each agency not searched", async () => {
-    const h = await harness();
-    let checks = 0;
-    const web = fakeFetch((url) => {
-      const { pathname, searchParams } = new URL(url);
-      if (pathname === "/api/rest/v4/courts/")
-        return ++checks === 1 ? page([]) : { status: 503, body: "" };
-      return searchParams.get("party_name") === "First Police Department"
-        ? page([hit(701, ["Ann Lee"])])
-        : { status: 503, body: "" };
+    const after = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(402, 4020)] }),
     });
-    const result = await run(h, web, [
-      agency("first", "First Police Department", "TX"),
-      agency("second", "Second Police Department", "TX"),
-      agency("third", "Third Police Department", "TX"),
-    ]);
+    const refreshed = await run(h, after, [irving], { deps: h.nextCommand() });
+    expect(refreshed.searches).toHaveLength(1);
+    expect(await refreshed.ids("irving-1.dockets.json")).toEqual(["402"]);
+  });
+});
 
-    expect(result.files).toEqual(["first.dockets.json"]);
-    expect(
-      result.searches.map((url) => url.searchParams.get("party_name")),
-    ).toEqual(["First Police Department", "Second Police Department"]);
-    expect(result.error).toMatch(
-      /^com\/courtlistener\/www\/api: 2 search\(es\) gave no answer\. .*\nSecond Police Department \(second\), .*skipped, .*\nThird Police Department \(third\), .*skipped, /,
+describe("the case's date", () => {
+  async function dated(
+    docketDate: unknown,
+    entries: ReturnType<typeof entry>[],
+    earliestStart = "2022-01-01",
+  ) {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(201, 2010)] }),
+      entries: { "201": page(entries) },
+      dockets: { "201": docketAnswer(201, { date_filed: docketDate }) },
+    });
+    const result = await run(h, web, [{ ...irving, earliestStart }]);
+    const file = await result.read("irving-1.dockets.json");
+    return {
+      result,
+      dates: file.dockets.map((d: { date_filed: string }) => d.date_filed),
+    };
+  }
+  const complaint = (date: string | null) =>
+    entry(1, "COMPLAINT", [document(2010)], date);
+
+  test("a docket with no valid date_filed whose earliest dated entry is after the agency's date is saved with that date", async () => {
+    for (const docketDate of [null, "", "2023-02-30"]) {
+      const { dates } = await dated(docketDate, [
+        complaint("2023-06-01"),
+        entry(2, "ANSWER", [document(2011)], "2023-05-01"),
+      ]);
+      expect(dates).toEqual(["2023-05-01"]);
+    }
+  });
+
+  test("a docket with no valid date_filed whose earliest dated entry is before the agency's date is left out", async () => {
+    const { dates } = await dated(null, [complaint("2019-06-01")]);
+    expect(dates).toEqual([]);
+  });
+
+  test("an entry 1 with no date, an entry later than a higher-numbered one, and an unreadable date are skipped", async () => {
+    const { dates } = await dated(null, [
+      complaint(null),
+      entry(2, "ORDER", [document(2012)], "soon"),
+      entry(3, "ORDER", [document(2013)], "2023-02-30"),
+      entry(4, "ORDER", [document(2014)], "2023-09-01"),
+      entry(5, "ORDER", [document(2015)], "2023-07-01"),
+    ]);
+    expect(dates).toEqual(["2023-07-01"]);
+  });
+
+  test("a case with no date anywhere is left out and logged as no-date", async () => {
+    const { result, dates } = await dated(null, [complaint(null)]);
+    expect(dates).toEqual([]);
+    expect(result.lines).toContain(
+      "com/courtlistener/www/api: docket 201 left out: no-date.",
     );
+  });
+
+  test("a case dated by its earliest dated entry gives a CivilCase with that filed_date", async () => {
+    const { result } = await dated(null, [complaint("2023-06-01")]);
+    expect(await transformed(result.sourceDir)).toMatchObject([
+      { filed_date: "2023-06-01" },
+    ]);
+  });
+});
+
+describe("a name inside another agency's name does not count", () => {
+  async function check(
+    text: string,
+    agencies: AcquireAgencyRecord[],
+    others: Record<string, AcquireAgencyNames[]>,
+  ) {
+    const h = await harness();
+    const web = courtListener({
+      search: () => page([hit(301, 3010)]),
+      entries: { "301": complaintOnly(3010, text) },
+    });
+    const result = await run(h, web, agencies, { others });
+    return {
+      result,
+      kept: async (agencyId: string) =>
+        (await result.ids(`${agencyId}.dockets.json`)).length === 1,
+    };
+  }
+  const houston = agency("hpd", "Houston Police Department");
+  const southHouston = agency("shpd", "South Houston Police Department");
+  const names = (name: string, alternateNames: string[] = []) => ({
+    name,
+    alternateNames,
+  });
+  const houstons = {
+    hpd: [names("South Houston Police Department")],
+    shpd: [names("Houston Police Department")],
+  };
+
+  test("a complaint that names South Houston Police Department only is not saved for Houston Police Department", async () => {
+    const { kept, result } = await check(
+      "Plaintiff sues the South Houston Police Department.",
+      [houston, southHouston],
+      houstons,
+    );
+    expect(await kept("hpd")).toBe(false);
+    expect(await kept("shpd")).toBe(true);
+    expect(result.lines).toContain(
+      "com/courtlistener/www/api: docket 301 left out of Houston Police Department (hpd): its complaint names the agency only inside another agency's name.",
+    );
+  });
+
+  test("a complaint that names both is saved for both", async () => {
+    const { kept } = await check(
+      "Officers of the South Houston Police Department and of the Houston Police Department.",
+      [houston, southHouston],
+      houstons,
+    );
+    expect(await kept("hpd")).toBe(true);
+    expect(await kept("shpd")).toBe(true);
+  });
+
+  test("another agency's alternate name South Irving PD keeps the case from Irving Police Department", async () => {
+    const { kept } = await check("Plaintiff sues South Irving PD.", [irving], {
+      "irving-1": [names("South Irving Marshal", ["South Irving PD"])],
+    });
+    expect(await kept("irving-1")).toBe(false);
+  });
+
+  test("two agencies with the same stored name both keep the case", async () => {
+    const { kept } = await check(
+      "Plaintiff sues the Polk County Sheriff's Office.",
+      [
+        agency("polk-a", "Polk County Sheriff's Office"),
+        agency("polk-b", "Polk County Sheriff's Office"),
+      ],
+      {
+        "polk-a": [names("Polk County Sheriff's Office")],
+        "polk-b": [names("Polk County Sheriff's Office")],
+      },
+    );
+    expect(await kept("polk-a")).toBe(true);
+    expect(await kept("polk-b")).toBe(true);
+  });
+
+  test("a name broken by a line break is found", async () => {
+    const { kept } = await check(
+      "Plaintiff sues the Houston\nPolice   Department.",
+      [houston],
+      houstons,
+    );
+    expect(await kept("hpd")).toBe(true);
+  });
+
+  test("a phrase found only inside a longer word is not found, and the case is left out and logged", async () => {
+    const { kept, result } = await check(
+      "Plaintiff sues the Houston PDX unit.",
+      [houston],
+      houstons,
+    );
+    expect(await kept("hpd")).toBe(false);
+    expect(result.lines).toContain(
+      "com/courtlistener/www/api: docket 301 left out of Houston Police Department (hpd): no searched name is found in its complaint's text.",
+    );
+  });
+
+  test("a phrase not found at all leaves the case out", async () => {
+    const { kept } = await check(
+      "Plaintiff sues the Hous-\nton Police Department.",
+      [houston],
+      houstons,
+    );
+    expect(await kept("hpd")).toBe(false);
+  });
+
+  test("another agency's stored Sheriff's name found as Sheriffs does not count", async () => {
+    const { kept } = await check(
+      "Plaintiff sues the East Polk County Sheriffs Office.",
+      [agency("polk", "Polk County Sheriff's Office")],
+      { polk: [names("East Polk County Sheriff's Office")] },
+    );
+    expect(await kept("polk")).toBe(false);
+  });
+
+  test("a double quotation mark in the text is compared as a space", async () => {
+    const { kept } = await check(
+      'Plaintiff sues the Houston "Police" Department.',
+      [houston],
+      houstons,
+    );
+    expect(await kept("hpd")).toBe(true);
+  });
+
+  test("an agency whose names are in no other agency's name is not checked", async () => {
+    const { kept } = await check("A text that names nobody.", [irving], {
+      "irving-1": [names("Dallas Police Department")],
+    });
+    expect(await kept("irving-1")).toBe(true);
+  });
+});
+
+describe("findCase", () => {
+  async function found(keepText: boolean) {
+    const h = await harness();
+    const client = createCourtListenerClient({
+      ...h.deps,
+      fetch: courtListener({}).fetch,
+      readToken: () => "fixture-token",
+      maxRetries: 0,
+      requestIntervalMs: 0,
+    });
+    return findCase(client, "501", new Set([5010]), keepText);
+  }
+
+  test("keeps the complaint's text only when asked, else only its document ID", async () => {
+    expect(await found(true)).toMatchObject({
+      kind: "found",
+      complaint: { id: 5010, text: IRVING_TEXT },
+    });
+    const without = await found(false);
+    expect(without).toMatchObject({ kind: "found", complaint: { id: 5010 } });
+    expect(without.kind === "found" && "text" in without.complaint).toBe(false);
+    expect(without.kind === "found" && without.docket.complaint).toEqual({
+      document_number: "5010",
+      absolute_url: "/docket/doc/5010/",
+    });
   });
 });

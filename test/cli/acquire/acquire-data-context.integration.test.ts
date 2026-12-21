@@ -36,10 +36,12 @@ beforeAll(async () => {
       ('tx-leap-before','TX Leap Before','Test City','TX','1 St','00001',1,1,'tx-leap-before','lp-tx-place',null),
       ('tx-leap','TX Leap','Test City','TX','1 St','00001',1,1,'tx-leap','lp-tx-place',null),
       ('tx-current','TX Current','Test City','TX','1 St','00001',1,1,'tx-current','lp-tx-place',null),
+      ('tx-twin','TX Current','Test City','TX','1 St','00001',1,1,'tx-twin','lp-tx-place','fa1'),
       ('tx-federal','TX Federal','Test City','TX','1 St','00001',1,1,'tx-federal','lp-tx-place','fa1'),
       ('mn-old','MN Old','Test City','MN','1 St','00001',1,1,'mn-old','lp-mn-place',null);
     insert into public.personnel(id,first_name,slug)
-    values ('p1','Person','person-1'),('p2','Person','person-2'),('p3','Person','person-3');
+    values ('p1','Person','person-1'),('p2','Person','person-2'),('p3','Person','person-3'),
+      ('p4','Person','person-4'),('p5','Person','person-5');
     insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,reported_employment,data_source_values,labels)
     values
       ('ap-cutoff','tx-cutoff','p1','Officer','2010-01-01','2024-12-03',null,'{}','[]'),
@@ -49,7 +51,15 @@ beforeAll(async () => {
       ('ap-current-1','tx-current','p1','Officer','2010-01-01',null,null,'{}','[]'),
       ('ap-current-2','tx-current','p2','Officer','2004-05-06',null,null,'{}','[]'),
       ('ap-current-3','tx-current','p3','Officer','1999-01-01','2026-01-01',null,'{}','[]'),
-      ('ap-mn-old','mn-old','p1','Officer','2010-01-01','2021-01-01',null,'{}','[]');
+      ('ap-mn-old','mn-old','p1','Officer','2010-01-01','2021-01-01',null,'{}','[]'),
+      ('ap-current-4','tx-current','p4','Officer',null,null,null,'{"start_date":{"effective_value":"1990-02-03"}}','[]'),
+      ('ap-current-5','tx-current','p5','Officer',null,null,null,'{"start_date":{"effective_value":"1980-02-30"}}','[]');
+    insert into public.agency_alternate_name(id,agency_id,name)
+    values
+      ('an-1','tx-current','TXC'),
+      ('an-2','tx-current','Current PD'),
+      ('an-3','tx-before','TX Before PD'),
+      ('an-4','mn-old','MN Old PD');
   `);
 }, 180_000);
 
@@ -60,6 +70,8 @@ afterAll(async () => {
 const ledger = {
   sourceIdFor: async (_ns: string, _kind: string, canonicalId: string) =>
     `src:${canonicalId}`,
+  read: async (_ns: string, _kind: string, sourceId: string) =>
+    sourceId.startsWith("src:") ? sourceId.slice(4) : undefined,
 } as unknown as SourceNameToCanonicalIdLedger;
 
 function context() {
@@ -121,4 +133,86 @@ test("earliestCurrentStart is the earliest start date of the current officers, i
     ["src:tx-cutoff", null],
     ["src:mn-old", null],
   ]);
+});
+
+test("alternate names do not change the count of officers or the order of a page", async () => {
+  const page = await context().agencies({ selectedOn: "2026-12-03" });
+  expect(
+    page.items.map((item) => [item.agencyId, item.alternateNames]),
+  ).toEqual([
+    ["src:tx-current", ["Current PD", "TXC"]],
+    ["src:tx-leap-before", []],
+    ["src:tx-leap", []],
+    ["src:tx-cutoff", []],
+    ["src:mn-old", ["MN Old PD"]],
+  ]);
+  const first = await context().agencies({
+    selectedOn: "2026-12-03",
+    limit: 1,
+  });
+  expect(first.items.map((item) => item.agencyId)).toEqual(["src:tx-current"]);
+  const rest = await context().agencies({
+    selectedOn: "2026-12-03",
+    cursor: first.nextCursor,
+  });
+  expect(rest.items.map((item) => item.agencyId)).toEqual(
+    SELECTED_IN_ORDER.slice(1),
+  );
+});
+
+test("earliestStart is the earliest start of any officer, current or former, read from data_source_values when start_date is null and the value is a real date", async () => {
+  const page = await context().agencies({ selectedOn: "2026-12-03" });
+  expect(page.items.map((item) => [item.agencyId, item.earliestStart])).toEqual(
+    [
+      ["src:tx-current", "1990-02-03"],
+      ["src:tx-leap-before", "2010-01-01"],
+      ["src:tx-leap", "2010-01-01"],
+      ["src:tx-cutoff", "2010-01-01"],
+      ["src:mn-old", "2010-01-01"],
+    ],
+  );
+});
+
+test("agencyNamesInState lists every other agency of the state with its alternate names, a same-named one too", async () => {
+  const names = await context().agencyNamesInState("TX", "src:tx-current");
+  expect(
+    [...names].sort((a, b) =>
+      JSON.stringify(a).localeCompare(JSON.stringify(b)),
+    ),
+  ).toEqual(
+    [
+      { name: "TX Before", alternateNames: ["TX Before PD"] },
+      { name: "TX Current", alternateNames: [] },
+      { name: "TX Cutoff", alternateNames: [] },
+      { name: "TX Federal", alternateNames: [] },
+      { name: "TX Leap", alternateNames: [] },
+      { name: "TX Leap Before", alternateNames: [] },
+    ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+  );
+});
+
+test("agencyNamesInState reads a state's agencies once and leaves out each caller's own agency by ID", async () => {
+  let reads = 0;
+  const counted = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("where a.state = $1")) reads += 1;
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  const forTwin = await counted.agencyNamesInState("TX", "src:tx-twin");
+  const forCurrent = await counted.agencyNamesInState("TX", "src:tx-current");
+  expect(reads).toBe(1);
+  expect(forTwin.map((agency) => agency.name)).toContain("TX Current");
+  expect(forCurrent.map((agency) => agency.name)).toContain("TX Current");
+  expect(forCurrent).toHaveLength(6);
+});
+
+test("agencyNamesInState fails for a source ID the ledger does not have", async () => {
+  await expect(context().agencyNamesInState("TX", "unknown")).rejects.toThrow(
+    "unknown",
+  );
 });

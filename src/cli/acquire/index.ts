@@ -213,6 +213,11 @@ export const registerAcquireCommand: RegisterCliCommand = (
                 "DATABASE_URL is required for acquire data access (agencies).",
               );
             },
+            agencyNamesInState: () => {
+              throw new Error(
+                "DATABASE_URL is required for acquire data access (agencyNamesInState).",
+              );
+            },
           };
           let stdout = "";
           try {

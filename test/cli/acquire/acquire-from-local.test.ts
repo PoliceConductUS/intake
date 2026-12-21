@@ -156,7 +156,10 @@ describe("acquireFromLocal", () => {
           ).toBe("cached");
           throw new Error("analysis incomplete");
         },
-        data: { agencies: async () => ({ items: [] }) },
+        data: {
+          agencies: async () => ({ items: [] }),
+          agencyNamesInState: async () => [],
+        },
       }),
     ).rejects.toThrow("analysis incomplete");
     await expect(
@@ -200,7 +203,10 @@ describe("acquireFromLocal", () => {
       cwd: inputs,
       createCommandDirectory: fakeCreateCommandDirectory("2026-08-25-abc"),
       acquire: undefined,
-      data: { agencies: async () => ({ items: [] }) },
+      data: {
+        agencies: async () => ({ items: [] }),
+        agencyNamesInState: async () => [],
+      },
       // real pointer writer
       writeCommandPointer: (
         await import("../../../src/cli/state/command-pointer.js")

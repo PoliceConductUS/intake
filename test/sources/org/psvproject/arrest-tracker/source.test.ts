@@ -50,7 +50,7 @@ it("rejects a non-workbook response before saving it as the annual source", asyn
         sourceDir: dir,
         state: dir,
         env: {},
-        data: { agencies: vi.fn() },
+        data: { agencies: vi.fn(), agencyNamesInState: vi.fn() },
       }),
     ).rejects.toThrow();
     expect(fetch).toHaveBeenCalledOnce();
@@ -315,7 +315,7 @@ it("saves a row with an empty link cell and requests no article for it", async (
       sourceDir: dir,
       state: dir,
       env: {},
-      data: { agencies: vi.fn() },
+      data: { agencies: vi.fn(), agencyNamesInState: vi.fn() },
     });
     const sheet = JSON.parse(
       await readFile(path.join(dir, "2026", "spreadsheet.json"), "utf8"),
@@ -372,7 +372,7 @@ it("keeps the facts of the previous download for an article that is gone", async
       logger: { info: (message) => log.push(message) },
       state: dir,
       env: {},
-      data: { agencies: vi.fn() },
+      data: { agencies: vi.fn(), agencyNamesInState: vi.fn() },
     });
     expect(
       JSON.parse(

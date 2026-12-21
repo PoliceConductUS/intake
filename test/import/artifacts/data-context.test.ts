@@ -2346,8 +2346,14 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
   const courtListenerDown: ServiceClients = {
     ...unusedServiceClients(),
     courtListener: {
-      searchDockets: async () => {
+      searchComplaints: async () => {
         throw new Error("No search is made by an import.");
+      },
+      docketParties: async () => {
+        throw new Error("No parties are asked for by an import.");
+      },
+      docket: async () => {
+        throw new Error("No docket is asked for by an import.");
       },
       docketEntries: async () => ({
         status: "skipped",

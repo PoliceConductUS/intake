@@ -41,6 +41,8 @@ function agency(
     state,
     county: null,
     earliestCurrentStart: null,
+    earliestStart: null,
+    alternateNames: [],
     place,
   };
 }

@@ -52,6 +52,8 @@ describe("net/clearinghouse/api acquire", () => {
       state,
       county: null,
       earliestCurrentStart: null,
+      earliestStart: null,
+      alternateNames: [],
       place: null,
     };
   }
@@ -80,7 +82,10 @@ describe("net/clearinghouse/api acquire", () => {
       sourceDir,
       state: sourceDir,
       env: { CLEARING_HOUSE_API_TOKEN: "fixture" },
-      data: { agencies: async () => ({ items: agencies }) },
+      data: {
+        agencies: async () => ({ items: agencies }),
+        agencyNamesInState: async () => [],
+      },
       logger: { info: (message) => logs.push(message) },
     });
     return { sourceDir, logs, result };

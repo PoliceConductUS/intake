@@ -7,6 +7,17 @@ import type {
 import type { SourceNameToCanonicalIdLedger } from "../state/source-name-to-canonical-id/index.js";
 
 const DEFAULT_LIMIT = 100;
+// A job's start: `start_date`, else the `start_date` value in
+// `data_source_values` when it is a full valid date (shared-officer-matching
+// decision 2).
+const JOB_START = `coalesce(
+  ao.start_date,
+  case
+    when ao.data_source_values -> 'start_date' ->> 'effective_value' ~ '^\\d{4}-\\d{2}-\\d{2}$'
+     and pg_input_is_valid(ao.data_source_values -> 'start_date' ->> 'effective_value', 'date')
+      then (ao.data_source_values -> 'start_date' ->> 'effective_value')::date
+  end
+)`;
 const SEARCH_LIMIT = 20;
 
 function encodeCursor(officerCount: number, id: string): string {
@@ -33,6 +44,10 @@ export function createAcquireDataContext(
   ledger: SourceNameToCanonicalIdLedger,
   namespace: string,
 ): AcquireDataContext {
+  const namesByState = new Map<
+    string,
+    Promise<{ id: string; name: string; alternateNames: string[] }[]>
+  >();
   return {
     async agencies({
       states,
@@ -61,7 +76,11 @@ export function createAcquireDataContext(
                   count(ao.id)::int as officer_count,
                   (min(ao.start_date) filter (
                     where public.employment_status(ao, $2::date) = 'Current'
-                  ))::text as earliest_current_start
+                  ))::text as earliest_current_start,
+                  (min(${JOB_START}))::text as earliest_start,
+                  (select coalesce(array_agg(an.name order by an.name), '{}')
+                     from agency_alternate_name an
+                    where an.agency_id = a.id) as alternate_names
            from public.selected_agency($2::date) sa
            join agency a on a.id = sa.id
            left join location_path lp on lp.location_path_id = a.location_path_id
@@ -94,6 +113,8 @@ export function createAcquireDataContext(
             place: (row.place as string | null) ?? null,
             earliestCurrentStart:
               (row.earliest_current_start as string | null) ?? null,
+            earliestStart: (row.earliest_start as string | null) ?? null,
+            alternateNames: (row.alternate_names as string[]).map(String),
           })),
         ),
         nextCursor:
@@ -101,6 +122,41 @@ export function createAcquireDataContext(
             ? encodeCursor(Number(last.officer_count), String(last.id))
             : undefined,
       };
+    },
+
+    async agencyNamesInState(state, agencyId) {
+      const id = await ledger.read(namespace, "Agency", agencyId);
+      if (id === undefined)
+        throw new Error(
+          `Agency source id ${agencyId} in ${namespace} has no canonical id in the ledger.`,
+        );
+      // A state's agencies are read once; each call leaves out its own agency
+      // by database ID, so a same-named agency stays.
+      let inState = namesByState.get(state);
+      if (inState === undefined) {
+        inState = client
+          .query(
+            `select a.id as id, a.name as name,
+                    (select coalesce(array_agg(an.name order by an.name), '{}')
+                       from agency_alternate_name an
+                      where an.agency_id = a.id) as alternate_names
+               from agency a
+              where a.state = $1
+              order by a.id`,
+            [state],
+          )
+          .then((result) =>
+            rowsFromResult(result).map((row) => ({
+              id: String(row.id),
+              name: String(row.name),
+              alternateNames: (row.alternate_names as string[]).map(String),
+            })),
+          );
+        namesByState.set(state, inState);
+      }
+      return (await inState)
+        .filter((agency) => agency.id !== id)
+        .map(({ name, alternateNames }) => ({ name, alternateNames }));
     },
 
     async search(kind, query): Promise<AcquireSearchResult[]> {

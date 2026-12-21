@@ -6,7 +6,14 @@ import {
 } from "../../../../shared/ai-complaint-summary.js";
 import type { Finding } from "../../../../shared/data-annotations.js";
 import type { CallOutcome } from "../../../../shared/io/CallResult.js";
-import { docketIdFromUrl } from "../../../../shared/services/courtlistener-client.js";
+import {
+  latestComplaint,
+  type ComplaintDocument,
+} from "../../../../shared/courtlistener-complaint.js";
+import {
+  docketIdFromUrl,
+  REFRESH_ENTRIES_MS,
+} from "../../../../shared/services/courtlistener-client.js";
 import type { ServiceClients } from "../../../../shared/services/index.js";
 import { Resolver, type ResolverContext } from "../resolver-kit.js";
 
@@ -22,7 +29,6 @@ export const COMPLAINT_SUMMARY_PROMPT =
 
 const WEBSITE = "https://www.courtlistener.com";
 const STORAGE = "https://storage.courtlistener.com";
-const REFRESH_ENTRIES_MS = 120 * 86_400_000;
 const RECAP_SETUP = "https://free.law/recap/";
 
 const analysisSchema = z
@@ -37,107 +43,6 @@ const analysisSchema = z
     ),
   })
   .strict();
-
-const documentSchema = z.object({
-  id: z.number().int().positive(),
-  document_number: z.string(),
-  attachment_number: z.unknown().optional(),
-  description: z.string().nullish(),
-  is_available: z.boolean(),
-  filepath_local: z.string().nullish(),
-  sha1: z.string().nullish(),
-  absolute_url: z.string(),
-});
-type ComplaintDocument = z.infer<typeof documentSchema>;
-
-const records = z.array(z.record(z.string(), z.unknown()));
-const COMPLAINT_LABEL =
-  /^(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+)?(?:(?:amended|corrected|supplemental)\s+)*complaint\b/i;
-const COMPLAINT_ATTACHMENT_LABEL =
-  /^(?:Additional Page\(s\)\s+)?(?:Plaintiff(?:s|['’]s)?\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+)?(?:(?:amended|corrected|supplemental)\s+)*complaint\s*$/i;
-const EVENT_KEYS = [
-  "docket",
-  "date_filed",
-  "time_filed",
-  "recap_sequence_number",
-];
-const STUB_KEYS = [
-  "document_number",
-  "pacer_doc_id",
-  "filepath_local",
-  "sha1",
-  "absolute_url",
-];
-
-function label(value: unknown): string {
-  return String(value ?? "").trim();
-}
-
-/**
- * The latest identified complaint in a docket's entries: the candidate with the
- * highest entry number, an explicitly labelled complaint attachment first.
- * Throws a ZodError when the entries do not have the expected shape.
- */
-export function selectComplaint(
-  entries: Record<string, unknown>[],
-): { doc: ComplaintDocument; date: string } | undefined {
-  return entries
-    .flatMap((entry) =>
-      records.parse(entry.recap_documents).flatMap((raw) => {
-        const explicitAttachment =
-          raw.attachment_number != null &&
-          COMPLAINT_LABEL.test(label(entry.description)) &&
-          COMPLAINT_ATTACHMENT_LABEL.test(label(raw.description));
-        if (
-          !explicitAttachment &&
-          (raw.attachment_number != null ||
-            ![raw.description, entry.description].some((value) =>
-              COMPLAINT_LABEL.test(label(value)),
-            ))
-        )
-          return [];
-        // Some RECAP events keep an empty, unnumbered duplicate beside the
-        // numbered complaint. Only a proven exact-event stub is left out.
-        const isDuplicateStub =
-          entry.entry_number === null &&
-          raw.attachment_number == null &&
-          raw.is_available === false &&
-          STUB_KEYS.every((key) => raw[key] == null || raw[key] === "") &&
-          EVENT_KEYS.every(
-            (key) => entry[key] != null && String(entry[key]).trim() !== "",
-          ) &&
-          entries.some(
-            (other) =>
-              typeof other.entry_number === "number" &&
-              Number.isFinite(other.entry_number) &&
-              EVENT_KEYS.every((key) => other[key] === entry[key]) &&
-              records
-                .parse(other.recap_documents)
-                .some(
-                  (otherDoc) =>
-                    otherDoc.attachment_number == null &&
-                    [otherDoc.description, other.description].some((value) =>
-                      COMPLAINT_LABEL.test(label(value)),
-                    ),
-                ),
-          );
-        if (isDuplicateStub) return [];
-        return [
-          {
-            doc: documentSchema.parse(raw),
-            date: z.iso.date().parse(entry.date_filed),
-            number: z.number().parse(entry.entry_number),
-            explicitAttachment,
-          },
-        ];
-      }),
-    )
-    .sort(
-      (a, b) =>
-        b.number - a.number ||
-        Number(b.explicitAttachment) - Number(a.explicitAttachment),
-    )[0];
-}
 
 type ComplaintCode =
   | "complaint-entries"
@@ -325,17 +230,22 @@ export async function summarizeComplaint(input: {
   if (entries.status === "failed")
     return unavailable("complaint-entries", null, entries.outcome);
 
-  let selected: ReturnType<typeof selectComplaint>;
+  let selected: ReturnType<typeof latestComplaint>;
   try {
-    selected = selectComplaint(entries.entries);
+    selected = latestComplaint(entries.entries);
   } catch (error) {
     if (!(error instanceof z.ZodError)) throw error;
     return unavailable("complaint-entries", null, entries.outcome);
   }
   if (selected === undefined)
     return unavailable("complaint-not-found", null, entries.outcome);
+  // The summary gives the complaint's filing date: an entry without a calendar
+  // date is entries CourtListener gave in a shape we cannot use.
+  if (selected.date === null)
+    return unavailable("complaint-entries", null, entries.outcome);
 
-  const { doc, date } = selected;
+  const { doc } = selected;
+  const date = selected.date;
   address.complaint = complaintPage(doc, docketUrl);
   evidence.push({
     what: "complaint document",

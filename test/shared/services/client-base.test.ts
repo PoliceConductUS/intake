@@ -186,6 +186,73 @@ describe("cachedCall and the cache", () => {
     expect(await h.outcomes(request)).toHaveLength(1);
   });
 
+  test("a forced call skips the saved answer, reaches the service and saves its success", async () => {
+    const h = await harness();
+    const { base } = client(h.deps);
+    const service = scripted(answer, {
+      ...answer,
+      response: { id: 1, newer: true },
+    });
+
+    await base.cachedCall(request, service.call, { refreshAfterMs: 60_000 });
+    const forced = await base.cachedCall(request, service.call, {
+      refreshAfterMs: 60_000,
+      force: true,
+    });
+    const after = await base.cachedCall(request, service.call, {
+      refreshAfterMs: 60_000,
+    });
+
+    expect(service.calls()).toBe(2);
+    expect(forced.status === "succeeded" && forced.outcome.response).toEqual({
+      id: 1,
+      newer: true,
+    });
+    expect(after).toEqual(forced);
+    expect((await h.outcomes(request)).map((o) => o.response)).toEqual([
+      { id: 1 },
+      { id: 1, newer: true },
+    ]);
+  });
+
+  test("a forced call does not share a call already running for the same request", async () => {
+    const h = await harness();
+    const { base } = client(h.deps);
+    const service = scripted(answer);
+
+    await Promise.all([
+      base.cachedCall(request, service.call),
+      base.cachedCall(request, service.call, { force: true }),
+    ]);
+
+    expect(service.calls()).toBe(2);
+    expect(await h.outcomes(request)).toHaveLength(2);
+  });
+
+  test("a forced call's failure is appended like any outcome", async () => {
+    const h = await harness();
+    const { base } = client(h.deps);
+    const service = scripted(answer, {
+      kind: "item-failure",
+      message: "gone",
+      httpStatus: 404,
+    });
+
+    await base.cachedCall(request, service.call);
+    const forced = await base.cachedCall(request, service.call, {
+      force: true,
+    });
+
+    expect(forced).toMatchObject({
+      status: "failed",
+      error: { kind: "item", message: "gone" },
+    });
+    expect((await h.outcomes(request)).map((o) => o.status)).toEqual([
+      "succeeded",
+      "failed",
+    ]);
+  });
+
   test("rejects a request that carries an Authorization value, before any call", async () => {
     const h = await harness();
     const { base, checks } = client(h.deps);

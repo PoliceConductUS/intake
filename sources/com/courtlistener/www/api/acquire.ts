@@ -1,16 +1,30 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { z } from "zod";
 import type {
+  AcquireAgencyNames,
   AcquireAgencyRecord,
   AcquireDeps,
   SourceAcquire,
 } from "../../../../../src/cli/transform/source-transform.js";
+import {
+  calendarDate,
+  isComplaintText,
+  latestComplaint,
+  type Complaint,
+} from "../../../../../src/shared/courtlistener-complaint.js";
+import { requireNoSkips } from "../../../../../src/shared/services/client-base.js";
+import {
+  complaintSearchPhrases,
+  REFRESH_ENTRIES_MS,
+  type CourtListenerClient,
+  type CourtListenerEntriesResult,
+} from "../../../../../src/shared/services/courtlistener-client.js";
 
 const SOURCE = "com/courtlistener/www/api";
 // Every state/territory → its active federal district courts plus its circuit
-// (CourtListener court ids; circuit membership per 28 U.S.C. § 41). Any agency
-// with at least one officer is searched against the courts that would hear a
-// federal case naming it, so coverage is nationwide, not a debug subset.
+// (CourtListener court ids; circuit membership per 28 U.S.C. § 41). Only the
+// district courts are searched: an appeal has no complaint (decision 3).
 export const STATE_COURTS: Record<string, string[]> = {
   AK: ["akd", "ca9"],
   AL: ["almd", "alnd", "alsd", "ca11"],
@@ -67,95 +81,158 @@ export const STATE_COURTS: Record<string, string[]> = {
   WV: ["wvnd", "wvsd", "ca4"],
   WY: ["wyd", "ca10"],
 };
-// An agency is searched back to the earliest start date of its Current officers.
-// An agency selected only for officers who left has no such date.
-const FILED_AFTER_WITHOUT_CURRENT_OFFICERS = "2022-01-01";
-const REFRESH_DAYS = 120;
+// An agency whose officers have no start date is searched from this date.
+const FILED_AFTER_WITHOUT_START = "2022-01-01";
+const CIRCUIT_COURT = /^ca(\d+|dc|fc)$/;
+const CALL = { refreshAfterMs: REFRESH_ENTRIES_MS };
 
 type Docket = {
   id: string;
   case_name: string;
   docket_number: string;
   court: string;
-  date_filed: string | null;
+  date_filed: string;
   date_terminated: string | null;
   cause: string;
   absolute_url: string;
+  // Every party of the docket, plaintiffs and defendants alike, from the
+  // `parties` request: not only those in the caption.
   parties: string[];
+  // The complaint that kept the case: the latest one with text.
+  complaint: { document_number: string; absolute_url: string };
 };
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : value == null ? "" : String(value);
 }
 
-// CourtListener's RECAP search exposes each docket's full party list only behind
-// the dedicated `party_name` filter (a `q=party:(...)` query returns just the
-// caption parties). The person parties it returns — plaintiffs and defendants
-// alike — are matched to the agency roster at import; any officer named in the
-// case attaches it (role-agnostic). These are the party names to search for.
-// CourtListener's search 500s on some punctuation in party_name (a slash, e.g.
-// "Cold Spring/Richmond Police Dept."), so normalize separators to spaces.
-function sanitizePartyName(name: string): string {
-  return name
-    .replace(/[/\\]+/g, " ")
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The usual short forms of a stored name (decision 2). */
+export function shortForms(name: string): string[] {
+  const plain = name.trim().replace(/\s+/g, " ");
+  const police = /^(.+) Police Department$/i.exec(plain);
+  if (police) return [`${police[1]} Police`, `${police[1]} PD`];
+  const sheriff = /^(.+) Sheriff(?:'s|’s|s) Office$/i.exec(plain);
+  if (sheriff)
+    return [`${sheriff[1]} Sheriff`, `${sheriff[1]} Sheriff's Department`];
+  const constable = /^(.+) Constable Precinct (\S+)$/i.exec(plain);
+  if (constable) return [`${constable[1]} Precinct ${constable[2]} Constable`];
+  return [];
+}
+
+/** The phrases searched for an agency: every spelling, each once, sorted. */
+function agencyPhrases(names: AcquireAgencyNames): string[] {
+  return complaintSearchPhrases([
+    names.name,
+    ...names.alternateNames,
+    ...shortForms(names.name),
+  ]);
+}
+
+// Decision 9: text and names compared lower case, curly apostrophes straight,
+// slashes and double quotation marks as spaces (as they are searched), and every run of spaces and line breaks one space.
+function comparable(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\u2019/g, "'")
+    .replace(/[/\\"]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function partyNames(
-  agencyName: string,
-  place: string,
-  county: string,
-): string[] {
-  const names = [agencyName];
-  const isCountyAgency = /\b(county|sheriff|parish)\b/i.test(agencyName);
-  if (isCountyAgency && county.trim() !== "") {
-    names.push(county.trim());
-  } else if (place.trim() !== "") {
-    names.push(`City of ${place.trim()}`);
-  } else if (county.trim() !== "") {
-    names.push(county.trim());
+const WORD = /[\p{L}\p{N}]/u;
+
+/** Where the phrase stands in the text as whole words. */
+function wholeWords(text: string, phrase: string): [number, number][] {
+  const found: [number, number][] = [];
+  for (
+    let at = text.indexOf(phrase);
+    at !== -1;
+    at = text.indexOf(phrase, at + 1)
+  ) {
+    const end = at + phrase.length;
+    if (!WORD.test(text[at - 1] ?? "") && !WORD.test(text[end] ?? ""))
+      found.push([at, end]);
   }
-  return [
-    ...new Set(names.map(sanitizePartyName).filter((name) => name !== "")),
-  ];
+  return found;
 }
 
-function docketOfHit(
-  hit: Record<string, unknown>,
-  agencyId: string,
-  partyName: string,
-): Docket {
-  const id = str(hit.docket_id).trim();
-  if (id === "" || !Array.isArray(hit.party)) {
-    throw new Error(
-      `${SOURCE}: a search result for agency ${agencyId} (party ${JSON.stringify(partyName)}) has no ${id === "" ? "docket ID" : "list of parties"}.`,
-    );
-  }
-  return {
-    id,
-    case_name: str(hit.caseName),
-    docket_number: str(hit.docketNumber),
-    court: str(hit.court_id),
-    date_filed: str(hit.dateFiled) || null,
-    date_terminated: str(hit.dateTerminated) || null,
-    cause: str(hit.cause),
-    absolute_url: str(hit.docket_absolute_url),
-    parties: hit.party
-      .map((party) => str(party).trim())
-      .filter((party) => party !== ""),
-  };
+type NameCheck = {
+  phrases: string[];
+  /** Longer names of other agencies of the state that contain a phrase. */
+  longer: string[];
+};
+
+function nameCheck(
+  phrases: readonly string[],
+  others: readonly AcquireAgencyNames[],
+): NameCheck | undefined {
+  const own = [...new Set(phrases.map(comparable))];
+  const longer = [
+    ...new Set(others.flatMap((other) => agencyPhrases(other).map(comparable))),
+  ].filter((name) =>
+    own.some(
+      (phrase) =>
+        name.length > phrase.length && wholeWords(name, phrase).length > 0,
+    ),
+  );
+  return longer.length === 0 ? undefined : { phrases: own, longer };
+}
+
+/** Whether a phrase stands in the text where it is not inside a longer name. */
+function namesAgency(
+  check: NameCheck,
+  text: string,
+): "named" | "not-found" | "only-inside-another-name" {
+  const plain = comparable(text);
+  let found = false;
+  for (const phrase of check.phrases)
+    for (const [start, end] of wholeWords(plain, phrase)) {
+      found = true;
+      const inside = check.longer.some(
+        (name) =>
+          name.length > phrase.length &&
+          wholeWords(plain, name).some(([s, e]) => s <= start && end <= e),
+      );
+      if (!inside) return "named";
+    }
+  return found ? "only-inside-another-name" : "not-found";
 }
 
 type AgencySearch = {
   record: AcquireAgencyRecord;
   name: string;
-  courts: readonly string[];
+  phrases: string[];
+  courts: string[];
   filedAfter: string;
-  parties: string[];
+  check: NameCheck | undefined;
 };
 
-function agencySearch(record: AcquireAgencyRecord): AgencySearch {
+type SearchGroup = {
+  phrases: string[];
+  courts: string[];
+  filedAfter: string;
+  agencies: AgencySearch[];
+  /** Each case returned, with the IDs of its documents returned. */
+  cases?: Map<string, Set<number>>;
+};
+
+type CaseResult =
+  | {
+      kind: "found";
+      docket: Docket;
+      // The complaint's text is kept only when an agency needs the name check.
+      complaint: { id: number; text?: string };
+    }
+  | { kind: "left-out"; reason: string }
+  | { kind: "skipped" };
+
+function agencySearch(
+  record: AcquireAgencyRecord,
+): Omit<AgencySearch, "check"> {
   const name = record.name.trim();
   if (name === "") {
     throw new Error(`${SOURCE}: agency ${record.agencyId} has no name.`);
@@ -169,28 +246,129 @@ function agencySearch(record: AcquireAgencyRecord): AgencySearch {
   return {
     record,
     name,
-    courts,
-    filedAfter:
-      record.earliestCurrentStart ?? FILED_AFTER_WITHOUT_CURRENT_OFFICERS,
-    parties: partyNames(name, record.place ?? "", record.county ?? ""),
+    phrases: agencyPhrases({ name, alternateNames: record.alternateNames }),
+    courts: courts.filter((court) => !CIRCUIT_COURT.test(court)),
+    filedAfter: record.earliestStart ?? FILED_AFTER_WITHOUT_START,
   };
 }
 
-const partyKey = (party: string, courts: readonly string[]) =>
-  JSON.stringify([party, courts]);
-
-// Agencies of one city or county search the same party name, each from its own
-// date. The party is searched once, from the earliest of those dates.
-function earliestDates(agencies: readonly AgencySearch[]): Map<string, string> {
-  const dates = new Map<string, string>();
-  for (const { parties, courts, filedAfter } of agencies) {
-    for (const party of parties) {
-      const key = partyKey(party, courts);
-      const date = dates.get(key);
-      if (date === undefined || filedAfter < date) dates.set(key, filedAfter);
+/** The documents of a `docket-entries` answer, or undefined when unreadable. */
+function readEntries(result: CourtListenerEntriesResult):
+  | {
+      complaint: Complaint | undefined;
+      texts: Map<number, unknown>;
+      entries: Record<string, unknown>[];
     }
+  | undefined {
+  if (result.status !== "succeeded") return undefined;
+  let complaint: Complaint | undefined;
+  try {
+    complaint = latestComplaint(result.entries);
+  } catch (error) {
+    if (!(error instanceof z.ZodError)) throw error;
+    return undefined;
   }
-  return dates;
+  const texts = new Map<number, unknown>();
+  for (const entry of result.entries)
+    for (const document of entry.recap_documents as unknown[])
+      if (isRecord(document) && typeof document.id === "number")
+        texts.set(document.id, document.plain_text);
+  return { complaint, texts, entries: result.entries };
+}
+
+export async function findCase(
+  client: CourtListenerClient,
+  docketId: string,
+  returned: ReadonlySet<number>,
+  keepText: boolean,
+): Promise<CaseResult> {
+  let answer = await client.docketEntries(docketId, CALL);
+  if (answer.status === "skipped") return { kind: "skipped" };
+  let read = readEntries(answer);
+  const blank = (texts: Map<number, unknown>) =>
+    [...returned].filter((id) => !isComplaintText(texts.get(id)));
+  if (read === undefined || blank(read.texts).length > 0) {
+    answer = await client.docketEntries(docketId, { ...CALL, force: true });
+    if (answer.status === "skipped") return { kind: "skipped" };
+    if (answer.status === "failed")
+      return {
+        kind: "left-out",
+        reason: `its docket entries could not be had (${answer.error.message})`,
+      };
+    read = readEntries(answer);
+    if (read === undefined)
+      return {
+        kind: "left-out",
+        reason: "its docket entries could not be read",
+      };
+  }
+  const missing = blank(read.texts);
+  const note =
+    missing.length === 0
+      ? ""
+      : `; returned document(s) ${missing.join(", ")} missing or blank in the docket entries`;
+  const complaint = read.complaint;
+  if (complaint === undefined || !complaint.hasText)
+    return { kind: "left-out", reason: `no complaint with text${note}` };
+  if (!returned.has(complaint.doc.id))
+    return {
+      kind: "left-out",
+      reason: `its latest complaint with text (document ${complaint.doc.id}) does not name the agency${note}`,
+    };
+
+  const parties = await client.docketParties(docketId, CALL);
+  if (parties.status === "skipped") return { kind: "skipped" };
+  if (parties.status === "failed")
+    return {
+      kind: "left-out",
+      reason: `its parties could not be had (${parties.error.message})`,
+    };
+  if (!parties.parties.every((party) => typeof party.name === "string"))
+    return { kind: "left-out", reason: "its parties could not be read" };
+  const docket = await client.docket(docketId, CALL);
+  if (docket.status === "skipped") return { kind: "skipped" };
+  if (docket.status === "failed")
+    return {
+      kind: "left-out",
+      reason: `its docket could not be had (${docket.error.message})`,
+    };
+  if (!isRecord(docket.docket))
+    return { kind: "left-out", reason: "its docket could not be read" };
+  const about = docket.docket;
+
+  // Decision 6: the docket's date, else the earliest dated docket entry.
+  const date =
+    calendarDate(about.date_filed) ??
+    read.entries
+      .map((entry) => calendarDate(entry.date_filed))
+      .filter((value) => value !== undefined)
+      .sort()[0];
+  if (date === undefined) return { kind: "left-out", reason: "no-date" };
+
+  return {
+    kind: "found",
+    complaint: {
+      id: complaint.doc.id,
+      ...(keepText ? { text: complaint.doc.plain_text ?? "" } : {}),
+    },
+    docket: {
+      id: docketId,
+      case_name: str(about.case_name),
+      docket_number: str(about.docket_number),
+      court: str(about.court_id),
+      date_filed: date,
+      date_terminated: str(about.date_terminated) || null,
+      cause: str(about.cause),
+      absolute_url: str(about.absolute_url),
+      parties: parties.parties
+        .map((party) => str(party.name).trim())
+        .filter((party) => party !== ""),
+      complaint: {
+        document_number: complaint.doc.document_number,
+        absolute_url: complaint.doc.absolute_url,
+      },
+    },
+  };
 }
 
 export const acquire: SourceAcquire = async ({
@@ -201,75 +379,9 @@ export const acquire: SourceAcquire = async ({
 }: AcquireDeps) => {
   const log = logger ?? { info() {} };
   await mkdir(sourceDir, { recursive: true });
+  const client = clients.courtListener;
 
-  let written = 0;
-  const missing: string[] = [];
-
-  const processAgency = async (
-    { record, name: agencyName, courts, filedAfter, parties }: AgencySearch,
-    searchedFrom: ReadonlyMap<string, string>,
-  ): Promise<void> => {
-    const agencyId = record.agencyId;
-    const dockets: Docket[] = [];
-    const seen = new Set<string>();
-    let complete = true;
-    for (const partyName of parties) {
-      const search = await clients.courtListener.searchDockets(
-        {
-          partyName,
-          courts,
-          filedAfter: searchedFrom.get(partyKey(partyName, courts))!,
-        },
-        { refreshAfterMs: REFRESH_DAYS * 86_400_000 },
-      );
-      if (search.status !== "succeeded") {
-        missing.push(
-          `${agencyName} (${agencyId}), party ${JSON.stringify(partyName)}: ${
-            search.status === "failed"
-              ? `failed (${search.error.message}); try again after ${search.outcome.retryAfter}`
-              : `skipped, because CourtListener is down; try again after ${search.retryAfter}`
-          }`,
-        );
-        log.info(`${SOURCE}: ${missing.at(-1)}`);
-        complete = false;
-        continue;
-      }
-      for (const hit of search.results) {
-        const docket = docketOfHit(hit, agencyId, partyName);
-        if (docket.date_filed !== null && docket.date_filed < filedAfter)
-          continue;
-        if (seen.has(docket.id)) continue;
-        seen.add(docket.id);
-        dockets.push(docket);
-      }
-    }
-
-    if (!complete) return;
-
-    await writeFile(
-      path.join(sourceDir, `${encodeURIComponent(agencyId)}.dockets.json`),
-      JSON.stringify(
-        {
-          agency: {
-            id: agencyId,
-            name: agencyName,
-            state: record.state,
-            county: record.county ?? "",
-            place: record.place ?? "",
-          },
-          dockets,
-        },
-        null,
-        2,
-      ),
-    );
-    written += 1;
-    log.info(
-      `${SOURCE}: ${agencyName} (${agencyId}): ${dockets.length} docket(s) filed since ${filedAfter}.`,
-    );
-  };
-
-  const agencies: AgencySearch[] = [];
+  const records: AcquireAgencyRecord[] = [];
   let cursor: string | undefined;
   do {
     const page = await data.agencies({
@@ -278,12 +390,164 @@ export const acquire: SourceAcquire = async ({
       cursor,
       limit: 50,
     });
-    agencies.push(...page.items.map(agencySearch));
+    records.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor !== undefined);
+  const searches = records.map(agencySearch);
+  const agencies: AgencySearch[] = [];
+  for (const search of searches)
+    agencies.push({
+      ...search,
+      check: nameCheck(
+        search.phrases,
+        await data.agencyNamesInState(
+          search.record.state,
+          search.record.agencyId,
+        ),
+      ),
+    });
 
-  const searchedFrom = earliestDates(agencies);
-  for (const agency of agencies) await processAgency(agency, searchedFrom);
+  // Agencies with the same names and courts share one search, from the
+  // earliest of their dates (decision 2).
+  const groups = new Map<string, SearchGroup>();
+  for (const agency of agencies) {
+    const key = JSON.stringify([agency.phrases, agency.courts]);
+    const group = groups.get(key);
+    if (group === undefined)
+      groups.set(key, {
+        phrases: agency.phrases,
+        courts: agency.courts,
+        filedAfter: agency.filedAfter,
+        agencies: [agency],
+      });
+    else {
+      group.agencies.push(agency);
+      if (agency.filedAfter < group.filedAfter)
+        group.filedAfter = agency.filedAfter;
+    }
+  }
+
+  const missing: string[] = [];
+  for (const group of groups.values()) {
+    const search = await client.searchComplaints(
+      {
+        names: group.phrases,
+        courts: group.courts,
+        filedAfter: group.filedAfter,
+      },
+      CALL,
+    );
+    if (search.status !== "succeeded") {
+      missing.push(
+        `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: ${
+          search.status === "failed"
+            ? `failed (${search.error.message}); try again after ${search.outcome.retryAfter}`
+            : `skipped, because CourtListener is down; try again after ${search.retryAfter}`
+        }`,
+      );
+      log.info(`${SOURCE}: ${missing.at(-1)}`);
+      continue;
+    }
+    group.cases = new Map();
+    for (const hit of search.results) {
+      const docketId = str(hit.docket_id).trim();
+      const documentId = hit.id;
+      if (
+        !/^\d+$/.test(docketId) ||
+        typeof documentId !== "number" ||
+        !Number.isInteger(documentId)
+      )
+        throw new Error(
+          `${SOURCE}: a search result for agency ${group.agencies[0]!.record.agencyId} has no ${/^\d+$/.test(docketId) ? "document ID" : "docket ID"}.`,
+        );
+      const documents = group.cases.get(docketId) ?? new Set<number>();
+      documents.add(documentId);
+      group.cases.set(docketId, documents);
+    }
+  }
+
+  // Each case is asked for once, whatever agencies found it (decision 5).
+  const returned = new Map<string, Set<number>>();
+  const needText = new Set<string>();
+  for (const group of groups.values())
+    for (const [docketId, documents] of group.cases ?? []) {
+      if (group.agencies.some((agency) => agency.check !== undefined))
+        needText.add(docketId);
+      returned.set(
+        docketId,
+        new Set([...(returned.get(docketId) ?? []), ...documents]),
+      );
+    }
+  const cases = new Map<string, CaseResult>();
+  for (const [docketId, documents] of returned) {
+    const result = await findCase(
+      client,
+      docketId,
+      documents,
+      needText.has(docketId),
+    );
+    cases.set(docketId, result);
+    if (result.kind === "left-out")
+      log.info(`${SOURCE}: docket ${docketId} left out: ${result.reason}.`);
+  }
+
+  let written = 0;
+  for (const group of groups.values()) {
+    if (group.cases === undefined) continue;
+    const found = [...group.cases].map(
+      ([docketId, documents]) =>
+        [docketId, documents, cases.get(docketId)!] as const,
+    );
+    if (found.some(([, , result]) => result.kind === "skipped")) continue;
+    for (const agency of group.agencies) {
+      const agencyId = agency.record.agencyId;
+      const dockets: Docket[] = [];
+      for (const [docketId, documents, result] of found) {
+        if (result.kind !== "found") continue;
+        if (!documents.has(result.complaint.id)) {
+          log.info(
+            `${SOURCE}: docket ${docketId} left out of ${agency.name} (${agencyId}): its latest complaint with text was not returned by this agency's search.`,
+          );
+          continue;
+        }
+        if (result.docket.date_filed < agency.filedAfter) continue;
+        if (agency.check !== undefined) {
+          const named = namesAgency(agency.check, result.complaint.text!);
+          if (named !== "named") {
+            log.info(
+              `${SOURCE}: docket ${docketId} left out of ${agency.name} (${agencyId}): ${
+                named === "not-found"
+                  ? "no searched name is found in its complaint's text"
+                  : "its complaint names the agency only inside another agency's name"
+              }.`,
+            );
+            continue;
+          }
+        }
+        dockets.push(result.docket);
+      }
+      await writeFile(
+        path.join(sourceDir, `${encodeURIComponent(agencyId)}.dockets.json`),
+        JSON.stringify(
+          {
+            agency: {
+              id: agencyId,
+              name: agency.name,
+              state: agency.record.state,
+              names: agency.phrases,
+            },
+            dockets,
+          },
+          null,
+          2,
+        ),
+      );
+      written += 1;
+      log.info(
+        `${SOURCE}: ${agency.name} (${agencyId}): ${dockets.length} docket(s) filed since ${agency.filedAfter}.`,
+      );
+    }
+  }
 
   log.info(`${SOURCE}: ${written} of ${agencies.length} agencies written.`);
   if (missing.length > 0) {
@@ -291,4 +555,5 @@ export const acquire: SourceAcquire = async ({
       `${SOURCE}: ${missing.length} search(es) gave no answer. Running the acquire again after the time given makes only these:\n${missing.join("\n")}`,
     );
   }
+  requireNoSkips(SOURCE, client.skips());
 };

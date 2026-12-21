@@ -26,17 +26,51 @@ export type CourtListenerEntriesResult =
   | Failed
   | Skipped;
 
+export type CourtListenerPartiesResult =
+  | { status: "succeeded"; parties: Records; outcome: CallOutcome }
+  | Failed
+  | Skipped;
+
+export type CourtListenerDocketResult =
+  // The saved answer as it is; the caller reads it.
+  | { status: "succeeded"; docket: unknown; outcome: CallOutcome }
+  | Failed
+  | Skipped;
+
+export type ComplaintSearch = {
+  /** Plain names; each is sent in every spelling of `complaintSearchPhrases`. */
+  names: readonly string[];
+  courts: readonly string[];
+  filedAfter: string;
+};
+
+type CallOptions = { refreshAfterMs?: number };
+
 export type CourtListenerClient = {
-  searchDockets(
-    input: { partyName: string; courts: readonly string[]; filedAfter: string },
-    options?: { refreshAfterMs?: number },
+  /** Complaint documents whose text has one of the names (`type=rd`). */
+  searchComplaints(
+    input: ComplaintSearch,
+    options?: CallOptions,
   ): Promise<CourtListenerSearchResult>;
+  /** `force: true` skips the saved answer and any running call for it. */
   docketEntries(
     docketId: string,
-    options?: { refreshAfterMs?: number },
+    options?: CallOptions & { force?: true },
   ): Promise<CourtListenerEntriesResult>;
+  /** Every party of the docket, not only those in its caption. */
+  docketParties(
+    docketId: string,
+    options?: CallOptions,
+  ): Promise<CourtListenerPartiesResult>;
+  docket(
+    docketId: string,
+    options?: CallOptions,
+  ): Promise<CourtListenerDocketResult>;
   skips(): ServiceSkips[];
 };
+
+/** How long a saved answer is used before it is asked for again. */
+export const REFRESH_ENTRIES_MS = 120 * 86_400_000;
 
 // The account may make 75 requests a minute and 5,000 an hour. 70 a minute, evenly
 // spaced, stays under both.
@@ -53,17 +87,42 @@ export function docketIdFromUrl(url: string): string | undefined {
   return /^\/docket\/(\d+)\//.exec(parsed.pathname)?.[1];
 }
 
-export function searchDocketsRequest(input: {
-  partyName: string;
-  courts: readonly string[];
-  filedAfter: string;
-}): CallRequest {
+/**
+ * The spellings of a name that CourtListener treats as different: a name with
+ * an apostrophe, or with the word "Sheriffs", in a straight apostrophe, a curly
+ * one and none, all its apostrophes changed together. A slash, a backslash
+ * or a double quotation mark becomes a space: CourtListener fails on a slash,
+ * and a quotation mark would end the phrase.
+ */
+export function nameSpellings(name: string): string[] {
+  const plain = name
+    .replace(/[/\\"]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\u2019/g, "'")
+    .replace(
+      /\bSheriffs\b/gi,
+      (word) => `${word.slice(0, -1)}'${word.slice(-1)}`,
+    );
+  if (plain === "") return [];
+  if (!plain.includes("'")) return [plain];
+  return [plain, plain.replace(/'/g, "\u2019"), plain.replace(/'/g, "")];
+}
+
+/** Every spelling of the names, each once, sorted. */
+export function complaintSearchPhrases(names: readonly string[]): string[] {
+  return [...new Set(names.flatMap(nameSpellings))].sort();
+}
+
+export function searchComplaintsRequest(input: ComplaintSearch): CallRequest {
+  const phrases = complaintSearchPhrases(input.names);
+  if (phrases.length === 0)
+    throw new Error("A CourtListener complaint search needs a name.");
   const params = new URLSearchParams({
-    type: "r",
-    party_name: input.partyName,
-    filed_after: input.filedAfter,
-    order_by: "dateFiled desc",
+    type: "rd",
+    q: `plain_text:(${phrases.map((phrase) => `"${phrase}"`).join(" OR ")}) AND (description:complaint OR short_description:complaint)`,
     court: input.courts.join(" "),
+    filed_after: input.filedAfter,
   });
   return {
     service: "courtlistener",
@@ -72,9 +131,30 @@ export function searchDocketsRequest(input: {
   };
 }
 
-export function docketEntriesRequest(docketId: string): CallRequest {
+function docketIdOf(docketId: string): string {
   if (!/^\d+$/.test(docketId))
     throw new Error(`Invalid CourtListener docket ID: ${docketId}`);
+  return docketId;
+}
+
+export function docketRequest(docketId: string): CallRequest {
+  return {
+    service: "courtlistener",
+    operation: "docket",
+    url: `${API}/dockets/${docketIdOf(docketId)}/`,
+  };
+}
+
+export function docketPartiesRequest(docketId: string): CallRequest {
+  return {
+    service: "courtlistener",
+    operation: "parties",
+    url: `${API}/parties/?docket=${docketIdOf(docketId)}`,
+  };
+}
+
+export function docketEntriesRequest(docketId: string): CallRequest {
+  docketIdOf(docketId);
   return {
     service: "courtlistener",
     operation: "docket-entries",
@@ -188,9 +268,31 @@ export function createCourtListenerClient(
     };
   }
 
+  function oneObject(url: string): () => Promise<CallAttempt> {
+    return async () => {
+      const answer = await get(url);
+      if (answer.kind === "outage") return answer;
+      const failure = httpFailure(answer, url, deps.now());
+      if (failure !== undefined) return failure;
+      let body: unknown;
+      try {
+        body = JSON.parse(answer.body.toString("utf8"));
+      } catch {
+        body = undefined;
+      }
+      if (!isRecord(body))
+        return {
+          kind: "item-failure",
+          message: `CourtListener's answer for ${url} does not have the expected shape.`,
+          httpStatus: answer.status,
+        };
+      return { kind: "response", response: body, httpStatus: answer.status };
+    };
+  }
+
   async function records(
     request: CallRequest,
-    options: { refreshAfterMs?: number },
+    options: CallOptions & { force?: true },
   ): Promise<
     | { status: "succeeded"; records: Records; outcome: CallOutcome }
     | Failed
@@ -213,8 +315,8 @@ export function createCourtListenerClient(
   }
 
   return {
-    async searchDockets(input, options = {}) {
-      const result = await records(searchDocketsRequest(input), options);
+    async searchComplaints(input, options = {}) {
+      const result = await records(searchComplaintsRequest(input), options);
       if (result.status !== "succeeded") return result;
       return {
         status: "succeeded",
@@ -228,6 +330,29 @@ export function createCourtListenerClient(
       return {
         status: "succeeded",
         entries: result.records,
+        outcome: result.outcome,
+      };
+    },
+    async docketParties(docketId, options = {}) {
+      const result = await records(docketPartiesRequest(docketId), options);
+      if (result.status !== "succeeded") return result;
+      return {
+        status: "succeeded",
+        parties: result.records,
+        outcome: result.outcome,
+      };
+    },
+    async docket(docketId, options = {}) {
+      const request = docketRequest(docketId);
+      const result = await base.cachedCall(
+        request,
+        oneObject(request.url!),
+        options,
+      );
+      if (result.status !== "succeeded") return result;
+      return {
+        status: "succeeded",
+        docket: await base.jsonResponse(result.outcome),
         outcome: result.outcome,
       };
     },

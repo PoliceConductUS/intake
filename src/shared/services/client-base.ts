@@ -300,8 +300,18 @@ export function createServiceClientBase(
   async function cachedCall(
     request: CallRequest,
     call: () => Promise<CallAttempt>,
-    options: { refreshAfterMs?: number } = {},
+    options: { refreshAfterMs?: number; force?: true } = {},
   ): Promise<CachedCallResult> {
+    const enqueue = () => {
+      const queued = queue.then(() =>
+        callService(request, call, options.refreshAfterMs),
+      );
+      queue = queued.catch(() => undefined);
+      return queued;
+    };
+    // A forced call skips the saved answer and any call already running for
+    // the same request; its outcome is appended like any other (ADR 0039).
+    if (options.force === true) return enqueue();
     const fingerprint = callRequestFingerprint(request);
     const pending = inFlight.get(fingerprint);
     if (pending !== undefined) return pending;
@@ -311,11 +321,7 @@ export function createServiceClientBase(
         deps.now(),
       );
       if (standing !== undefined) return fromOutcome(standing);
-      const queued = queue.then(() =>
-        callService(request, call, options.refreshAfterMs),
-      );
-      queue = queued.catch(() => undefined);
-      return queued;
+      return enqueue();
     })();
     inFlight.set(fingerprint, run);
     try {

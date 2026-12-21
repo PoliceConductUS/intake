@@ -137,7 +137,16 @@ export type AcquireAgencyRecord = {
   // The earliest start_date among the agency's Current agency_personnel rows on
   // the run date; null when it has none.
   earliestCurrentStart: string | null;
+  // The earliest start among all the agency's agency_personnel rows, current or
+  // former: `start_date`, else the `start_date` value in `data_source_values`
+  // when it is a full valid date; null when no row has one.
+  earliestStart: string | null;
+  // The agency's names in `agency_alternate_name`, sorted; empty when none.
+  alternateNames: string[];
 };
+
+/** Another agency's names, for a source that compares agency names. */
+export type AcquireAgencyNames = { name: string; alternateNames: string[] };
 
 export type AcquireAgencyPage = {
   items: AcquireAgencyRecord[];
@@ -169,6 +178,16 @@ export type AcquireDataContext = {
    * source that never resolves references need not implement it.
    */
   search?(kind: string, query: string): Promise<AcquireSearchResult[]>;
+  /**
+   * The stored name and alternate names of every agency in `state` other than
+   * `agencyId` (the calling namespace's source id), whether or not it is
+   * selected. Another agency with the same stored name stays in the list. It
+   * returns no agency IDs.
+   */
+  agencyNamesInState(
+    state: string,
+    agencyId: string,
+  ): Promise<AcquireAgencyNames[]>;
 };
 
 export type AcquireDeps = {

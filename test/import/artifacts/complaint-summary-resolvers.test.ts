@@ -1,9 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { z } from "zod";
-import {
-  selectComplaint,
-  summarizeComplaint,
-} from "../../../src/cli/import/artifacts/facades/complaint-summary-resolvers.js";
+import { summarizeComplaint } from "../../../src/cli/import/artifacts/facades/complaint-summary-resolvers.js";
 import {
   harness,
   START,
@@ -501,170 +497,64 @@ describe("an outage during the run", () => {
   });
 });
 
-describe("selectComplaint", () => {
-  const doc = complaintDocument;
-  const selectedId = (list: Record<string, unknown>[]) =>
-    selectComplaint(list)?.doc.id;
+describe("the complaint picked for the summary", () => {
+  const TEXT = "The plaintiff sues the Irving Police Department.";
 
-  test("selects a later amended complaint that has no copy instead of an older available one", () => {
-    const selected = selectComplaint([
-      { entry_number: 1, date_filed: "2025-01-01", recap_documents: [doc] },
-      {
-        entry_number: 3,
-        date_filed: "2025-02-01",
-        recap_documents: [
-          {
-            ...doc,
-            id: 124,
-            description: "AMENDED COMPLAINT",
-            is_available: false,
-          },
-        ],
-      },
+  test("a case with only complaints without text gives complaint-no-copy when the latest has no PDF", async () => {
+    const { result, world } = await summarize({
+      entries: entries(complaintEntry({ plain_text: "" }), {
+        ...complaintEntry({ id: 124, plain_text: null, is_available: false }),
+        entry_number: 5,
+        description: "AMENDED COMPLAINT",
+      }),
+    });
+    expect(result.findings.map((finding) => finding.code)).toEqual([
+      "complaint-no-copy",
     ]);
-    expect(selected).toMatchObject({
-      doc: { id: 124, is_available: false },
-      date: "2025-02-01",
+    expect(world.work()).toMatchObject({ files: 0, model: 0 });
+  });
+
+  test("a case with only complaints without text downloads the latest when it has a PDF", async () => {
+    const { result, world } = await summarize({
+      entries: entries(complaintEntry({ plain_text: "  " })),
+    });
+    expect(result.findings).toEqual([]);
+    expect(result.ai_complaint_summary?.source.documentId).toBe(123);
+    expect(world.work()).toMatchObject({ files: 1, model: 1 });
+  });
+
+  test("a case with a complaint with text gets that complaint's summary, not a newer one without text", async () => {
+    const { result } = await summarize({
+      entries: entries(complaintEntry({ plain_text: TEXT }), {
+        ...complaintEntry({ id: 124, document_number: "5" }),
+        entry_number: 5,
+        description: "AMENDED COMPLAINT",
+      }),
+    });
+    expect(result.ai_complaint_summary?.source).toMatchObject({
+      documentId: 123,
+      documentNumber: "1",
     });
   });
 
-  test("recognizes an amended complaint from the entry despite a generic document label", () => {
-    expect(
-      selectedId([
-        { entry_number: 1, date_filed: "2025-01-01", recap_documents: [doc] },
-        {
-          entry_number: 12,
-          date_filed: "2025-02-01",
-          description: "FIRST AMENDED COMPLAINT by Plaintiff",
-          recap_documents: [
-            {
-              ...doc,
-              id: 124,
-              document_number: "12",
-              description: "Amended Document (NOT Motion)",
-            },
-          ],
-        },
-      ]),
-    ).toBe(124);
+  test("a complaint entry whose date is not a calendar date gives complaint-entries", async () => {
+    for (const date_filed of [null, "2023-02-30"]) {
+      const { result, world } = await summarize({
+        entries: entries({ ...complaintEntry(), date_filed }),
+      });
+      expect(result.findings.map((finding) => finding.code)).toEqual([
+        "complaint-entries",
+      ]);
+      expect(result.ai_complaint_summary).toBeNull();
+      expect(world.work()).toMatchObject({ files: 0, model: 0 });
+    }
   });
 
-  test("selects an explicitly labelled complaint attachment, not the generic main document or a parties list", () => {
-    expect(
-      selectedId([
-        {
-          entry_number: 7,
-          date_filed: "2025-02-01",
-          description: "AMENDED COMPLAINT filed by Plaintiff",
-          recap_documents: [
-            { ...doc, id: 200, description: "Amended Document (NOT Motion)" },
-            {
-              ...doc,
-              id: 201,
-              attachment_number: 2,
-              description:
-                "Additional Page(s) Plaintiff's First Amended Complaint - Parties to Suit",
-            },
-            {
-              ...doc,
-              id: 202,
-              attachment_number: 1,
-              description:
-                "Additional Page(s) Plaintiff's First Amended Complaint",
-            },
-          ],
-        },
-      ]),
-    ).toBe(202);
+  test("a complaint entry with no number does not stop the summary", async () => {
+    const { result } = await summarize({
+      entries: entries({ ...complaintEntry(), entry_number: null }),
+    });
+    expect(result.findings).toEqual([]);
+    expect(result.ai_complaint_summary?.source.documentId).toBe(123);
   });
-
-  test("does not give a complaint entry's label to an exhibit attachment", () => {
-    expect(
-      selectComplaint([
-        {
-          entry_number: 7,
-          date_filed: "2025-02-01",
-          description: "COMPLAINT",
-          recap_documents: [
-            { ...doc, attachment_number: 1, description: "Exhibit A" },
-          ],
-        },
-      ]),
-    ).toBeUndefined();
-  });
-
-  test("does not select a proposed complaint attached to a motion for leave", () => {
-    expect(
-      selectedId([
-        {
-          entry_number: 1,
-          date_filed: "2025-01-01",
-          description: "COMPLAINT",
-          recap_documents: [doc],
-        },
-        {
-          entry_number: 7,
-          date_filed: "2025-02-01",
-          description: "MOTION for Leave to File Amended Complaint",
-          recap_documents: [
-            {
-              ...doc,
-              id: 202,
-              attachment_number: 1,
-              description: "Amended Complaint",
-            },
-          ],
-        },
-      ]),
-    ).toBe(123);
-  });
-
-  const complaintEvent = {
-    docket: 12,
-    date_filed: "2025-01-01",
-    time_filed: "16:07:05",
-    recap_sequence_number: "2025-01-01.001",
-  };
-  const duplicateStub = {
-    ...complaintEvent,
-    entry_number: null,
-    description: "",
-    recap_documents: [
-      {
-        ...doc,
-        id: 124,
-        document_number: "",
-        is_available: false,
-        filepath_local: null,
-        sha1: "",
-        absolute_url: "",
-        pacer_doc_id: "",
-      },
-    ],
-  };
-  const numbered = {
-    ...complaintEvent,
-    entry_number: 1,
-    description: "COMPLAINT",
-    recap_documents: [doc],
-  };
-
-  test("leaves out an empty duplicate of the numbered complaint's own event", () => {
-    expect(selectedId([duplicateStub, numbered])).toBe(123);
-  });
-
-  test.each([
-    { time_filed: "16:08:05" },
-    { docket: 13 },
-    { date_filed: "2025-01-02" },
-    { recap_sequence_number: "2025-01-01.002" },
-    { time_filed: "" },
-  ])(
-    "does not accept a stub with a distinct or incomplete event identity %j",
-    (change) => {
-      expect(() =>
-        selectComplaint([{ ...duplicateStub, ...change }, numbered]),
-      ).toThrow(z.ZodError);
-    },
-  );
 });

@@ -34,6 +34,7 @@ it.each([
         state: dir,
         env: { [key]: "fixture" },
         data: {
+          agencyNamesInState: async () => [],
           agencies: async () => ({
             items: [
               {
@@ -43,6 +44,8 @@ it.each([
                 place: null,
                 county: null,
                 earliestCurrentStart: null,
+                earliestStart: null,
+                alternateNames: [],
               },
             ],
           }),
