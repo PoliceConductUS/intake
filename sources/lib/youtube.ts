@@ -74,6 +74,12 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
+/**
+ * Thrown when a search answer does not fit its shape. It fails only that
+ * search; the acquire fails at its end (owner, 2026-12-22).
+ */
+export class YoutubeShapeError extends Error {}
+
 /** Thrown when the YouTube quota is exhausted, to halt a run (not skip). */
 export class YoutubeQuotaError extends Error {}
 
@@ -196,7 +202,7 @@ export function createYoutubeApi(deps: {
           await fetchJson(`${api}/search?${params.toString()}`),
         );
         if (!fits.success) {
-          throw new Error(
+          throw new YoutubeShapeError(
             `YouTube search for ${JSON.stringify(query)} in channel ${channelId} does not have the expected shape (${zodProblems(fits.error)}).`,
           );
         }

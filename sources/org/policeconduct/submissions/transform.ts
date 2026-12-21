@@ -358,7 +358,7 @@ function resolveOfficers(
         )
       )
         throw new Error(
-          `${SOURCE}: submission ${report.submissionId}: AI was not reached for its officer entries, so it cannot be matched in this run.`,
+          `${SOURCE}: submission ${report.submissionId} officers[${index}]: AI was not reached for the entry, so it cannot be matched in this run.`,
         );
       all.push(...results);
       ids = linkedPersonnel(results);

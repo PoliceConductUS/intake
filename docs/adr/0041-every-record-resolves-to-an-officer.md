@@ -71,8 +71,7 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   no-person answer is saved, so the text is not asked about again. When AI is
   unsure, or cannot be reached, nothing is linked and the next `data transform`
   asks again. For `org/policeconduct/submissions`, either case stops the
-  transform: `name-unknown` names the submission and the entry's position; AI
-  not reached names the submission (owner, 2026-12-22). An answer that does not
+  transform: either names the submission and the entry's position (owner, 2026-12-22). An answer that does not
   fit the schema stops the run for every source (owner, 2026-12-22).
 - Each match is saved, under the record and the text, as each person's
   result: a link, or a reason and name (owner, 2026-12-22). A later `data transform`, a reset too, looks

@@ -663,7 +663,7 @@ describe("submissions findings", () => {
     [
       "AI is not reached",
       { reason: "ai-not-reached" as const },
-      "org/policeconduct/submissions: submission unclear: AI was not reached for its officer entries, so it cannot be matched in this run.",
+      "org/policeconduct/submissions: submission unclear officers[1]: AI was not reached for the entry, so it cannot be matched in this run.",
     ],
   ])(
     "stops when %s, naming the submission and never the text (owner, 2026-12-22)",

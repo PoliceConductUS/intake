@@ -702,8 +702,8 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, fo
 
 #### Scenario: YouTube answer of the wrong shape
 
-- **WHEN** a YouTube channel or search answer has a field the acquire reads of the wrong type
-- **THEN** the acquire stops, naming the search and the field (owner, 2026-12-22)
+- **WHEN** a YouTube search answer has a field the acquire reads of the wrong type, or no list of items
+- **THEN** that agency's search fails, naming the search and the field, the other agencies are still searched, and the acquire fails at its end (owner, 2026-12-22)
 
 #### Scenario: Saved CourtListener docket of the wrong shape
 
@@ -808,7 +808,7 @@ A submission with a linked officer SHALL get one finding for each officer entry 
 #### Scenario: AI not reached
 
 - **WHEN** a submitted report names two officers, one is linked, and AI cannot be reached for the other
-- **THEN** the transform stops, naming the submission (owner, 2026-12-22)
+- **THEN** the transform stops, naming the submission and the entry's position (owner, 2026-12-22)
 
 ### Requirement: Messages of the findings
 

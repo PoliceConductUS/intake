@@ -434,6 +434,38 @@ describe("com/youtube/policeactivity acquire", () => {
     expect(await files()).toEqual(["sa-b.videos.json"]);
   });
 
+  it.each([
+    ["has no items list", { kind: "other" }],
+    [
+      "has a hit whose title is a number",
+      { items: [{ id: { videoId: "vA" }, snippet: { title: 7 } }] },
+    ],
+  ])(
+    "fails only the search whose answer %s, naming the field; the next agency is searched and the acquire fails at its end (owner, 2026-12-22)",
+    async (_kind, answer) => {
+      vi.stubGlobal("fetch", async (input: string) => {
+        const url = new URL(input);
+        if (url.pathname.endsWith("/channels"))
+          return Response.json({ items: [{ id: "UCpa" }] });
+        if (url.searchParams.get("q") === "Alpha Police Department")
+          return Response.json(answer);
+        return Response.json({ items: [searchItem("vB")] });
+      });
+      const { result, files } = await run([
+        agency("sa-a", "Alpha Police Department", "TX", ""),
+        agency("sa-b", "Bravo Police Department", "TX", ""),
+      ]);
+      const error = await result.then(
+        () => undefined,
+        (thrown: Error) => thrown,
+      );
+      expect(error?.message).toMatch(
+        /^com\/youtube\/policeactivity: 1 agency search\(es\) failed, so those agency-years were not searched\. Running the acquire again searches them:\nAlpha Police Department \(sa-a\) 2026: YouTube search for "Alpha Police Department" in channel UCpa does not have the expected shape \(items/,
+      );
+      expect(await files()).toEqual(["sa-b.videos.json"]);
+    },
+  );
+
   it("goes on after a failed search call, then names both the failed and the quota-stopped agency-years", async () => {
     const searches = stubFetch({
       search: (_url, call) =>

@@ -162,9 +162,11 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `channelId`, and `nextPageToken`, are text, null or missing. An answer that
   does not fit throws
   `YouTube channel lookup for "<handle>" does not have the expected shape (<problems>).`
-  or
+  or, as a `YoutubeShapeError`,
   `YouTube search for "<query>" in channel <channel ID> does not have the expected shape (<problems>).`
   (owner, 2026-12-22: a changed shape never fails silently).
+- `youtube.ts:YoutubeShapeError` - `Error` subclass for a search answer that
+  does not fit its shape; the acquire fails only that search with it.
 - `youtube.ts:YoutubeQuotaError` - `Error` subclass. Nothing in this folder
   throws it.
 - `youtube.ts:isQuotaExhaustedBody` - `(body) => boolean`. True for
