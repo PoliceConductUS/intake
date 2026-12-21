@@ -74,7 +74,7 @@ Only a readable answer that lacks data SHALL leave a case out; the acquire SHALL
 
 ### Requirement: An answer that cannot be read is asked for again once
 
-A saved `parties` or search answer, from an earlier acquire, that cannot be read SHALL fire one forced request before the case or the search fails. A fresh answer that cannot be read SHALL fail the case or the search with no forced request (owner, 2026-12-21).
+A saved `parties` or search answer, from an earlier acquire, that cannot be read SHALL fire one forced request before the case or the search fails. A fresh answer that cannot be read SHALL fail the case or the search with no forced request and no time to try again (owner, 2026-12-21). An answer that cannot be read SHALL be one that came back (HTTP 2xx) with a body that is not JSON, is not a page of objects, or does not fit.
 
 #### Scenario: Parties answer that cannot be read gets one forced request
 

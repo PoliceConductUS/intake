@@ -70,7 +70,14 @@ export function buildPersonNameReader(input: {
 }): PersonNameReader {
   return createPersonNameReader({
     cache: input.cache,
-    inference: buildServiceClients(input).claudeCode,
+    namespace: input.namespace,
+    inference: buildServiceClients({
+      workspace: input.workspace,
+      namespace: input.namespace,
+      commandId: input.commandId,
+      env: input.env,
+      logger: input.logger,
+    }).claudeCode,
     commandId: input.commandId,
     intakeVersion,
     now: () => new Date(),

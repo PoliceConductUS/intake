@@ -7,7 +7,14 @@ import {
   createPersonNameReader,
   personNameAnswers,
 } from "../../../src/shared/names/person-name-reader.js";
-import { ServiceUnavailableError } from "../../../src/shared/services/client-base.js";
+import type {
+  CallOutcome,
+  CallRequest,
+} from "../../../src/shared/io/CallResult.js";
+import {
+  ServiceUnavailableError,
+  type CallCache,
+} from "../../../src/shared/services/client-base.js";
 
 let rootDir: string;
 beforeEach(async () => {
@@ -17,11 +24,18 @@ afterEach(() => rm(rootDir, { recursive: true, force: true }));
 
 type Reply = { answers: unknown[] } | "skipped" | "failed" | "unavailable";
 
-function run(commandId: string, reply: (texts: string[]) => Reply) {
+function run(
+  commandId: string,
+  reply: (texts: string[]) => Reply,
+  cache: CallCache = createCallCache({
+    rootDir,
+    namespace: "org.example/source",
+  }),
+) {
   const asked: string[][] = [];
   const log: string[] = [];
   const read = createPersonNameReader({
-    cache: createCallCache({ rootDir, namespace: "org.example/source" }),
+    cache,
     inference: {
       structuredAnswer: async (input: { text: string }) => {
         const texts = input.text.split("\n");
@@ -43,6 +57,7 @@ function run(commandId: string, reply: (texts: string[]) => Reply) {
         };
       },
     } as never,
+    namespace: "org.example/source",
     commandId,
     intakeVersion: () => "test",
     now: () => new Date("2026-12-20T00:00:00Z"),
@@ -58,6 +73,30 @@ const numbered = (count: number) =>
   Array.from({ length: count }, (_, index) => `Firm ${index}`);
 
 describe("createPersonNameReader", () => {
+  it("stops on a saved answer it cannot read, naming the source and the text's hash", async () => {
+    const cache = createCallCache({ rootDir, namespace: "org.example/source" });
+    const requests: CallRequest[] = [];
+    const recording = {
+      ...cache,
+      appendOutcome: (request: CallRequest, outcome: CallOutcome) => {
+        requests.push(request);
+        return cache.appendOutcome(request, outcome);
+      },
+    };
+    await run("c1", notNames, recording).read(["Smith & Jones LLC"]);
+    const [request] = requests;
+    const envelope = await cache.readCallResult(request!);
+    await cache.appendOutcome(request!, {
+      ...envelope!.spec.outcomes[0]!,
+      response: { type: "nonsense" },
+    });
+    await expect(
+      run("c2", notNames).read(["Smith & Jones LLC"]),
+    ).rejects.toThrow(
+      /^org\.example\/source: the saved AI answer about the text with SHA-256 [0-9a-f]{64} cannot be read \(.+\)\.$/,
+    );
+  });
+
   it("saves names and not-name, and asks about each text once", async () => {
     const first = run("one", () => ({
       answers: [

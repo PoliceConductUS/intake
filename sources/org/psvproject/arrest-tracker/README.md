@@ -276,7 +276,9 @@ counted as emitted, reported or not selected under a reason.
   `data.resolvePersonnel` once for all of them, with the latest date of the
   conduct, or the article's date when no conduct date can be read, as an
   `event` date. The log names
-  each conduct date that is not a date.
+  each conduct date that is not a date. `data.resolvePersonnel` writes the
+  source's call cache: each AI answer about a name and each saved officer
+  match (`shared-officer-matching` decisions 9 and 25).
 - `acquire.ts:acquireArticles`, `transform.ts:transform` - logging through the
   supplied logger.
 

@@ -16,7 +16,7 @@ Every source whose transform links a record to an officer by name SHALL link off
 
 ### Requirement: One result for each person
 
-Results SHALL come back in the order of the texts, with one for each person a text names, and one for a text that names nobody or has no candidate.
+Results SHALL come back in the order of the texts, with one for each person a text names, and one for a text that names nobody or has no candidate. A text with a saved match SHALL instead get one result for each saved agency_personnel row, each row once, and none for a person who was not matched.
 
 #### Scenario: Two people in one text
 
@@ -87,9 +87,18 @@ An officer SHALL be left out when the agency_personnel row certainly started aft
 - **WHEN** the record's date is 2021-05-06 and the officer's agency_personnel row started on 2022-10-14
 - **THEN** that officer does not match
 
+### Requirement: No filing period stops the transform
+
+With no filing period for the agency, a `filed` text with no saved match SHALL stop the transform, naming the agency and its location path, when an officer there has a row with a known end. The check SHALL run before any name is read.
+
+#### Scenario: Agency with no filing period
+
+- **WHEN** a `filed` text with no saved match goes to an agency whose state has no row in `state_filing_period`, and an officer there has a row with a known end
+- **THEN** the transform stops, naming the agency and its location path, before any name is read
+
 ### Requirement: A case filed long after the agency_personnel row ended does not match
 
-For a `filed` date, an officer SHALL be left out when the agency_personnel row certainly ended more than the filing period of the agency's state before the date. A row with no end SHALL have no upper limit. A row that ended exactly one filing period before the date SHALL be in range. When a `filed` text reaches a row with a known end at an agency for which no filing period is found, the transform SHALL stop and name the agency and its location path. For an `event` date, the end SHALL NOT count.
+For a `filed` date, an officer SHALL be left out when the agency_personnel row certainly ended more than the filing period of the agency's state before the date. A row with no end SHALL have no upper limit. A row that ended exactly one filing period before the date SHALL be in range. For an `event` date, the end SHALL NOT count.
 
 #### Scenario: Ended exactly one period before
 
@@ -114,7 +123,7 @@ For a `filed` date, an officer SHALL be left out when the agency_personnel row c
 #### Scenario: State with no filing period
 
 - **WHEN** a case is filed for an agency in a state that has no row in `state_filing_period`
-- **THEN** the transform stops when an agency_personnel row with a known end is checked, and names the agency and its location path
+- **THEN** the transform stops for a `filed` text with no saved match, before any name is read, when an officer there has a row with a known end, and names the agency and its location path
 
 ### Requirement: The person's name is split with the officer's stored name
 
@@ -533,7 +542,7 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 
 ### Requirement: A match is saved
 
-`data transform` SHALL save the match of a text under the source, the record and the text (with capitals, accents and spaces ignored, but the marks that can separate people or add a nickname kept), with the source's own IDs of the agency_personnel rows matched in it. A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing. A later run SHALL look up the saved match before it reads names or asks AI, SHALL use it as is, and SHALL NOT match that text again.
+`data transform` SHALL save the match of a text under the source, the record and the text (with capitals, accents and spaces ignored, but the marks that can separate people or add a nickname kept), with the source's own IDs of the agency_personnel rows matched in it, each once. A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing. A later run SHALL look up the saved match before it reads names or asks AI, SHALL use it as is, and SHALL NOT match that text again.
 
 #### Scenario: Saved match in another agency's file
 

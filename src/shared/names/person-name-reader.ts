@@ -5,6 +5,7 @@ import { ServiceUnavailableError } from "../services/client-base.js";
 import type { CallCache } from "../services/client-base.js";
 import type { InferenceClient } from "../services/inference-client.js";
 import { nameWords } from "./name-variants.js";
+import { zodProblems } from "../zod-problems.js";
 import { textKey } from "./text-marks.js";
 
 export const PERSON_NAME_MODEL = "claude-opus-5-5";
@@ -83,6 +84,8 @@ export function createPersonNameReader(deps: {
     "readCallResult" | "appendOutcome" | "standingOutcome"
   >;
   inference: Pick<InferenceClient, "structuredAnswer">;
+  /** The source whose call cache holds the answers, named in errors. */
+  namespace: string;
   commandId: string;
   intakeVersion: () => string;
   now: () => Date;
@@ -213,9 +216,15 @@ export function createPersonNameReader(deps: {
         await deps.cache.readCallResult(savedRequest(key)),
         deps.now(),
       );
-      if (standing?.status === "succeeded")
-        read.set(key, savedAnswer.parse(standing.response));
-      else missing.set(key, { key, text });
+      if (standing?.status === "succeeded") {
+        const saved = savedAnswer.safeParse(standing.response);
+        if (!saved.success)
+          throw new Error(
+            `${deps.namespace}: the saved AI answer about the text with SHA-256 ${createHash("sha256").update(key).digest("hex")} cannot be read (${zodProblems(saved.error)}).`,
+            { cause: saved.error },
+          );
+        read.set(key, saved.data);
+      } else missing.set(key, { key, text });
     }
     const entries = [...missing.values()];
     for (let at = 0; at < entries.length; at += TEXTS_PER_CALL)

@@ -297,21 +297,22 @@ export function createPdfTextClient(
   return {
     async extractText(file) {
       const sha256 = file.envelope.spec.sha256;
+      const countWhat = `page count of ${sha256}`;
       const counted = await usable(
         pdfPageCountRequest(sha256),
         () =>
           attempt(async (tracked) => ({
             pages: parsePageCount(await tracked("pdfinfo", [file.filePath])),
           })),
-        (response) =>
-          readSaved(pageCountSchema, response, `page count of ${sha256}`),
-        `page count of ${sha256}`,
+        (response) => readSaved(pageCountSchema, response, countWhat),
+        countWhat,
       );
       if (counted.status !== "succeeded") return counted;
       const pageCount = counted.value.pages;
       const pages: DocumentPage[] = [];
       let outcome = counted.outcome;
       for (let page = 1; page <= pageCount; page += 1) {
+        const what = `text of page ${page} of ${sha256}`;
         const read = await usable(
           pdfPageTextRequest(sha256, page),
           () =>
@@ -324,18 +325,14 @@ export function createPdfTextClient(
               }
             }),
           (response) => {
-            const saved = readSaved(
-              pageSchema,
-              response,
-              `text of page ${page} of ${sha256}`,
-            );
+            const saved = readSaved(pageSchema, response, what);
             if (!saved.ok || saved.value.page === page) return saved;
             return {
               ok: false,
               problem: `pdf-text: the saved text of page ${page} of ${sha256} is the text of page ${saved.value.page}.`,
             };
           },
-          `text of page ${page} of ${sha256}`,
+          what,
         );
         if (read.status !== "succeeded") return read;
         pages.push(read.value);

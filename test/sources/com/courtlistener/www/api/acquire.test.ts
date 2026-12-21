@@ -652,16 +652,6 @@ describe("com/courtlistener/www/api acquire", () => {
       "its docket could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/dockets/108/)",
     ],
     [
-      "parties",
-      { parties: { "108": { status: 200, body: "not json" } } },
-      "its parties could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/parties/?docket=108 does not have the expected shape.)",
-    ],
-    [
-      "parties",
-      { parties: { "108": { status: 200, body: '{"results":"x"}' } } },
-      "its parties could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/parties/?docket=108 does not have the expected shape.)",
-    ],
-    [
       "dockets",
       { dockets: { "108": { status: 200, body: "not json" } } },
       "its docket could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/dockets/108/ does not have the expected shape.)",
@@ -705,6 +695,48 @@ describe("com/courtlistener/www/api acquire", () => {
       expect(result.asked("parties")).toBe(1);
     },
   );
+
+  test.each([["not json"], ['{"results":"x"}']])(
+    "a fresh parties answer of 200 with the body %s cannot be read: no forced request, and the case fails with no time to try again (owner, 2026-12-21)",
+    async (body) => {
+      const h = await harness();
+      const web = courtListener({
+        search: searchFor({ "Irving Police Department": [hit(108, 1080)] }),
+        entries: { "108": complaintOnly(1080, "Irving Police Department") },
+        parties: { "108": { status: 200, body } },
+      });
+      const result = await run(h, web, [irving]);
+      const reason =
+        "its parties could not be read (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/parties/?docket=108 does not have the expected shape.)";
+      expect(result.error).toBe(
+        `com/courtlistener/www/api: 1 case lookup(s) failed. Running the acquire again, after any time given below, makes only these:\ndocket 108 (Irving Police Department (irving-1)): ${reason}`,
+      );
+      expect(result.files).toEqual([]);
+      expect(result.asked("parties")).toBe(1);
+    },
+  );
+
+  test("a parties answer of 200 that cannot be read, saved by an earlier acquire, gets one forced request, and a good answer is used", async () => {
+    const h = await harness();
+    const search = searchFor({ "Irving Police Department": [hit(108, 1080)] });
+    const entries = {
+      "108": complaintOnly(1080, "Irving Police Department"),
+    };
+    await run(
+      h,
+      courtListener({
+        search,
+        entries,
+        parties: { "108": { status: 200, body: "not json" } },
+      }),
+      [irving],
+    );
+    const later = courtListener({ search, entries });
+    const result = await run(h, later, [irving], { deps: h.nextCommand() });
+    expect(result.asked("parties")).toBe(1);
+    expect(result.error).toBeUndefined();
+    expect(await result.ids("irving-1.dockets.json")).toEqual(["108"]);
+  });
 
   test.each([
     ["no address", { absolute_url: undefined }, "its docket has no address"],
@@ -958,6 +990,26 @@ describe("com/courtlistener/www/api acquire", () => {
     expect(result.files).toEqual([]);
     expect(result.error).toMatch(
       /^com\/courtlistener\/www\/api: 1 search\(es\) gave no answer, and calls were skipped\. Running the acquire again, after any time given below, makes these and the skipped calls:\nOdd Police Department \(odd-1\): failed \(HTTP 400 for .*\); try again after 2026-11-18T12:00:00\.000Z\ndocket 109 \(Irving Police Department \(irving-1\)\): skipped, because CourtListener is down\ncourtlistener: went down at \S+; 1 call\(s\) skipped\. Try again after \S+\.$/,
+    );
+  });
+
+  test("a fresh search answer of 200 that is not a page fails that search only, with no forced request and no time to try again (owner, 2026-12-21)", async () => {
+    const h = await harness();
+    const irvingSearch = searchFor({ "Irving Police Department": [] });
+    const web = courtListener({
+      search: (q) =>
+        q.includes('"Odd Police Department"')
+          ? { status: 200, body: '{"results":"x"}' }
+          : irvingSearch(q),
+    });
+    const result = await run(h, web, [
+      agency("odd-1", "Odd Police Department"),
+      irving,
+    ]);
+    expect(result.searches).toHaveLength(2);
+    expect(result.files).toEqual(["irving-1.dockets.json"]);
+    expect(result.error).toMatch(
+      /^com\/courtlistener\/www\/api: 1 search\(es\) could not be read\. Running the acquire again, after any time given below, makes only these:\nOdd Police Department \(odd-1\): CourtListener's answer for \S+ does not have the expected shape\.$/,
     );
   });
 

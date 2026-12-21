@@ -528,9 +528,10 @@ export function createTransformDataContext({
           logger.info(
             `${namespace}: AI read ${JSON.stringify(text)} as ${answer.type === "name" ? answer.names.map((name) => JSON.stringify(name)).join(", ") : "no person"}; no officer linked.`,
           );
-      logger.info(
-        `${namespace}: ${notReached.size} text(s) not asked because AI was not reached.`,
-      );
+      if (notReached.size > 0)
+        logger.info(
+          `${namespace}: ${notReached.size} text(s) not asked because AI was not reached.`,
+        );
       for (const [index, first] of sameAs) results[index] = results[first]!;
       return results;
     },

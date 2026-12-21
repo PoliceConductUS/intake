@@ -806,9 +806,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       ]);
       const [envelope] = [...saved.envelopes.values()];
       expect(envelope!.spec.outcomes).toHaveLength(1);
-      expect(later.lines).toEqual([
-        "org.subs: 0 text(s) not asked because AI was not reached.",
-      ]);
+      expect(later.lines).toEqual([]);
     });
 
     it("stops on a saved match it cannot read, naming the record and the source", async () => {
@@ -854,9 +852,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       expect(await later.resolve(["John Smith"])).toEqual([link("old")]);
       const [envelope] = [...saved.envelopes.values()];
       expect(envelope!.spec.outcomes).toHaveLength(1);
-      expect(later.lines).toEqual([
-        "org.subs: 0 text(s) not asked because AI was not reached.",
-      ]);
+      expect(later.lines).toEqual([]);
     });
 
     it("does not append the same match twice", async () => {
@@ -1119,12 +1115,10 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       ["Bob Smith (K-9)", null, ["a2"], "event", "r1"],
       ["Bob Smith (K-9)", null, ["a1"], "event", "r1b"],
     );
-    expect(lines).toEqual([
-      "org.subs: 0 text(s) not asked because AI was not reached.",
-    ]);
+    expect(lines).toEqual([]);
     // Another record, so it has no saved match.
     await resolve(["Bob Smith (K-9)", null, ["a2"], "event", "r2"]);
-    expect(lines[1]).toBe(
+    expect(lines[0]).toBe(
       'org.subs: AI read "Bob Smith (K-9)" as "Bob Smith"; no officer linked.',
     );
   });

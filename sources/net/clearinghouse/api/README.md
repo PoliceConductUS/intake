@@ -178,8 +178,10 @@ Shared code used: `slugify` from
   when that date is absent or cannot be read, as a `filed` date, so an officer
   whose agency_personnel row ended more than the state's filing period before it is not linked.
   The filing period is the number of years in the `state_filing_period` row
-  for the agency's state. The transform throws, naming the agency, when such a
-  date reaches an agency_personnel row with a known end at an agency whose state has no such row.
+  for the agency's state. The transform throws, naming the agency, for a case
+  with no saved match when any officer of the agency has an agency_personnel
+  row that started by the date and has a known end, and the agency's state has
+  no such row.
 - `transform.ts:caseIdentity` (not exported) - the case `id` is
   `civilCaseNaturalId(courtToken, docketNumber)` when the docket number is not
   empty, otherwise `<courtToken>:<slugify(title)>`:

@@ -25,6 +25,8 @@ import {
   REFRESH_ENTRIES_MS,
   type CourtListenerClient,
   type CourtListenerEntriesResult,
+  type CourtListenerPartiesResult,
+  type CourtListenerSearchResult,
 } from "../../../../../src/shared/services/courtlistener-client.js";
 
 const SOURCE = "com/courtlistener/www/api";
@@ -334,6 +336,20 @@ const docketSchema = z.object({
     .nullish(),
 });
 
+type Answer = CourtListenerPartiesResult | CourtListenerSearchResult;
+
+// An answer that came back but cannot be read: a saved one that does not fit,
+// or one that answered with a body that is not a page (HTTP 2xx). It fails
+// with no time to try again (owner, 2026-12-21).
+function unreadable(result: Answer): boolean {
+  if (result.status !== "failed") return false;
+  const { status, httpStatus } = result.outcome;
+  return (
+    status === "succeeded" ||
+    (httpStatus !== undefined && httpStatus >= 200 && httpStatus < 300)
+  );
+}
+
 export async function findCase(
   client: CourtListenerClient,
   docketId: string,
@@ -395,7 +411,7 @@ export async function findCase(
   let parties = await client.docketParties(docketId, CALL);
   if (
     (parties.status === "failed" &&
-      parties.outcome.status === "succeeded" &&
+      unreadable(parties) &&
       client.saved(parties.outcome)) ||
     (parties.status === "succeeded" &&
       client.saved(parties.outcome) &&
@@ -404,7 +420,7 @@ export async function findCase(
     parties = await client.docketParties(docketId, { ...CALL, force: true });
   if (parties.status === "skipped") return { kind: "skipped" };
   if (parties.status === "failed")
-    return parties.outcome.status === "succeeded"
+    return unreadable(parties)
       ? {
           kind: "unreadable",
           reason: `its parties could not be read (${parties.error.message})`,
@@ -582,16 +598,21 @@ export const acquire: SourceAcquire = async ({
       for (const hit of results) {
         const docketId = str(hit.docket_id).trim();
         const documentId = hit.id;
-        if (
-          !/^\d+$/.test(docketId) ||
-          typeof documentId !== "number" ||
-          !Number.isInteger(documentId)
-        )
+        const fault = !/^\d+$/.test(docketId)
+          ? hit.docket_id == null || docketId === ""
+            ? "no docket ID"
+            : "a docket ID that is not a whole number"
+          : typeof documentId !== "number" || !Number.isInteger(documentId)
+            ? documentId == null
+              ? "no document ID"
+              : "a document ID that is not a whole number"
+            : undefined;
+        if (fault !== undefined)
           return {
-            unread: `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: search result ${JSON.stringify({ docket_id: hit.docket_id ?? null, id: hit.id ?? null })} has no ${/^\d+$/.test(docketId) ? "document ID" : "docket ID"}`,
+            unread: `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: search result ${JSON.stringify({ docket_id: hit.docket_id ?? null, id: hit.id ?? null })} has ${fault}`,
           };
         const documents = cases.get(docketId) ?? new Set<number>();
-        documents.add(documentId);
+        documents.add(Number(documentId));
         cases.set(docketId, documents);
       }
       return { cases };
@@ -599,16 +620,21 @@ export const acquire: SourceAcquire = async ({
     // A saved answer that cannot be read gets one forced request; a fresh one
     // fails with none (owner, 2026-12-21).
     let search = await client.searchComplaints(input, CALL);
+    let found =
+      search.status === "succeeded" ? read(search.results) : undefined;
     if (
       (search.status === "failed" &&
-        search.outcome.status === "succeeded" &&
+        unreadable(search) &&
         client.saved(search.outcome)) ||
       (search.status === "succeeded" &&
         client.saved(search.outcome) &&
-        "unread" in read(search.results))
-    )
+        found !== undefined &&
+        "unread" in found)
+    ) {
       search = await client.searchComplaints(input, { ...CALL, force: true });
-    if (search.status === "failed" && search.outcome.status === "succeeded") {
+      found = search.status === "succeeded" ? read(search.results) : undefined;
+    }
+    if (search.status === "failed" && unreadable(search)) {
       unreadSearches.push(
         `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: ${search.error.message}`,
       );
@@ -626,7 +652,10 @@ export const acquire: SourceAcquire = async ({
       log.info(`${SOURCE}: ${missing.at(-1)}`);
       continue;
     }
-    const found = read(search.results);
+    if (found === undefined)
+      throw new Error(
+        `${SOURCE}: a search that succeeded was not read (invariant broken).`,
+      );
     if ("unread" in found) {
       unreadSearches.push(found.unread);
       log.info(`${SOURCE}: ${found.unread}`);

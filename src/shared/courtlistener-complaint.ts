@@ -107,7 +107,7 @@ export function latestComplaint(
       // Some RECAP events keep an empty, unnumbered duplicate beside the
       // numbered complaint. Only a proven exact-event stub is left out.
       const isDuplicateStub =
-        entry.entry_number === null &&
+        entryNumber(entry.entry_number) === null &&
         raw.attachment_number == null &&
         raw.is_available === false &&
         STUB_KEYS.every((key) => raw[key] == null || raw[key] === "") &&

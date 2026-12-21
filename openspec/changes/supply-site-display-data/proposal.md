@@ -25,8 +25,8 @@ The owner decided on 2026-11-22 that the website is a generated view of the data
 - `stored-text-standardization`: Manual standard values, their application during `data generate`, and the correction annotation for each change.
 - `site-page-selection-views`: Views that read each page from `page_path` and give the records a page lists, and views for foreign-key chains.
 - `site-public-counts`: Views that define every public count from stored data.
-- `person-annotation-attachment`: Annotations about a person are attached to the licensing authority and keep the person link.
-- `site-page-views`: Materialized page and list views shaped to each page, the state map view, `page_path`, the state of each location from the parent chain, and stored legacy redirects.
+- `person-annotation-attachment`: Superseded by D11 (owner, 2026-11-22): an annotation about a person is attached to the person (`data_annotation.personnel_id`); intake sets one attachment column by the D11 order. Original text: Annotations about a person are attached to the licensing authority and keep the person link.
+- `site-page-views`: Materialized page and list views shaped to each page, the state map view, `page_path`, and the state of each location from the parent chain. Intake stores no redirects: the website build derives them (owner, 2026-11-22, final; `design.md`, "Page-shaped views").
 - `annotation-page-attachment`: Annotation attachment columns, display-safe values, type labels, and the `site_annotation` view.
 - `site-build-projections`: `page_path` and `site_location_ancestor` in place of `build_page_payload` and `location_path_closure`, and the refresh function.
 
@@ -36,8 +36,8 @@ The owner decided on 2026-11-22 that the website is a generated view of the data
 
 ## Impact
 
-- **Supabase migrations:** new columns and constraints on `civil_cases`, `agency_phone_numbers`, `location_path`, `personnel`, `license_action` and `data_annotation` (including `data_annotation.licensing_authority_id`). New tables `license_action_type`, `license_action_text`, `administrative_area_kind` and `data_annotation_message`, each with its `meta.catalog` role in the migration that adds it. New views and materialized views.
-- **Intake sources:** every producer of `CivilCase` (status), `AgencyPhoneNumber` (kind), `LicenseAction` (type), the Census location source (state code, area kind), and every annotation producer (message code, and the licensing authority for annotations about a person). The manual source gains the new manual kinds.
+- **Supabase migrations:** new columns and constraints on `civil_cases`, `agency_phone_numbers`, `location_path`, `personnel`, `license_action` and `data_annotation` (including `data_annotation.licensing_authority_id`). New tables `administrative_area_kind` and `data_annotation_message` (`license_action_type` and `license_action_text` are superseded by `source-set-labels`, owner, 2026-12-13), each with its `meta.catalog` role in the migration that adds it. New views and materialized views.
+- **Intake sources:** every producer of `CivilCase` (status), `AgencyPhoneNumber` (kind), the Census location source (state code, area kind), and every annotation producer (message code, and the attachment column by D11). `LicenseAction` (type) and the licensing authority for annotations about a person are superseded (`source-set-labels`, owner, 2026-12-13; D11, owner, 2026-11-22). The manual source gains the new manual kinds.
 - **Generated contracts:** envelope types and import schemas are regenerated (`npm run generate:envelope-types`).
 - **Data reset:** required. New `NOT NULL` columns are filled by regenerating every source through `data reset`; no migration backfills rows.
 - **Production migration plan:** the production database is rebuilt the same way, then the website follow-up deploys. The website breaks between the two steps; the owner accepted breakage that is fixed afterward (2026-11-20 to 2026-11-22).

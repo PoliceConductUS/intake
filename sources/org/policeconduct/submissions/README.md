@@ -229,7 +229,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
 - `transform.ts:transform` - calls `data.resolveAgency` for each officer entry
   of the approved submissions that gives both a name and an agency, and
   `data.resolvePersonnel` once for all of them, with the incident date as an
-  `event` date, or none when the incident date is blank.
+  `event` date, or none when the incident date is blank. `data.resolvePersonnel`
+  writes the source's call cache: each AI answer about a name and each saved
+  officer match (`shared-officer-matching` decisions 9 and 25).
 - `transform.ts:writeReviewReport` - files: writes `<state>/review-report.json`.
   Its one top-level key is `heldOrRejected`, a list of entries that hold
   `submissionId`, `title`, and `reason`. Only held submissions are in the

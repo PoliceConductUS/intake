@@ -84,7 +84,8 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
 matches more than one officer at the agency, the officer with the closest name
 fit is linked; among equal fits, the longest service at the agency by the
 record's date (the earliest start at the agency; no start date sorts last), then
-the first agency_personnel row by ID (owner, 2026-12-20). When the agency name matches no agency,
+the first agency_personnel row by ID (order: owner, 2026-12-20; how service is
+measured: owner accepted, 2026-12-21). When the agency name matches no agency,
 or more than one in the state, nothing is linked and the row is left out as an
 agency that does not resolve; the Irving arrests transform throws instead.
 

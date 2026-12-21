@@ -111,8 +111,8 @@ Every docket row the transform reads ends in one of four outcomes:
   `CourtListener's saved answer for <url> does not have the expected shape (<problems>).`
   For `docket-entries` this fires the forced request.
 - `acquire.ts:findCase` - a saved `parties` answer from an earlier acquire
-  that cannot be read (one that does not fit, or a party name that is not
-  text) gets one forced request; a fresh answer that can be read is used. A
+  that cannot be read (a 2xx body that is not JSON or not a page, one that
+  does not fit, or a party name that is not text) gets one forced request; a fresh answer that can be read is used. A
   fresh answer that cannot be read gets none: the lookup fails with the reason
   `its parties could not be read (<problem>)` and no time to try again
   (owner, 2026-12-21).
@@ -120,12 +120,14 @@ Every docket row the transform reads ends in one of four outcomes:
   `src/shared/courtlistener-complaint.ts:latestComplaint` picks, the latest
   complaint with text. A case whose complaints all have no text, or whose latest
   complaint with text is not among the documents the search returned, is left
-  out. A failed parties or docket call, including a 2xx answer that is not a
-  JSON object or page, is a failed lookup, with the reason
+  out. A failed parties or docket call is a failed lookup, with the reason
   `its parties could not be had (<error>)` or
   `its docket could not be had (<error>)` and a time to try again (owner's
-  ruling, 2026-12-20); for such an answer, `<error>` is
-  `CourtListener's answer for <url> does not have the expected shape.` A party
+  ruling, 2026-12-20). A 2xx docket answer that is not a JSON object is such a
+  failed call, with `<error>`
+  `CourtListener's answer for <url> does not have the expected shape.`; a 2xx
+  parties answer that is not JSON or not a page is `its parties could not be
+read (<that error>)`, with no time to try again (owner, 2026-12-21). A party
   whose name is not text is a failed lookup with the reason
   `its parties could not be read (party <n> has a name that is not text: <name as JSON>)`,
   and a docket answer that does not fit the docket schema is one with the
@@ -195,13 +197,17 @@ Every docket row the transform reads ends in one of four outcomes:
   `ServiceUnavailableError` when the service is down, or
   `COURTLISTENER_API_TOKEN` is not set, before the first search.
 - `acquire.ts:acquire` - a saved search answer, from an earlier acquire, that
-  cannot be read, or one with a result that has no docket or document ID, gets
+  cannot be read (a 2xx body that is not JSON or not a page, or one that does
+  not fit), or one with a result that has no docket or document ID, gets
   one forced request; a fresh answer gets none. When the fresh answer cannot be
   used, that search fails: its
   agencies get no file, the other searches still run, and the acquire throws
   at its end with `<n> search(es) could not be read` and the line
   `<name> (<agency ID>), ...: search result {"docket_id":...,"id":...} has no docket ID`
-  (or `... has no document ID`) (owner, 2026-12-21).
+  (or `... has no document ID`, `... has a docket ID that is not a whole
+number`, `... has a document ID that is not a whole number`), or
+  `<name> (<agency ID>), ...: <the client's error>` for a body that cannot be
+  read (owner, 2026-12-21).
 - `acquire.ts:acquire`, `transform.ts:transform` - throw
   `... (invariant broken).` when their own bookkeeping fails:
   `docket <ID>: a succeeded docket-entries answer was not read`,

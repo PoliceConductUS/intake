@@ -52,7 +52,7 @@ The intake source for namespace `com/youtube/policeactivity`: videos on the Poli
 - `acquire.ts:acquire` - pages through all agencies with `data.agencies({ selectedOn, cursor, limit: 50 })` (`selectedOn` is today's date as `YYYY-MM-DD`) before the first search.
 - `acquire.ts:acquire` - logs each search, each failed search, each retry (`<status>; retrying in <n>s (attempt <n>/5).`), the quota stop (`YouTube quota exhausted (<status>); <hint>. Stopping (resumes next run).`), and a last line with the counts: agency-years searched, agencies with no year to search, failed, and not searched after the quota stop.
 - `video-cache.ts:loadVideoCache` / `video-cache.ts:saveVideoCache` - read and write `<state>/video-cache.json`; the cache is saved after each agency-year search.
-- `transform.ts:transform` - reads the `*.videos.json` files; calls `data.resolvePersonnel` once with every mention and its video's date, as an `event` date; logs each video with no officer linked and the counts. No writes.
+- `transform.ts:transform` - reads the `*.videos.json` files; calls `data.resolvePersonnel` once with every mention and its video's date, as an `event` date; logs each video with no officer linked and the counts. No files written by the transform itself. `data.resolvePersonnel` writes the source's call cache: each AI answer about a name and each saved officer match (`shared-officer-matching` decisions 9 and 25).
 
 ## Verification
 
