@@ -164,7 +164,11 @@ export const acquire: SourceAcquire = async ({
       case_type: String(POLICING_CASE_TYPE),
     });
     let url = `${API}/cases/?${params.toString()}`;
+    // The pages already read: a next link that repeats one, or leaves the
+    // API, fails that agency's search (owner, 2026-12-22).
+    const seen = new Set<string>();
     while (url !== "") {
+      seen.add(url);
       const body = await fetchJson(url);
       // A page of search results is an object, never a bare list.
       if (Array.isArray(body))
@@ -181,7 +185,17 @@ export const acquire: SourceAcquire = async ({
           `clearinghouse: ${url} has a case with no ID: ${JSON.stringify(noId)}.`,
         );
       cases.push(...page);
-      url = str(body.next);
+      const next = str(body.next);
+      if (
+        next !== "" &&
+        (seen.has(next) ||
+          !URL.canParse(next) ||
+          new URL(next).origin !== new URL(API).origin)
+      )
+        throw new ClearinghouseCallError(
+          `clearinghouse: ${url} gives an unusable next page: ${next}`,
+        );
+      url = next;
     }
     for (const civilCase of cases) {
       civilCase.dockets = await docketsForCase(str(civilCase.id));

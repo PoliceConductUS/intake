@@ -1,6 +1,6 @@
 # How a court case is matched to an officer
 
-The owner's procedure, 2026-12-20 (the saved match's key and reuse: owner, 2026-12-20; its value, the list of those matched, saved only when one matched: owner, 2026-12-21). Built. `data acquire` finds the cases
+The owner's procedure, 2026-12-20 (the saved match's key and reuse: owner, 2026-12-20; its value, the first run's results: a link for each person matched and the reason for each person not matched, saved only when at least one matched: owner, 2026-12-21 and 2026-12-22). Built. `data acquire` finds the cases
 (`courtlistener-agency-search`), and `data transform` matches the parties
 (`design.md` decisions 2 and 23 to 25); the result is the same as this one
 procedure. Where this file and `design.md` differ, `design.md` holds.
@@ -28,7 +28,7 @@ Agencies of the case: every agency that kept it, the one with the most
 agency_personnel rows first, then the lowest agency.id
 For each party of the case
   Is a match saved for this case and this party text?
-    yes -> link its agency_personnel rows as they are, never checked again;
+    yes -> return its saved results as they are, never checked again;
            next party
     no  -> read the names of the people it names (a plain name, or AI)
            (names are read only when the party has a candidate at an agency
@@ -41,7 +41,7 @@ For each party of the case
                no officer fits -> next agency
              no agency fits -> no link
            Did at least one name link?
-             yes -> save the linked agency_personnel rows as the match of
+             yes -> save the results (links and reasons) as the match of
                     this case and this party text
              no  -> save nothing; the next run tries again
 ```

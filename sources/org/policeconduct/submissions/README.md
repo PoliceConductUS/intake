@@ -170,6 +170,12 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
     (`src/shared/names/agency-personnel-on-date.ts:isRealDay`; owner's ruling, 2026-12-20):
     the transform throws
     `org/policeconduct/submissions: submission <ID> has an incident date that is not a real day: <incidentDate as JSON>.`;
+  - an approved submission with an officer entry whose department is not
+    found (owner, 2026-12-22): the transform throws
+    `org/policeconduct/submissions: submission <ID> gives a department that is not found: <department as JSON>.`;
+  - two officer entries of one approved submission with the same name at
+    one agency: the transform throws
+    `org/policeconduct/submissions: submission <ID> names <name as JSON> twice at agency <agency ID>.`;
   - an approved submission whose incident date has a time but no time zone
     (owner, 2026-12-22): the transform throws
     `org/policeconduct/submissions: submission <ID> has an incident date with a time but no time zone: <incidentDate as JSON>.`;
@@ -187,7 +193,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   source leaves no row out with a finding.
 - `transform.ts:resolveOfficers` links each person an officer entry names and
   gives one `warning` finding for each entry and reason why a person in it is
-  not linked: `officer-name-or-agency-blank`, `officer-agency-not-found`,
+  not linked: `officer-name-or-agency-blank`,
   `officer-not-on-agency-roster`, `officer-name-not-a-person` or
   `officer-name-unclear`. The message says whether the entry is not linked or
   only partly linked. When AI could not be reached, there is no finding, because

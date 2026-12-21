@@ -754,34 +754,69 @@ describe("com/courtlistener/www/api acquire", () => {
     expect(await later.ids("irving-1.dockets.json")).toEqual(["109"]);
   });
 
-  test("a saved docket answer that cannot be read and a broken forced answer fail the case with no time to try again (owner, 2026-12-22)", async () => {
+  test.each([
+    ["not JSON", "not json"],
+    ["a docket that does not fit", JSON.stringify({ case_name: 5 })],
+  ])(
+    "a saved docket answer that is %s and a broken forced answer fail the case after one docket request, with the forced answer's reason (owner, 2026-12-22)",
+    async (_kind, savedBody) => {
+      const h = await harness();
+      const search = searchFor({
+        "Irving Police Department": [hit(110, 1100)],
+      });
+      const entries = {
+        "110": complaintOnly(1100, "Irving Police Department"),
+      };
+      await run(
+        h,
+        courtListener({
+          search,
+          entries,
+          dockets: { "110": { status: 200, body: savedBody } },
+        }),
+        [irving],
+      );
+      const later = await run(
+        h,
+        courtListener({
+          search,
+          entries,
+          dockets: { "110": { status: 200, body: "[1]" } },
+        }),
+        [irving],
+        { deps: h.nextCommand() },
+      );
+      expect(later.asked("dockets")).toBe(1);
+      expect(later.files).toEqual([]);
+      expect(later.error).toMatch(
+        /docket 110 \(Irving Police Department \(irving-1\)\): its docket could not be read \(CourtListener's answer for \S+ does not have the expected shape\.\)$/,
+      );
+    },
+  );
+
+  test("a saved docket that does not fit gets one forced request, and a good answer is used (owner, 2026-12-22)", async () => {
     const h = await harness();
-    const search = searchFor({ "Irving Police Department": [hit(110, 1100)] });
-    const entries = { "110": complaintOnly(1100, "Irving Police Department") };
+    const search = searchFor({ "Irving Police Department": [hit(111, 1110)] });
+    const entries = { "111": complaintOnly(1110, "Irving Police Department") };
     await run(
       h,
       courtListener({
         search,
         entries,
-        dockets: { "110": { status: 200, body: "not json" } },
+        dockets: {
+          "111": { status: 200, body: JSON.stringify({ case_name: 5 }) },
+        },
       }),
       [irving],
     );
-    const later = await run(
-      h,
-      courtListener({
-        search,
-        entries,
-        dockets: { "110": { status: 200, body: "[1]" } },
-      }),
-      [irving],
-      { deps: h.nextCommand() },
-    );
-    expect(later.files).toEqual([]);
-    expect(later.error).toMatch(
-      /docket 110 \(Irving Police Department \(irving-1\)\): its docket could not be read \(CourtListener's answer for \S+ does not have the expected shape\.\)$/,
-    );
+    const later = await run(h, courtListener({ search, entries }), [irving], {
+      deps: h.nextCommand(),
+    });
+    expect(later.asked("dockets")).toBe(1);
+    expect(later.error).toBeUndefined();
+    expect(await later.ids("irving-1.dockets.json")).toEqual(["111"]);
   });
+
   test("a parties answer of 200 that cannot be read, saved by an earlier acquire, gets one forced request, and a good answer is used", async () => {
     const h = await harness();
     const search = searchFor({ "Irving Police Department": [hit(108, 1080)] });

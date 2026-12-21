@@ -101,9 +101,18 @@ A saved `parties`, docket (owner, 2026-12-22) or search answer, from an earlier 
 - **WHEN** a search answer made in this acquire cannot be read, or has a result with no docket or document ID
 - **THEN** no forced request is made, and that search fails: its agencies get no file, the other searches still run, and the acquire throws at its end naming the agencies of the search and the result (owner, 2026-12-21)
 
+### Requirement: A saved docket answer that cannot be read is asked for again once
+
+A saved docket answer that cannot be read SHALL get at most one forced `dockets/<id>/` request in an acquire (owner, 2026-12-22).
+
+#### Scenario: Saved docket answer forced once
+
+- **WHEN** a saved docket answer cannot be read
+- **THEN** one `dockets/<id>/` request is made, and no other for that case in the acquire
+
 ### Requirement: One docket in several files is the same
 
-The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states. It SHALL stop when two dockets give different records of the same case, naming both (owner, 2026-12-22).
+The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21). It SHALL stop when two dockets give different records of the same case, naming both; each docket's own page SHALL NOT be compared, and the first docket's page SHALL be kept (owner, 2026-12-22).
 
 #### Scenario: Different copies of one docket
 
@@ -173,7 +182,7 @@ Agencies with the same list of names and the same courts SHALL share one search,
 
 ### Requirement: One request for each case
 
-The complaints and the parties of a case SHALL be asked for once in an acquire, whatever agencies found it, plus at most one forced `docket-entries` request when a document the search returned is missing or blank in the saved answer, or the `docket-entries` result is a failure, and at most one forced `parties` request when a saved `parties` answer cannot be read. The saved file SHALL list the names searched, and SHALL NOT have its county or city.
+The complaints and the parties of a case SHALL be asked for once in an acquire, whatever agencies found it, plus at most one forced `docket-entries` request when a document the search returned is missing or blank in the saved answer, or the `docket-entries` result is a failure, at most one forced `parties` request when a saved `parties` answer cannot be read. The saved file SHALL list the names searched, and SHALL NOT have its county or city.
 
 #### Scenario: Returned document missing from the saved answer
 

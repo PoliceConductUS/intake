@@ -71,14 +71,13 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   no-person answer is saved, so the text is not asked about again. When AI is
   unsure, or cannot be reached, nothing is linked and the next `data transform`
   asks again.
-- Each match is saved, under the record and the text, as the list of
-  officers matched in the text. A later `data transform`, a reset too, looks
+- Each match is saved, under the record and the text, as each person's
+  result: a link, or a reason and name (owner, 2026-12-22). A later `data transform`, a reset too, looks
   it up first and links the same officers, even when the officers in the
   database have changed: once a text is matched, the saved match is used as is
   and never checked again, with no officer lookup and no AI call (key and
   reuse: owner, 2026-12-20). Only a text with no saved match is read and
-  matched. The saved match is the list of those matched, and a text where
-  nobody matched saves nothing (owner, 2026-12-21).
+  matched. A text where nobody matched saves nothing (owner, 2026-12-21).
 
 **4. Several officers fit: the first in a set order is linked.** When the name
 matches more than one officer at the agency, the officer with the closest name

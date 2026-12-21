@@ -709,6 +709,31 @@ describe("com/courtlistener/www/api transform", () => {
     );
   });
 
+  it("keeps one case, with the first docket's link, when two dockets give the same record apart from their own page (owner, 2026-12-22)", async () => {
+    const { byKind } = await run({
+      "a1.dockets.json": {
+        agency: irving,
+        dockets: [
+          docket(123),
+          docket(124, {
+            case_name: "Doe 123 v. City",
+            docket_number: "3:23-cv-123",
+          }),
+        ],
+      },
+    });
+    const cases = Object.values(byKind.CivilCases ?? {}).map(
+      (record) => (record as { spec: { primary_source_url: string } }).spec,
+    );
+    expect(cases).toHaveLength(1);
+    expect(cases[0]!.primary_source_url).toMatch(/\/docket\/123\//);
+    expect(
+      Object.values(byKind.CivilCaseLinks ?? {}).map(
+        (record) => (record as { spec: { url: string } }).spec.url,
+      ),
+    ).toEqual([expect.stringMatching(/\/docket\/123\//)]);
+  });
+
   it("stops when a later docket gives a different record of the same case, naming both dockets and files (owner, 2026-12-22)", async () => {
     await expect(
       run({

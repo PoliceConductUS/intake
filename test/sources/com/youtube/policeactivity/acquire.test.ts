@@ -404,20 +404,34 @@ describe("com/youtube/policeactivity acquire", () => {
     expect(logs.at(-1)).toContain("1 not searched after the quota stop");
   });
 
-  it("stops at once on a search answer that is not a JSON object, and asks nothing for the next agency", async () => {
-    const searches = stubFetch({
-      search: () => ({ status: 200, body: "not an object" }),
+  it("fails only the search whose answer is not a JSON object; the next agency is searched and the acquire fails at its end (owner, 2026-12-22)", async () => {
+    const searches: URL[] = [];
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith("/channels"))
+        return Response.json({ items: [{ id: "UCpa" }] });
+      searches.push(url);
+      if (url.searchParams.get("q") === "Alpha Police Department")
+        return new Response(JSON.stringify("not an object"));
+      return Response.json({ items: [searchItem("vB")] });
     });
-    const { result } = await run([
+    const { result, files } = await run([
       agency("sa-a", "Alpha Police Department", "TX", ""),
       agency("sa-b", "Bravo Police Department", "TX", ""),
     ]);
-    await expect(result).rejects.toThrow(
-      /^com\/youtube\/policeactivity: 200 for \S+ is not a JSON object\.$/,
+    const error = await result.then(
+      () => undefined,
+      (thrown: Error) => thrown,
     );
-    expect(searches.map((url) => url.searchParams.get("q"))).toEqual([
-      "Alpha Police Department",
-    ]);
+    const failed = new URL(searches[0]!);
+    failed.searchParams.delete("key");
+    expect(error?.message).toBe(
+      [
+        "com/youtube/policeactivity: 1 agency search(es) failed, so those agency-years were not searched. Running the acquire again searches them:",
+        `Alpha Police Department (sa-a) 2026: com/youtube/policeactivity: 200 for ${failed} is not a JSON object.`,
+      ].join("\n"),
+    );
+    expect(await files()).toEqual(["sa-b.videos.json"]);
   });
 
   it("goes on after a failed search call, then names both the failed and the quota-stopped agency-years", async () => {

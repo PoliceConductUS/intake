@@ -47,9 +47,12 @@ Shared code used: `slugify` from
   `net/clearinghouse/api: CLEARING_HOUSE_API_TOKEN is required to search the Clearinghouse.`
   when the token is missing or blank, before any disk or network activity.
 - `acquire.ts:acquire` (inner `fetchJson`) - throws
-  `Refusing an authenticated request outside the API origin.` when a URL,
-  including a `next` pagination URL returned by the API, is not on the origin
-  of `https://clearinghouse.net/api/v2p1`.
+  `Refusing an authenticated request outside the API origin.` when a URL is
+  not on the origin of `https://clearinghouse.net/api/v2p1`. A search `next`
+  link that leaves that origin or repeats a page already read fails that
+  agency's search before it is asked for,
+  `clearinghouse: <url> gives an unusable next page: <next>`, and the acquire
+  fails at its end (owner, 2026-12-22).
 - `acquire.ts:acquire` (inner `fetchJson`) - only a 429 or a status of 500 or
   more is retried, up to `MAX_RETRIES` (5) times, waiting the `retry-after`
   seconds or an exponential backoff capped at `MAX_BACKOFF_MS` (60,000 ms). Any
@@ -58,9 +61,7 @@ Shared code used: `slugify` from
   `case_type=5039` (`POLICING_CASE_TYPE`) and follows `next` until it is empty.
 - `acquire.ts:resultsList` (not exported) - a search page whose `results` is
   not a list, and a dockets response that is neither a list nor an object with
-  a `results` list, throws `clearinghouse: <url> has no list of results.`; a
-  search page with a case whose `id` is missing or blank throws
-  `clearinghouse: <url> has a case with no ID: <case as JSON>.`; and
+  a `results` list, throws `clearinghouse: <url> has no list of results.`; and
   a list with an entry that is not an object throws
   `clearinghouse: <url> has a result that is not an object: <entry as JSON>.`
 - `acquire.ts:acquire` (inner `docketsForCase`) - `docket_entries` is removed
@@ -79,7 +80,8 @@ Shared code used: `slugify` from
   Agencies are searched in order, so no request is made for an agency after
   the one that throws.
 - `acquire.ts:acquire` - only a failed call (`ClearinghouseCallError`) is
-  caught: no answer or a body that could not be received,
+  caught, which includes a search page with a case that has no ID and a next
+  link that repeats or leaves the API (ruling G, owner, 2026-12-22): no answer or a body that could not be received,
   `clearinghouse: no answer for <url>: <error>`, or an error status after the
   retries a 429 or 5xx gets, `clearinghouse: <status> for <url>: <body excerpt>`
   (`sources/lib/body-excerpt.ts:bodyExcerpt`). A 400 that means no results is
@@ -93,7 +95,7 @@ Shared code used: `slugify` from
   write of the call log.
 - `acquire.ts:acquire` - a search page with a case that has no ID fails that
   agency's search like a failed call:
-  `clearinghouse: <url> has a case with no ID: <case JSON>.` (owner,
+  `clearinghouse: <url> has a case with no ID: <case as JSON>.` (owner,
   2026-12-22).
 - `acquire.ts:acquire` - a search with a failed call is logged as
   `clearinghouse: <name> (<agency ID>) — search failed (<error>).`, counted as
@@ -116,10 +118,9 @@ Shared code used: `slugify` from
   whose `cases` is not a list throws
   `net/clearinghouse/api: <file> has no list of cases.`; a case with no `id`
   throws `net/clearinghouse/api: <file> case <position> has no ID.` Only for a
-  case that is saved (one with a linked officer; owner, 2026-12-21): a case
-  whose `filing_date` is given and is not text throws
-  `net/clearinghouse/api: <file> case <ID> has a filing date that is not text: <value as JSON>.`,
-  and one whose `filing_year` is given and is not a number throws
+  case that is written out (one with a linked officer, a title and a filed
+  date; owner, 2026-12-21 and 2026-12-22): a case whose `filing_year` is
+  given and is not a number throws
   `net/clearinghouse/api: <file> case <ID> has a filing year that is not a number: <value as JSON>.`
   A case it writes whose `terminating_date` is given (not null) and is not
   text, or is text that is not blank and not a real day, throws

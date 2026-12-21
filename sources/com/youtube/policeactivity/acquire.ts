@@ -106,7 +106,8 @@ export const acquire: SourceAcquire = async ({
       );
       if (response.ok) {
         if (typeof body !== "object" || body === null) {
-          throw new Error(
+          // Fails only this search (owner, 2026-12-22).
+          throw new YoutubeCallError(
             `com/youtube/policeactivity: ${response.status} for ${url} is not a JSON object.`,
           );
         }

@@ -98,8 +98,9 @@ explicit injected capabilities. Sources that need existing agencies, personnel,
 or cases use the supplied data context rather than direct database access.
 `data.resolvePersonnel` asks AI who a text names when the text is not a plain
 name (`src/shared/names/person-name-reader.ts`), and saves the match of each
-text in which at least one officer matched in the source's call cache, under
-the record and the text. A later transform looks it up first and uses it as
+text in which at least one officer matched, with the reason of each person
+not matched (owner, 2026-12-22), in the source's call cache, under the record
+and the SHA-256 of the normalized text. A later transform looks it up first and uses it as
 is, with no officer lookup or AI call, and does not match that text again. A
 text where nobody matched saves nothing and is matched again on the next
 transform (owner, 2026-12-21).

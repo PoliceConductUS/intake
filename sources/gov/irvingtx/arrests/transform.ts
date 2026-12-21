@@ -128,6 +128,13 @@ export const transform: SourceTransform = async ({
     let linked = false;
     const assignments = new Set<string>();
     for (const name of arrest.officerNames) {
+      // A blank name is skipped and logged, not counted (owner, 2026-12-22).
+      if (name.trim() === "") {
+        logger?.info(
+          `gov/irvingtx/arrests: booking ${arrest.bookingNo} has a blank officer name; it is skipped.`,
+        );
+        continue;
+      }
       const officerIds = officersByName.get(name) ?? [];
       if (officerIds.length === 0) unresolvedNames.add(name);
       for (const officerId of officerIds) {

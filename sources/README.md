@@ -101,7 +101,8 @@ a README that only links to its children.
   resolve agencies and personnel through the data context they are given and
   write a report file to state. Resolving personnel can ask AI who a text names,
   through the `claude` program, and saves the answer and the match of each
-  text in which at least one officer matched; a text where nobody matched
+  text in which at least one officer matched, with the reason of each person
+  not matched (owner, 2026-12-22); a text where nobody matched
   saves nothing and is matched again on the next transform (owner,
   2026-12-21).
 - `com/serpapi/landing-page-search` is the only source with a `daily` phase; it

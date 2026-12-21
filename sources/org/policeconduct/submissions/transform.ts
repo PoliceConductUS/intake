@@ -210,7 +210,7 @@ function isGeocodable(hints: ReturnType<typeof locationHints>): boolean {
 // An officer entry's query, or why it has none.
 type OfficerEntry =
   | { query: number; agencyLocation: ResolvedAgencyLocation | undefined }
-  | { notAsked: "name or agency blank" | "agency not found" };
+  | { notAsked: "name or agency blank" };
 
 type OfficerResolution = {
   ids: string[];
@@ -248,10 +248,12 @@ async function readEntries(
       continue;
     }
     const agency = await resolveAgency({ agencyName: officer.department });
-    if (agency === null) {
-      entries.push({ notAsked: "agency not found" });
-      continue;
-    }
+    // A department that is not found is a missing dependency: the
+    // transform stops (owner, 2026-12-22).
+    if (agency === null)
+      throw new Error(
+        `${SOURCE}: submission ${report.submissionId} gives a department that is not found: ${JSON.stringify(officer.department)}.`,
+      );
     // Two entries with one name at one agency are not merged or chosen
     // between: the owner decides (owner, 2026-12-22).
     const key = JSON.stringify([agency.agencyId, officer.name]);
@@ -262,8 +264,9 @@ async function readEntries(
     named.add(key);
     entries.push({ query: queries.length, agencyLocation: agency.location });
     queries.push({
-      // Each entry's own saved match: the submission and the entry's agency
-      // (owner, 2026-12-22).
+      // Each entry's own saved match: the submission and the entry's agency,
+      // built from the owner's answer that the record survives edits and
+      // reordering (2026-12-22).
       record: `${report.submissionId}|${agency.agencyId}`,
       agencyIds: [agency.agencyId],
       text: officer.name,
@@ -288,7 +291,7 @@ function whyNotLinked(
         "officer-not-on-agency-roster",
         // The same read the officer match used: with no readable date it
         // looked at the whole roster.
-        readRecordDate(report.incidentDate).date === null
+        readRecordDate(report.incidentDate.trim()).date === null
           ? "for a name in the entry, no officer was found on the roster of the agency given"
           : "for a name in the entry, no officer was found who had started at the agency given by the date of the incident",
       ];
@@ -326,16 +329,10 @@ function resolveOfficers(
     let ids: string[] = [];
     if ("notAsked" in entry) {
       notAsked.push(entry.notAsked);
-      if (entry.notAsked === "agency not found")
-        reasons.set(
-          "officer-agency-not-found",
-          "the agency the entry gives is not one this site lists",
-        );
-      else
-        reasons.set(
-          "officer-name-or-agency-blank",
-          "the entry gives no name or no agency",
-        );
+      reasons.set(
+        "officer-name-or-agency-blank",
+        "the entry gives no name or no agency",
+      );
     } else {
       const results = resultsOf(matched, entry.query, SOURCE);
       all.push(...results);

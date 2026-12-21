@@ -141,7 +141,7 @@ describe("submissions run", () => {
       description: "Named officer is not in the roster.",
       location: "Somewhere, TX 70000",
       "officers[0][name]": "Nobody Known",
-      "officers[0][department]": "Nowhere Police Department",
+      "officers[0][department]": "Irving Police Department",
     });
     await verifiedReport(submissions, "no-verdict", {
       title: "Awaiting review",
@@ -375,7 +375,7 @@ describe("submissions row accounting", () => {
       title: "Unmatched officer",
       location: "Somewhere, TX 70000",
       "officers[0][name]": "Nobody Known",
-      "officers[0][department]": "Nowhere Police Department",
+      "officers[0][department]": "Irving Police Department",
     });
     await approve(submissions, "approved-no-officer");
     await verifiedReport(submissions, "no-verdict", { title: "Waiting" });
@@ -534,10 +534,8 @@ describe("submissions findings", () => {
       "officers[0][department]": "Irving Police Department",
       "officers[1][name]": "James Markham",
       "officers[1][department]": "Irving Police Department",
-      "officers[2][name]": "Hezekiah Thistlewood",
-      "officers[2][department]": "Xanadu Marshal Office",
-      "officers[3][name]": "Ignatius Farthingale",
-      "officers[3][department]": "",
+      "officers[2][name]": "Ignatius Farthingale",
+      "officers[2][department]": "",
     });
     await approve(submissions, "two-officers");
     const logged: string[] = [];
@@ -566,19 +564,11 @@ describe("submissions findings", () => {
         },
         {
           ...finding,
-          code: "officer-agency-not-found",
+          code: "officer-name-or-agency-blank",
           field: "officers[2]",
           message:
-            "An officer entry in this report is not linked to an officer, because the agency the entry gives is not one this site lists.",
-          evidence: [{ file, officer: 3 }],
-        },
-        {
-          ...finding,
-          code: "officer-name-or-agency-blank",
-          field: "officers[3]",
-          message:
             "An officer entry in this report is not linked to an officer, because the entry gives no name or no agency.",
-          evidence: [{ file, officer: 4 }],
+          evidence: [{ file, officer: 3 }],
         },
       ],
     });
@@ -810,11 +800,28 @@ describe("submissions findings", () => {
     ]);
   });
 
+  it("stops for an approved report whose department is not found, naming the submission and the department (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "elsewhere", {
+      title: "Elsewhere",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Nowhere Police Department",
+    });
+    await approve(submissions, "elsewhere");
+    await expect(
+      run(dir, state, {
+        resolveAgency: data.resolveAgency,
+        resolvePersonnel: data.resolvePersonnel,
+      }),
+    ).rejects.toThrow(
+      'org/policeconduct/submissions: submission elsewhere gives a department that is not found: "Nowhere Police Department".',
+    );
+  });
+
   it("logs why an approved report has no link", async () => {
     const { dir, submissions, state } = await bucket();
     for (const [id, name, department] of [
       ["blank", "", "Irving Police Department"],
-      ["elsewhere", "James Markham", "Nowhere Police Department"],
     ] as const) {
       await verifiedReport(submissions, id, {
         title: id,
@@ -849,13 +856,9 @@ describe("submissions findings", () => {
     expect(heldOrRejected.map(({ submissionId }) => submissionId)).toEqual([
       "blank",
       "waiting",
-      "elsewhere",
     ]);
     expect(logged).toContain(
       "org/policeconduct/submissions: report blank held: no officer linked: name or agency blank 1.",
-    );
-    expect(logged).toContain(
-      "org/policeconduct/submissions: report elsewhere held: no officer linked: agency not found 1.",
     );
     // Spec "Left out before names are looked for": the report that waits for
     // review gets no line.

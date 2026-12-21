@@ -272,7 +272,8 @@ describe("arrests run", () => {
     });
   });
 
-  it("counts a blank officer name as unresolved", async () => {
+  it("skips and logs a blank officer name, and does not count it as unresolved (owner, 2026-12-22)", async () => {
+    const lines: string[] = [];
     const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
     tempDirs.push(dir);
     const state = path.join(dir, "state");
@@ -306,16 +307,20 @@ describe("arrests run", () => {
       emit: async () => {},
       env: {},
       data,
+      logger: { info: (line) => lines.push(line) },
     });
     expect(
       records(manifest, "AgencyArrestProfiles").irving?.spec,
     ).toMatchObject({
-      coverage: { arrestsWithNoResolvedOfficer: 1, unresolvedNameCount: 2 },
+      coverage: { arrestsWithNoResolvedOfficer: 1, unresolvedNameCount: 1 },
     });
     const report = JSON.parse(
       await readFile(path.join(state, "arrest-report.json"), "utf8"),
     ) as { unresolvedNameCount: number };
-    expect(report.unresolvedNameCount).toBe(2);
+    expect(report.unresolvedNameCount).toBe(1);
+    expect(lines.filter((line) => line.includes("blank"))).toEqual([
+      "gov/irvingtx/arrests: booking 1 has a blank officer name; it is skipped.",
+    ]);
   });
 
   it("round trips more than 100 officer profiles through canonical IO without shared aliases", async () => {

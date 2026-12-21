@@ -293,20 +293,28 @@ export const transform: SourceTransform = async ({
     };
     const origin = `docket ${docketId} in ${file}`;
     const earlier = civilCases[caseId];
-    // Different records of one case stop the transform (owner, 2026-12-22).
-    if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec))
-      throw new Error(
-        `${SOURCE}: case ${caseId} from ${origin} is different from the same case from ${originOfCase.get(caseId)}.`,
-      );
-    civilCases[caseId] = { spec };
-    originOfCase.set(caseId, origin);
-    links[`${caseId}|courtlistener`] = {
-      spec: {
-        civil_case_id: caseId,
-        url,
-        title: "CourtListener docket",
-      },
-    };
+    // Different records of one case stop the transform; each docket's own
+    // page is not compared, and the first docket's page is kept (owner,
+    // 2026-12-22).
+    if (earlier !== undefined) {
+      const { primary_source_url: _url, ...same } = spec;
+      const { primary_source_url: _earlierUrl, ...earlierSame } =
+        earlier.spec as typeof spec;
+      if (!isDeepStrictEqual(earlierSame, same))
+        throw new Error(
+          `${SOURCE}: case ${caseId} from ${origin} is different from the same case from ${originOfCase.get(caseId)}.`,
+        );
+    } else {
+      civilCases[caseId] = { spec };
+      originOfCase.set(caseId, origin);
+      links[`${caseId}|courtlistener`] = {
+        spec: {
+          civil_case_id: caseId,
+          url,
+          title: "CourtListener docket",
+        },
+      };
+    }
     for (const agencyPersonnelId of resolvedPersonnelIds) {
       personnel[`${caseId}|${agencyPersonnelId}`] = {
         spec: {

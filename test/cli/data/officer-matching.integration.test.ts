@@ -7,7 +7,10 @@ import { writeCommandPointer } from "../../../src/cli/state/command-pointer.js";
 import { recordCompletedAcquisition } from "../../../src/cli/acquire/acquisition-completion.js";
 import { runIntake } from "../../../src/cli/index.js";
 import { createSourceNameToCanonicalIdLedger } from "../../../src/cli/state/source-name-to-canonical-id/index.js";
-import { completeTransform } from "../../../src/cli/state/transform-completion.js";
+import {
+  completeTransform,
+  requireTransformCompletion,
+} from "../../../src/cli/state/transform-completion.js";
 import {
   buildArtifactsEnvelope,
   type SourceManifest,
@@ -86,6 +89,14 @@ describe("officer matching through the data CLI", () => {
     await command("generate", roster);
     await command("up");
   }
+  // The records of the latest transform of the videos source, by kind.
+  async function manifestRecords() {
+    const artifacts = await Artifacts.read(
+      await requireTransformCompletion(workspace, videos),
+    );
+    return artifacts.spec.artifacts.map(({ kind, spec }) => ({ kind, spec }));
+  }
+
   async function importVideos() {
     await command("transform", videos);
     await command("generate", videos);
@@ -218,9 +229,12 @@ describe("officer matching through the data CLI", () => {
     await setClaude(true);
     const both = [jones, { url: video("b", "").url, officer: "Smith" }];
     expect(await importVideos()).toEqual(both);
+    const withAi = await manifestRecords();
 
-    // The answer is saved, so AI is not needed again.
+    // The answer is saved, so AI is not needed again, and the transform's
+    // records are the same (spec "Names read by AI").
     await setClaude(false);
     expect(await importVideos()).toEqual(both);
+    expect(await manifestRecords()).toEqual(withAi);
   }, 180_000);
 });

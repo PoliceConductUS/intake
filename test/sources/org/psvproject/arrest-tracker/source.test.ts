@@ -443,7 +443,7 @@ it("links only article-supported identities and reports unresolved officers", as
     (await entries()).filter((entry) => entry.name === "   "),
   ).toMatchObject([{ status: "name-blank", agencyPersonnelId: null }]);
   expect(blank.filter((line) => line.includes("left out"))).toEqual([
-    "org/psvproject/arrest-tracker: https://example.com/article left out: no officer linked: name blank 1.",
+    "org/psvproject/arrest-tracker: https://example.com/article left out: no officer linked: no name found.",
   ]);
   // Spec "PSV article": the latest conduct date that can be read is the
   // record date, and a conduct date that is not a date is logged.

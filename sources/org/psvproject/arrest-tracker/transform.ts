@@ -333,13 +333,14 @@ export const transform: SourceTransform = async ({
           status: entry.status,
           agencyPersonnelId: null,
         });
-        notAsked.push(
-          entry.status === "agency-unresolved"
-            ? "agency not found"
-            : entry.status === "name-blank"
-              ? "name blank"
+        // A blank name is not counted: an article with only blank names
+        // logs "no name found" (decision 20).
+        if (entry.status !== "name-blank")
+          notAsked.push(
+            entry.status === "agency-unresolved"
+              ? "agency not found"
               : "state unknown",
-        );
+          );
         continue;
       }
       const results = resultsOf(matched, entry.query, SOURCE);

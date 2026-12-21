@@ -234,22 +234,43 @@ describe("net/clearinghouse/api acquire", () => {
     expect(logs.at(-1)).toContain("1 failed.");
   });
 
-  it("stops at once on a next page URL outside the API origin, and asks nothing for the next agency", async () => {
-    const requests = stubFetch(() => ({
-      results: [],
-      next: "https://untrusted.example/page/2",
-    }));
-    const { result } = await run([
-      agency("a-1", "Austin Police Department", "TX"),
-      agency("a-2", "Dallas Police Department", "TX"),
-    ]);
-    await expect(result).rejects.toThrow(
-      /^Refusing an authenticated request outside the API origin\.$/,
-    );
-    expect(requests.map((url) => url.searchParams.get("text"))).toEqual([
-      "Austin Police Department",
-    ]);
-  });
+  it.each([
+    ["leaves the API", () => "https://untrusted.example/page/2"],
+    ["repeats", (url: string) => url],
+  ])(
+    "fails only the search of an agency whose next page link %s; the others run and the acquire fails at its end (owner, 2026-12-22)",
+    async (_kind, next) => {
+      const requests: URL[] = [];
+      vi.stubGlobal("fetch", async (input: string) => {
+        const url = new URL(input);
+        requests.push(url);
+        return Response.json(
+          url.searchParams.get("text") === "Austin Police Department"
+            ? { results: [], next: next(input) }
+            : { results: [], next: null },
+        );
+      });
+      const { sourceDir, result } = await run([
+        agency("a-1", "Austin Police Department", "TX"),
+        agency("a-2", "Dallas Police Department", "TX"),
+      ]);
+      const thrown = await result.then(
+        () => undefined,
+        (failure: Error) => failure,
+      );
+      expect(thrown?.message).toBe(
+        `net/clearinghouse/api: 1 agency search(es) failed, so those agencies have no cases file. Running the acquire again searches every agency:\nAustin Police Department (a-1): clearinghouse: ${requests[0]} gives an unusable next page: ${next(requests[0]!.href)}`,
+      );
+      // The bad link is never asked for: one request for each agency.
+      expect(requests.map((url) => url.searchParams.get("text"))).toEqual([
+        "Austin Police Department",
+        "Dallas Police Department",
+      ]);
+      expect(
+        (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
+      ).toEqual(["a-2.cases.json"]);
+    },
+  );
 
   it("fails only the search of an agency whose results have a case with no ID; the others run and the acquire fails at its end (owner, 2026-12-22)", async () => {
     const requests: URL[] = [];

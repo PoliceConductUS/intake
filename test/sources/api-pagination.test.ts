@@ -61,17 +61,15 @@ it.each([
           }),
         },
       });
-      // A refused page URL is not a failed call: the acquire stops at once,
-      // and the next agency gets no request (the two requests below).
+      // A next link off the API is never asked for: that agency's search
+      // fails, the next agency is searched, and the acquire fails at its end
+      // (owner, 2026-12-22).
       await expect(run).rejects.toThrow(
-        /^Refusing an authenticated request outside the API origin\.$/,
-      );
-      expect(lines.filter((line) => line.includes("search failed"))).toEqual(
-        [],
+        /^net\/clearinghouse\/api: 1 agency search\(es\) failed[^\n]*\nExample Police \(fixture\): clearinghouse: \S+ gives an unusable next page: https:\/\/untrusted\.example\/page\/3$/,
       );
       expect(
         fetch.mock.calls.map(([url]) => new URL(String(url)).origin),
-      ).toEqual([origin, origin]);
+      ).toEqual([origin, origin, origin]);
       expect(fetch.mock.calls[1]).toEqual([
         origin + "/?page=2",
         { headers: { Authorization: "Token fixture" } },

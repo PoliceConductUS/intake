@@ -591,11 +591,6 @@ describe("net/clearinghouse/api run", () => {
 
   it.each([
     [
-      "a filing date that is not text",
-      { filing_date: 20230501 },
-      "net/clearinghouse/api: <file> case 100 has a filing date that is not text: 20230501.",
-    ],
-    [
       "a filing year that is not a number",
       { filing_date: "2023-05-01", filing_year: "2023" },
       'net/clearinghouse/api: <file> case 100 has a filing year that is not a number: "2023".',
@@ -652,6 +647,32 @@ describe("net/clearinghouse/api run", () => {
               filing_date: "2023-05-01",
               ...fields,
               case_defendants: [],
+            }),
+          ],
+        },
+      });
+      expect(byKind.CivilCases).toEqual({});
+    },
+  );
+
+  it.each([
+    [
+      "a termination date that is not a real day",
+      { terminating_date: "unknown" },
+    ],
+    ["a filing date that is not text", { filing_date: 20230501 }],
+    ["a filing year that is not a number", { filing_year: "2023" }],
+  ])(
+    "does not check %s in a linked case that is not written out because it has no title (owner, 2026-12-22)",
+    async (_kind, fields) => {
+      const { byKind } = await runFiles({
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(100, {
+              name: "",
+              filing_date: "2023-05-01",
+              ...fields,
             }),
           ],
         },

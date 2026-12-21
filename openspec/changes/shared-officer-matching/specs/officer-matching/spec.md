@@ -46,7 +46,7 @@ Results SHALL come back in the order of the texts, with one for each person a te
 #### Scenario: Submission entries at two departments
 
 - **WHEN** a submission has two officer entries with the same name, one at department A and one at department B
-- **THEN** each entry is matched with its own department's officers and saved under the submission ID and that department's agency ID (owner, 2026-12-22)
+- **THEN** each entry is matched with its own department's officers and saved under the submission ID and that department's agency ID, a key built from the owner's answer that the record survives edits and reordering (2026-12-22)
 
 #### Scenario: Submission entries with one name at one department
 
@@ -592,7 +592,7 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 #### Scenario: Saved match in another agency's file
 
 - **WHEN** a party was matched to an officer of agency A, and in a later run the case is in agency B's file only
-- **THEN** the later run returns the saved match as is, with no new outcome (owner, 2026-12-20); a record in several agency files keeps the first file's saved match (owner, 2026-12-22)
+- **THEN** the later run returns the saved match as is, with no new outcome (owner, 2026-12-20); a record found in several agency files in one run is matched once against all of their agencies, and that saved match is used by every file (owner, 2026-12-22)
 
 #### Scenario: Saved match whose agency_personnel row is gone
 
@@ -716,6 +716,7 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, fo
 - **WHEN** an article names an officer who is not matched
 - **THEN** `mapping-report.json` has an entry with the status `officer-unresolved`, the `reason` and the name in the article
 - **AND** when the name did not go to the matcher, the article's line in the log says "agency not found" or "state unknown"
+- **AND** an officer name of only spaces has the status `name-blank`, does not go to the matcher, and is not counted in the log line (ruling I, owner, 2026-12-22)
 
 ### Requirement: The log shows AI answers that linked nobody
 
@@ -774,8 +775,13 @@ Each reason except `ai-not-reached` SHALL have its own code. The message for `no
 
 #### Scenario: Entry that does not reach the matcher
 
-- **WHEN** an officer entry has a blank name or agency, or its agency is not found
-- **THEN** its finding keeps the code `officer-name-or-agency-blank` with the reason "the entry gives no name or no agency", or `officer-agency-not-found` with the reason "the agency the entry gives is not one this site lists", after the opening for an entry where nobody is linked
+- **WHEN** an officer entry has a blank name or agency
+- **THEN** its finding keeps the code `officer-name-or-agency-blank` with the reason "the entry gives no name or no agency", after the opening for an entry where nobody is linked
+
+#### Scenario: Submission department not found
+
+- **WHEN** an approved submission's officer entry gives a department that is not found
+- **THEN** the transform stops, naming the submission and the department (owner, 2026-12-22)
 
 #### Scenario: Officer hired after the incident
 

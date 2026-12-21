@@ -131,7 +131,8 @@ export const transform: SourceTransform = async ({
 
       // Every officer the video names is looked for at the agency of this file
       // (fixed by acquire); the resolver merges the agencies of one video's
-      // queries for the same text (design decisions 1 and 24).
+      // queries for the same text (design decisions 1 and 24; ruling B,
+      // owner, 2026-12-22).
       const mentions = officerMentions(title, description).map(
         ({ name, passage }) => {
           queries.push({

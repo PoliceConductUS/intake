@@ -56,14 +56,18 @@ Clients:
     `{ parties }`, every party of the docket, not only those in its caption.
     `force: true` skips the saved answer and any running call for the same
     request.
-  - `docket(docketId, { refreshAfterMs }?)` - succeeded: `{ docket }`, the
-    one object of `dockets/<id>/`.
+  - `docket(docketId, { refreshAfterMs, force }?)` - succeeded: `{ docket }`,
+    the one object of `dockets/<id>/`. `force: true` skips the saved answer
+    and any running call for the same request.
   - `saved(outcome)` - true when the outcome was saved by an earlier command,
     not made by this one. The acquire forces one `parties` or search request
-    when a saved answer cannot be read (ruling d, owner, 2026-12-21). It
-    forces one `docket-entries` request when the answer failed or cannot be
-    read, or a document the search returned is missing or blank (ADR 0039,
-    3a).
+    when a saved answer cannot be read (ruling d, owner, 2026-12-21), and
+    one docket request when a saved docket answer cannot be read (ruling M,
+    owner, 2026-12-22). It forces one `docket-entries` request when the
+    answer failed or cannot be read, or a document the search returned is
+    missing or blank (ADR 0039, 3a). `data generate` forces one
+    `docket-entries` request for a complaint summary when the saved answer
+    cannot be read (ruling F, owner, 2026-12-22).
   - `skips()`.
 - `courtlistener-client.ts:searchComplaintsRequest`,
   `courtlistener-client.ts:docketEntriesRequest`,
@@ -319,7 +323,9 @@ The base:
   `CourtListener's saved answer for <url> is not JSON (<SyntaxError message>).`,
   so the acquire forces one request for a search or `parties` answer
   (ruling d), a `docket-entries` answer (ADR 0039, 3a) or a `docket` answer
-  (owner, 2026-12-22).
+  (owner, 2026-12-22). `data generate` forces one `docket-entries` request
+  for a complaint summary when the saved answer cannot be read (owner,
+  2026-12-22).
   `courtlistener-client.ts:isRecord` is exported (a JSON object: not null and
   not a list).
 - `pdf-text-client.ts:parsePageCount` - throws

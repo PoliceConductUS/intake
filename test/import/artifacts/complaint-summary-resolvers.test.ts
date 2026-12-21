@@ -564,6 +564,22 @@ describe("an outage during the run", () => {
   });
 });
 
+test("a saved entries answer that cannot be read, then an outage on the forced request, skips the case with no finding (owner, 2026-12-22)", async () => {
+  const first = await summarize({
+    entries: entries({ entry_number: 1, description: "COMPLAINT" }),
+  });
+  const world = outside(first.h.nextCommand(), { entries: { status: 503 } });
+  expect(
+    await summarizeComplaint({
+      docketUrl: DOCKET_URL,
+      docketId: "12",
+      sourceNamespace: NAMESPACE,
+      clients: world.clients,
+    }),
+  ).toEqual({ status: "skipped" });
+  expect(world.work()).toMatchObject({ entries: 1 });
+});
+
 describe("the complaint picked for the summary", () => {
   const TEXT = "The plaintiff sues the Irving Police Department.";
 

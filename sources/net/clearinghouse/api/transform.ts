@@ -340,20 +340,6 @@ export const transform: SourceTransform = async ({
       continue;
     }
 
-    // Checked only for a case that is saved (owner, 2026-12-21): a date or
-    // year of the wrong type is an answer that cannot be read, not one that
-    // lacks data (owner, 2026-12-21).
-    const filingDate: unknown = civilCase.filing_date;
-    if (filingDate != null && typeof filingDate !== "string")
-      throw new Error(
-        `${SOURCE}: ${file} case ${sourceCaseId} has a filing date that is not text: ${JSON.stringify(filingDate)}.`,
-      );
-    const filingYear: unknown = civilCase.filing_year;
-    if (filingYear != null && typeof filingYear !== "number")
-      throw new Error(
-        `${SOURCE}: ${file} case ${sourceCaseId} has a filing year that is not a number: ${JSON.stringify(filingYear)}.`,
-      );
-
     if (title === "" || filed === undefined) {
       const missing = [
         ...(title === "" ? ["no title"] : []),
@@ -393,6 +379,17 @@ export const transform: SourceTransform = async ({
       );
       continue;
     }
+
+    // Checked only for a case that is saved, that is written out (owner, 2026-12-21; 2026-12-22): a date or
+    // year of the wrong type is an answer that cannot be read, not one that
+    // lacks data (owner, 2026-12-21).
+    // A filing date that is not text is never a filed date, so its case is
+    // never written out, and it is not checked.
+    const filingYear: unknown = civilCase.filing_year;
+    if (filingYear != null && typeof filingYear !== "number")
+      throw new Error(
+        `${SOURCE}: ${file} case ${sourceCaseId} has a filing year that is not a number: ${JSON.stringify(filingYear)}.`,
+      );
 
     // Canonical id is the natural docket key (ADR 0028), shared with CL.
     const { id: caseId, docketNumber } = caseIdentity(civilCase, title);
