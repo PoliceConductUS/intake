@@ -68,9 +68,9 @@ searched name.
    with the officers of the agency the case was found for, whether they are
    suing or being sued.
 2. **A link needs three things:** the agency, the officer's name under the
-   matching rules of `resolvePersonnel`, and a job that did not start after the
-   case was filed. An officer with no recorded start date can match.
-   `openspec/changes/shared-officer-matching` proposes new matching rules.
+   matching rules of `resolvePersonnel`, and a job whose range holds the filing
+   date: from the job's start to its end plus the state filing period. An
+   officer with no recorded start date can match.
 3. **A link says only that the names match.** It does not say the officer was
    sued or did anything wrong.
 4. **Clearinghouse compares defendants only.** Its records say who is being

@@ -46,9 +46,10 @@ constructs a database client, and it never issues SQL.
   download — today `agencies(query)`, returning agencies with their location
   context (state, county, place), their alternate names, the earliest start of
   their current officers (`earliestCurrentStart`) and of all their officers,
-  current or former (`earliestStart`), and attached civil-case summaries, ordered
-  by officer count and keyset-paginated on `(officer_count desc, id desc)`; each
-  is an `AcquireAgencyRecord`
+  current or former (`earliestStart`), ordered by officer count and
+  keyset-paginated on `(officer_count desc, id desc)`; each is an
+  `AcquireAgencyRecord`; and `agencyNamesInState(state, agencyId)`, the stored and
+  alternate names of the state's other agencies
 - returning entities with a **namespace-local source id, never a canonical id**
   (ADR 0023): an acquire stamps that source id onto the raw records it writes,
   and the import resolves it to canonical through the ordinary resolver path — an
