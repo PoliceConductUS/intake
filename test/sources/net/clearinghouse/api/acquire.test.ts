@@ -51,7 +51,6 @@ describe("net/clearinghouse/api acquire", () => {
       name,
       state,
       county: null,
-      earliestCurrentStart: null,
       earliestStart: null,
       alternateNames: [],
       place: null,

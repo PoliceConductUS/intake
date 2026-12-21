@@ -51,7 +51,6 @@ function agency(
     state,
     place: null,
     county: null,
-    earliestCurrentStart: null,
     earliestStart: "2022-01-01",
     alternateNames: [],
     ...more,
@@ -412,7 +411,6 @@ describe("com/courtlistener/www/api acquire", () => {
     const result = await run(h, courtListener({}), [
       agency("first", "First Police Department", "TX", {
         earliestStart: "1988-11-21",
-        earliestCurrentStart: "2001-01-01",
       }),
       agency("second", "Second Police Department", "TX", {
         earliestStart: null,
@@ -1409,5 +1407,66 @@ describe("a broken saved CourtListener parties or search answer gets one forced 
     expect(result.searches).toHaveLength(1);
     expect(result.error).toBeUndefined();
     expect(await result.ids("irving-1.dockets.json")).toEqual(["123"]);
+  });
+
+  // The saved search answer of Irving, replaced by `response`.
+  async function breakSavedSearch(
+    h: Awaited<ReturnType<typeof harness>>,
+    first: ReturnType<typeof courtListener>,
+    response: unknown,
+  ) {
+    const url = first.calls.find(
+      (call) =>
+        call.url.includes("/search/") &&
+        decodeURIComponent(call.url).includes("Irving"),
+    )!.url;
+    const request = { service: "courtlistener", operation: "search", url };
+    const saved = (await h.deps.cache.readCallResult(request))?.spec
+      .outcomes[0];
+    await h.deps.cache.appendOutcome(request, { ...saved!, response });
+  }
+
+  test("search: a saved answer with a hit that has no docket ID gets one forced request, and the fresh answer is used", async () => {
+    const h = await harness();
+    const search = searchFor({ "Irving Police Department": [hit(124, 1240)] });
+    const first = courtListener({ search });
+    await run(h, first, [irving]);
+    await breakSavedSearch(h, first, {
+      results: [{ ...hit(124, 1240), docket_id: null }],
+    });
+    const result = await run(h, courtListener({ search }), [irving], {
+      deps: h.nextCommand(),
+    });
+    expect(result.searches).toHaveLength(1);
+    expect(result.error).toBeUndefined();
+    expect(await result.ids("irving-1.dockets.json")).toEqual(["124"]);
+  });
+
+  test("search: a broken saved answer and a broken forced answer fail that search only, naming its agencies and the hit", async () => {
+    const h = await harness();
+    const dallas = agency("dallas-1", "Dallas Police Department");
+    const first = courtListener({
+      search: searchFor({
+        "Irving Police Department": [hit(125, 1250)],
+        "Dallas Police Department": [],
+      }),
+    });
+    await run(h, first, [irving, dallas]);
+    await breakSavedSearch(h, first, { results: "x" });
+    const later = courtListener({
+      search: searchFor({
+        "Irving Police Department": [{ ...hit(125, 1250), docket_id: null }],
+        "Dallas Police Department": [],
+      }),
+    });
+    const result = await run(h, later, [irving, dallas], {
+      deps: h.nextCommand(),
+    });
+    // Irving's forced search only: Dallas's saved answer stands.
+    expect(result.searches).toHaveLength(1);
+    expect(result.files).toEqual(["dallas-1.dockets.json"]);
+    expect(result.error).toBe(
+      'com/courtlistener/www/api: 1 search(es) could not be read. Running the acquire again, after any time given below, makes only these:\nIrving Police Department (irving-1): search result {"docket_id":null,"id":1250} has no docket ID',
+    );
   });
 });

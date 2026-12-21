@@ -213,22 +213,22 @@ export function createTransformDataContext({
     const officers = groupByPerson(
       rowsFromResult(
         await client.query(
-          `select ao.id as agency_personnel_id, ao.title,
+          `select ap.id as agency_personnel_id, ap.title,
                   coalesce(
-                    to_char(ao.start_date, 'YYYY-MM-DD'),
+                    to_char(ap.start_date, 'YYYY-MM-DD'),
                     case
-                      when ao.data_source_values -> 'start_date' ->> 'effective_value' ~ '^\\d{4}-\\d{2}-\\d{2}$'
-                       and pg_input_is_valid(ao.data_source_values -> 'start_date' ->> 'effective_value', 'date')
-                        then ao.data_source_values -> 'start_date' ->> 'effective_value'
+                      when ap.data_source_values -> 'start_date' ->> 'effective_value' ~ '^\\d{4}-\\d{2}-\\d{2}$'
+                       and pg_input_is_valid(ap.data_source_values -> 'start_date' ->> 'effective_value', 'date')
+                        then ap.data_source_values -> 'start_date' ->> 'effective_value'
                     end
                   ) as start_date,
-                  to_char(public.employment_end(ao), 'YYYY-MM-DD') as end_date,
+                  to_char(public.employment_end(ap), 'YYYY-MM-DD') as end_date,
                   o.id as personnel_id, o.first_name, o.middle_name,
                   o.last_name, o.suffix
-             from agency_personnel ao
-             join personnel o on o.id = ao.personnel_id
-            where ao.agency_id = $1
-            order by ao.id`,
+             from agency_personnel ap
+             join personnel o on o.id = ap.personnel_id
+            where ap.agency_id = $1
+            order by ap.id`,
           [id],
         ),
       ),
@@ -326,8 +326,8 @@ export function createTransformDataContext({
     return parsed.data.agencyPersonnelIds;
   }
 
-  // Saves the agency_personnel source IDs matched in a text. A record and text
-  // is matched once in a run, so it is saved once.
+  // Saves the agency_personnel source IDs matched in a text, each once. A
+  // record and text is matched once per call, so it is saved once.
   async function saveMatch(
     request: CallRequest,
     startedAt: string,
@@ -337,7 +337,7 @@ export function createTransformDataContext({
       status: "succeeded",
       startedAt,
       completedAt: now().toISOString(),
-      response: { agencyPersonnelIds },
+      response: { agencyPersonnelIds: [...new Set(agencyPersonnelIds)] },
       commandId,
       intakeVersion: intakeVersion(),
     });
@@ -405,9 +405,9 @@ export function createTransformDataContext({
         names?: PersonName[];
       }[] = [];
       const startedAt = now().toISOString();
-      // A record and text is matched once in a run: a later query with the
-      // same record and text gets the first one's result, whatever agencies
-      // it gives, as a saved match would in the next run.
+      // A record and text is matched once per call: a later query of this
+      // call with the same record and text gets the first one's result,
+      // whatever agencies it gives, as a saved match would in a later call.
       const firstOf = new Map<string, number>();
       const sameAs = new Map<number, number>();
       const linked = new Set<string>();

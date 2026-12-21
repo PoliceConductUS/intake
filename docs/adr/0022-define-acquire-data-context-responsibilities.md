@@ -47,9 +47,8 @@ constructs a database client, and it never issues SQL.
   download — today `agencies(query)`, returning the agencies in
   `public.selected_agency(selectedOn)`, limited to `states` when the query gives
   them, with their location context (state, county, place), their alternate
-  names, the earliest start of their current officers (`earliestCurrentStart`)
-  and of all their officers, current or former (`earliestStart`, the only one
-  CourtListener reads), ordered by officer count and keyset-paginated on
+  names, the earliest start of all their officers, current or former
+  (`earliestStart`, which CourtListener reads), ordered by officer count and keyset-paginated on
   `(officer_count desc, id desc)`; each is an `AcquireAgencyRecord`; and
   `agencyNamesInState(state, agencyId)`, the stored and alternate names of every
   other agency in the state, selected or not, leaving out the agency with ID

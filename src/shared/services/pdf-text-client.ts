@@ -279,7 +279,7 @@ export function createPdfTextClient(
         if (!(error instanceof SyntaxError)) throw error;
         read = {
           ok: false,
-          problem: `pdf-text: the saved ${what} cannot be read (${error.message}).`,
+          problem: `pdf-text: the ${what} cannot be read (${error.message}).`,
         };
       }
       if (read.ok)

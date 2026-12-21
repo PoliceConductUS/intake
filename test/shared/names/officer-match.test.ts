@@ -283,6 +283,9 @@ describe("no AI and no match", () => {
     ["Does 1-10", "John||Doe"],
     ["John Roe 1", "John||Roe"],
     ["Roes 1-5", "John||Roe"],
+    ["1 John Doe", "John||Doe"],
+    ["#2 John Doe", "John||Doe"],
+    ["3 Jane Doe", "Jane||Doe"],
   ])("%s names nobody", (text, stored) => {
     expect(match(text, [stored])).toEqual(["not-a-person"]);
   });

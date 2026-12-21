@@ -138,7 +138,8 @@ const FULL_DAY = /^\d{4}-\d{2}-\d{2}/;
 
 // The case's filing day, when its filing date is a real calendar day. A year
 // alone, a month, or an impossible date gives none: no date is made up
-// (owner's ruling, 2026-12-20).
+// (owner's ruling, 2026-12-20, shared-officer-matching decision 26: a year
+// alone leaves the case out).
 function filedDate(civilCase: Case): string | undefined {
   const { given } = filingDate(civilCase);
   return isRealDay(given) ? given.slice(0, 10) : undefined;

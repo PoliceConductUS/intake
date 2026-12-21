@@ -1,6 +1,6 @@
 # How a court case is matched to an officer
 
-The owner's procedure, 2026-12-20. Built. `data acquire` finds the cases
+The owner's procedure, 2026-12-20 (save rule: owner, 2026-12-21). Built. `data acquire` finds the cases
 (`courtlistener-agency-search`), and `data transform` matches the parties
 (`design.md` decisions 2 and 23 to 25); the result is the same as this one
 procedure. Where this file and `design.md` differ, `design.md` holds.

@@ -126,7 +126,8 @@ Shared code used: `slugify` from
   `filing_date` when it starts with `YYYY-MM-DD` and is a real calendar day.
   A missing filing date, a year alone, or a date that is not a real calendar
   day gives the case no filed date; no date is made from `filing_year`
-  (owner's ruling, 2026-12-20). Such a case that names an officer is left out at step 4 and logged,
+  (owner's ruling, 2026-12-20, `shared-officer-matching` decision 26: a
+  year alone leaves the case out). Such a case that names an officer is left out at step 4 and logged,
   with one of six reasons: `no filing date`, `only a filing year (<year>)`
   (blank date, a year given), `a filing date that is not a real day ("<raw>")`
   (a `YYYY-MM-DD` start that is not a real day),

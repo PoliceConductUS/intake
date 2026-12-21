@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isRealDay } from "./names/agency-personnel-on-date.js";
 
 // One rule, for the CourtListener acquire and for the complaint summary of
 // `data generate`, of which documents in a `docket-entries` answer are
@@ -54,11 +55,9 @@ function label(value: unknown): string {
 
 /** The value when it is a real calendar date in `YYYY-MM-DD` form. */
 export function calendarDate(value: unknown): string | undefined {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    return undefined;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) &&
-    date.toISOString().slice(0, 10) === value
+  return typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    isRealDay(value)
     ? value
     : undefined;
 }
@@ -75,11 +74,6 @@ function entryNumber(value: unknown): number | null {
     return Number(value.trim());
   return null;
 }
-
-const rankSchema = z.object({
-  id: z.number(),
-  plain_text: z.string().nullish(),
-});
 
 /**
  * The latest complaint whose text CourtListener has: the highest entry number
@@ -133,17 +127,16 @@ export function latestComplaint(
             ),
         );
       if (isDuplicateStub) return [];
-      // Every complaint must have the ID and text used to rank it. Only the
-      // chosen complaint is checked in full, so a complaint that is not
-      // chosen and is malformed only in its other fields does not make the
-      // answer unreadable.
-      const ranked = rankSchema.parse(raw);
+      // Every complaint is checked in full: one of the wrong shape makes the
+      // answer unreadable, chosen or not (courtlistener-agency-search,
+      // "Docket entries that cannot be read").
+      const doc = documentSchema.parse(raw);
       return [
         {
-          raw,
-          id: ranked.id,
+          doc,
+          id: doc.id,
           date: calendarDate(entry.date_filed) ?? null,
-          hasText: isComplaintText(ranked.plain_text),
+          hasText: isComplaintText(doc.plain_text),
           number: entryNumber(entry.entry_number),
           explicitAttachment,
         },
@@ -160,7 +153,7 @@ export function latestComplaint(
   return latest === undefined
     ? undefined
     : {
-        doc: documentSchema.parse(latest.raw),
+        doc: latest.doc,
         date: latest.date,
         hasText: latest.hasText,
       };

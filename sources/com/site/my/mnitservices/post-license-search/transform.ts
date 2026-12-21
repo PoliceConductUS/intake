@@ -510,9 +510,9 @@ export const transform: SourceTransform = async ({ paths }) => {
         continue;
       }
 
-      // One roster agency_personnel row per license on this agency's roster. The officer is
-      // on the current roster, so the agency_personnel row has no end date and is reported as
-      // employed. The role and license-issue-date interpretation is unchanged.
+      // One agency_personnel row per license on this agency's roster. The
+      // officer is on the current roster, so the row has no end date and is
+      // reported as employed. The role and license-issue-date interpretation is unchanged.
       const agencyPersonnelKey = `${agency.id}|${licenseId}`;
       const agencyPersonnelRow = {
         agency_id: agency.id,
@@ -625,9 +625,10 @@ export const transform: SourceTransform = async ({ paths }) => {
           );
         }
         addAgency({ id: agencyId, name: employment.agencyName });
-        // Reuse the roster title interpretation: POST license type, not an agency_personnel row rank.
-        // The history does not attribute a particular license holding to this agency_personnel row.
-        // Contact identity coalesces the same agency_personnel row repeated under multiple licenses.
+        // Reuse the roster title interpretation: POST license type, not a rank.
+        // The history does not attribute a particular license holding to this
+        // employment. Contact identity coalesces the same employment repeated
+        // under multiple licenses.
         const key = `history|${contactId}|${agencyId}|${employment.startDate}|${employment.endDate}`;
         const assignment = {
           agency_id: agencyId,

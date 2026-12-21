@@ -53,8 +53,8 @@ const isAdverseAction = (action: string): boolean =>
   ADVERSE_ACTION_TEXTS.has(action) || action.startsWith(ADVERSE_ACTION_PREFIX);
 const ADVERSE_ACTION: Label = { text: "Adverse Action", tone: "warning" };
 
-// The licenses an assignment's wait is measured against: the license the agency_personnel row
-// itself requires (Tex. Occ. Code §§ 1701.301, 1701.310, 1701.405).
+// The licenses an assignment's wait is measured against: the license the
+// position itself requires (Tex. Occ. Code §§ 1701.301, 1701.310, 1701.405).
 const WAIT_LICENSE_TYPES: ReadonlySet<string> = new Set([
   "Peace Officer",
   "Jailer",

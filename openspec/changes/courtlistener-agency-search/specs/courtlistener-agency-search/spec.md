@@ -91,14 +91,14 @@ A saved `parties` or search answer, from an earlier acquire, that cannot be read
 - **WHEN** a saved search answer cannot be read, or has a result with no docket or document ID
 - **THEN** one forced request is made; a fresh answer that can be read is used, and one that cannot fails that search: its agencies get no file, the other searches still run, and the acquire throws at its end naming the agencies of the search and the result (owner, 2026-12-21)
 
-### Requirement: One docket in several files is the same
-
-The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states. It SHALL stop when two dockets give different records of the same case, naming both (accepted as built, pending owner ruling).
-
 #### Scenario: Fresh search answer that cannot be read gets no forced request
 
 - **WHEN** a search answer made in this acquire cannot be read, or has a result with no docket or document ID
 - **THEN** no forced request is made, and that search fails: its agencies get no file, the other searches still run, and the acquire throws at its end naming the agencies of the search and the result (owner, 2026-12-21)
+
+### Requirement: One docket in several files is the same
+
+The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states. It SHALL stop when two dockets give different records of the same case, naming both (accepted as built, pending owner ruling).
 
 #### Scenario: Different copies of one docket
 

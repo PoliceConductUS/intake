@@ -75,9 +75,10 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   officers matched in the text. A later `data transform`, a reset too, looks
   it up first and links the same officers, even when the officers in the
   database have changed: once a text is matched, the saved match is used as is
-  and never checked again, with no officer lookup and no AI call (owner,
-  2026-12-20). Only a text with no saved match is read and matched; a text
-  with no match saves nothing.
+  and never checked again, with no officer lookup and no AI call (key and
+  reuse: owner, 2026-12-20). Only a text with no saved match is read and
+  matched. The saved match is the list of those matched, and a text where
+  nobody matched saves nothing (owner, 2026-12-21).
 
 **4. Several officers fit: the first in a set order is linked.** When the name
 matches more than one officer at the agency, the officer with the closest name

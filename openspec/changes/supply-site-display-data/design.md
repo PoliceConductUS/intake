@@ -125,10 +125,10 @@ Every count is distinct and comes from recorded rows. Civil-case scopes follow t
 
 **Still to do.** Done since this table was written, in `supabase/migrations/20261123200000_site_page_views.sql`: `site_location_count` (`agency_count`, `current_personnel_count`, `report_count`, `civil_case_count`) and `site_licensing_authority_count`. An agency's `report_count`, `civil_case_count` and `discipline_count` are computed in `site_agency_page`, and a person's `report_count` and `discipline_count` in `site_personnel_page`, not in the count views. The columns below are still to do, except a person's `report_count` and `discipline_count`:
 
-| View                        | Columns                                                                                                                                                                                  |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `site_personnel_count`      | add `agency_count`, `report_count`, `discipline_count` (discipline from any source, owner answer Q29), `discipline_license_action_count` (`license_action_type.category = 'discipline'`) |
-| `site_federal_agency_count` | add `branch_count`, `report_count`, `civil_case_count` over its branches                                                                                                                 |
+| View                        | Columns                                                                                                                                                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `site_personnel_count`      | add `agency_count`, `report_count`, `discipline_count` (discipline from any source, owner answer Q29), `discipline_license_action_count` (superseded by `source-set-labels`, owner, 2026-12-13: there is no `license_action_type` category) |
+| `site_federal_agency_count` | add `branch_count`, `report_count`, `civil_case_count` over its branches                                                                                                                                                                    |
 
 "Within" uses `site_location_ancestor` ("Page-shaped views"), not path prefixes.
 

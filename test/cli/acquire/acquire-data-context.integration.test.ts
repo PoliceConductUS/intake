@@ -122,19 +122,6 @@ test("states narrows the selected agencies", async () => {
   expect(page.items.map((item) => item.agencyId)).toEqual(["src:mn-old"]);
 });
 
-test("earliestCurrentStart is the earliest start of the current officers, ignoring those who left, read from data_source_values when start_date is null and the value is a real date, and null with none", async () => {
-  const page = await context().agencies({ selectedOn: "2026-12-03" });
-  expect(
-    page.items.map((item) => [item.agencyId, item.earliestCurrentStart]),
-  ).toEqual([
-    ["src:tx-current", "1990-02-03"],
-    ["src:tx-leap-before", null],
-    ["src:tx-leap", null],
-    ["src:tx-cutoff", null],
-    ["src:mn-old", null],
-  ]);
-});
-
 test("alternate names do not change the count of officers or the order of a page", async () => {
   const page = await context().agencies({ selectedOn: "2026-12-03" });
   expect(
@@ -378,7 +365,6 @@ const agencyRow = {
   county: null,
   place: null,
   officer_count: 1,
-  earliest_current_start: null,
   earliest_start: null,
   alternate_names: [],
 };

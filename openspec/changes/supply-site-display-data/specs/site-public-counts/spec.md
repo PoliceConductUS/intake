@@ -50,9 +50,9 @@ A current staff count SHALL count distinct `personnel_id` values with an `agency
 - **WHEN** a case links a person's assignment at agency B and the person also works at agency A
 - **THEN** agency A's civil case count does not include the case
 
-### Requirement: Report, discipline and license counts come from stored links
+### Requirement: Report and discipline counts come from stored links
 
-Report counts SHALL count distinct `reviews` linked through `review_personnel` to the agency's `agency_personnel` rows for an agency and by `reviews.location_path_id` within a location. Discipline counts SHALL count distinct `discipline` rows from any source. License action discipline counts SHALL count license actions whose type has category `discipline`.
+Report counts SHALL count distinct `reviews` linked through `review_personnel` to the agency's `agency_personnel` rows for an agency and by `reviews.location_path_id` within a location. Discipline counts SHALL count distinct `discipline` rows from any source.
 
 #### Scenario: Discipline from two sources
 

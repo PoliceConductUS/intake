@@ -132,13 +132,13 @@ describe("which documents are complaints", () => {
 });
 
 describe("the latest complaint", () => {
-  test("a malformed complaint that is not chosen does not stop the chosen one", () => {
-    expect(
-      pickedId([
+  test("a malformed complaint that is not chosen makes the answer unreadable", () => {
+    expect(() =>
+      latestComplaint([
         entry(14, "AMENDED COMPLAINT", [{ id: 2, plain_text: TEXT }]),
         entry(1, "COMPLAINT", [{ id: 1, document_number: null }]),
       ]),
-    ).toBe(2);
+    ).toThrow(z.ZodError);
   });
 
   test("a malformed chosen complaint makes the answer unreadable", () => {

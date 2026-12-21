@@ -110,10 +110,10 @@ Every docket row the transform reads ends in one of four outcomes:
   a failed call with the error
   `CourtListener's saved answer for <url> does not have the expected shape (<problems>).`
   For `docket-entries` this fires the forced request.
-- `acquire.ts:findCase` - a `parties` answer that cannot be read, saved or
-  fresh (a saved answer that does not fit, or a party name that is not text),
-  gets one forced request; a fresh answer that can be read is used. When the
-  fresh answer cannot be read either, the lookup fails with the reason
+- `acquire.ts:findCase` - a saved `parties` answer from an earlier acquire
+  that cannot be read (one that does not fit, or a party name that is not
+  text) gets one forced request; a fresh answer that can be read is used. A
+  fresh answer that cannot be read gets none: the lookup fails with the reason
   `its parties could not be read (<problem>)` and no time to try again
   (owner, 2026-12-21).
 - `acquire.ts:findCase` - the complaint is the one

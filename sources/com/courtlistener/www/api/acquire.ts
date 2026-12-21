@@ -391,11 +391,12 @@ export async function findCase(
         name !== undefined && name !== null && typeof name !== "string",
     );
   // A saved answer that cannot be read gets one forced request; a fresh one
-  // fails with none (owner, 2026-12-21). Only a saved answer can be a failure
-  // whose outcome succeeded: the client checks a fresh answer's shape first.
+  // fails with none (owner, 2026-12-21).
   let parties = await client.docketParties(docketId, CALL);
   if (
-    (parties.status === "failed" && parties.outcome.status === "succeeded") ||
+    (parties.status === "failed" &&
+      parties.outcome.status === "succeeded" &&
+      client.saved(parties.outcome)) ||
     (parties.status === "succeeded" &&
       client.saved(parties.outcome) &&
       wrongNameOf(parties) !== -1)
@@ -599,7 +600,9 @@ export const acquire: SourceAcquire = async ({
     // fails with none (owner, 2026-12-21).
     let search = await client.searchComplaints(input, CALL);
     if (
-      (search.status === "failed" && search.outcome.status === "succeeded") ||
+      (search.status === "failed" &&
+        search.outcome.status === "succeeded" &&
+        client.saved(search.outcome)) ||
       (search.status === "succeeded" &&
         client.saved(search.outcome) &&
         "unread" in read(search.results))

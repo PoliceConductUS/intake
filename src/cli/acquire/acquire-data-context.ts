@@ -13,11 +13,11 @@ const DEFAULT_LIMIT = 100;
 // `data_source_values` when it is a full valid date (shared-officer-matching
 // decision 2).
 const AGENCY_PERSONNEL_START = `coalesce(
-  ao.start_date,
+  ap.start_date,
   case
-    when ao.data_source_values -> 'start_date' ->> 'effective_value' ~ '^\\d{4}-\\d{2}-\\d{2}$'
-     and pg_input_is_valid(ao.data_source_values -> 'start_date' ->> 'effective_value', 'date')
-      then (ao.data_source_values -> 'start_date' ->> 'effective_value')::date
+    when ap.data_source_values -> 'start_date' ->> 'effective_value' ~ '^\\d{4}-\\d{2}-\\d{2}$'
+     and pg_input_is_valid(ap.data_source_values -> 'start_date' ->> 'effective_value', 'date')
+      then (ap.data_source_values -> 'start_date' ->> 'effective_value')::date
   end
 )`;
 const SEARCH_LIMIT = 20;
@@ -36,7 +36,6 @@ const selectedAgencyPage = z.object({
   county: z.string().nullable(),
   place: z.string().nullable(),
   officer_count: z.number(),
-  earliest_current_start: z.string().nullable(),
   earliest_start: z.string().nullable(),
   alternate_names: alternateNames,
 });
@@ -122,7 +121,6 @@ export function createAcquireDataContext(
       const pageSize = Math.max(1, limit ?? DEFAULT_LIMIT);
       const params: unknown[] = [
         states !== undefined && states.length > 0 ? states : null,
-        selectedOn,
         await selectedIds(selectedOn),
       ];
       let afterCursor = "";
@@ -130,7 +128,7 @@ export function createAcquireDataContext(
         const { officerCount, id } = decodeCursor(cursor);
         params.push(officerCount, id);
         afterCursor =
-          "and (coalesce(people.officer_count, 0), a.id) < ($4::int, $5::text)";
+          "and (coalesce(people.officer_count, 0), a.id) < ($3::int, $4::text)";
       }
       params.push(pageSize + 1);
       const limitParam = `$${params.length}`;
@@ -140,7 +138,6 @@ export function createAcquireDataContext(
           `select a.id as id, a.name as name, a.state as state,
                   parent.display_name as county, lp.display_name as place,
                   coalesce(people.officer_count, 0) as officer_count,
-                  people.earliest_current_start::text as earliest_current_start,
                   people.earliest_start::text as earliest_start,
                   (select coalesce(array_agg(an.name order by an.name), '{}')
                      from agency_alternate_name an
@@ -153,17 +150,14 @@ export function createAcquireDataContext(
              -- Each agency's people, reduced to one narrow row per agency
              -- before the join, so the wide agency_personnel rows are never
              -- sorted.
-             select ao.agency_id,
-                    count(ao.id)::int as officer_count,
-                    min(${AGENCY_PERSONNEL_START}) filter (
-                      where public.employment_status(ao, $2::date) = 'Current'
-                    ) as earliest_current_start,
+             select ap.agency_id,
+                    count(ap.id)::int as officer_count,
                     min(${AGENCY_PERSONNEL_START}) as earliest_start
-               from agency_personnel ao
-              where ao.agency_id = any($3::text[])
-              group by ao.agency_id
+               from agency_personnel ap
+              where ap.agency_id = any($2::text[])
+              group by ap.agency_id
            ) people on people.agency_id = a.id
-           where a.id = any($3::text[])
+           where a.id = any($2::text[])
              and ($1::text[] is null or a.state = any($1))
            ${afterCursor}
            order by officer_count desc, a.id desc
@@ -189,7 +183,6 @@ export function createAcquireDataContext(
             state: read.state,
             county: read.county,
             place: read.place,
-            earliestCurrentStart: read.earliest_current_start,
             earliestStart: read.earliest_start,
             alternateNames: read.alternate_names,
           })),

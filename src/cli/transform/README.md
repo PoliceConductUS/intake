@@ -171,8 +171,10 @@ transform access to personnel and agencies in the database.
     before it. It tries the agencies with the most `agency_personnel` rows
     first. When several officers of one agency fit, it links the closest name
     fit, then the longest service, then the first agency_personnel row by ID.
-  - It throws, naming the agency and its location path, when a `filed` text
-    reaches an agency_personnel row with a known end at an agency with no filing period.
+  - It throws, naming the agency and its location path, for a `filed` text
+    with no saved match when any officer of the agency has an
+    agency_personnel row with a known end and the agency has no filing
+    period.
   - It saves each text's match in the source's call cache (operation
     `officer-match`), under a key of the record and a SHA-256 of
     `textKey(text)`, as the list of agency_personnel source IDs matched in the

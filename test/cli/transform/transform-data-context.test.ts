@@ -474,7 +474,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
         {},
         { sql },
       ).resolve(["John Smith"]);
-      expect(sql.join("\n")).toContain("public.employment_end(ao)");
+      expect(sql.join("\n")).toContain("public.employment_end(ap)");
       expect(sql.join("\n")).toContain("site_location_ancestor");
     });
   });
@@ -881,6 +881,66 @@ describe("createTransformDataContext.resolvePersonnel", () => {
         { saved },
       ).resolve(["John Smith", "2010"]);
       expect(saved.envelopes.size).toBe(0);
+    });
+
+    it("saves only the people matched when one of two named people matches, and a later run links them with no AI", async () => {
+      const saved = memoryCache();
+      const rosters = { a1: [agencyPersonnelRow("rob", "p1", "Robert Jones")] };
+      const text = "Robert Jones as next friend of Mary Smith";
+      const answers = {
+        [text]: {
+          type: "name" as const,
+          names: ["Robert Jones", "Mary Smith"],
+        },
+      };
+      expect(
+        await context(rosters, answers, { saved }).resolve([
+          text,
+          null,
+          ["a1"],
+        ]),
+      ).toEqual([
+        [link("rob")[0], { reason: "no-officer", name: "Mary Smith" }],
+      ]);
+      const [envelope] = [...saved.envelopes.values()];
+      expect(envelope!.spec.outcomes.map(({ response }) => response)).toEqual([
+        { agencyPersonnelIds: [link("rob")[0]!.agencyPersonnelId] },
+      ]);
+      const later = context(rosters, answers, { saved });
+      expect(await later.resolve([text, null, ["a1"]])).toEqual([link("rob")]);
+      expect(later.asked).toEqual([]);
+    });
+
+    it("saves nothing when a text names two people and neither matches", async () => {
+      const saved = memoryCache();
+      const text = "Robert Jones as next friend of Mary Smith";
+      expect(
+        await context(
+          { a1: [agencyPersonnelRow("x", "p1", "Robert Smith")] },
+          { [text]: { type: "name", names: ["Robert Jones", "Mary Smith"] } },
+          { saved },
+        ).resolve([text, null, ["a1"]]),
+      ).toEqual([
+        [
+          { reason: "no-officer", name: "Robert Jones" },
+          { reason: "no-officer", name: "Mary Smith" },
+        ],
+      ]);
+      expect(saved.envelopes.size).toBe(0);
+    });
+
+    it("saves an officer once when two names in one text match the same officer", async () => {
+      const saved = memoryCache();
+      const text = "Robert Jones aka Bob Jones";
+      await context(
+        { a1: [agencyPersonnelRow("rob", "p1", "Robert Jones")] },
+        { [text]: { type: "name", names: ["Robert Jones", "Bob Jones"] } },
+        { saved },
+      ).resolve([text, null, ["a1"]]);
+      const [envelope] = [...saved.envelopes.values()];
+      expect(envelope!.spec.outcomes[0]!.response).toEqual({
+        agencyPersonnelIds: [link("rob")[0]!.agencyPersonnelId],
+      });
     });
   });
 
