@@ -373,6 +373,29 @@ it("links only article-supported identities and reports unresolved officers", as
     ],
   });
   expect(unlinked[0]).not.toHaveProperty("agency");
+  // A linked row at an agency that is not one of the person's agencies
+  // stops the transform (invariant broken), and so does a context with no
+  // agencyOfPersonnel.
+  const linkedAt = (agencyOfPersonnel?: () => Promise<string>) =>
+    transform({
+      ...args,
+      logger: { info: () => {} },
+      data: {
+        resolveAgency: async ({ agencyName }) => ({
+          agencyId:
+            agencyName === "Second Police Department" ? "agency-2" : "agency-1",
+        }),
+        resolvePersonnel: async (asked) =>
+          asked.map(() => [{ agencyPersonnelId: "officer-1" }]),
+        ...(agencyOfPersonnel === undefined ? {} : { agencyOfPersonnel }),
+      },
+    });
+  await expect(linkedAt(async () => "agency-9")).rejects.toThrow(
+    "agency_personnel row officer-1 is at agency agency-9, which is not one of John Smith's agencies (invariant broken).",
+  );
+  await expect(linkedAt()).rejects.toThrow(
+    "the transform data context has no agencyOfPersonnel.",
+  );
   expect(logged.filter((line) => line.includes("not a date"))).toEqual([
     'org/psvproject/arrest-tracker: https://example.com/article gives a date of the conduct that is not a date: "2023-02-30".',
   ]);
