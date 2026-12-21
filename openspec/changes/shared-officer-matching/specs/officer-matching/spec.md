@@ -51,7 +51,7 @@ Results SHALL come back in the order of the texts, with one for each person a te
 #### Scenario: Submission entries with one name at one department
 
 - **WHEN** a submission has two officer entries with the same name at the same department
-- **THEN** the transform stops, naming the submission and the name (owner, 2026-12-22)
+- **THEN** the transform stops, naming the submission and the two entries by position, never the name; names are compared exactly as typed (owner, 2026-12-22)
 
 ### Requirement: An officer hired after the record does not match
 

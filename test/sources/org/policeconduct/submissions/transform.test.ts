@@ -725,7 +725,7 @@ describe("submissions findings", () => {
     ]);
   });
 
-  it("stops for two entries with one name at one agency, naming the submission and the name (owner, 2026-12-22)", async () => {
+  it("stops for two entries with one name at one agency, naming the submission and both entries by position, not the name (owner, 2026-12-22)", async () => {
     const { dir, submissions, state } = await bucket();
     await verifiedReport(submissions, "twice", {
       title: "Twice",
@@ -744,7 +744,7 @@ describe("submissions findings", () => {
           queries.map(() => [{ agencyPersonnelId: "ap-markham" }]),
       }),
     ).rejects.toThrow(
-      'org/policeconduct/submissions: submission twice names "James Markham" twice at agency irving-pd.',
+      "org/policeconduct/submissions: submission twice lists the same officer twice at agency irving-pd: officers[0] and officers[1].",
     );
   });
 

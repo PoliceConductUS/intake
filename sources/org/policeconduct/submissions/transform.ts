@@ -240,9 +240,9 @@ async function readEntries(
   queries: PersonnelQuery[],
 ): Promise<OfficerEntry[]> {
   const entries: OfficerEntry[] = [];
-  // The name texts of the entries at each agency.
-  const named = new Set<string>();
-  for (const officer of report.officers) {
+  // The position of the first entry with each name text at each agency.
+  const named = new Map<string, number>();
+  for (const [index, officer] of report.officers.entries()) {
     if (officer.name.trim() === "" || officer.department.trim() === "") {
       entries.push({ notAsked: "name or agency blank" });
       continue;
@@ -255,13 +255,16 @@ async function readEntries(
         `${SOURCE}: submission ${report.submissionId} gives a department that is not found: ${JSON.stringify(officer.department)}.`,
       );
     // Two entries with one name at one agency are not merged or chosen
-    // between: the owner decides (owner, 2026-12-22).
+    // between: the owner decides. The message names the entries by
+    // position, never the name text, and the names are compared as typed
+    // (owner, 2026-12-22).
     const key = JSON.stringify([agency.agencyId, officer.name]);
-    if (named.has(key))
+    const first = named.get(key);
+    if (first !== undefined)
       throw new Error(
-        `${SOURCE}: submission ${report.submissionId} names ${JSON.stringify(officer.name)} twice at agency ${agency.agencyId}.`,
+        `${SOURCE}: submission ${report.submissionId} lists the same officer twice at agency ${agency.agencyId}: officers[${first}] and officers[${index}].`,
       );
-    named.add(key);
+    named.set(key, index);
     entries.push({ query: queries.length, agencyLocation: agency.location });
     queries.push({
       // Each entry's own saved match: the submission and the entry's agency,

@@ -173,9 +173,10 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   - an approved submission with an officer entry whose department is not
     found (owner, 2026-12-22): the transform throws
     `org/policeconduct/submissions: submission <ID> gives a department that is not found: <department as JSON>.`;
-  - two officer entries of one approved submission with the same name at
-    one agency: the transform throws
-    `org/policeconduct/submissions: submission <ID> names <name as JSON> twice at agency <agency ID>.`;
+  - two officer entries of one approved submission with the same name text,
+    exactly as typed, at one agency (owner, 2026-12-22): the transform throws
+    `org/policeconduct/submissions: submission <ID> lists the same officer twice at agency <agency ID>: officers[<first>] and officers[<second>].`
+    The message never holds the name;
   - an approved submission whose incident date has a time but no time zone
     (owner, 2026-12-22): the transform throws
     `org/policeconduct/submissions: submission <ID> has an incident date with a time but no time zone: <incidentDate as JSON>.`;
