@@ -116,12 +116,16 @@ counted as emitted, reported or not selected under a reason.
   `{ url, sha256, reader, publishedOn, people, agencies }`. `reader` is the
   SHA-256 of the instructions and the answer's schema.
 - `read-articles.ts:accusedOfficers` - `(facts) => AccusedOfficer[]`, the
-  `{ name, agency, state, passages, recordDate, skippedDates }` that
+  `{ name, agency, state, passages, conductDate, recordDate, skippedDates }` that
   `transform.ts:transform` matches: each person whose `involvement` is
   `accused`, at each agency where `duringConduct` is `yes` or, when there is
   none, at the most recent one where it is `unknown`. `recordDate` is the latest
   `conductDate` that can be read, comparing a year or month by its last day,
-  else `publishedOn`; `skippedDates` are those that cannot.
+  else `publishedOn`; `conductDate` is that conduct date, or null when none can
+  be read; `skippedDates` are those that cannot.
+- `transform.ts:transform` - logs, once for each officer name of an article
+  with no readable conduct date and a publication date,
+  `org/psvproject/arrest-tracker: <url> gives no date of the conduct by <name> that can be read, so its publication date <date> is used for officer matching.`
 - `2026-10-15.xlsx` - not read by the code in this folder.
 
 ## Invariants

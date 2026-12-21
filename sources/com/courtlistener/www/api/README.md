@@ -99,8 +99,13 @@ Every docket row the transform reads ends in one of four outcomes:
   it asks once more with `force: true`, which skips the saved answer. A forced
   request that fails is a failed lookup with the reason
   `its docket entries could not be had (<error>)`. A forced answer that cannot
-  be read leaves the case out with the reason
-  `its docket entries could not be read (<problems>)`.
+  be read (not JSON, not a page, or entries of the wrong shape) is a failed
+  lookup too, with the reason
+  `its docket entries could not be read (<problems>)` (owner's ruling,
+  2026-12-20). It is logged as
+  `com/courtlistener/www/api: docket <ID>: <reason>.` and named in the end
+  error as `docket <ID> (<agency name> (<agency ID>), ...): <reason>`, with no
+  time to try again.
 - `acquire.ts:findCase` - the complaint is the one
   `src/shared/courtlistener-complaint.ts:latestComplaint` picks, the latest
   complaint with text. A case whose complaints all have no text, or whose latest
@@ -113,7 +118,9 @@ Every docket row the transform reads ends in one of four outcomes:
   `CourtListener's answer for <url> does not have the expected shape.` A
   party with no name leaves the case out:
   `its parties could not be read (party <n> has no name)`, where `<n>` counts
-  from 1. An unreadable `docket-entries` answer also leaves the case out.
+  from 1. Only a readable answer that lacks data leaves a case out: a party
+  with no name, no complaint with text, a complaint that does not name the
+  agency, or no date.
 - `acquire.ts:acquire` - each failed lookup is logged as
   `com/courtlistener/www/api: docket <ID>: <reason>; try again after <time>.`
   The agencies whose search returned that case get no file, and the acquire
@@ -147,7 +154,8 @@ Every docket row the transform reads ends in one of four outcomes:
   (`<agency name> (<agency ID>), ...: failed (<error>); try again after <time>`
   or `...: skipped, because CourtListener is down; try again after <time>`),
   each failed lookup
-  (`docket <ID> (<agency name> (<agency ID>), ...): <reason>; try again after <time>`),
+  (`docket <ID> (<agency name> (<agency ID>), ...): <reason>; try again after <time>`,
+  or with no time for an unreadable `docket-entries` answer),
   each skipped case
   (`docket <ID> (<agency name> (<agency ID>), ...): skipped, because CourtListener is down`),
   and the `formatServiceSkips` line of each skipped service. Otherwise, when
@@ -189,8 +197,11 @@ Every docket row the transform reads ends in one of four outcomes:
   any docket, and
   `<file> docket <ID> names an officer but has no court or no docket number.`
   and `<file> docket <ID> has a termination date that is not a date: <value>.`
-  (the value as JSON, so text is in double quotes) for a docket that would
-  build a case.
+  (the value as JSON, so text is in double quotes; a `YYYY-MM-DD` value that
+  is not a real day, such as `2023-02-30`, throws too) for a docket that would
+  build a case. It throws
+  `<file> docket <ID> has parties that are not a list of names: <value as JSON>.`
+  for any docket whose `parties` is present and not a list of strings.
 - `transform.ts:transform` - reads the files in the order of their names sorted.
   A docket in several agencies' files is one record: its parties are matched
   once, each with every agency whose file has the docket, the docket ID as
@@ -204,10 +215,14 @@ Every docket row the transform reads ends in one of four outcomes:
   `com/courtlistener/www/api: docket <ID> (<URL>) left out: no officer linked: <how many parties have each reason>.`
 - `transform.ts:transform` - officer matching runs before the title and date
   check. A docket that names an officer but has no `case_name`, or no
-  `date_filed` that starts with `YYYY-MM-DD`, writes no case and adds one
+  `date_filed` that is a real `YYYY-MM-DD` day, writes no case and adds one
   `docket-not-buildable` warning, with the docket ID as its source record ID, to
   the findings of each state whose agency's file has the docket. The message is
-  `A court case naming an officer of <agency name> is not shown on this site because CourtListener, a free website of court records, lists it without <a title | a filing date | a title and a filing date>. You can see the case here: <docket URL>`.
+  `A court case naming an officer of <agency name> is not shown on this site because CourtListener, a free website of court records, lists it without <what>. You can see the case here: <docket URL>`,
+  where `<what>` is `a title`, `a filing date` (blank `date_filed`),
+  `a filing date that is a real day (it gives "<date_filed>")`, or the title
+  and one of those joined by `and`. The log line is
+  `com/courtlistener/www/api: docket <ID> (<URL>) left out: names an officer (<agencyPersonnelId>, ...) but has no <title | filing date | filing date that is a real day (it gives "<date_filed>") | both joined by and>; reported on the licensing authority of <STATE>, ...`
   The same docket found for two agencies of one state is reported once.
 - `transform.ts:transform` - emits one `LicensingAuthorities` record for each
   state it read a file for, through

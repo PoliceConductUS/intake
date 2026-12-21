@@ -81,7 +81,10 @@ Shared code used: `slugify` from
   (`sources/lib/body-excerpt.ts:bodyExcerpt`). A 400 that means no results is
   an empty page. Any other error stops the acquire at once, for example
   `clearinghouse: <status> for <url> is not a JSON object.` for an OK answer
-  that is neither a JSON object nor a JSON array, `clearinghouse: <url> has no list of results.`,
+  that is neither a JSON object nor a JSON array,
+  `clearinghouse: the search answer for <url> is a JSON list, not an object.`
+  for a search answer that is a JSON list (a dockets answer may be a list),
+  `clearinghouse: <url> has no list of results.`,
   `Refusing an authenticated request outside the API origin.` or a failed
   write of the call log.
 - `acquire.ts:acquire` - a search with a failed call is logged as
@@ -110,8 +113,14 @@ Shared code used: `slugify` from
   A missing filing date, a year alone, or a date that is not a real calendar
   day gives the case no filed date; no date is made from `filing_year`
   (owner's ruling, 2026-12-20). Such a case is left out at step 4 and logged,
-  with the reason `no filing date`, `only a filing year (<year>)` or
-  `a filing date that is not a real day ("<raw>")`.
+  with one of six reasons: `no filing date`, `only a filing year (<year>)`
+  (blank date, a year given), `a filing date that is not a real day ("<raw>")`
+  (a `YYYY-MM-DD` start that is not a real day),
+  `a filing date that is not a date ("<raw>")`,
+  `a filing date that is a year alone ("<raw>")`, or
+  `a filing date with no day ("<raw>")`. The filed day, the reason and the
+  matcher's date all come from one reading of `filing_date`
+  (`transform.ts:filingDate`, not exported).
 - `transform.ts:transform` - every case of every file is counted as read and
   ends in one outcome. The tests are made in this order, and the first that
   applies decides:
@@ -204,7 +213,9 @@ Shared code used: `slugify` from
   line for each agency whose name has no distinctive token, one for each case
   left out at step 3 or 4, and one for each case whose filing date cannot be
   read:
-  `the filing date "<value>" of case <ID> is not a date, so its filing year <year> is used for officer matching only.`
+  `the filing date "<value>" of case <ID> is not a date, so its filing year <year> is used for officer matching only.`,
+  or, when the case has no filing year,
+  `the filing date "<value>" of case <ID> is not a date, and the case has no filing year, so officer matching uses no date.`
 - `intake.source.ts`, `state-ids.ts` and `acquire.ts:isNoResults` have no side
   effects.
 

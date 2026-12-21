@@ -52,7 +52,8 @@ match for each name before it ranks officers, and saves the match it makes
   year: `date` is its last day, compared with a start, and `first` its first
   day, compared with an end. A date can carry a time (`T` or a space, then
   `hh:mm`, optional seconds and fraction, optional `Z` or offset), and nothing
-  else may follow it. Both are null for a value that is not a real date, and
+  else may follow it. The calendar day is read as written: the time and any
+  offset are ignored, not converted. Both are null for a value that is not a real date, and
   `skipped` is true when that value is not blank.
 - `job-on-date.ts:startedBy(job, on)` tells whether a job had started by the
   record's last day; a job with no start date, or a record with no date, counts

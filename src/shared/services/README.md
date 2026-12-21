@@ -283,7 +283,8 @@ The base:
   status other than zero is an item failure of that file, with the message
   `<program> could not read the file: <error>`, where `<program>` is the one
   that failed (`pdfinfo`, `pdftotext`, `pdftoppm` or `tesseract`); any other
-  error is thrown.
+  error is thrown. A status with no program run throws
+  `pdf-text: a program exited with a status, but no program was run (invariant broken).`
 - `pdf-text-client.ts:parsePageCount` - throws
   `pdfinfo did not report a page count`.
 - `pdf-text-client.ts:runCommand` (not exported) - throws
