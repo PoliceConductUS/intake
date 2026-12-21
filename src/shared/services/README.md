@@ -75,7 +75,8 @@ Clients:
 - `inference-client.ts:createInferenceClient` - `(deps)` with `readApiKey`
   and optional `fetch` and `timeoutMs`; returns
   `inference-client.ts:InferenceClient`:
-  - `structuredAnswer({ model, prompt, text, inputName, schema, maxTokens, effort?, runId? })` -
+  - `structuredAnswer` -
+    `({ model, prompt, text, inputName, schema, maxTokens, effort?, runId? })`;
     a call with a new `runId` is never answered from the cache. Succeeded:
     `{ value, model }`, the model's answer parsed by `schema` and the model
     the response names. `prompt` is sent as the system prompt and
@@ -252,8 +253,9 @@ The base:
   files, MCP servers or saved session. An answer that does not fit `schema`, an
   answer that names no model, or a text the API refuses with a 400 is an item
   failure. Output that cannot be read, and every other error such as a usage
-  limit, is an outage attempt. The model is not part of the
-  request, as for the inference client.
+  limit, is an outage attempt. The run-again check always reports the service
+  down, so an outage attempt is never made an item failure. The model is not
+  part of the request, as for the inference client.
 - `download-client.ts:createDownloadClient` - each host is its own service,
   named `download <host>`, with its own check and its own down mark. The
   check is a `GET` of the host's root; any HTTP answer passes and no answer

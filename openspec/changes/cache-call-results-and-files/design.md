@@ -110,14 +110,14 @@ There is one cache mechanism: `ResolvedProperty` (`src/cli/state/resolved-proper
 
 `request`:
 
-| Field        | Meaning                                                                                                                                                                                           |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `service`    | The outside service, for example `courtlistener`, `anthropic`, `claude-code`, `download`, `pdf-text`                                                                                              |
-| `operation`  | What was asked, for example `search`, `docket-entries`, `parties`, `docket`, `messages`, `print`, `get`, `page-count`, `page-text`                                                                |
-| `url`        | The full URL, for an HTTP call                                                                                                                                                                    |
-| `parameters` | Everything else that decides the answer: max tokens, reasoning level (`effort`), output schema, and the PDF text client's `page`, `ocrDpi` and `minTextLayerChars`. Query parameters are in `url` |
-| `prompt`     | The prompt text, for a model call                                                                                                                                                                 |
-| `inputs`     | A list of `{ name, sha256 }` for each document or text sent                                                                                                                                       |
+| Field        | Meaning                                                                                                                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `service`    | The outside service, for example `courtlistener`, `anthropic`, `claude-code`, `download`, `pdf-text`                                                                                                                       |
+| `operation`  | What was asked, for example `search`, `docket-entries`, `parties`, `docket`, `messages`, `print`, `get`, `page-count`, `page-text`                                                                                         |
+| `url`        | The full URL, for an HTTP call                                                                                                                                                                                             |
+| `parameters` | Everything else that decides the answer: max tokens, reasoning level (`effort`), output schema, and the PDF text client's `page`, `ocrDpi`, `minTextLayerChars` and `ignoredTextLayerLines`. Query parameters are in `url` |
+| `prompt`     | The prompt text, for a model call                                                                                                                                                                                          |
+| `inputs`     | A list of `{ name, sha256 }` for each document or text sent                                                                                                                                                                |
 
 `outcomes` is a list; the last is the current one. Each outcome:
 

@@ -2,11 +2,23 @@
 
 ## Overview
 
-The intake source for namespace `com/courtlistener/www/api`: civil cases from CourtListener that name an officer of a known agency.
+The intake source for namespace `com/courtlistener/www/api`: civil cases from
+CourtListener that name an officer of a known agency.
 
-- `acquire` pages agencies from the data context, searches the text of complaint documents in the CourtListener REST v4 RECAP search for each agency's names through the shared CourtListener client, asks for each case's docket entries, parties and docket, and writes one `<agency source ID>.dockets.json` for each agency with the cases whose latest complaint with text names the agency. It downloads no document and makes no model call.
-- `transform` reads those files, resolves person-named parties to agency personnel through the data context, and emits `CivilCases`, `CivilCasePersonnel`, `CivilCaseLinks` and `LicensingAuthorities` artifacts. It supplies no complaint summary.
-- A case's complaint summary is worked out in `data generate` by the civil case resolvers in `src/cli/import/artifacts/facades/complaint-summary-resolvers.ts`, from the docket address the case carries as `primary_source_url`.
+- `acquire` pages agencies from the data context, searches the text of complaint
+  documents in the CourtListener REST v4 RECAP search for each agency's names
+  through the shared CourtListener client, asks for each case's docket entries,
+  parties and docket, and writes one `<agency source ID>.dockets.json` for each
+  agency with the cases whose latest complaint with text names the agency. It
+  downloads no document and makes no model call.
+- `transform` reads those files, resolves person-named parties to agency
+  personnel through the data context, and emits `CivilCases`,
+  `CivilCasePersonnel`, `CivilCaseLinks` and `LicensingAuthorities` artifacts.
+  It supplies no complaint summary.
+- A case's complaint summary is worked out in `data generate` by the civil case
+  resolvers in
+  `src/cli/import/artifacts/facades/complaint-summary-resolvers.ts`, from the
+  docket address the case carries as `primary_source_url`.
 
 Every docket row the transform reads ends in one of four outcomes:
 
@@ -19,50 +31,200 @@ Every docket row the transform reads ends in one of four outcomes:
 
 ## Interface
 
-- `intake.source.ts:source` - the `IntakeSource`: `description`, `produces` (`CivilCases`, `CivilCasePersonnel`, `CivilCaseLinks`, `LicensingAuthorities`), `acquire`, `transform`.
-- `acquire.ts:acquire` - `SourceAcquire`; `({ sourceDir, data, logger, clients }) => Promise<void>`.
-- `acquire.ts:STATE_COURTS` - state or territory code to the CourtListener court ids searched for it.
-- `acquire.ts:Docket` (not exported) - type; one docket as `acquire` writes it: `id`, `case_name`, `docket_number`, `court` (the docket's `court_id`), `date_filed`, `date_terminated`, `cause`, `absolute_url`, `parties` (the names of every party of the docket, plaintiffs and defendants, not only those in the caption), and `complaint` (`document_number` and `absolute_url` of the complaint that kept the case).
-- `acquire.ts:shortForms` - the short forms of a stored agency name: `X Police` and `X PD` for `X Police Department`; `X Sheriff` and `X Sheriff's Department` for `X Sheriff's Office` (also written `Sheriffs` or with a curly apostrophe); `X Precinct N Constable` for `X Constable Precinct N`; none for any other name.
-- `acquire.ts:findCase` - the docket entries, parties and docket of one case, and the complaint that decides it.
-- `transform.ts:transform` - `SourceTransform`; `({ paths, data, logger }) => Promise<{ artifacts, accounting }>`. Reads the `*.dockets.json` files named in `paths`, or found in the directories in `paths`.
+- `intake.source.ts:source` - the `IntakeSource`: `description`, `produces`
+  (`CivilCases`, `CivilCasePersonnel`, `CivilCaseLinks`,
+  `LicensingAuthorities`), `acquire`, `transform`.
+- `acquire.ts:acquire` - `SourceAcquire`;
+  `({ sourceDir, data, logger, clients }) => Promise<void>`.
+- `acquire.ts:STATE_COURTS` - state or territory code to the CourtListener court
+  ids searched for it.
+- `acquire.ts:Docket` (not exported) - type; one docket as `acquire` writes it:
+  `id`, `case_name`, `docket_number`, `court` (the docket's `court_id`),
+  `date_filed`, `date_terminated`, `cause`, `absolute_url`, `parties` (the names
+  of every party of the docket, plaintiffs and defendants, not only those in the
+  caption), and `complaint` (`document_number` and `absolute_url` of the
+  complaint that kept the case).
+- `acquire.ts:shortForms` - the short forms of a stored agency name: `X Police`
+  and `X PD` for `X Police Department`; `X Sheriff` and `X Sheriff's Department`
+  for `X Sheriff's Office` (also written `Sheriffs` or with a curly apostrophe);
+  `X Precinct N Constable` for `X Constable Precinct N`; none for any other
+  name.
+- `acquire.ts:findCase` - the docket entries, parties and docket of one case,
+  and the complaint that decides it.
+- `transform.ts:transform` - `SourceTransform`;
+  `({ paths, data, logger }) => Promise<{ artifacts, accounting }>`. Reads the
+  `*.dockets.json` files named in `paths`, or found in the directories in
+  `paths`.
 
 ## Invariants
 
-- `acquire.ts:acquire` - searches each agency back to `earliestStart`, the earliest start of any of its officers, current or former (`filed_after=<date>`). An agency whose officers have no start date is searched back to 2022-01-01 (`acquire.ts:FILED_AFTER_WITHOUT_START`, not exported). `filed_after` limits documents only, so the search can return a case filed earlier through a later amended complaint. The acquire then leaves that case out of the agency's file, because its `date_filed` is before the agency's date.
-- `acquire.ts:acquire` - throws `com/courtlistener/www/api: agency <agency ID> has no name.` for an agency with a blank name, and `com/courtlistener/www/api: agency <agency ID> is in state "<state>", which has no court list.` for a state with no `STATE_COURTS` entry. Nothing is searched.
-- `acquire.ts:acquire` - an agency's names are its stored name, its alternate names and the short forms of its stored name (`acquire.ts:shortForms`). `courtlistener-client.ts:complaintSearchPhrases` sends each as an exact phrase, in three spellings when it has a word with an apostrophe or the word "Sheriffs" ("Sheriff's", "Sheriff’s", "Sheriffs"), with `/`, `\` and `"` as spaces, sorted and each once, joined by `OR` in one search of `plain_text`, limited to documents whose `description` or `short_description` has "complaint".
-- `acquire.ts:acquire` - only the district courts of the agency's state are searched: the `STATE_COURTS` entries that are not circuit courts (`^ca(\d+|dc|fc)$`). California's `cacd`, `caed`, `cand` and `casd` are district courts.
-- `acquire.ts:acquire` - agencies with the same phrases and courts share one search, from the earliest of their dates. Each agency's file holds only the cases whose date is on or after its own date. Two agencies with one name in different states each have their own search.
-- `acquire.ts:acquire` - each case returned is asked for once, whatever agencies found it: first its `docket-entries`, then, only when its complaint qualifies (`acquire.ts:findCase`), its `parties` and `dockets/<id>/`. Every request is made with `refreshAfterMs` of 120 days (`courtlistener-client.ts:REFRESH_ENTRIES_MS`).
-- `acquire.ts:findCase` - when the `docket-entries` answer failed or cannot be read, or a document the search returned is missing from it or has blank text, it asks once more with `force: true`, which skips the saved answer. A forced request that fails or cannot be read leaves the case out, with the reason `its docket entries could not be had (<error>)` or `its docket entries could not be read (<problems>)`.
-- `acquire.ts:findCase` - the complaint is the one `src/shared/courtlistener-complaint.ts:latestComplaint` picks, the latest complaint with text. A case whose complaints all have no text, or whose latest complaint with text is not among the documents the search returned, is left out. A case whose parties or docket could not be had or read is left out.
-- `acquire.ts:findCase` - the case's date, saved as `date_filed`, is the docket's `date_filed` when it is a calendar date in `YYYY-MM-DD` form, else the earliest such `date_filed` among its docket entries. A case with no date either way is left out with the reason `no-date`.
-- `acquire.ts:acquire` - a case is kept for an agency only when its latest complaint with text was returned by that agency's search. When a phrase of the agency is part of a longer name of another agency in the same state (`data.agencyNamesInState`, with their short forms), the case is kept only when one of the agency's phrases is in the complaint's `plain_text` outside every such longer name. In that check, a case whose complaint text has none of the phrases is left out too.
-- `acquire.ts:acquire` - every case left out is logged as `com/courtlistener/www/api: docket <ID> left out: <reason>.`, or `... left out of <agency name> (<agency ID>): <reason>.` when it is left out for one agency only. A case left out of an agency's file because its `date_filed` is before that agency's date is not logged.
-- `acquire.ts:acquire` - a search that fails (`failed`), or that is `skipped` because CourtListener went down during the run, writes no file for any agency that shares it. Every other search is made. A per-case request skipped in an outage writes no file for any agency whose search returned the case. When a search gave no answer, the acquire throws `com/courtlistener/www/api: <n> search(es) gave no answer. ...`, naming each search and when to try again. Otherwise, when a call was skipped, `requireNoSkips` throws `com/courtlistener/www/api: the acquire is not complete. ...`, naming each skipped service. Either way the acquire is not recorded as completed. Files already written stay. The CourtListener client throws `ServiceUnavailableError` when the service is down, or `COURTLISTENER_API_TOKEN` is not set, before the first search.
-- `acquire.ts:acquire` - throws `com/courtlistener/www/api: a search result for agency <name> (<agency ID>) has no docket ID.` or `... has no document ID.`; when agencies share the search, it reads `agencies <name> (<agency ID>), ...`.
-- `acquire.ts:acquire`, `transform.ts:transform` - throw `... (invariant broken).` when their own bookkeeping fails: `docket <ID>: a succeeded docket-entries answer was not read`, `an entry's recap_documents is not a list after latestComplaint read it`, `docket <ID> was not asked for`, `docket <ID>: the complaint's text was not kept for <agency name> (<agency ID>), whose search needs the name check`, and `<file> docket <ID> has no agency`.
-- `transform.ts:transform` - throws `com/courtlistener/www/api: transform requires a data context (DATABASE_URL) to resolve officers (ADR 0023).` when `data` is undefined.
-- `transform.ts:transform` - throws `com/courtlistener/www/api: cannot read input path <path>: <problem>` for a path that cannot be read as a directory, and `com/courtlistener/www/api: cannot read <file>: <problem>` for a file that cannot be read or is not JSON. The directories in `paths` are scanned (`transform.ts:collectEnvelopePaths`, not exported) only when no path in `paths` ends with `.dockets.json`.
-- `transform.ts:transform` - throws `<file> has no agency ID, name or state.` and `<file> has no list of dockets.`
-- `transform.ts:transform` - throws `<file> docket <position> has no ID.` and `<file> docket <ID> has no address.` for any docket, and `<file> docket <ID> names an officer but has no court or no docket number.` and `<file> docket <ID> has a termination date that is not a date: <value>.` for a docket that would build a case.
-- `transform.ts:transform` - reads the files in the order of their names sorted. A docket in several agencies' files is one record: its parties are matched once, each with every agency whose file has the docket, the docket ID as `record`, and the docket's `date_filed` as a `filed` date, or no date when `date_filed` is blank. A docket whose records differ between files is logged as `docket <ID> in <file> replaces a different record of the same docket in <file>.`, and the later file's record is used.
-- `transform.ts:transform` - a docket with no party linked to agency personnel is left out; the log line is `com/courtlistener/www/api: docket <ID> (<URL>) left out: no officer linked: <how many parties have each reason>.`
-- `transform.ts:transform` - officer matching runs before the title and date check. A docket that names an officer but has no `case_name`, or no `date_filed` that starts with `YYYY-MM-DD`, writes no case and adds one `docket-not-buildable` warning, with the docket ID as its source record ID, to the findings of each state whose agency's file has the docket. The message is `A court case naming an officer of <agency name> is not shown on this site because CourtListener, a free website of court records, lists it without <a title | a filing date | a title and a filing date>. You can see the case here: <docket URL>`. The same docket found for two agencies of one state is reported once.
-- `transform.ts:transform` - emits one `LicensingAuthorities` record for each state it read a file for, through `sources/lib/state-authority-findings.ts:stateAuthorityRecords`: a partial update selected by the state's location path, with `metadata.defects` holding that state's findings, and an empty list when there are none. `data generate` fails for a state that has no licensing authority.
-- `transform.ts:transform` - the case id is `civilCaseNaturalId(court, docketNumber)`. `claims_summary` is the docket's `cause`, else the case name. `location_path_id` is the lower-cased state of the agency in the last file that has the docket. `primary_source_url` and the `CivilCaseLinks` record carry the docket's address on `https://www.courtlistener.com`.
-- `transform.ts:transform` - when a later docket gives a case that is already written different content (two CourtListener dockets with one court and docket number), the later one replaces it and the log says `case <case ID> from docket <ID> in <file> replaces a different record of the same case from docket <ID> in <file>.`
-- `transform.ts:transform` - `accounting` has one entry, `dockets`: every docket, counted once however many files have it, is emitted, reported, or not selected under `no officer linked`. The last log line of the transform counts the cases, case-personnel links and source links written and the dockets left out by reason.
+- `acquire.ts:acquire` - searches each agency back to `earliestStart`, the
+  earliest start of any of its officers, current or former
+  (`filed_after=<date>`). An agency whose officers have no start date is
+  searched back to 2022-01-01 (`acquire.ts:FILED_AFTER_WITHOUT_START`, not
+  exported). `filed_after` limits documents only, so the search can return a
+  case filed earlier through a later amended complaint. The acquire then leaves
+  that case out of the agency's file, because its `date_filed` is before the
+  agency's date.
+- `acquire.ts:acquire` - throws
+  `com/courtlistener/www/api: agency <agency ID> has no name.` for an agency
+  with a blank name, and
+  `com/courtlistener/www/api: agency <agency ID> is in state "<state>", which has no court list.`
+  for a state with no `STATE_COURTS` entry. Nothing is searched.
+- `acquire.ts:acquire` - an agency's names are its stored name, its alternate
+  names and the short forms of its stored name (`acquire.ts:shortForms`).
+  `courtlistener-client.ts:complaintSearchPhrases` sends each as an exact
+  phrase, in three spellings when it has a word with an apostrophe or the word
+  "Sheriffs" ("Sheriff's", "Sheriff’s", "Sheriffs"), with `/`, `\` and `"` as
+  spaces, sorted and each once, joined by `OR` in one search of `plain_text`,
+  limited to documents whose `description` or `short_description` has
+  "complaint".
+- `acquire.ts:acquire` - only the district courts of the agency's state are
+  searched: the `STATE_COURTS` entries that are not circuit courts
+  (`^ca(\d+|dc|fc)$`). California's `cacd`, `caed`, `cand` and `casd` are
+  district courts.
+- `acquire.ts:acquire` - agencies with the same phrases and courts share one
+  search, from the earliest of their dates. Each agency's file holds only the
+  cases whose date is on or after its own date. Two agencies with one name in
+  different states each have their own search.
+- `acquire.ts:acquire` - each case returned is asked for once, whatever agencies
+  found it: first its `docket-entries`, then, only when its complaint qualifies
+  (`acquire.ts:findCase`), its `parties` and `dockets/<id>/`. Every request is
+  made with `refreshAfterMs` of 120 days
+  (`courtlistener-client.ts:REFRESH_ENTRIES_MS`).
+- `acquire.ts:findCase` - when the `docket-entries` answer failed or cannot be
+  read, or a document the search returned is missing from it or has blank text,
+  it asks once more with `force: true`, which skips the saved answer. A forced
+  request that fails or cannot be read leaves the case out, with the reason
+  `its docket entries could not be had (<error>)` or
+  `its docket entries could not be read (<problems>)`.
+- `acquire.ts:findCase` - the complaint is the one
+  `src/shared/courtlistener-complaint.ts:latestComplaint` picks, the latest
+  complaint with text. A case whose complaints all have no text, or whose latest
+  complaint with text is not among the documents the search returned, is left
+  out. A case whose parties or docket could not be had or read is left out.
+- `acquire.ts:findCase` - the case's date, saved as `date_filed`, is the
+  docket's `date_filed` when it is a calendar date in `YYYY-MM-DD` form, else
+  the earliest such `date_filed` among its docket entries. A case with no date
+  either way is left out with the reason `no-date`.
+- `acquire.ts:acquire` - a case is kept for an agency only when its latest
+  complaint with text was returned by that agency's search. When a phrase of the
+  agency is part of a longer name of another agency in the same state
+  (`data.agencyNamesInState`, with their short forms), the case is kept only
+  when one of the agency's phrases is in the complaint's `plain_text` outside
+  every such longer name. In that check, a case whose complaint text has none of
+  the phrases is left out too.
+- `acquire.ts:acquire` - every case left out is logged as
+  `com/courtlistener/www/api: docket <ID> left out: <reason>.`, or
+  `... left out of <agency name> (<agency ID>): <reason>.` when it is left out
+  for one agency only. A case left out of an agency's file because its
+  `date_filed` is before that agency's date is not logged.
+- `acquire.ts:acquire` - a search that fails (`failed`), or that is `skipped`
+  because CourtListener went down during the run, writes no file for any agency
+  that shares it. Every other search is made. A per-case request skipped in an
+  outage writes no file for any agency whose search returned the case. When a
+  search gave no answer, the acquire throws
+  `com/courtlistener/www/api: <n> search(es) gave no answer. ...`, naming each
+  search and when to try again. Otherwise, when a call was skipped,
+  `requireNoSkips` throws
+  `com/courtlistener/www/api: the acquire is not complete. ...`, naming each
+  skipped service. Either way the acquire is not recorded as completed. Files
+  already written stay. The CourtListener client throws
+  `ServiceUnavailableError` when the service is down, or
+  `COURTLISTENER_API_TOKEN` is not set, before the first search.
+- `acquire.ts:acquire` - throws
+  `com/courtlistener/www/api: a search result for agency <name> (<agency ID>) has no docket ID.`
+  or `... has no document ID.`; when agencies share the search, it reads
+  `agencies <name> (<agency ID>), ...`.
+- `acquire.ts:acquire`, `transform.ts:transform` - throw
+  `... (invariant broken).` when their own bookkeeping fails:
+  `docket <ID>: a succeeded docket-entries answer was not read`,
+  `an entry's recap_documents is not a list after latestComplaint read it`,
+  `docket <ID> was not asked for`,
+  `docket <ID>: the complaint's text was not kept for <agency name> (<agency ID>), whose search needs the name check`,
+  and `<file> docket <ID> has no agency`.
+- `transform.ts:transform` - throws
+  `com/courtlistener/www/api: transform requires a data context (DATABASE_URL) to resolve officers (ADR 0023).`
+  when `data` is undefined.
+- `transform.ts:transform` - throws
+  `com/courtlistener/www/api: cannot read input path <path>: <problem>` for a
+  path that cannot be read as a directory, and
+  `com/courtlistener/www/api: cannot read <file>: <problem>` for a file that
+  cannot be read or is not JSON. The directories in `paths` are scanned
+  (`transform.ts:collectEnvelopePaths`, not exported) only when no path in
+  `paths` ends with `.dockets.json`.
+- `transform.ts:transform` - throws `<file> has no agency ID, name or state.`
+  and `<file> has no list of dockets.`
+- `transform.ts:transform` - throws `<file> docket <position> has no ID.` and
+  `<file> docket <ID> has no address.` for any docket, and
+  `<file> docket <ID> names an officer but has no court or no docket number.`
+  and `<file> docket <ID> has a termination date that is not a date: <value>.`
+  for a docket that would build a case.
+- `transform.ts:transform` - reads the files in the order of their names sorted.
+  A docket in several agencies' files is one record: its parties are matched
+  once, each with every agency whose file has the docket, the docket ID as
+  `record`, and the docket's `date_filed` as a `filed` date, or no date when
+  `date_filed` is blank. A docket whose records differ between files is logged
+  as
+  `docket <ID> in <file> replaces a different record of the same docket in <file>.`,
+  and the later file's record is used.
+- `transform.ts:transform` - a docket with no party linked to agency personnel
+  is left out; the log line is
+  `com/courtlistener/www/api: docket <ID> (<URL>) left out: no officer linked: <how many parties have each reason>.`
+- `transform.ts:transform` - officer matching runs before the title and date
+  check. A docket that names an officer but has no `case_name`, or no
+  `date_filed` that starts with `YYYY-MM-DD`, writes no case and adds one
+  `docket-not-buildable` warning, with the docket ID as its source record ID, to
+  the findings of each state whose agency's file has the docket. The message is
+  `A court case naming an officer of <agency name> is not shown on this site because CourtListener, a free website of court records, lists it without <a title | a filing date | a title and a filing date>. You can see the case here: <docket URL>`.
+  The same docket found for two agencies of one state is reported once.
+- `transform.ts:transform` - emits one `LicensingAuthorities` record for each
+  state it read a file for, through
+  `sources/lib/state-authority-findings.ts:stateAuthorityRecords`: a partial
+  update selected by the state's location path, with `metadata.defects` holding
+  that state's findings, and an empty list when there are none. `data generate`
+  fails for a state that has no licensing authority.
+- `transform.ts:transform` - the case id is
+  `civilCaseNaturalId(court, docketNumber)`. `claims_summary` is the docket's
+  `cause`, else the case name. `location_path_id` is the lower-cased state of
+  the agency in the last file that has the docket. `primary_source_url` and the
+  `CivilCaseLinks` record carry the docket's address on
+  `https://www.courtlistener.com`.
+- `transform.ts:transform` - when a later docket gives a case that is already
+  written different content (two CourtListener dockets with one court and docket
+  number), the later one replaces it and the log says
+  `case <case ID> from docket <ID> in <file> replaces a different record of the same case from docket <ID> in <file>.`
+- `transform.ts:transform` - `accounting` has one entry, `dockets`: every
+  docket, counted once however many files have it, is emitted, reported, or not
+  selected under `no officer linked`. The last log line of the transform counts
+  the cases, case-personnel links and source links written and the dockets left
+  out by reason.
 
 ## Side Effects
 
-- `acquire.ts:acquire` - reads no setting. `COURTLISTENER_API_TOKEN` is read by the CourtListener client.
-- `acquire.ts:acquire` - pages agencies with `data.agencies({ states: Object.keys(STATE_COURTS), selectedOn, cursor, limit: 50 })` (`selectedOn` is today's date as `YYYY-MM-DD`, worked out once for the acquire). The data context reads `public.selected_agency` once for each date, and again after a failed read; a row it cannot read throws `Cannot read <what>: <problems>`, where `<what>` is `agency <ID>`, `agency <ID> in <state>` or `a selected agency on <date>`.
-- `acquire.ts:acquire` - reads the other agencies of each agency's state with `data.agencyNamesInState(state, agencyId)`.
-- `acquire.ts:acquire` - calls `clients.courtListener.searchComplaints`, `docketEntries`, `docketParties` and `docket`, which read and write the cache of call results; writes `<sourceDir>/<encodeURIComponent(agency ID)>.dockets.json` and no other file. Each file has `agency` (`id`, `name`, `state` and `names`, the phrases searched) and `dockets`. It logs each case left out, one line for each agency and the counts.
-- `transform.ts:transform` - reads the `*.dockets.json` files; calls `data.resolvePersonnel` once with the parties of every docket; logs each docket left out and the counts. No writes.
+- `acquire.ts:acquire` - reads no setting. `COURTLISTENER_API_TOKEN` is read by
+  the CourtListener client.
+- `acquire.ts:acquire` - pages agencies with
+  `data.agencies({ states: Object.keys(STATE_COURTS), selectedOn, cursor, limit: 50 })`
+  (`selectedOn` is today's date as `YYYY-MM-DD`, worked out once for the
+  acquire). The data context reads `public.selected_agency` once for each date,
+  and again after a failed read; a row it cannot read throws
+  `Cannot read <what>: <problems>`, where `<what>` is `agency <ID>`,
+  `agency <ID> in <state>` or `a selected agency on <date>`.
+- `acquire.ts:acquire` - reads the other agencies of each agency's state with
+  `data.agencyNamesInState(state, agencyId)`.
+- `acquire.ts:acquire` - calls `clients.courtListener.searchComplaints`,
+  `docketEntries`, `docketParties` and `docket`, which read and write the cache
+  of call results; writes
+  `<sourceDir>/<encodeURIComponent(agency ID)>.dockets.json` and no other file.
+  Each file has `agency` (`id`, `name`, `state` and `names`, the phrases
+  searched) and `dockets`. It logs each case left out, one line for each agency
+  and the counts.
+- `transform.ts:transform` - reads the `*.dockets.json` files; calls
+  `data.resolvePersonnel` once with the parties of every docket; logs each
+  docket left out and the counts. No writes.
 
 ## Verification
 
-- Run: `npx vitest run test/sources/com/courtlistener/www/api test/import/artifacts/complaint-summary-resolvers.test.ts test/import/complaint-summary.integration.test.ts`
+- Run:
+  `npx vitest run test/sources/com/courtlistener/www/api test/import/artifacts/complaint-summary-resolvers.test.ts test/import/complaint-summary.integration.test.ts`

@@ -4,7 +4,7 @@
 
 Proposed, partly built
 
-> **Status corrected 2026-11-30:** `CallResult`, `BinaryFile` and the service clients exist. The CourtListener and PSV acquires use them. In `data transform`, the name reader and the officer matcher read and write call results directly (section 7a). Its progress is in `openspec/changes/cache-call-results-and-files/tasks.md`.
+> **Status corrected 2026-11-30:** `CallResult`, `BinaryFile` and the service clients exist. The CourtListener acquire and PSV's Claude calls use them. In `data transform`, the name reader and the officer matcher read and write call results directly (section 7a). Its progress is in `openspec/changes/cache-call-results-and-files/tasks.md`.
 
 > Proposed with the OpenSpec change `cache-call-results-and-files`. Extends
 > **ADR 0019**, which stays in force for resolved properties. Replaces the

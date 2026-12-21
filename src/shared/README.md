@@ -75,6 +75,10 @@ Source value checks and data annotations:
 - `data-annotations.ts:DataAnnotation` is the zod union of `warning`,
   `error`, and `correction` annotations;
   `data-annotations.ts:CorrectionAnnotation` is the `correction` member.
+- `data-annotations.ts:Finding` is the zod schema of a finding a source or
+  resolver reports: a `warning` or `error` with a non-blank `code`, `field`
+  and `message`, a JSON `value`, optional `evidence`, and a non-blank
+  `source_namespace` and `source_record_id`.
 - `data-annotations.ts:CorrectionReplacement`,
   `data-annotations.ts:SourceFieldEvidence`,
   `data-annotations.ts:SourceValues`, and

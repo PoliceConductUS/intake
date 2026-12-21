@@ -74,12 +74,20 @@ Shared code used: `slugify` from
   `net/clearinghouse/api: agency <agency ID> has a state the Clearinghouse has no ID for: "<state>".`
   Agencies are searched in order, so no request is made for an agency after
   the one that throws.
-- `acquire.ts:acquire` - an error while searching one agency, including a
-  response with no list of results, is caught after its retries, logged as
+- `acquire.ts:acquire` - only a failed call (`ClearinghouseCallError`) is
+  caught: no answer, `clearinghouse: no answer for <url>: <error>`, or an
+  error status after the retries a 429 or 5xx gets,
+  `clearinghouse: <status> for <url>: <first 200 characters of the body>`. A
+  400 that means no results is an empty page. Any other error stops the
+  acquire at once, for example
+  `clearinghouse: <url> has no list of results.`,
+  `Refusing an authenticated request outside the API origin.` or a failed
+  write of the call log.
+- `acquire.ts:acquire` - a search with a failed call is logged as
   `clearinghouse: <name> (<agency ID>) — search failed (<error>).`, counted as
   failed, and writes no file for that agency; the loop continues. After the
   last agency, when any search failed, `acquire` throws
-  `net/clearinghouse/api: <n> agency search(es) failed after their retries, so those agencies have no cases file. Running the acquire again searches every agency:`
+  `net/clearinghouse/api: <n> agency search(es) failed, so those agencies have no cases file. Running the acquire again searches every agency:`
   followed by one `<name> (<agency ID>): <error>` line for each.
 - `acquire.ts:acquire` - the file name is
   `encodeURIComponent(agencyId)` followed by `.cases.json`, where `agencyId`
@@ -168,8 +176,8 @@ Shared code used: `slugify` from
 - `acquire.ts:acquire` - disk: creates `sourceDir`, appends one JSON line per
   HTTP attempt to `<sourceDir>/.api-calls.jsonl` (time, URL, status, and the
   body of a non-2xx response; never the token), and writes or overwrites
-  `<sourceDir>/<encoded agency ID>.cases.json` for every searched agency,
-  including one with zero cases.
+  `<sourceDir>/<encoded agency ID>.cases.json` for every agency whose search
+  succeeded, including one with zero cases.
 - `acquire.ts:acquire` - database, through the data context:
   `data.agencies(...)`, paged until there is no `nextCursor`; `selected_agency`
   is read once for the date.

@@ -72,6 +72,9 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
 - `acquire-data-context.ts:createAcquireDataContext` - `search` throws for a
   kind other than `LocationPath`, `Agency`, `AgencyPersonnel`, `Review` and
   `CivilCase`.
+- `acquire-data-context.ts:createAcquireDataContext` - `agencies` throws
+  `Cannot read the cursor "<cursor>": it is not an officer count and an agency id.`
+  for a `cursor` it did not give out.
 - `acquisition-completion.ts:recordCompletedAcquisition` - writes with flag
   `wx`, so it fails when the receipt already exists.
 - `acquisition-completion.ts:hasCompletedAcquisition` - returns `false` when

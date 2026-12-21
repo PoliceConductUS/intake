@@ -2,7 +2,7 @@
 
 ## Decisions
 
-1. **Active.** An officer is active when `public.employment_status(agency_personnel, run date)` is `Current`, the rule `public.selected_agency` already uses. (Replaced by `courtlistener-agency-search`: the date is the earliest start of any of the agency's officers, current or former, from `earliestStart`.)
+1. **Active.** An officer is active when `public.employment_status(agency_personnel, run date)` is `Current`, the rule `public.selected_agency` already uses. (Replaced by `courtlistener-agency-search`; see decision 2.)
 2. **Where the date comes from.** `AcquireDataContext.agencies` returns `earliestCurrentStart` for each agency, from the query that already reads its officers. The acquire never reads the database. (Replaced by `courtlistener-agency-search`: the date is the earliest start of any of the agency's officers, current or former, from `earliestStart`. `earliestCurrentStart` stays in the record; CourtListener no longer reads it.)
 3. **No active officer.** The owner's rule gives no date for an agency with none. It keeps the 2022-01-01 start it had. (Replaced by `courtlistener-agency-search` in part: the 2022-01-01 start still holds, but it applies only when no officer, current or former, has a start date.)
 4. **Setting removed.** `COURTLISTENER_MIN_YEAR` is gone; the rule leaves nothing for it to set.
