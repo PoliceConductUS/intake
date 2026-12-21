@@ -20,6 +20,7 @@ import { articleText, digest, FACTS_FILE, type Article } from "./acquire.js";
 import {
   accusedOfficers,
   ArticleFacts,
+  publishedOn,
   type AccusedOfficer,
 } from "./read-articles.js";
 import type { SourceRow } from "./spreadsheet.js";
@@ -155,17 +156,12 @@ export const transform: SourceTransform = async ({
       logger?.info(
         `${SOURCE}: ${article.url} gives a date of the conduct that is not a date: ${JSON.stringify(date)}.`,
       );
-    for (const officer of new Map(
-      officers
-        .filter(
-          ({ conductDate, recordDate }) =>
-            conductDate === null && recordDate !== null,
-        )
-        .map((officer) => [officer.name, officer]),
-    ).values())
+    if (facts.publishedOn !== null && publishedOn(facts) === null)
       logger?.info(
-        `${SOURCE}: ${article.url} gives no date of the conduct by ${officer.name} that can be read, so its publication date ${officer.recordDate} is used for officer matching.`,
+        `${SOURCE}: ${article.url} gives a publication date that is not a date: ${JSON.stringify(facts.publishedOn)}.`,
       );
+    // Each officer whose query uses the publication date, logged once.
+    const onPublished = new Set<string>();
     const named: Named[] = [];
     for (const officer of officers) {
       if (officer.passages.some((passage) => !text.includes(passage)))
@@ -181,6 +177,16 @@ export const transform: SourceTransform = async ({
       if (agency === null) {
         named.push({ officer, status: "agency-unresolved" });
         continue;
+      }
+      if (
+        officer.conductDate === null &&
+        officer.recordDate !== null &&
+        !onPublished.has(officer.name)
+      ) {
+        onPublished.add(officer.name);
+        logger?.info(
+          `${SOURCE}: ${article.url} gives no date of the conduct by ${officer.name} that can be read, so the article's publication date ${officer.recordDate} is used for officer matching.`,
+        );
       }
       named.push({ officer, query: queries.length });
       queries.push({

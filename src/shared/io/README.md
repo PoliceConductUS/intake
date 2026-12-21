@@ -31,16 +31,20 @@ Module entry point:
   modules:
   - The IO objects `Reviews`, `ReviewPersonnel`, `ReviewLinks`,
     `CoverageHomepageWindows`, `CoverageHomepagePlacements`,
+    `AgencyAlternateNames`, `DataAnnotationTypes`,
+    `LicensingAuthorityExplanations`, `StateFilingPeriods`,
     `PersonnelRecord`, and `AgencyPersonnelRecord`.
   - The specs `ReviewSpec`, `ReviewPersonnelSpec`, `ReviewLinkSpec`,
-    `ArrestProfileSpec`, `CoverageHomepageWindowSpec`, and
-    `CoverageHomepagePlacementSpec`.
+    `ArrestProfileSpec`, `CoverageHomepageWindowSpec`,
+    `CoverageHomepagePlacementSpec`, `AgencyAlternateNameSpec`,
+    `DataAnnotationTypeSpec`, `LicensingAuthorityExplanationSpec`, and
+    `StateFilingPeriodSpec`.
   - The `Envelope` and `Input` types of `PersonnelRecord`,
-    `AgencyPersonnelRecord`, `PersonnelPhotos`, `Disciplines`,
-    `DisciplineAgencyPersonnel`, `CoverageHomepageWindows`,
+    `AgencyPersonnelRecord`, `PersonnelPhotos`, `CoverageHomepageWindows`,
     `CoverageHomepagePlacements`, `CoverageLinks`,
     `CoverageLinkAgencyPersonnel`, `AgencyPhoneNumbers`,
-    `AgencyAlternateNames`, `FederalAgencies`,
+    `AgencyAlternateNames`, `DataAnnotationTypes`,
+    `LicensingAuthorityExplanations`, `StateFilingPeriods`, `FederalAgencies`,
     `CivilCases`, `CivilCasePersonnel`, `CivilCaseLinks`, `Reviews`,
     `ReviewPersonnel`, `ReviewLinks`, `ArrestProfiles`, and
     `AgencyArrestProfiles`.
@@ -51,7 +55,8 @@ Envelope IO objects:
   `Artifacts.read(filePath, options)` returns the envelope with every
   `spec.artifacts` item resolved to `{ kind, spec, recordSources }` and sorted
   by `import-types.ts:compareImportArtifactKinds`; `raw: true` returns it as
-  stored and `includeKinds` filters it. `Artifacts.write(directory, envelope)`
+  stored, and then `includeKinds` has no effect; otherwise `includeKinds`
+  filters it. `Artifacts.write(directory, envelope)`
   writes each inline artifact item to per-kind files in `directory`, stores a
   `ref` (`path`, `kind`, `sha256`) to each, passes an item that is already a
   `ref` through unchanged, and returns `{ path }` only.
@@ -140,7 +145,10 @@ getLocationPathById)` (index) reads every `PropertyCorrection` of a
     matches both `null` and `undefined`.
   - For each correction it applies, it calls the optional
     `applied(property, annotation)` with a
-    `src/shared/data-annotations.ts:CorrectionAnnotation`.
+    `src/shared/data-annotations.ts:CorrectionAnnotation`, or with `undefined`
+    for `latitude`, `longitude`, `parent_federal_agency_id` and
+    `location_path_id`, which intake fills in itself, so their corrections get
+    no public annotation (owner, 2026-12-14).
   - When `root` is `undefined` the loader reads nothing and returns a
     function that returns the spec unchanged. A missing folder yields no
     corrections.
@@ -496,7 +504,7 @@ Eleven kinds also have a singular record envelope (`Agencies`,
   `<Kind>Record`: `Personnel.ts:PersonnelRecord` and
   `AgencyPersonnel.ts:AgencyPersonnelRecord`.
 
-The other nineteen kinds (for example `ReviewLinks.ts:ReviewLinks`) export
+The other twenty kinds (for example `ReviewLinks.ts:ReviewLinks`) export
 the plural names only.
 
 Other files:
@@ -511,10 +519,11 @@ Other files:
 - `artifact-modules.ts:ARTIFACT_MODULES` maps each plural kind to
   `{ envelope, recordSpec, read, write }` from that kind's file.
 - `artifact-modules.ts:RECORD_ENVELOPES` maps each singular record
-  kind to its IO object.
+  kind to its IO object; the keys for `Personnel` and `AgencyPersonnel` are
+  `PersonnelRecord` and `AgencyPersonnelRecord`.
 - `entity-specs.ts:AgencySpec` and `entity-specs.ts:AgencyCreateSpec`: the
   spec of a record and the spec of its create mutation, repeated for each of
-  the 30 entities.
+  the 31 entities.
 - `entity-specs.ts:importTypeMetadata` gives each plural kind its `kind`,
   `recordKind`, `entityName`, `targetTable`, and `dependsOn`;
   `entity-specs.ts:IMPORT_ARTIFACT_KINDS`,

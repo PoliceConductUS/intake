@@ -14,7 +14,8 @@ match for each name before it ranks officers, and saves the match it makes
   `readText(text, officers)`, which gives a reason (`not-a-person` or
   `no-officer`), or the candidates with the plain name the text is, or the
   candidates alone when AI must read the names; `readName(name)` for a name AI
-  returned, or `not-a-person` when that name is not a person's; and
+  returned, or `not-a-person` when that name is a placeholder such as John Doe,
+  Jane Roe 2 or Does 1-10 (the same test gives `readText` its `not-a-person`); and
   `fitting(name, candidates)`, the candidates the name fits with how closely
   (`Fit`), the closest first. Reading and ranking are two calls, so that the
   caller looks up saved matches between them. `readText` and `fitting` throw
@@ -55,6 +56,11 @@ match for each name before it ranks officers, and saves the match it makes
   else may follow it. The calendar day is read as written: the time and any
   offset are ignored, not converted. Both are null for a value that is not a real date, and
   `skipped` is true when that value is not blank.
+- `job-on-date.ts:isRealDay(value)` is true when the value starts with a
+  `YYYY-MM-DD` day that exists and `readRecordDate` reads it, with or without a
+  time: `2023-12-04` and `2023-12-04T08:00:00Z`, not `2023`, `2023-12`,
+  `2023-02-30` or `2023-13-01`. The CourtListener acquire and transform and
+  the Clearinghouse and YouTube transforms use it.
 - `job-on-date.ts:startedBy(job, on)` tells whether a job had started by the
   record's last day; a job with no start date, or a record with no date, counts
   as started.

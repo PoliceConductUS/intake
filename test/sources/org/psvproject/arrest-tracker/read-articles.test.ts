@@ -298,6 +298,10 @@ describe("the officers to match", () => {
       ["2023-13"],
     ]);
     expect(dated(["2023-13"])).toEqual(["2024-06-01", ["2023-13"]]);
+    // A publication date that is not a real date is not used.
+    expect(dated([], "2024-02-30")).toEqual([null, []]);
+    expect(dated([], "2024-13")).toEqual([null, []]);
+    expect(dated([], "2024-02")).toEqual(["2024-02", []]);
     expect(dated(["2023-02-30", null])).toEqual(["2024-06-01", ["2023-02-30"]]);
     expect(dated([], null)).toEqual([null, []]);
   });

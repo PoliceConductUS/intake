@@ -61,13 +61,14 @@ describe("net/clearinghouse/api acquire", () => {
   // Illinois is state 5826 and Missouri 5837 in the Clearinghouse API.
   function stubFetch(
     search: (url: URL) => unknown = () => ({ results: [], next: null }),
+    dockets: unknown = [],
   ) {
     const requests: URL[] = [];
     vi.stubGlobal("fetch", async (input: string) => {
       const url = new URL(input);
       requests.push(url);
       return Response.json(
-        url.pathname.endsWith("/dockets/") ? [] : search(url),
+        url.pathname.endsWith("/dockets/") ? dockets : search(url),
       );
     });
     return requests;
@@ -281,6 +282,36 @@ describe("net/clearinghouse/api acquire", () => {
       (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
     ).toEqual(["a-2.cases.json"]);
   });
+
+  it.each([
+    [
+      "search results",
+      () => ({ results: [5], next: null }),
+      [],
+      (requests: URL[]) =>
+        `clearinghouse: ${requests[0]} has a result that is not an object: 5.`,
+    ],
+    [
+      "a list of dockets",
+      () => ({ results: [{ id: 7 }], next: null }),
+      [{ id: 1 }, "x"],
+      (requests: URL[]) =>
+        `clearinghouse: ${requests[1]} has a result that is not an object: "x".`,
+    ],
+  ])(
+    "stops at once on %s with a row that is not an object, naming the URL",
+    async (_kind, search, dockets, message) => {
+      const requests = stubFetch(search, dockets);
+      const { result } = await run([
+        agency("a-1", "Austin Police Department", "TX"),
+      ]);
+      const thrown = await result.then(
+        () => undefined,
+        (failure: Error) => failure,
+      );
+      expect(thrown?.message).toBe(message(requests));
+    },
+  );
 
   it.each([
     ["a string", "just text", "is not a JSON object"],

@@ -58,7 +58,9 @@ Shared code used: `slugify` from
   `case_type=5039` (`POLICING_CASE_TYPE`) and follows `next` until it is empty.
 - `acquire.ts:resultsList` (not exported) - a search page whose `results` is
   not a list, and a dockets response that is neither a list nor an object with
-  a `results` list, throws `clearinghouse: <url> has no list of results.`
+  a `results` list, throws `clearinghouse: <url> has no list of results.`, and
+  a list with an entry that is not an object throws
+  `clearinghouse: <url> has a result that is not an object: <entry as JSON>.`
 - `acquire.ts:acquire` (inner `docketsForCase`) - `docket_entries` is removed
   from every docket row before it is written. The dockets are cached by case
   ID for the run, so a case found under several agencies is fetched once.
@@ -190,7 +192,7 @@ Shared code used: `slugify` from
   `https://clearinghouse.net/api/v2p1/cases/<id>/dockets/`. The token is read
   from the `env` passed in, not from `process.env`.
 - `acquire.ts:acquire` - disk: creates `sourceDir`, appends one JSON line per
-  HTTP attempt to `<sourceDir>/.api-calls.jsonl` (time, URL, status, and the
+  response (a request with no answer writes none) to `<sourceDir>/.api-calls.jsonl` (time, URL, status, and the
   body of a non-2xx response; never the token), and writes or overwrites
   `<sourceDir>/<encoded agency ID>.cases.json` for every agency whose search
   succeeded, including one with zero cases.

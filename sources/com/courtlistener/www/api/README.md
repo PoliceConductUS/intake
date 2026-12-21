@@ -98,33 +98,42 @@ Every docket row the transform reads ends in one of four outcomes:
   read, or a document the search returned is missing from it or has blank text,
   it asks once more with `force: true`, which skips the saved answer. A forced
   request that fails is a failed lookup with the reason
-  `its docket entries could not be had (<error>)`. A forced answer that cannot
-  be read (not JSON, not a page, or entries of the wrong shape) is a failed
-  lookup too, with the reason
-  `its docket entries could not be read (<problems>)` (owner's ruling,
-  2026-12-20). It is logged as
-  `com/courtlistener/www/api: docket <ID>: <reason>.` and named in the end
-  error as `docket <ID> (<agency name> (<agency ID>), ...): <reason>`, with no
-  time to try again.
+  `its docket entries could not be had (<error>)` and a time to try again. A
+  forced answer that is not JSON or not a page of results is such a failed
+  call: the client fails it with
+  `CourtListener's answer for <url> does not have the expected shape.` A forced
+  answer whose entries have the wrong shape is a failed lookup too, with the
+  reason `its docket entries could not be read (<problems>)` and no time to try
+  again (owner's ruling, 2026-12-20).
 - `acquire.ts:findCase` - the complaint is the one
   `src/shared/courtlistener-complaint.ts:latestComplaint` picks, the latest
   complaint with text. A case whose complaints all have no text, or whose latest
   complaint with text is not among the documents the search returned, is left
-  out. A failed parties or docket call, including a 2xx answer the client
-  cannot read, is a failed lookup, with the reason
+  out. A failed parties or docket call, including a 2xx answer that is not a
+  JSON object or page, is a failed lookup, with the reason
   `its parties could not be had (<error>)` or
-  `its docket could not be had (<error>)` (owner's ruling, 2026-12-20); for an
-  answer the client cannot read, `<error>` is
-  `CourtListener's answer for <url> does not have the expected shape.` A
-  party with no name leaves the case out:
-  `its parties could not be read (party <n> has no name)`, where `<n>` counts
-  from 1. Only a readable answer that lacks data leaves a case out: a party
-  with no name, no complaint with text, a complaint that does not name the
-  agency, or no date.
+  `its docket could not be had (<error>)` and a time to try again (owner's
+  ruling, 2026-12-20); for such an answer, `<error>` is
+  `CourtListener's answer for <url> does not have the expected shape.` A party
+  whose name is not text is a failed lookup with the reason
+  `its parties could not be read (party <n> has a name that is not text: <name as JSON>)`,
+  and a docket answer that does not fit the docket schema is one with the
+  reason `its docket could not be read (<problems>)`; neither has a time to try
+  again. The docket schema (`acquire.ts`, not exported) requires a non-blank
+  `absolute_url`, `court_id` and `docket_number`; `case_name`, `cause` and
+  `date_filed` may be text or missing; `date_terminated` may be missing, blank,
+  or a real day (else `is not a real day`). A blank required field reads
+  `is blank`. A party with no name leaves the case out with the reason
+  `its party <n> has no name`, where `<n>` counts from 1. Only a readable answer
+  that lacks data leaves a case out: a party with no name, no complaint with
+  text, a complaint that does not name the agency, or no date.
 - `acquire.ts:acquire` - each failed lookup is logged as
-  `com/courtlistener/www/api: docket <ID>: <reason>; try again after <time>.`
-  The agencies whose search returned that case get no file, and the acquire
-  fails at its end naming the case (owner's ruling, 2026-12-20).
+  `com/courtlistener/www/api: docket <ID>: <reason>; try again after <time>.`,
+  or `com/courtlistener/www/api: docket <ID>: <reason>.` when it has no time to
+  try again. The agencies whose search returned that case get no file, and the
+  acquire fails at its end naming the case
+  (`docket <ID> (<agency name> (<agency ID>), ...): <reason>`, with
+  `; try again after <time>` when there is one) (owner's ruling, 2026-12-20).
 - `acquire.ts:findCase` - the case's date, saved as `date_filed`, is the
   docket's `date_filed` when it is a calendar date in `YYYY-MM-DD` form, else
   the earliest such `date_filed` among its docket entries. A case with no date
@@ -146,7 +155,7 @@ Every docket row the transform reads ends in one of four outcomes:
   that shares it. Every other search is made. A per-case request skipped in an
   outage writes no file for any agency whose search returned the case. When a
   search gave no answer or a case lookup failed, the acquire throws
-  `com/courtlistener/www/api: <parts>. Running the acquire again after the time given makes only these:`,
+  `com/courtlistener/www/api: <parts>. Running the acquire again, after any time given below, makes only these:`,
   or `... makes these and the skipped calls:` when calls were skipped. `<parts>`
   joins `<n> search(es) gave no answer`, `<m> case lookup(s) failed` and, when
   calls were skipped, `calls were skipped`, with commas and a last `and`. The
@@ -155,7 +164,7 @@ Every docket row the transform reads ends in one of four outcomes:
   or `...: skipped, because CourtListener is down; try again after <time>`),
   each failed lookup
   (`docket <ID> (<agency name> (<agency ID>), ...): <reason>; try again after <time>`,
-  or with no time for an unreadable `docket-entries` answer),
+  or with no time for an answer that cannot be read),
   each skipped case
   (`docket <ID> (<agency name> (<agency ID>), ...): skipped, because CourtListener is down`),
   and the `formatServiceSkips` line of each skipped service. Otherwise, when
@@ -172,7 +181,6 @@ Every docket row the transform reads ends in one of four outcomes:
 - `acquire.ts:acquire`, `transform.ts:transform` - throw
   `... (invariant broken).` when their own bookkeeping fails:
   `docket <ID>: a succeeded docket-entries answer was not read`,
-  `docket <ID>: a succeeded docket answer is not an object`,
   `docket <ID>: a failed lookup has no time to try again`,
   `an entry's recap_documents is not a list after latestComplaint read it`,
   `docket <ID> was not asked for`,

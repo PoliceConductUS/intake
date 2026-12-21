@@ -66,10 +66,10 @@ id, never a canonical id**. This holds for both the acquire `AcquireDataContext`
   second request for the same canonical finds the existing reverse record, one
   canonical maps to exactly one source id per namespace — ambiguity cannot
   arise.
-- **A live in-memory cache mirrors both directions**, updated on every mint
-  (forward create or reverse mint) and populated on read, so repeated lookups
-  within a session avoid re-reading the file. It is a cache over the persisted
-  records, not a bulk pre-load.
+- **A live in-memory cache holds the reverse direction only.** It is updated on
+  every mint and filled on a reverse read. Forward reads are not cached
+  (`src/cli/state/source-name-to-canonical-id/index.ts`). It is a cache over the
+  persisted records, not a bulk pre-load.
 
 This yields a **round-trip guarantee**: a source that creates an entity passes a
 source id to `create`, which maps to a canonical id; any later acquire or transform
@@ -139,11 +139,12 @@ ordinary ledger path; the import performs no database matching.
 - Cost is bounded: a mapping is written or read only when a source actually
   references an entity (today `courtlistener` → `Agency`, and the officer roster
   → `AgencyPersonnel`); each lookup is one file read, never a scan.
-- Forward records written before this ADR have no reverse record. A one-time
-  **startup audit** backfills the missing reverse files (a deliberate migration
-  scan, not the forbidden runtime scan); until it runs, `sourceIdFor` on a
-  pre-existing canonical mints a fresh source id rather than recovering the
-  original, so the backfill must precede any reverse lookup over legacy data.
+- Forward records written before this ADR have no reverse record. The
+  **startup audit** that would backfill the missing reverse files is not built:
+  no code does it. The only writers of reverse records are the ledger's own
+  mint, `restore.ts` and `workspace/migrate-state.ts`. Until a backfill exists,
+  `sourceIdFor` on a pre-existing canonical with no reverse record mints a fresh
+  source id rather than recovering the original.
 
 ## Alternatives Considered
 

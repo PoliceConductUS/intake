@@ -323,6 +323,13 @@ function conductDate(
   return { recordDate: latest?.value ?? null, skippedDates };
 }
 
+/** The article's publication date, when it is a real date. */
+export function publishedOn(facts: ArticleFacts): string | null {
+  return readRecordDate(facts.publishedOn).date === null
+    ? null
+    : facts.publishedOn;
+}
+
 /**
  * Each accused person with the agencies that employed them when the conduct
  * happened or, when the article does not say where they worked then, the most
@@ -345,7 +352,7 @@ export function accusedOfficers(facts: ArticleFacts): AccusedOfficer[] {
         agency: job.agency,
         state: job.state,
         passages: [...new Set([...person.passages, ...job.passages])],
-        recordDate: conduct.recordDate ?? facts.publishedOn,
+        recordDate: conduct.recordDate ?? publishedOn(facts),
         conductDate: conduct.recordDate,
         skippedDates: conduct.skippedDates,
       }));

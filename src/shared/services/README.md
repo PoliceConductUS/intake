@@ -285,6 +285,11 @@ The base:
   that failed (`pdfinfo`, `pdftotext`, `pdftoppm` or `tesseract`); any other
   error is thrown. A status with no program run throws
   `pdf-text: a program exited with a status, but no program was run (invariant broken).`
+  A saved answer of the wrong shape throws
+  `pdf-text: the saved page count of <sha256> cannot be read (<problems>).` or
+  `pdf-text: the saved text of page <n> of <sha256> cannot be read (<problems>).`
+  (a page count is a non-negative integer `pages`; a page is
+  `{ page, method: "text" | "ocr", text }`).
 - `pdf-text-client.ts:parsePageCount` - throws
   `pdfinfo did not report a page count`.
 - `pdf-text-client.ts:runCommand` (not exported) - throws

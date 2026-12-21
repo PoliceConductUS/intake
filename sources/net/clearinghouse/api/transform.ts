@@ -15,7 +15,10 @@ import {
   resultsOf,
   whyNoLink,
 } from "../../../lib/officer-results.js";
-import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
+import {
+  isRealDay,
+  readRecordDate,
+} from "../../../../src/shared/names/job-on-date.js";
 import { stateAuthorityRecords } from "../../../lib/state-authority-findings.js";
 import type { Finding } from "../../../../src/shared/data-annotations.js";
 import {
@@ -135,12 +138,10 @@ const FULL_DAY = /^\d{4}-\d{2}-\d{2}/;
 
 // The case's filing day, when its filing date is a real calendar day. A year
 // alone, a month, or an impossible date gives none: no date is made up
-// (owner's ruling, 2026-12-20).
+// (owner's ruling B, 2026-12-20).
 function filedDate(civilCase: Case): string | undefined {
-  const { given, read } = filingDate(civilCase);
-  return FULL_DAY.test(given) && read.date !== null
-    ? given.slice(0, 10)
-    : undefined;
+  const { given } = filingDate(civilCase);
+  return isRealDay(given) ? given.slice(0, 10) : undefined;
 }
 
 // Why a case has no filing day, as the finding and the log say it.

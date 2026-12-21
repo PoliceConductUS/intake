@@ -35,8 +35,9 @@ Source namespace `gov/census/www2/gazetteer`: the US Census Gazetteer and TIGER 
 ## Side Effects
 
 - `acquire.ts:acquire` reads `env.CENSUS_GAZETTEER_PAGE_URL` and uses `acquire.ts:DEFAULT_PAGE_URL` when it is not set. A value that is set and blank throws `gov/census/www2/gazetteer: CENSUS_GAZETTEER_PAGE_URL is set and blank` before any request.
-- `acquire.ts:acquire` fetches the Gazetteer page, `acquire.ts:TIGER_INDEX_URL`, each TIGER directory index, and every source file, all through `acquire.ts:fetchOk`. When the selected shared year is older than the newest year on the Gazetteer page, it also fetches that year's own Gazetteer page.
-- `acquire.ts:acquire` writes the source files into `sourceDir` through `downloadGazetteerSources` and logs discovery, the selected year, and the file count.
+- `acquire.ts:acquire` fetches the Gazetteer page, `acquire.ts:TIGER_INDEX_URL`, and each TIGER directory index through `acquire.ts:fetchOk`. When the selected shared year is older than the newest year on the Gazetteer page, it also fetches that year's own Gazetteer page.
+- `acquire/download.ts:downloadGazetteerSources` first deletes each `.zip` in `sourceDir` that is not one of the selected files. For a selected zip that already exists in `sourceDir` or an earlier acquire's folder, it requests only the file's last 65,557 bytes and reuses the saved zip when it matches, logging `census: [<n>/<total>] reused verified <file>`. Any other file is downloaded in full. Each file is written as `<file>.partial` and then renamed to `<file>`.
+- `acquire.ts:acquire` logs discovery, the selected year, and the file count.
 - `transform.ts:transform` reads the Gazetteer zips, the hierarchy file, and the TIGER zips from the input paths.
 - `transform.ts:transform` creates the `deps.state` directory and writes `local-jurisdictions-<year>.json` there, the report of included, covered, and excluded supplemental places. The `lib` code it calls also writes extracted shapefiles and the per-state hierarchy files under `deps.state`.
 - `transform.ts:transform` calls `deps.emit("LocationPathGeometries", ...)` once per geometry row and logs the report counts and path.

@@ -110,14 +110,14 @@ There is one cache mechanism: `ResolvedProperty` (`src/cli/state/resolved-proper
 
 `request`:
 
-| Field        | Meaning                                                                                                                                                                                                                    |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `service`    | The outside service, for example `courtlistener`, `anthropic`, `claude-code`, `download`, `pdf-text`                                                                                                                       |
-| `operation`  | What was asked, for example `search`, `docket-entries`, `parties`, `docket`, `messages`, `print`, `get`, `page-count`, `page-text`                                                                                         |
-| `url`        | The full URL, for an HTTP call                                                                                                                                                                                             |
-| `parameters` | Everything else that decides the answer: max tokens, reasoning level (`effort`), output schema, and the PDF text client's `page`, `ocrDpi`, `minTextLayerChars` and `ignoredTextLayerLines`. Query parameters are in `url` |
-| `prompt`     | The prompt text, for a model call                                                                                                                                                                                          |
-| `inputs`     | A list of `{ name, sha256 }` for each document or text sent                                                                                                                                                                |
+| Field        | Meaning                                                                                                                                                                                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `service`    | The outside service, for example `courtlistener`, `anthropic`, `claude-code`, `download`, `pdf-text`                                                                                                                                                                 |
+| `operation`  | What was asked, for example `search`, `docket-entries`, `parties`, `docket`, `messages`, `print`, `get`, `page-count`, `page-text`                                                                                                                                   |
+| `url`        | The full URL, for an HTTP call                                                                                                                                                                                                                                       |
+| `parameters` | Everything else that decides the answer: max tokens, reasoning level (`effort`), output schema, a model call's `runId` when one is given, and the PDF text client's `page`, `ocrDpi`, `minTextLayerChars` and `ignoredTextLayerLines`. Query parameters are in `url` |
+| `prompt`     | The prompt text, for a model call                                                                                                                                                                                                                                    |
+| `inputs`     | A list of `{ name, sha256 }` for each document or text sent                                                                                                                                                                                                          |
 
 `outcomes` is a list; the last is the current one. Each outcome:
 
@@ -205,7 +205,7 @@ A caller sets `retryAfter` on a success when the answer can go stale (a search r
 
 `retryAfter` for an outage is the service's `Retry-After` when it gives one, and otherwise one hour after the failure.
 
-The client tries a call up to 5 more times before it counts an outage, waiting the service's `Retry-After` or 1 second doubling each time, never more than 60 seconds per wait. A call times out after 60 seconds for CourtListener and downloads, 600 seconds for Anthropic, and a set time per PDF program run (tasks). Each client makes one call to its service at a time (the download client one per host); two callers that ask for the same request at once share one call. A retry of a paged CourtListener call after an outage starts at the page that failed, keeping the pages already read; nothing is cached until every page has answered.
+The client tries a call up to 5 more times before it counts an outage, waiting the service's `Retry-After` or 1 second doubling each time, never more than 60 seconds per wait. A call times out after 60 seconds for CourtListener and downloads, 600 seconds for Anthropic, 300 seconds for the claude-code client, and a set time per PDF program run (tasks). Each client makes one call to its service at a time (the download client one per host); two callers that ask for the same request at once share one call. A retry of a paged CourtListener call after an outage starts at the page that failed, keeping the pages already read; nothing is cached until every page has answered.
 
 For downloads, each host is its own service (`download <host>`), with its own check (a `GET` of the host's root, which any HTTP answer passes) and its own down mark.
 

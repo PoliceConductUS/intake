@@ -18,6 +18,17 @@ export type RecordDay = {
 };
 
 /**
+ * True when the value is a full calendar day that exists, with or without a
+ * time: `2023-12-04` and `2023-12-04T08:00:00Z`, not `2023`, `2023-12`,
+ * `2023-02-30` or `2023-13-01`.
+ */
+export function isRealDay(value: string): boolean {
+  return (
+    /^\d{4}-\d{2}-\d{2}/.test(value) && readRecordDate(value).date !== null
+  );
+}
+
+/**
  * A record's date as YYYY-MM-DD. `date` is the last day of a year or a month,
  * because an officer is left out only when the job certainly started after the
  * record, and `first` is its first day, compared with an end. Both are null

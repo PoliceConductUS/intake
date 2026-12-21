@@ -894,6 +894,28 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     ]);
   });
 
+  it("links a name AI could not read in one run when the next run reads it", async () => {
+    const saved = memoryCache();
+    const rosters = { a2: [job("jones", "p2", "Ann Jones")] };
+    const first = context(
+      rosters,
+      { "Ann Jones / late": { type: "ai-not-reached", reason: "down" } },
+      { saved },
+    );
+    expect(await first.resolve(["Ann Jones / late", null, ["a2"]])).toEqual([
+      [{ reason: "ai-not-reached" }],
+    ]);
+    const next = context(
+      rosters,
+      { "Ann Jones / late": { type: "name", names: ["Ann Jones"] } },
+      { saved },
+    );
+    expect(await next.resolve(["Ann Jones / late", null, ["a2"]])).toEqual([
+      link("jones"),
+    ]);
+    expect(next.asked).toEqual([["Ann Jones / late"]]);
+  });
+
   it("logs an AI answer only when its text linked nobody in the whole run", async () => {
     const { resolve, lines } = context(
       {

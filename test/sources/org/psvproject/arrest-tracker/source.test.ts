@@ -257,36 +257,58 @@ it("links only article-supported identities and reports unresolved officers", as
     caseNumber: null,
     passages: [body],
   };
-  await writeFile(
-    path.join(dir, "article-facts.json"),
-    JSON.stringify([
-      {
-        ...facts("https://example.com/article", digest(body), [
-          officer("John Smith", {
-            passages: [body],
-            employment: [
-              job({ duringConduct: "yes", passages: [body] }),
-              job({
-                agency: "Second Police Department",
-                duringConduct: "yes",
-                passages: [body],
-              }),
-            ],
-            accusations: [undated],
-          }),
-        ]),
-        publishedOn: "2024-06-01",
-      },
-    ]),
-  );
+  const withPublished = (
+    publishedOn: string,
+    employment = [
+      job({ duringConduct: "yes", passages: [body] }),
+      job({
+        agency: "Second Police Department",
+        duringConduct: "yes",
+        passages: [body],
+      }),
+    ],
+  ) =>
+    writeFile(
+      path.join(dir, "article-facts.json"),
+      JSON.stringify([
+        {
+          ...facts("https://example.com/article", digest(body), [
+            officer("John Smith", {
+              passages: [body],
+              employment,
+              accusations: [undated],
+            }),
+          ]),
+          publishedOn,
+        },
+      ]),
+    );
+  await withPublished("2024-06-01");
   const logged: string[] = [];
   await transform({ ...args, logger: { info: (line) => logged.push(line) } });
   expect(logged.filter((line) => line.includes("not a date"))).toEqual([
     'org/psvproject/arrest-tracker: https://example.com/article gives a date of the conduct that is not a date: "2023-02-30".',
   ]);
   expect(logged.filter((line) => line.includes("publication date"))).toEqual([
-    "org/psvproject/arrest-tracker: https://example.com/article gives no date of the conduct by John Smith that can be read, so its publication date 2024-06-01 is used for officer matching.",
+    "org/psvproject/arrest-tracker: https://example.com/article gives no date of the conduct by John Smith that can be read, so the article's publication date 2024-06-01 is used for officer matching.",
   ]);
+  // A publication date that is not a real day is logged and not used.
+  await withPublished("2024-02-30");
+  const unread: string[] = [];
+  await transform({ ...args, logger: { info: (line) => unread.push(line) } });
+  expect(unread.filter((line) => line.includes("publication date"))).toEqual([
+    'org/psvproject/arrest-tracker: https://example.com/article gives a publication date that is not a date: "2024-02-30".',
+  ]);
+  // The date is not used, so not logged, for an officer whose agency's state
+  // is unknown.
+  await withPublished("2024-06-01", [
+    job({ state: null, duringConduct: "yes", passages: [body] }),
+  ]);
+  const unused: string[] = [];
+  await transform({ ...args, logger: { info: (line) => unused.push(line) } });
+  expect(unused.filter((line) => line.includes("publication date"))).toEqual(
+    [],
+  );
   await writeFile(path.join(dir, "article.html"), "Changed source");
   await expect(transform(args)).rejects.toThrow("digest");
 });

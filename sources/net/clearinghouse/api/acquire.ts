@@ -20,6 +20,11 @@ function resultsList(url: string, value: unknown): Record<string, unknown>[] {
   if (!Array.isArray(value)) {
     throw new Error(`clearinghouse: ${url} has no list of results.`);
   }
+  for (const row of value)
+    if (typeof row !== "object" || row === null || Array.isArray(row))
+      throw new Error(
+        `clearinghouse: ${url} has a result that is not an object: ${JSON.stringify(row)}.`,
+      );
   return value as Record<string, unknown>[];
 }
 
@@ -142,9 +147,7 @@ export const acquire: SourceAcquire = async ({
     if (cached !== undefined) return cached;
     const url = `${API}/cases/${encodeURIComponent(caseId)}/dockets/`;
     const raw = await fetchJson(url);
-    const rows = Array.isArray(raw)
-      ? (raw as Record<string, unknown>[])
-      : resultsList(url, raw.results);
+    const rows = resultsList(url, Array.isArray(raw) ? raw : raw.results);
     const dockets = rows.map(({ docket_entries: _ignored, ...rest }) => rest);
     docketCache.set(caseId, dockets);
     return dockets;

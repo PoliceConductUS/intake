@@ -13,6 +13,7 @@ import {
   latestComplaint,
   type Complaint,
 } from "../../../../../src/shared/courtlistener-complaint.js";
+import { isRealDay } from "../../../../../src/shared/names/job-on-date.js";
 import { zodProblems } from "../../../../../src/shared/zod-problems.js";
 import { formatServiceSkips } from "../../../../../src/shared/services/client-base.js";
 import {
@@ -309,6 +310,23 @@ function retryAfterOf(
   return outcome.retryAfter;
 }
 
+// The docket fields the transform needs. A docket answer that does not fit is
+// a case lookup that failed (owner's ruling, 2026-12-20).
+const text = z.string().refine((value) => value.trim() !== "", "is blank");
+const docketSchema = z.object({
+  absolute_url: text,
+  court_id: text,
+  docket_number: text,
+  case_name: z.string().nullish(),
+  cause: z.string().nullish(),
+  date_filed: z.string().nullish(),
+  // Blank means no date, as null does.
+  date_terminated: z
+    .string()
+    .refine((value) => value === "" || isRealDay(value), "is not a real day")
+    .nullish(),
+});
+
 export async function findCase(
   client: CourtListenerClient,
   docketId: string,
@@ -366,13 +384,24 @@ export async function findCase(
       reason: `its parties could not be had (${parties.error.message})`,
       retryAfter: retryAfterOf(parties.outcome, docketId),
     };
+  // A name of the wrong type is an answer that cannot be read; a missing name
+  // is a readable answer that lacks data.
+  const wrongName = parties.parties.findIndex(
+    ({ name }) =>
+      name !== undefined && name !== null && typeof name !== "string",
+  );
+  if (wrongName !== -1)
+    return {
+      kind: "unreadable",
+      reason: `its parties could not be read (party ${wrongName + 1} has a name that is not text: ${JSON.stringify(parties.parties[wrongName]?.name)})`,
+    };
   const unnamed = parties.parties.findIndex(
-    (party) => typeof party.name !== "string",
+    ({ name }) => typeof name !== "string",
   );
   if (unnamed !== -1)
     return {
       kind: "left-out",
-      reason: `its parties could not be read (party ${unnamed + 1} has no name)`,
+      reason: `its party ${unnamed + 1} has no name`,
     };
   const docket = await client.docket(docketId, CALL);
   if (docket.status === "skipped") return { kind: "skipped" };
@@ -382,13 +411,13 @@ export async function findCase(
       reason: `its docket could not be had (${docket.error.message})`,
       retryAfter: retryAfterOf(docket.outcome, docketId),
     };
-  // The client saves only a docket answer that is an object; any other answer
-  // is a failed call, so a succeeded answer here is always an object.
-  if (!isRecord(docket.docket))
-    throw new Error(
-      `${SOURCE}: docket ${docketId}: a succeeded docket answer is not an object (invariant broken).`,
-    );
-  const about = docket.docket;
+  const parsed = docketSchema.safeParse(docket.docket);
+  if (!parsed.success)
+    return {
+      kind: "unreadable",
+      reason: `its docket could not be read (${zodProblems(parsed.error)})`,
+    };
+  const about = parsed.data;
 
   // Decision 6: the docket's date, else the earliest dated docket entry.
   const date =
@@ -411,13 +440,13 @@ export async function findCase(
     },
     docket: {
       id: docketId,
-      case_name: str(about.case_name),
-      docket_number: str(about.docket_number),
-      court: str(about.court_id),
+      case_name: about.case_name ?? "",
+      docket_number: about.docket_number,
+      court: about.court_id,
       date_filed: date,
-      date_terminated: str(about.date_terminated) || null,
-      cause: str(about.cause),
-      absolute_url: str(about.absolute_url),
+      date_terminated: about.date_terminated || null,
+      cause: about.cause ?? "",
+      absolute_url: about.absolute_url,
       parties: names.filter((name) => name !== ""),
       complaint: {
         document_number: complaint.doc.document_number,
@@ -680,7 +709,7 @@ export const acquire: SourceAcquire = async ({
         ? what[0]
         : `${what.slice(0, -1).join(", ")}, and ${what.at(-1)}`;
     throw new Error(
-      `${SOURCE}: ${said}. Running the acquire again after the time given makes ${skips.length > 0 ? "these and the skipped calls" : "only these"}:\n${[...missing, ...failedLookups, ...skippedLookups, ...formatServiceSkips(skips)].join("\n")}`,
+      `${SOURCE}: ${said}. Running the acquire again, after any time given below, makes ${skips.length > 0 ? "these and the skipped calls" : "only these"}:\n${[...missing, ...failedLookups, ...skippedLookups, ...formatServiceSkips(skips)].join("\n")}`,
     );
   }
   if (skips.length > 0)

@@ -1,11 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
   inRange,
+  isRealDay,
   jobOnDate,
   readRecordDate,
   serviceStart,
   type RecordDay,
 } from "../../../src/shared/names/job-on-date.js";
+
+describe("isRealDay", () => {
+  it.each([
+    ["2023-12-04", true],
+    ["2023-12-04T08:00:00Z", true],
+    ["2023", false],
+    ["2023-12", false],
+    ["2023-02-30", false],
+    ["2023-13-01", false],
+    ["2023-12-04garbage", false],
+    ["", false],
+  ])("%s is %s", (value, real) => {
+    expect(isRealDay(value)).toBe(real);
+  });
+});
 
 describe("readRecordDate", () => {
   it.each([

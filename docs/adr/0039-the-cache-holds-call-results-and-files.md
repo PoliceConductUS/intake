@@ -128,8 +128,10 @@ response, a connection error, throttling or server errors that outlast the
 retries), the failure is recorded with a `retryAfter` and every call that needs
 that service is skipped for the rest of the command: nothing those calls would
 have filled is changed, no finding is reported, and the command ends normally,
-naming the service, what it skipped and when to try again. A skip happens only
-for an outage.
+naming the service, what it skipped and when to try again. An acquire is the
+exception: it ends with an error naming each skipped call, so it is not taken as
+complete (owner's rulings 2026-11-19 and 2026-12-20). A skip happens only for an
+outage.
 
 **6. One client per service, used by every source.** Each outside service has
 one client in shared code: a CourtListener client, an inference client for model

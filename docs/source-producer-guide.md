@@ -94,7 +94,8 @@ Source acquisition owns network downloads. Transforms use saved inputs and
 explicit injected capabilities. Sources that need existing agencies, personnel,
 or cases use the supplied data context rather than direct database access.
 `data.resolvePersonnel` asks AI who a text names when the text is not a plain
-name (`src/shared/names/person-name-reader.ts`), and saves each match in the
+name (`src/shared/names/person-name-reader.ts`), and saves each new or changed
+match in the
 source's call cache. A later transform uses the saved match before it ranks
 officers, when its job is still at one of the query's agencies.
 
@@ -136,7 +137,8 @@ nested source-specific schema for a kind that intake already defines.
 The Clearinghouse and CourtListener transforms retain a case only
 when at least one named officer resolves through
 `data.resolvePersonnel([{ record, agencyIds, text, recordDate }])`. They emit `CivilCases`,
-`CivilCasePersonnel`, and `CivilCaseLinks` using the shared schemas. Cases with
+`CivilCasePersonnel`, and `CivilCaseLinks` using the shared schemas, and one
+`LicensingAuthorities` record for each state they processed. Cases with
 no resolved officer are left out with a reason by those transforms; their acquired source
 records remain available for inspection.
 

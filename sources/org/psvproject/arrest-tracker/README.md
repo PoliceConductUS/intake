@@ -123,9 +123,13 @@ counted as emitted, reported or not selected under a reason.
   `conductDate` that can be read, comparing a year or month by its last day,
   else `publishedOn`; `conductDate` is that conduct date, or null when none can
   be read; `skippedDates` are those that cannot.
-- `transform.ts:transform` - logs, once for each officer name of an article
-  with no readable conduct date and a publication date,
-  `org/psvproject/arrest-tracker: <url> gives no date of the conduct by <name> that can be read, so its publication date <date> is used for officer matching.`
+- `transform.ts:transform` - logs
+  `org/psvproject/arrest-tracker: <url> gives a publication date that is not a date: <publishedOn as JSON>.`
+  for an article whose `publishedOn` is given but cannot be read. For each
+  officer name of an article that has no readable conduct date and a
+  publication date, it logs once, after the officer's passages are found in
+  the text and the officer's agency resolves,
+  `org/psvproject/arrest-tracker: <url> gives no date of the conduct by <name> that can be read, so the article's publication date <date> is used for officer matching.`
 - `2026-10-15.xlsx` - not read by the code in this folder.
 
 ## Invariants

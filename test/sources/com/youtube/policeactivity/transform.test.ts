@@ -301,7 +301,7 @@ describe("com/youtube/policeactivity run", () => {
         },
       }),
     ).rejects.toThrow(
-      /x\.videos\.json video 1 \("v1"\) has a published date that is not a date: "2025-02-28garbage"\.$/,
+      /x\.videos\.json video 1 \("v1"\) has a published date that is not a real day: "2025-02-28garbage"\.$/,
     );
   });
 
@@ -316,7 +316,7 @@ describe("com/youtube/policeactivity run", () => {
         },
       }),
     ).rejects.toThrow(
-      /x\.videos\.json video 1 \("v1"\) has a published date that is not a date: "2025-02-30T00:00:00Z"\.$/,
+      /x\.videos\.json video 1 \("v1"\) has a published date that is not a real day: "2025-02-30T00:00:00Z"\.$/,
     );
   });
 

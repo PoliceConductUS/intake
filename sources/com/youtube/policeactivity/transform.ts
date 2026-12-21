@@ -14,7 +14,7 @@ import {
   NO_OFFICER_LINKED,
   whyNoLink,
 } from "../../../lib/officer-results.js";
-import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
+import { isRealDay } from "../../../../src/shared/names/job-on-date.js";
 import type { AcquiredVideo } from "./video-cache.js";
 
 const SOURCE = "com/youtube/policeactivity";
@@ -110,15 +110,12 @@ export const transform: SourceTransform = async ({
       if (videoId === "" || url === "" || title === "") {
         throw new Error(`${SOURCE}: ${row} has no video ID, URL or title.`);
       }
-      // The whole value must read as a date; the full-day pattern also keeps
-      // out a year or a month alone, since a video is published on one day.
+      // The whole value must be a real day; a year or a month alone is not,
+      // since a video is published on one day.
       const published = text(video.publishedAt);
-      if (
-        !/^\d{4}-\d{2}-\d{2}/.test(published) ||
-        readRecordDate(published).date === null
-      ) {
+      if (!isRealDay(published)) {
         throw new Error(
-          `${SOURCE}: ${row} has a published date that is not a date: ${JSON.stringify(video.publishedAt)}.`,
+          `${SOURCE}: ${row} has a published date that is not a real day: ${JSON.stringify(video.publishedAt)}.`,
         );
       }
       const publishedAt = published.slice(0, 10);

@@ -3,6 +3,8 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { z } from "zod";
+import { zodProblems } from "../zod-problems.js";
 import type { StoredBinaryFile } from "../io/BinaryFile.js";
 import type { CallOutcome, CallRequest } from "../io/CallResult.js";
 import {
@@ -28,6 +30,24 @@ export type DocumentPage = {
 export type DocumentText = { pages: DocumentPage[] };
 
 const MIN_TEXT_LAYER_CHARS = 40;
+
+// A saved answer is read back with these, so a saved answer of the wrong shape
+// stops the run instead of reading as a file with no pages.
+const pageCountSchema = z.object({ pages: z.number().int().nonnegative() });
+const pageSchema = z.object({
+  page: z.number().int().positive(),
+  method: z.enum(["text", "ocr"]),
+  text: z.string(),
+});
+
+function readSaved<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success)
+    throw new Error(
+      `pdf-text: the saved ${what} cannot be read (${zodProblems(parsed.error)}).`,
+    );
+  return parsed.data;
+}
 // The header a federal court's filing system stamps on every page of a filed
 // PDF, e.g. "Case 3:25-cv-03329-S-BN Document 3 Filed 12/04/25 Page 1 of 32
 // PageID 5". A scanned complaint's text layer holds only this line, so it does
@@ -235,9 +255,11 @@ export function createPdfTextClient(
         })),
       );
       if (counted.status !== "succeeded") return counted;
-      const { pages: pageCount } = (await base.jsonResponse(
-        counted.outcome,
-      )) as { pages: number };
+      const { pages: pageCount } = readSaved(
+        pageCountSchema,
+        await base.jsonResponse(counted.outcome),
+        `page count of ${sha256}`,
+      );
       const pages: DocumentPage[] = [];
       let outcome = counted.outcome;
       for (let page = 1; page <= pageCount; page += 1) {
@@ -254,7 +276,13 @@ export function createPdfTextClient(
             }),
         );
         if (read.status !== "succeeded") return read;
-        pages.push((await base.jsonResponse(read.outcome)) as DocumentPage);
+        pages.push(
+          readSaved(
+            pageSchema,
+            await base.jsonResponse(read.outcome),
+            `text of page ${page} of ${sha256}`,
+          ),
+        );
         outcome = read.outcome;
       }
       return { status: "succeeded", text: { pages }, outcome };

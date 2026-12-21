@@ -1,7 +1,7 @@
 # Design
 
-Mirrors the Clearinghouse / CourtListener pattern: acquire searches **per
-agency** and stamps each result with the agency's source id; transform resolves
+Mirrors the Clearinghouse pattern (CourtListener now shares one search per group
+of agencies): acquire searches **per agency** and stamps each result with the agency's source id; transform resolves
 officers **within that known agency**. There is no agency-from-free-text
 resolution and no agency guessing — the agency is the search key (ADR 0023).
 

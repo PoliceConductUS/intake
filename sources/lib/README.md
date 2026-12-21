@@ -240,7 +240,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 - `news-inference.ts:createNewsInference` - the response is validated with a
   zod schema: `summary` is a non-empty string and each `support` entry has an
   `assignmentId` and a non-empty list of non-negative integer
-  `paragraphIndexes`. Content that is not JSON throws the `JSON.parse` error
+  `paragraphIndexes`. A response body that is not JSON throws from
+  `response.json()`. Content that is not JSON throws the `JSON.parse` error
   and content that fails the schema throws the zod error; a response with no
   `choices` list, or an empty one, is parsed as `null` and fails the schema,
   and a first choice with no `message` throws a `TypeError`.
@@ -261,7 +262,7 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   sorted longest first.
 - `state-authority-findings.ts:stateAuthorityRecords` - a state code is read
   in any letter case and emitted once. It throws
-  `State is not a two-letter code: <value>` for a state in either argument
+  `State is not a two-letter code: <value as JSON>` for a state in either argument
   that is not two letters, and
   `Findings for a state that was not processed: <code>` when `findingsByState`
   names a state that `states` does not.

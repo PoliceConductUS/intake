@@ -20,17 +20,11 @@ import {
   resultsOf,
   whyNoLink,
 } from "../../../../lib/officer-results.js";
-import { readRecordDate } from "../../../../../src/shared/names/job-on-date.js";
+import { isRealDay } from "../../../../../src/shared/names/job-on-date.js";
 import { stateAuthorityRecords } from "../../../../lib/state-authority-findings.js";
 
 const SOURCE = "com/courtlistener/www/api";
 const COURTLISTENER = "https://www.courtlistener.com";
-const DATE = /^\d{4}-\d{2}-\d{2}/;
-
-// A full calendar day that exists (not 2023-02-30 or 2023-13-01).
-function isRealDay(value: string): boolean {
-  return DATE.test(value) && readRecordDate(value).date !== null;
-}
 
 type Docket = {
   id?: number | string;

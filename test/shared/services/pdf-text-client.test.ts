@@ -220,6 +220,41 @@ describe("PdfTextClient", () => {
     },
   );
 
+  it.each([
+    [
+      "page count",
+      (sha256: string) => pdfPageCountRequest(sha256),
+      { pages: "two" },
+      /^pdf-text: the saved page count of [0-9a-f]{64} cannot be read \(pages: .*\)\.$/,
+    ],
+    [
+      "page text",
+      (sha256: string) => pdfPageTextRequest(sha256, 2),
+      { page: 2, method: "scan", text: "x" },
+      /^pdf-text: the saved text of page 2 of [0-9a-f]{64} cannot be read \(method: .*\)\.$/,
+    ],
+  ])(
+    "throws on a saved %s that cannot be read",
+    async (_kind, requestOf, response, message) => {
+      const h = await harness();
+      const file = await stored(h);
+      await createPdfTextClient({
+        ...h.deps,
+        runCommand: tools(),
+      }).extractText(file);
+      const request = requestOf(file.envelope.spec.sha256);
+      const saved = (await h.deps.cache.readCallResult(request))?.spec
+        .outcomes[0];
+      await h.deps.cache.appendOutcome(request, { ...saved!, response });
+      await expect(
+        createPdfTextClient({
+          ...h.nextCommand(),
+          runCommand: tools(),
+        }).extractText(file),
+      ).rejects.toThrow(message);
+    },
+  );
+
   it("a file the tools cannot read is a failure of that file, kept in the cache", async () => {
     const h = await harness();
     const file = await stored(h);

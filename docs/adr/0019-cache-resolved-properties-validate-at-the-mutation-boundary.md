@@ -34,8 +34,9 @@ resolver-filled field is optional versus required.
 ## Decision
 
 **1. A generic `PropertyCache` lives in the resolver layer, not per entity.**
-The shared `ResolvingFacade` base (in `resolver-kit.ts`) routes a **derived** set
-of properties through a cache. One file holds a `(entity kind, subject id,
+`EntityFacade` (`facades/entity-facade.ts`, `resolveThroughCache`), using the
+`PropertyCache` interface in `resolver-kit.ts`, routes a **derived** set of
+properties through a cache. One file holds a `(entity kind, subject id,
 property)`; **inside it, N entries are keyed by the fingerprint of the resolver's
 normalized input** (see point 5). Precedence for a cached property:
 
@@ -132,8 +133,8 @@ allowed to be **temporarily incomplete**:
   artifact is valid to read and hold.
 
 Concretely for Agency: `address`/`city`/`zip_code` are `nonEmptyString.optional()`
-in `AgencySpec` and `nonEmptyString` in `AgencyCreateSpec`; a `.cached()` required
-resolver fills each from source or cache and fails loud at `toMutation` when
+in `AgencySpec` and `nonEmptyString` in `AgencyCreateSpec`; a required resolver,
+cached because the property is listed in `RESOLVED_PROPERTIES.Agency`, fills each from source or cache and fails loud at `toMutation` when
 neither supplies it. `state` is the exception — always source-provided, so it
 stays required at read (a missing `state` is a source defect that should fail
 immediately, not something to correct through the cache).
@@ -166,7 +167,7 @@ permanent** for two kinds of property — do not add a `cacheInput` to them:
   — a corrected name keeps the old slug (the existing-row-slug reuse in ADR 0016
   #4 guarantees this). Fingerprinting a slug by its name would re-derive it on
   rename, the exact opposite of the requirement.
-- **Not derived at all (`address`/`city`/`state`/`zip_code`).** These are
+- **Not derived at all (`address`/`city`/`zip_code`).** These are
   source-provided (source > cache); the cache only ever supplies one the source
   lacks. There is no derivation, so there is no input to fingerprint.
 
@@ -209,7 +210,8 @@ signal the kit is missing a capability, to be added generically — never bypass
   ADR 0048), because the link is written into the Artifacts, which are source data
   for this cache.
 - Adding a new resolved field is uniform: add it to the entity's
-  `createRequired` (generator), attach a `.cached()` resolver on the facade, and
+  `createRequired` (generator), which lists it in `RESOLVED_PROPERTIES` so the
+  facade caches its resolver (`slug` handles its own cache), and
   — if it can be manually supplied — use `cache set`.
 - An agency with no source location is a valid partial artifact; it must be
   corrected through `cache set` (address or coordinates) before

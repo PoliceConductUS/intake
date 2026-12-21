@@ -420,7 +420,12 @@ describe("CourtListenerClient", () => {
   });
 
   test("an answer without the expected shape is an item failure, not a thrown error", async () => {
-    for (const body of ["<html>", JSON.stringify({ results: "none" })]) {
+    for (const body of [
+      "<html>",
+      JSON.stringify({ results: "none" }),
+      // A page is an object; a bare JSON list is not one.
+      JSON.stringify([{ entry_number: 1 }]),
+    ]) {
       const h = await harness();
       const web = api({ [ENTRIES]: { status: 200, body } });
       expect(await build(h.deps, web).docketEntries("123")).toMatchObject({
