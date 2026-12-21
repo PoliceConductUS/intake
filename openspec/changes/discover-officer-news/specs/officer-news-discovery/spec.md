@@ -21,7 +21,7 @@ Daily SHALL read officer names, profile paths, agencies, states, agency_personne
 
 #### Scenario: A news item has no usable agency_personnel row ID
 
-- **WHEN** a news item names an officer without an agency_personnel row ID, or an agency_personnel row the officer page does not list
+- **WHEN** a news item names an officer without an agency_personnel row ID, or an agency_personnel row that no officer page of the release lists
 - **THEN** the run stops and saves no roster
 
 #### Scenario: An agency has no page

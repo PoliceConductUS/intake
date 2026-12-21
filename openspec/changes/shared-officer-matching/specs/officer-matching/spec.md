@@ -314,12 +314,22 @@ Directly after a name, "Senior" SHALL be read as Sr, "Junior" as Jr, and "2nd", 
 
 ### Requirement: Candidates
 
-An officer who can match by date SHALL be a candidate when the text has their last name and a form of their first name: the name or one of its variants. When the stored first name is one letter, any word that starts with it is a form. An officer with no stored last name is never a candidate. With no candidate, AI SHALL NOT be asked.
+An officer who can match by date SHALL be a candidate when the text has their last name and a form of their first name: the name or one of its variants. When the stored first name is one letter, any word other than the words that matched the last name that starts with it is a form (owner, 2026-12-21). An officer with no stored last name, or whose stored first name has no letters or digits, is never a candidate, and nothing is thrown (owner, 2026-12-21). With no candidate, AI SHALL NOT be asked.
 
 #### Scenario: Stored initial
 
 - **WHEN** the text is `John Smith` and the agency has an officer stored as J Smith
 - **THEN** AI is asked and returns `John Smith`, and that officer matches
+
+#### Scenario: Stored initial and only the last name in the text
+
+- **WHEN** the text is `Smith` and the agency has an officer stored as S Smith
+- **THEN** the word `Smith` matched the last name, so it is not a form of the first name: there is no candidate, and AI is not asked
+
+#### Scenario: Stored first name with no letters or digits
+
+- **WHEN** the agency has an officer whose stored first name is `-` and last name is Smith, and the text is `John Smith`
+- **THEN** that officer is not a candidate, and the transform goes on
 
 #### Scenario: Only officer with the name was hired later
 

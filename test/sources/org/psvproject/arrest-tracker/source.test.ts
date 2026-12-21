@@ -1,3 +1,4 @@
+import type { PersonnelResult } from "../../../../../src/cli/transform/source-transform.js";
 import { personnelResolver } from "../../../personnel-resolver.js";
 import { expect, it, vi } from "vitest";
 import {
@@ -286,38 +287,68 @@ it("links only article-supported identities and reports unresolved officers", as
     );
   await withPublished("2024-06-01");
   const logged: string[] = [];
-  // A person at two agencies at conduct time: the query for each job has the
-  // same record and text, so the resolver matches them once, against both
-  // agencies' officers.
+  // A person at two agencies at conduct time is one query with both agencies,
+  // one mapping-report entry for each result, and each reason counted once.
   const queries: unknown[] = [];
+  const twoJobs = (results: PersonnelResult[]) =>
+    transform({
+      ...args,
+      logger: { info: (line) => logged.push(line) },
+      data: {
+        resolveAgency: async ({ agencyName }) => ({
+          agencyId:
+            agencyName === "Second Police Department" ? "agency-2" : "agency-1",
+        }),
+        resolvePersonnel: async (asked) => {
+          queries.push(...asked);
+          return asked.map(() => results);
+        },
+      },
+    });
+  const entries = async () =>
+    JSON.parse(
+      await readFile(path.join(dir, "mapping-report.json"), "utf8"),
+    ) as Record<string, unknown>[];
+  await twoJobs([{ agencyPersonnelId: "officer-1" }]);
+  expect(queries).toEqual([
+    {
+      record: "https://example.com/article",
+      agencyIds: ["agency-1", "agency-2"],
+      text: "John Smith",
+      recordDate: { value: "2024-06-01", kind: "event" },
+    },
+  ]);
+  const mapped = (await entries()).filter(
+    (entry) => entry.name === "John Smith",
+  );
+  expect(mapped).toHaveLength(1);
+  expect(mapped[0]).toMatchObject({
+    status: "mapped",
+    agencyPersonnelId: "officer-1",
+    agencies: ["Example Police Department", "Second Police Department"],
+  });
+  expect(mapped[0]).not.toHaveProperty("agency");
+  const none: string[] = [];
   await transform({
     ...args,
-    logger: { info: (line) => logged.push(line) },
+    logger: { info: (line) => none.push(line) },
     data: {
       resolveAgency: async ({ agencyName }) => ({
         agencyId:
           agencyName === "Second Police Department" ? "agency-2" : "agency-1",
       }),
-      resolvePersonnel: async (asked) => {
-        queries.push(...asked);
-        return asked.map(() => [{ agencyPersonnelId: "officer-1" }]);
-      },
+      resolvePersonnel: async (asked) =>
+        asked.map(() => [
+          { reason: "no-officer" as const, name: "John Smith" },
+        ]),
     },
   });
-  expect(queries).toEqual([
-    {
-      record: "https://example.com/article",
-      agencyIds: ["agency-1"],
-      text: "John Smith",
-      recordDate: { value: "2024-06-01", kind: "event" },
-    },
-    {
-      record: "https://example.com/article",
-      agencyIds: ["agency-2"],
-      text: "John Smith",
-      recordDate: { value: "2024-06-01", kind: "event" },
-    },
+  expect(none.filter((line) => line.includes("left out"))).toEqual([
+    "org/psvproject/arrest-tracker: https://example.com/article left out: no officer linked: no-officer 1.",
   ]);
+  expect(
+    (await entries()).filter((entry) => entry.name === "John Smith"),
+  ).toHaveLength(1);
   expect(logged.filter((line) => line.includes("not a date"))).toEqual([
     'org/psvproject/arrest-tracker: https://example.com/article gives a date of the conduct that is not a date: "2023-02-30".',
   ]);

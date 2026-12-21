@@ -180,8 +180,9 @@ counted as emitted, reported or not selected under a reason.
   read: one with no text, or one Claude gave no usable answer for. It logs
   `Not read: <url> (<error or outage>)` for an article Claude gave no usable
   answer for. An article with no text is skipped without a log line. The
-  transform counts such an article as `article not read`; the next acquisition
-  asks again after an outage.
+  transform counts an article with no text as `article could not be
+retrieved`, and one Claude gave no usable answer for as `article not read`;
+  the next acquisition asks again after an outage.
 - `transform.ts:transform` throws
   `org/psvproject/arrest-tracker: article-facts.json repeats an article URL` when
   two entries share a URL.

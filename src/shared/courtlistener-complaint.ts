@@ -31,6 +31,8 @@ const records = z.array(z.record(z.string(), z.unknown()));
 // any of amended, corrected or supplemental, then "complaint".
 const COMPLAINT_NAME = String.raw`(?:Plaintiff(?:['’]s|s['’])?\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+)?(?:(?:amended|corrected|supplemental)\s+)*complaint`;
 const COMPLAINT_LABEL = new RegExp(String.raw`^${COMPLAINT_NAME}\b`, "i");
+// The "Additional Page(s)" prefix predates this branch: main has it in
+// `complaint-summary-resolvers.ts` (28f6ddd).
 const COMPLAINT_ATTACHMENT_LABEL = new RegExp(
   String.raw`^(?:Additional Page\(s\)\s+)?${COMPLAINT_NAME}\s*$`,
   "i",

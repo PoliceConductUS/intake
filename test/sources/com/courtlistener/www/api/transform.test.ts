@@ -246,7 +246,10 @@ describe("com/courtlistener/www/api transform", () => {
         agency: irving,
         dockets: [
           docket(123),
-          docket(124, { parties: ["City of Irving", "Jane Roe"] }),
+          // A party text repeated in one case is counted once.
+          docket(124, {
+            parties: ["City of Irving", "Jane Roe", "City of Irving"],
+          }),
           docket(125, { parties: [] }),
         ],
       },

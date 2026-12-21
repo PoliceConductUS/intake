@@ -31,7 +31,7 @@ census gazetteer streams its geometries, in place of returning them all in one
 - The `config-driven-source-import` spec (as changed by
   `shared-officer-matching`) says a transform returns its records in the
   manifest, except `LocationPathGeometries`, the one kind the runtime streams
-  through `deps.emit` (owner's ruling, 2026-12-20). The streaming change
+  through `deps.emit`. The streaming change
   replaces that exception with one rule for every kind.
 
 ## Why stream everything

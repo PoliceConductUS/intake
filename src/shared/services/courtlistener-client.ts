@@ -311,6 +311,28 @@ export function createCourtListenerClient(
     };
   }
 
+  // The JSON of a succeeded call, or, when its saved file is not JSON, an item
+  // failure the acquire treats as an answer that cannot be read (owner,
+  // 2026-12-21).
+  async function savedJson(
+    request: UrlRequest,
+    outcome: CallOutcome,
+  ): Promise<{ ok: true; json: unknown } | Failed> {
+    try {
+      return { ok: true, json: await base.jsonResponse(outcome) };
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      return {
+        status: "failed",
+        error: {
+          kind: "item",
+          message: `CourtListener's saved answer for ${request.url} is not JSON (${error.message}).`,
+        },
+        outcome,
+      };
+    }
+  }
+
   async function records(
     request: UrlRequest,
     options: CallOptions & { force?: true },
@@ -325,23 +347,9 @@ export function createCourtListenerClient(
       options,
     );
     if (result.status !== "succeeded") return result;
-    let json: unknown;
-    try {
-      json = await base.jsonResponse(result.outcome);
-    } catch (error) {
-      // A saved file that is not JSON fails the item, so the caller can
-      // force one new request (ruling d).
-      if (!(error instanceof SyntaxError)) throw error;
-      return {
-        status: "failed",
-        error: {
-          kind: "item",
-          message: `CourtListener's saved answer for ${request.url} is not JSON (${error.message}).`,
-        },
-        outcome: result.outcome,
-      };
-    }
-    const saved = savedRecords.safeParse(json);
+    const read = await savedJson(request, result.outcome);
+    if (!("ok" in read)) return read;
+    const saved = savedRecords.safeParse(read.json);
     if (!saved.success)
       return {
         status: "failed",
@@ -394,9 +402,11 @@ export function createCourtListenerClient(
         options,
       );
       if (result.status !== "succeeded") return result;
+      const read = await savedJson(request, result.outcome);
+      if (!("ok" in read)) return read;
       return {
         status: "succeeded",
-        docket: await base.jsonResponse(result.outcome),
+        docket: read.json,
         outcome: result.outcome,
       };
     },

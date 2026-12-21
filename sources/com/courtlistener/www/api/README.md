@@ -106,11 +106,16 @@ Every docket row the transform reads ends in one of four outcomes:
   shape is a failed lookup too, with the reason
   `its docket entries could not be read (<problems>)` and no time to try again
   (owner's ruling, 2026-12-20).
-- `src/shared/services/courtlistener-client.ts` - a saved `docket-entries` or
-  `parties` answer that does not fit (`results` must be a list of objects) is
-  a failed call with the error
+- `src/shared/services/courtlistener-client.ts` - a saved search,
+  `docket-entries` or `parties` answer that does not fit (`results` must be a
+  list of objects) is a failed call with the error
   `CourtListener's saved answer for <url> does not have the expected shape (<problems>).`
-  For `docket-entries` this fires the forced request.
+  A saved search, `docket-entries`, `parties` or docket answer whose file is
+  not JSON is a failed call with the error
+  `CourtListener's saved answer for <url> is not JSON (<SyntaxError message>).`
+  Either fires the one forced request for a search, `docket-entries` or
+  `parties` answer (ruling d); a docket gets none, and its case fails with no
+  time to try again.
 - `acquire.ts:findCase` - a saved `parties` answer from an earlier acquire
   that cannot be read (a 2xx body that is not JSON or not a page, one that
   does not fit, or a party name that is not text) gets one forced request; a fresh answer that can be read is used. A

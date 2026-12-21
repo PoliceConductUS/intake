@@ -1113,6 +1113,24 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     ).toEqual([link("smith"), link("smith")]);
   });
 
+  it("stops when queries with the same record and text have different record dates, and gives each merged query its own result list", async () => {
+    const { resolve } = context({
+      a1: [agencyPersonnelRow("smith", "p1", "Robert Smith")],
+    });
+    await expect(
+      resolve(
+        ["Robert Smith", "2020-01-01", ["a1"], "event", "r1"],
+        ["Robert Smith", "2021-01-01", ["a1"], "event", "r1"],
+      ),
+    ).rejects.toThrow(/two record dates \(invariant broken\)/);
+    const [first, second] = await resolve(
+      ["Robert Smith", null, ["a1"], "event", "r1"],
+      ["Robert Smith", null, ["a1"], "event", "r1"],
+    );
+    expect(second).toEqual(first);
+    expect(second).not.toBe(first);
+  });
+
   it("gives one not-a-person result for a text whose AI names are all Doe names (design decision 1)", async () => {
     const text = "Robert Smith Sr. and partner";
     const { resolve, asked } = context(

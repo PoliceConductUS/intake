@@ -166,7 +166,9 @@ transform access to personnel and agencies in the database.
     as people, one reason for the whole text (`not-a-person`, `no-officer`,
     `name-unknown` or `ai-not-reached`). A text whose AI names are all Doe
     names gives one `not-a-person`. Two names that fit one officer give two
-    links. Queries of one call with the same record and `textKey(text)` are
+    links on the run that matches the text; the saved match has the row
+    once, so every later run gives one link for it (decisions 1 and 25).
+    Queries of one call with the same record and `textKey(text)` are
     matched once, against the agencies of all of them, and each gets that
     result. It matches names with
     [`src/shared/names`](../../shared/names/README.md), and only with officers

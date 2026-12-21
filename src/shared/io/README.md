@@ -224,7 +224,7 @@ Subdirectories:
   `RecordsRequest.ts:RecordsRequest` (`schema` member),
   `SourceScopedResolvedProperty.ts:SourceScopedResolvedProperty` (`read`).
 - `new`, `read`, and `write` of each IO object all validate against the
-  schema. `Command.ts:Command`, `CallResult.ts:CallResult`, `BinaryFile.ts:BinaryFile`,
+  schema, except that `Artifacts.write` validates last (see below). `Command.ts:Command`, `CallResult.ts:CallResult`, `BinaryFile.ts:BinaryFile`,
   and `PropertyCorrection.ts:PropertyCorrection` throw
   `<Kind> is malformed at <path>.`;
   `IdentityRestoration.ts:IdentityRestoration`,
@@ -565,9 +565,13 @@ Other files:
   because the schema check runs first and callers see its error:
   `<Kind> is malformed at spec.records.<key>.spec...` for an inline record, or
   `<RecordKind> is malformed at <path>.` for a record read from a ref.
-- `Artifacts.ts:Artifacts`: `new`, `read`, and `write` all validate, and
-  throw one line for each issue:
-  `Artifacts is malformed at <path>. <message> Received: <json>.`
+- `Artifacts.ts:Artifacts`: `new` and `read` validate, and throw one line for
+  each issue:
+  `Artifacts is malformed at <path>. <message> Received: <json>.` `write`
+  writes each inline artifact's chunk files first, each checked by its kind
+  (a bad inline item throws that kind's message, and an unknown kind throws a
+  `TypeError`), and validates the envelope only after that, with the message
+  above. Chunks written before a failure stay on disk.
 - `Agencies.ts:schema`: a record's `spec` must match the full
   `entity-specs.ts:AgencySpec`, or a strict partial of it when the record's
   `metadata.action` is `PATCH`.
@@ -577,11 +581,15 @@ Other files:
   artifact's namespace and its `metadata.name` must equal its record key.
 - `Agencies.ts:Agency` `read` throws when a ref's `kind` or `sha256` is set
   and does not match the file (`Agencies.read` takes only a string path). It
-  also throws
-  `<RecordKind> namespace <ns> does not match expected namespace <expected>: <file>`
-  `<label> YAML is malformed: <file>: <parser message>` when the file is not
-  valid YAML, and `<RecordKind> is malformed at <path>.` when it is YAML that
-  does not fit the schema. A plain
+  also throws:
+  - `<RecordKind> namespace <ns> does not match expected namespace <expected>: <file>`
+    when `expectedNamespace` is given and the file's namespace differs;
+  - `<label> YAML is malformed: <file>: <parser message>` when the file is not
+    valid YAML;
+  - `<RecordKind> is malformed at <path>.` when it is YAML that does not fit
+    the schema.
+
+  A plain
   string path and an absolute ref path are used as given. A relative ref
   path:
   - Needs `relativeTo`, else `Relative <kind> ref requires relativeTo.`, where
@@ -589,6 +597,7 @@ Other files:
     `Relative LocationPaths ref requires relativeTo.`).
   - Must not leave the directory of the `relativeTo` file, else
     `<kind> ref.path escapes its directory: <path>`.
+
 - `ReviewLinks.ts:write` throws
   `ReviewLinks does not support externalized singular record envelopes.` when
   `externalizeRecords` is true; a kind without a singular record envelope

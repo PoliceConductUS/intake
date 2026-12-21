@@ -161,8 +161,11 @@ effect goes through an adapter passed in.
 - `agency-personnel-resolvers.ts:entitySlugResolver`, `personnelSlugResolver`,
   `agencySlugResolver` - throw
   `Cannot generate slug for <kind> <namespace>/<name>; <field> is required.`
-  when the record has no `title` or `name` (the field given), `first_name`,
-  or `name`, in that order.
+  only when a new slug must be made: no slug is established (in the database
+  or the cache), no correction gives one, and the record lacks the field the
+  slug is made from. That field is `title` or `name` (the one given) for
+  `entitySlugResolver`, `first_name` for `personnelSlugResolver`, and `name`
+  for `agencySlugResolver`.
 - `coverage-resolvers.ts:coverageLinkIdResolver` - throws when the record has
   neither `source_namespace` nor `url`.
 - `geocode-resolvers.ts:latLngFromAddress` - with `config.requirePlace`, the

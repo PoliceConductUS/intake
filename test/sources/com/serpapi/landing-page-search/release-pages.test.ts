@@ -220,7 +220,7 @@ it("shares one article between pages whose links differ only by tracking paramet
   ]);
 });
 
-it("stops when a news item has no agency_personnel row ID or names an agency_personnel row the page does not list", async () => {
+it("stops when a news item has no agency_personnel row ID or names an agency_personnel row that no page of the release lists", async () => {
   expect(() =>
     parseNews(news(`<a href="${profilePath}">Example Person</a>`)),
   ).toThrow("News officer without an agency_personnel row ID: " + story);
@@ -232,7 +232,7 @@ it("stops when a news item has no agency_personnel row ID or names an agency_per
     ),
   });
   await expect(releaseRoster(storage, release)).rejects.toThrow(
-    `News on ${profilePath} names an agency_personnel row the page does not list: agency-personnel-9`,
+    `News on ${profilePath} names an agency_personnel row that no page of the release lists: agency-personnel-9`,
   );
   expect(calls.some((call) => call.startsWith("write"))).toBe(false);
 });

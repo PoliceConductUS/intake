@@ -218,7 +218,7 @@ async function readReleasePages(
         const agencyPersonnelRow = agencyPersonnel.get(named.agencyPersonnelId);
         if (!agencyPersonnelRow)
           throw new Error(
-            `News on ${path} names an agency_personnel row the page does not list: ${named.agencyPersonnelId}`,
+            `News on ${path} names an agency_personnel row that no page of the release lists: ${named.agencyPersonnelId}`,
           );
         article.relationships.push({
           ...named,

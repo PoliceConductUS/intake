@@ -723,6 +723,40 @@ describe("com/courtlistener/www/api acquire", () => {
     },
   );
 
+  test("a saved docket file that is not JSON cannot be read: the case fails with no time to try again and no forced request", async () => {
+    const h = await harness();
+    const search = searchFor({ "Irving Police Department": [hit(109, 1090)] });
+    const entries = { "109": complaintOnly(1090, "Irving Police Department") };
+    await run(h, courtListener({ search, entries }), [irving]);
+    const request = docketRequest("109");
+    const saved = (await h.deps.cache.readCallResult(request))?.spec
+      .outcomes[0];
+    const bytes = await h.deps.cache.writeBinaryFile({
+      bytes: Buffer.from("not json"),
+      contentType: "application/json",
+      extension: "json",
+      origin: {
+        kind: "download",
+        url: request.url,
+        retrievedAt: "2026-11-17T12:00:00.000Z",
+        httpStatus: 200,
+      },
+    });
+    const { response: _response, ...rest } = saved!;
+    await h.deps.cache.appendOutcome(request, {
+      ...rest,
+      file: bytes.envelope.spec.sha256,
+    });
+    const later = await run(h, courtListener({ search, entries }), [irving], {
+      deps: h.nextCommand(),
+    });
+    expect(later.asked("dockets")).toBe(0);
+    expect(later.files).toEqual([]);
+    expect(later.error).toMatch(
+      /docket 109 \(Irving Police Department \(irving-1\)\): its docket could not be read \(CourtListener's saved answer for https:\/\/www\.courtlistener\.com\/api\/rest\/v4\/dockets\/109\/ is not JSON \(.*\)\.\)$/,
+    );
+  });
+
   test("a parties answer of 200 that cannot be read, saved by an earlier acquire, gets one forced request, and a good answer is used", async () => {
     const h = await harness();
     const search = searchFor({ "Irving Police Department": [hit(108, 1080)] });
@@ -1583,6 +1617,22 @@ describe("a broken saved CourtListener parties or search answer gets one forced 
     expect(result.searches).toHaveLength(1);
     expect(result.error).toBeUndefined();
     expect(await result.ids("irving-1.dockets.json")).toEqual(["124"]);
+  });
+
+  test("search: a saved answer with a hit that has no document ID gets one forced request, and the fresh answer is used", async () => {
+    const h = await harness();
+    const search = searchFor({ "Irving Police Department": [hit(126, 1260)] });
+    const first = courtListener({ search });
+    await run(h, first, [irving]);
+    await breakSavedSearch(h, first, {
+      results: [{ ...hit(126, 1260), id: null }],
+    });
+    const result = await run(h, courtListener({ search }), [irving], {
+      deps: h.nextCommand(),
+    });
+    expect(result.searches).toHaveLength(1);
+    expect(result.error).toBeUndefined();
+    expect(await result.ids("irving-1.dockets.json")).toEqual(["126"]);
   });
 
   test("search: a broken saved answer and a broken forced answer fail that search only, naming its agencies and the hit", async () => {

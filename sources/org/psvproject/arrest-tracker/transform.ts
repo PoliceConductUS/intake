@@ -109,7 +109,13 @@ export const transform: SourceTransform = async ({
   const reports: unknown[][] = [];
   // An officer's query, or why the name does not go to the matcher.
   type Named = { officer: AccusedOfficer } & (
-    { query: number } | { status: "agency-state-unknown" | "agency-unresolved" }
+    | {
+        query: number;
+        // The person's agencies, when the article gives more than one job
+        // held during the conduct.
+        agencies: string[];
+      }
+    | { status: "agency-state-unknown" | "agency-unresolved" }
   );
   const queries: PersonnelQuery[] = [];
   const read: {
@@ -175,6 +181,9 @@ export const transform: SourceTransform = async ({
     // Each officer whose query uses the publication date, logged once.
     const onPublished = new Set<string>();
     const named: Named[] = [];
+    // One query for each person (article and text), with all the person's
+    // agencies, so the person's results are handled once.
+    const queryOf = new Map<string, Extract<Named, { query: number }>>();
     for (const officer of officers) {
       if (officer.passages.some((passage) => !text.includes(passage)))
         throw new Error(`Unsupported article passage: ${article.url}`);
@@ -200,7 +209,24 @@ export const transform: SourceTransform = async ({
           `${SOURCE}: ${article.url} gives no date of the conduct by ${officer.name} that can be read, so the article's publication date ${officer.recordDate} is used for officer matching.`,
         );
       }
-      named.push({ officer, query: queries.length });
+      const earlier = queryOf.get(officer.name);
+      if (earlier !== undefined) {
+        const query = queries[earlier.query]!;
+        if (!query.agencyIds.includes(agency.agencyId))
+          queries[earlier.query] = {
+            ...query,
+            agencyIds: [...query.agencyIds, agency.agencyId],
+          };
+        earlier.agencies.push(officer.agency);
+        continue;
+      }
+      const entry = {
+        officer,
+        query: queries.length,
+        agencies: [officer.agency],
+      };
+      queryOf.set(officer.name, entry);
+      named.push(entry);
       queries.push({
         record: article.url,
         agencyIds: [agency.agencyId],
@@ -236,6 +262,9 @@ export const transform: SourceTransform = async ({
         url: article.url,
         spreadsheets: references,
         ...officer,
+        ...("agencies" in entry && entry.agencies.length > 1
+          ? { agency: undefined, agencies: entry.agencies }
+          : {}),
       };
       if ("status" in entry) {
         report.push({

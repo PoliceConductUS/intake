@@ -440,9 +440,16 @@ describe("a text that goes to AI", () => {
   });
 });
 
+describe("an officer whose stored first name is one letter (spec: Stored initial and only the last name in the text)", () => {
+  it("is not a candidate when the only word that starts with it is the last name", () => {
+    expect(match("Smith", ["S||Smith"])).toEqual(["no-officer"]);
+  });
+});
+
 describe("an officer whose first name has no letters or digits", () => {
   it("is never a candidate (owner, 2026-12-21)", () => {
     expect(match("John Smith", [".||Smith"])).toEqual(["no-officer"]);
+    expect(match("John Smith", ["-||Smith"])).toEqual(["no-officer"]);
     expect(match("John Smith", [".||Smith", "John||Smith"])).toEqual([
       "John||Smith",
     ]);

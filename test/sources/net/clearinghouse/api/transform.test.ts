@@ -69,6 +69,8 @@ const envelope = {
       case_defendants: [
         { institution: "Austin Police Department" },
         { name: "Mary Jones" },
+        // A defendant text repeated in one case is counted once.
+        { name: "Mary Jones" },
       ],
     },
   ],

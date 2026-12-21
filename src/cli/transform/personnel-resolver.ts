@@ -428,6 +428,13 @@ export function createTransformDataContext({
           firstOf.set(key, index);
           agenciesOf.set(index, [...query.agencyIds]);
         } else {
+          if (
+            JSON.stringify(query.recordDate) !==
+            JSON.stringify(queries[first]!.recordDate)
+          )
+            throw new Error(
+              `${namespace}: record ${query.record} has the same text with two record dates (invariant broken).`,
+            );
           sameAs.set(index, first);
           agenciesOf.get(first)!.push(...query.agencyIds);
         }
@@ -558,7 +565,8 @@ export function createTransformDataContext({
       logger.info(
         `${namespace}: ${notReached.size} text(s) not asked because AI was not reached.`,
       );
-      for (const [index, first] of sameAs) results[index] = results[first]!;
+      for (const [index, first] of sameAs)
+        results[index] = [...results[first]!];
       return results;
     },
 

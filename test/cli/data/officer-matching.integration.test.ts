@@ -117,7 +117,7 @@ describe("officer matching through the data CLI", () => {
     const person = (first_name: string, last_name: string) => ({
       spec: { first_name, last_name },
     });
-    const employment = (personnel_id: string) => ({
+    const agencyPersonnelRow = (personnel_id: string) => ({
       spec: {
         agency_id: "agency",
         personnel_id,
@@ -169,8 +169,8 @@ describe("officer matching through the data CLI", () => {
       {
         kind: "AgencyPersonnel",
         records: {
-          "agency-personnel-smith": employment("smith"),
-          "agency-personnel-jones": employment("jones"),
+          "agency-personnel-smith": agencyPersonnelRow("smith"),
+          "agency-personnel-jones": agencyPersonnelRow("jones"),
         },
       },
     ]);

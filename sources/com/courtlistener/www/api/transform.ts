@@ -174,15 +174,18 @@ export const transform: SourceTransform = async ({
       ...new Set(found.agencies.map(({ agencyId }) => agencyId)),
     ];
     const filed = text(found.docket.date_filed);
+    // A text repeated in one case is asked, and counted, once.
+    const asked = new Set<string>();
     for (const party of found.docket.parties ?? []) {
       const name = text(party);
-      if (name !== "")
-        queries.push({
-          record: docketId,
-          agencyIds,
-          text: name,
-          recordDate: filed === "" ? null : { value: filed, kind: "filed" },
-        });
+      if (name === "" || asked.has(name)) continue;
+      asked.add(name);
+      queries.push({
+        record: docketId,
+        agencyIds,
+        text: name,
+        recordDate: filed === "" ? null : { value: filed, kind: "filed" },
+      });
     }
     return {
       ...found,

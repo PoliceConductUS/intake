@@ -290,15 +290,18 @@ export const transform: SourceTransform = async ({
 
       const firstQuery = queries.length;
       const date = recordDate(civilCase, sourceCaseId, log);
+      // A text repeated in one case is asked, and counted, once.
+      const asked = new Set<string>();
       for (const defendant of defendants) {
         const name = text(defendant.name);
-        if (name !== "")
-          queries.push({
-            record: sourceCaseId,
-            agencyIds: [agencyId],
-            text: name,
-            recordDate: date === null ? null : { value: date, kind: "filed" },
-          });
+        if (name === "" || asked.has(name)) continue;
+        asked.add(name);
+        queries.push({
+          record: sourceCaseId,
+          agencyIds: [agencyId],
+          text: name,
+          recordDate: date === null ? null : { value: date, kind: "filed" },
+        });
       }
       found.push({
         file,
