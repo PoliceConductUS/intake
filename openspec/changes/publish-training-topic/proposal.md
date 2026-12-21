@@ -21,5 +21,5 @@ With the data of 2026-12-20: 10,840 people have 1,803,731 courses; 10,767 of the
 
 - One new migration in `supabase/migrations/` that adds the index and drops and creates again `page_path` and every materialized view that reads it, directly or through another dropped view. `refresh_site_projections(as_of)` is unchanged.
 - Tests: `test/cli/database/page-path.integration.test.ts` gains the training cases; `test/cli/database/site-page-views.integration.test.ts` runs unchanged as a regression check (no `personnel_education` fixture rows).
-- No new generated types: no table or column changes.
+- No new generated types: no table or column changes. The generated migration list and fingerprint (`src/shared/io/entity-specs.ts`) and the format version in `docs/data-request-format.md` take the new migration, as for every migration.
 - policeconduct.org: `personnel-training-pages` needs this migration in the database before its build passes.

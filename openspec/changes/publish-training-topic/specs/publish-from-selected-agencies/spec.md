@@ -2,12 +2,17 @@
 
 ### Requirement: Personnel training routes have page_path rows
 
-`page_path` SHALL have a `topic` row at `/personnel/{slug}/training/`, with the person row's `entity_kind`, `entity_id`, `state_path`, `state_code` and `status`, for each person in `reached_record` with at least one `personnel_education` row. A person with no `personnel_education` row, or outside `reached_record`, SHALL have no `training/` row. Its `lastmod` is the person row's `lastmod` (pending design OPEN 1; see task 1.1).
+`page_path` SHALL have a `topic` row at `/personnel/{slug}/training/`, with the person row's `entity_kind`, `entity_id`, `state_path`, `state_code` and `status`, for each person in `reached_record` with at least one `personnel_education` row. A person with no `personnel_education` row, or outside `reached_record`, SHALL have no `training/` row. Its `lastmod` SHALL be the latest of the person row's `lastmod` and the `updated_at` and `created_at` of the person's `personnel_education` rows.
 
 #### Scenario: Person with courses
 
 - **WHEN** a published person has `personnel_education` rows
 - **THEN** `page_path` has a `topic` row with `status` `published` at that person's path plus `training/`
+
+#### Scenario: Course changed after the person
+
+- **WHEN** a person's newest `personnel_education` `updated_at` is later than the person row's `lastmod`
+- **THEN** the person's `training/` row has that `updated_at` as its `lastmod`, and the person row's `lastmod` is unchanged
 
 #### Scenario: Person with courses and no published reports or cases
 
