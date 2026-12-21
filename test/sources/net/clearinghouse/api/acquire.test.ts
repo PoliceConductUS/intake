@@ -251,6 +251,33 @@ describe("net/clearinghouse/api acquire", () => {
     ]);
   });
 
+  it("fails only the search of an agency whose results have a case with no ID; the others run and the acquire fails at its end (owner, 2026-12-22)", async () => {
+    const requests: URL[] = [];
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      requests.push(url);
+      return Response.json(
+        url.searchParams.get("text") === "Austin Police Department"
+          ? { results: [{ name: "No ID v. Austin" }], next: null }
+          : { results: [], next: null },
+      );
+    });
+    const { sourceDir, result } = await run([
+      agency("a-1", "Austin Police Department", "TX"),
+      agency("a-2", "Dallas Police Department", "TX"),
+    ]);
+    const thrown = await result.then(
+      () => undefined,
+      (failure: Error) => failure,
+    );
+    expect(thrown?.message).toBe(
+      `net/clearinghouse/api: 1 agency search(es) failed, so those agencies have no cases file. Running the acquire again searches every agency:\nAustin Police Department (a-1): clearinghouse: ${requests[0]} has a case with no ID: {"name":"No ID v. Austin"}.`,
+    );
+    expect(
+      (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
+    ).toEqual(["a-2.cases.json"]);
+  });
+
   it("counts a search answer whose body cannot be read as a failed call, and goes on to the next agency", async () => {
     const requests: URL[] = [];
     vi.stubGlobal("fetch", async (input: string) => {
@@ -289,13 +316,6 @@ describe("net/clearinghouse/api acquire", () => {
       [],
       (requests: URL[]) =>
         `clearinghouse: ${requests[0]} has a result that is not an object: 5.`,
-    ],
-    [
-      "search results with a case that has no ID",
-      () => ({ results: [{ name: "No ID v. Austin" }], next: null }),
-      [],
-      (requests: URL[]) =>
-        `clearinghouse: ${requests[0]} has a case with no ID: {"name":"No ID v. Austin"}.`,
     ],
     [
       "a list of dockets with a result that is not an object",

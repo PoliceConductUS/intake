@@ -24,9 +24,9 @@ and reported as a finding on the `Review`. A submission that is verified and
 not emitted is written to `review-report.json` in state with a reason code,
 unless it is rejected. Every submission, verify record and status record is
 counted in the row accounting. Submitter PII never persists, and no finding,
-error message or reason code holds submitter text, with one exception: the
-error for an incident date that is not a real day keeps the date as typed
-(owner, 2026-12-21). The log can hold an
+error message or reason code holds submitter text, with two exceptions: the
+errors for an incident date that is not a real day (owner, 2026-12-21) or that
+has a time but no time zone (owner, 2026-12-22) keep the date as typed. The log can hold an
 officer's name from a report, which is public.
 
 ## Overview
@@ -170,6 +170,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
     (`src/shared/names/agency-personnel-on-date.ts:isRealDay`; owner's ruling, 2026-12-20):
     the transform throws
     `org/policeconduct/submissions: submission <ID> has an incident date that is not a real day: <incidentDate as JSON>.`;
+  - an approved submission whose incident date has a time but no time zone
+    (owner, 2026-12-22): the transform throws
+    `org/policeconduct/submissions: submission <ID> has an incident date with a time but no time zone: <incidentDate as JSON>.`;
   - no officer resolves: held, `approved but no officer resolved`;
   - no usable location: held, `approved but location not geocodable`;
   - otherwise the `Review` and its `ReviewPersonnel` records are emitted.

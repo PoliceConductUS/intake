@@ -645,7 +645,7 @@ describe("submissions findings", () => {
       },
     });
     expect(asked[0]).toEqual({
-      record: "reasons",
+      record: "reasons|irving-pd",
       agencyIds: ["irving-pd"],
       text: "Markham and others",
       recordDate: { value: "2023-12-04", kind: "event" },
@@ -703,6 +703,59 @@ describe("submissions findings", () => {
     expect(await codes([{ reason: "name-unknown" }])).toEqual(found);
     expect(await codes([{ reason: "ai-not-reached" }])).toEqual([]);
     expect(await codes([{ reason: "name-unknown" }])).toEqual(found);
+  });
+
+  it("gives each entry its own record, the submission and the entry's agency (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "two-departments", {
+      title: "Two departments",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "James Markham",
+      "officers[1][department]": "Dallas Police Department",
+    });
+    await approve(submissions, "two-departments");
+    const asked: PersonnelQuery[] = [];
+    await run(dir, state, {
+      resolveAgency: async ({ agencyName }) =>
+        (await data.resolveAgency!({ agencyName })) ?? {
+          agencyId: "dallas-pd",
+          location: undefined,
+        },
+      resolvePersonnel: async (queries) => {
+        asked.push(...queries);
+        return queries.map(() => [{ agencyPersonnelId: "ap-markham" }]);
+      },
+    });
+    expect(asked.map(({ record, agencyIds }) => [record, agencyIds])).toEqual([
+      ["two-departments|irving-pd", ["irving-pd"]],
+      ["two-departments|dallas-pd", ["dallas-pd"]],
+    ]);
+  });
+
+  it("stops for two entries with one name at one agency, naming the submission and the name (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "twice", {
+      title: "Twice",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "James Markham",
+      "officers[1][department]": "Irving Police Department",
+    });
+    await approve(submissions, "twice");
+    await expect(
+      run(dir, state, {
+        resolveAgency: data.resolveAgency,
+        resolvePersonnel: async (queries) =>
+          queries.map(() => [{ agencyPersonnelId: "ap-markham" }]),
+      }),
+    ).rejects.toThrow(
+      'org/policeconduct/submissions: submission twice names "James Markham" twice at agency irving-pd.',
+    );
   });
 
   it("gives the matcher the incident date without spaces around it", async () => {
@@ -981,6 +1034,28 @@ describe("submissions inputs that good data cannot have", () => {
         }),
       ).rejects.toThrow(
         `org/policeconduct/submissions: submission odd-date has an incident date that is not a real day: ${JSON.stringify(incidentDate)}.`,
+      );
+    },
+  );
+
+  it.each(["2023-12-04T08:30", "2023-12-04 08:30:00"])(
+    "stops on an approved report whose incident date %s has a time but no time zone, naming the submission and the date as typed (owner, 2026-12-22)",
+    async (incidentDate) => {
+      const { dir, submissions, state } = await bucket();
+      await verifiedReport(submissions, "no-zone", {
+        title: "No zone",
+        location: "5910 N MacArthur Blvd, Irving, TX 75039",
+        incidentDate,
+        ...OFFICER_MARKHAM,
+      });
+      await approve(submissions, "no-zone");
+      await expect(
+        run(dir, state, {
+          resolveAgency: data.resolveAgency,
+          resolvePersonnel: data.resolvePersonnel,
+        }),
+      ).rejects.toThrow(
+        `org/policeconduct/submissions: submission no-zone has an incident date with a time but no time zone: ${JSON.stringify(incidentDate)}.`,
       );
     },
   );

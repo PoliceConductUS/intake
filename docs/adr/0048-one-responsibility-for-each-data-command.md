@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-20). The owner asked for one written responsibility for each
+Accepted (owner, 2026-12-22). Proposed 2026-12-20. The owner asked for one written responsibility for each
 data command, so that every value is worked out and saved in one place.
 
 ## Context

@@ -166,11 +166,13 @@ transform access to personnel and agencies in the database.
     as people, one reason for the whole text (`not-a-person`, `no-officer`,
     `name-unknown` or `ai-not-reached`). A text whose AI names are all Doe
     names gives one `not-a-person`. Two names that fit one officer give two
-    links on the run that matches the text; the saved match has the row
-    once, so every later run gives one link for it (decisions 1 and 25).
+    links, on the run that matches the text and, from the saved match, on
+    every later run (owner, 2026-12-22).
     Queries of one call with the same record and `textKey(text)` are
     matched once, against the agencies of all of them, and each gets that
-    result. It matches names with
+    result. Merged queries with two record dates throw, naming the record
+    and the SHA-256 of the text's `textKey`, not the text (owner,
+    2026-12-22). It matches names with
     [`src/shared/names`](../../shared/names/README.md), and only with officers
     of the given agencies whose agency_personnel row is in range on the record date: started by
     it, and for a `filed` date not ended more than the state's filing period
@@ -183,9 +185,11 @@ transform access to personnel and agencies in the database.
     period.
   - It saves each text's match in the source's call cache (operation
     `officer-match`), under a key of the record and a SHA-256 of
-    `textKey(text)`, as the list of agency_personnel source IDs matched in the
-    text (`agencyPersonnelIds`), once, and only when at least one person
-    matched. It looks up the saved match first and returns it as is: no
+    `textKey(text)`, as the results of the text (`results`: a link for each
+    person matched and the reason of each person not matched), once, and
+    only when at least one person matched (owner, 2026-12-22). A saved value
+    of the earlier shape (`agencyPersonnelIds`) cannot be read and stops the
+    transform. It looks up the saved match first and returns it as is: no
     officer lookup, no reading of names, no AI call, no check of the database,
     no log, and no new outcome. Only a text with no saved match is matched.
   - It asks AI who a text names when the text is not a plain name, once for all
@@ -195,6 +199,9 @@ transform access to personnel and agencies in the database.
     or of no person whose text linked nobody (not an answer that the name is
     unknown), and, every time, the number of texts not asked because AI was
     not reached, 0 included.
+  - `agencyOfPersonnel` gives the source's own ID of the agency of a matched
+    agency_personnel row, read-only; it throws for a source ID with no
+    agency_personnel row in the ledger or the database (owner, 2026-12-22).
   - `resolveAgency` returns `null` for a normalized name shorter than 3
     characters. Otherwise it returns `null` unless exactly one agency's stored
     name or alternate name matches the normalized name, in `state` when it is

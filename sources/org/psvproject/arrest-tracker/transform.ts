@@ -111,11 +111,11 @@ export const transform: SourceTransform = async ({
   type Named = { officer: AccusedOfficer } & (
     | {
         query: number;
-        // The person's agencies, each with its state, when the article gives
-        // more than one job held during the conduct.
-        agencies: { agency: string; state: string }[];
+        // The person's agencies, each with its state and source ID, when the
+        // article gives more than one job held during the conduct.
+        agencies: { agency: string; state: string; agencyId: string }[];
       }
-    | { status: "agency-state-unknown" | "agency-unresolved" }
+    | { status: "agency-state-unknown" | "agency-unresolved" | "name-blank" }
   );
   const queries: PersonnelQuery[] = [];
   const read: {
@@ -187,6 +187,11 @@ export const transform: SourceTransform = async ({
     for (const officer of officers) {
       if (officer.passages.some((passage) => !text.includes(passage)))
         throw new Error(`Unsupported article passage: ${article.url}`);
+      // A name of only spaces is not sent to the matcher (owner, 2026-12-22).
+      if (officer.name.trim() === "") {
+        named.push({ officer, status: "name-blank" });
+        continue;
+      }
       if (officer.state === null) {
         named.push({ officer, status: "agency-state-unknown" });
         continue;
@@ -227,6 +232,7 @@ export const transform: SourceTransform = async ({
           earlier.agencies.push({
             agency: officer.agency,
             state: officer.state,
+            agencyId: agency.agencyId,
           });
         earlier.officer = {
           ...earlier.officer,
@@ -239,7 +245,13 @@ export const transform: SourceTransform = async ({
       const entry: Extract<Named, { query: number }> = {
         officer,
         query: queries.length,
-        agencies: [{ agency: officer.agency, state: officer.state }],
+        agencies: [
+          {
+            agency: officer.agency,
+            state: officer.state,
+            agencyId: agency.agencyId,
+          },
+        ],
       };
       queryOf.set(officer.name, entry);
       named.push(entry);
@@ -274,15 +286,46 @@ export const transform: SourceTransform = async ({
         conductDate: _conduct,
         ...officer
       } = entry.officer;
+      // An entry lists all the person's agencies when there are several
+      // (hold P); a linked entry names the linked row's own agency instead
+      // (owner, 2026-12-22).
+      const { agency: _agency, state: _state, ...unplaced } = officer;
+      const several =
+        "agencies" in entry && entry.agencies.length > 1
+          ? entry.agencies
+          : undefined;
       const reported = {
         url: article.url,
         spreadsheets: references,
-        ...("agencies" in entry && entry.agencies.length > 1
-          ? (({ agency: _agency, state: _state, ...rest }) => ({
-              ...rest,
-              agencies: entry.agencies,
-            }))(officer)
-          : officer),
+        ...(several === undefined
+          ? officer
+          : {
+              ...unplaced,
+              agencies: several.map(({ agency, state }) => ({
+                agency,
+                state,
+              })),
+            }),
+      };
+      const placed = async (agencyPersonnelId: string) => {
+        if (several === undefined) return reported;
+        if (data.agencyOfPersonnel === undefined)
+          throw new Error(
+            `${SOURCE}: the transform data context has no agencyOfPersonnel.`,
+          );
+        const agencyId = await data.agencyOfPersonnel(agencyPersonnelId);
+        const own = several.find((listed) => listed.agencyId === agencyId);
+        if (own === undefined)
+          throw new Error(
+            `${SOURCE}: ${article.url}: agency_personnel row ${agencyPersonnelId} is at agency ${agencyId}, which is not one of ${officer.name}'s agencies (invariant broken).`,
+          );
+        return {
+          url: article.url,
+          spreadsheets: references,
+          ...unplaced,
+          agency: own.agency,
+          state: own.state,
+        };
       };
       if ("status" in entry) {
         report.push({
@@ -293,7 +336,9 @@ export const transform: SourceTransform = async ({
         notAsked.push(
           entry.status === "agency-unresolved"
             ? "agency not found"
-            : "state unknown",
+            : entry.status === "name-blank"
+              ? "name blank"
+              : "state unknown",
         );
         continue;
       }
@@ -303,7 +348,7 @@ export const transform: SourceTransform = async ({
         report.push(
           "agencyPersonnelId" in result
             ? {
-                ...reported,
+                ...(await placed(result.agencyPersonnelId)),
                 status: "mapped",
                 agencyPersonnelId: result.agencyPersonnelId,
               }

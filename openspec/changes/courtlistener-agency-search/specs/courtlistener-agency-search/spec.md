@@ -74,12 +74,17 @@ Only a readable answer that lacks data SHALL leave a case out; the acquire SHALL
 
 ### Requirement: An answer that cannot be read is asked for again once
 
-A saved `parties` or search answer, from an earlier acquire, that cannot be read SHALL fire one forced request before the case or the search fails. A fresh answer that cannot be read SHALL fail the case or the search with no forced request (owner, 2026-12-21) and no time to try again (ruling A, 2026-12-20). An answer that cannot be read SHALL be one that came back (HTTP 2xx) with a body that is not JSON, is not a page of objects, or does not fit.
+A saved `parties`, docket (owner, 2026-12-22) or search answer, from an earlier acquire, that cannot be read SHALL fire one forced request before the case or the search fails. A fresh answer that cannot be read SHALL fail the case or the search with no forced request (owner, 2026-12-21) and no time to try again (ruling A, 2026-12-20). An answer that cannot be read SHALL be one that came back (HTTP 2xx) with a body that is not JSON, is not a page of objects, or does not fit.
 
 #### Scenario: Parties answer that cannot be read gets one forced request
 
 - **WHEN** a case's saved `parties` answer cannot be read
 - **THEN** one forced request is made; a fresh answer that can be read is used and the case goes on, and one that cannot fails the case, naming it, with no time to try again (forced request: owner, 2026-12-21; no time to try again: ruling A, 2026-12-20)
+
+#### Scenario: Saved docket answer that cannot be read gets one forced request
+
+- **WHEN** a docket answer saved by an earlier acquire is not JSON
+- **THEN** one forced request is made, a fresh answer that can be read is used, and the case fails with no time to try again only when the fresh answer cannot be read either (owner, 2026-12-22)
 
 #### Scenario: Fresh parties answer that cannot be read gets no forced request
 
@@ -98,7 +103,7 @@ A saved `parties` or search answer, from an earlier acquire, that cannot be read
 
 ### Requirement: One docket in several files is the same
 
-The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states. It SHALL stop when two dockets give different records of the same case, naming both (accepted as built, pending owner ruling).
+The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states. It SHALL stop when two dockets give different records of the same case, naming both (owner, 2026-12-22).
 
 #### Scenario: Different copies of one docket
 

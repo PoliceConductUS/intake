@@ -97,7 +97,8 @@ saved match of a text before it calls the matcher, and saves the match it makes
   also records each batch call under the command's `runId`, so a later run
   never reuses those records. A text
   whose answer is `unknown`, or that AI was not reached for, is asked again in
-  the next run. A name that has a word the text does not have is `unknown`.
+  the next run. A name with no words, or with a word the text does not have, is
+  `unknown` (owner, 2026-12-21).
   Once AI is not reached, the reader asks nothing more in that run. A batch
   that fails is asked again in halves, down to one text.
 

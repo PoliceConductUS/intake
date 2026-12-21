@@ -76,9 +76,10 @@ export type CourtListenerClient = {
     docketId: string,
     options?: CallOptions & { force?: true },
   ): Promise<CourtListenerPartiesResult>;
+  /** `force: true` skips the saved answer and any running call for it. */
   docket(
     docketId: string,
-    options?: CallOptions,
+    options?: CallOptions & { force?: true },
   ): Promise<CourtListenerDocketResult>;
   /** Whether the outcome was saved by an earlier command, not made by this one. */
   saved(outcome: CallOutcome): boolean;

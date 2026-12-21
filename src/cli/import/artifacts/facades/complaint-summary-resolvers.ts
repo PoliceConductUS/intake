@@ -59,7 +59,7 @@ type ComplaintCode =
 const FINDING_TYPE: Record<ComplaintCode, Finding["type"]> = {
   "complaint-entries": "error",
   "complaint-not-found": "warning",
-  "complaint-no-date": "error",
+  "complaint-no-date": "warning",
   "complaint-no-copy": "warning",
   "complaint-download": "warning",
   "complaint-no-check": "error",
@@ -231,20 +231,48 @@ export async function summarizeComplaint(input: {
     };
   };
 
-  const entries = await clients.courtListener.docketEntries(docketId, {
-    refreshAfterMs: REFRESH_ENTRIES_MS,
-  });
+  // The entries and the complaint chosen from them, or undefined when the
+  // answer came back but cannot be read.
+  const read = async (force: boolean) => {
+    const entries = await clients.courtListener.docketEntries(docketId, {
+      refreshAfterMs: REFRESH_ENTRIES_MS,
+      ...(force ? { force: true as const } : {}),
+    });
+    if (entries.status !== "succeeded") {
+      const { status, httpStatus } =
+        entries.status === "failed" ? entries.outcome : { status: "" };
+      const unreadable =
+        entries.status === "failed" &&
+        (status === "succeeded" ||
+          (httpStatus !== undefined && httpStatus >= 200 && httpStatus < 300));
+      return { entries, selected: undefined, unreadable };
+    }
+    try {
+      return {
+        entries,
+        selected: latestComplaint(entries.entries),
+        unreadable: false,
+      };
+    } catch (error) {
+      if (!(error instanceof z.ZodError)) throw error;
+      return { entries, selected: undefined, unreadable: true };
+    }
+  };
+  let listed = await read(false);
+  // A saved answer that cannot be read gets one forced request; the finding
+  // is made only when the fresh answer cannot be read either (owner,
+  // 2026-12-22).
+  if (
+    listed.unreadable &&
+    listed.entries.status !== "skipped" &&
+    clients.courtListener.saved(listed.entries.outcome)
+  )
+    listed = await read(true);
+  const { entries } = listed;
   if (entries.status === "skipped") return { status: "skipped" };
-  if (entries.status === "failed")
+  if (entries.status === "failed" || listed.unreadable)
     return unavailable("complaint-entries", null, entries.outcome);
-
-  let selected: ReturnType<typeof latestComplaint>;
-  try {
-    selected = latestComplaint(entries.entries);
-  } catch (error) {
-    if (!(error instanceof z.ZodError)) throw error;
-    return unavailable("complaint-entries", null, entries.outcome);
-  }
+  const { selected } = listed;
   if (selected === undefined)
     return unavailable("complaint-not-found", null, entries.outcome);
   // The summary gives the complaint's filing date: with no calendar date on

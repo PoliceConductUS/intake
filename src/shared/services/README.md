@@ -318,9 +318,8 @@ The base:
   too, with
   `CourtListener's saved answer for <url> is not JSON (<SyntaxError message>).`,
   so the acquire forces one request for a search or `parties` answer
-  (ruling d) or a `docket-entries` answer (ADR 0039, 3a); a `docket` answer
-  gets none, and its case fails with no time to try again (pending owner
-  ruling).
+  (ruling d), a `docket-entries` answer (ADR 0039, 3a) or a `docket` answer
+  (owner, 2026-12-22).
   `courtlistener-client.ts:isRecord` is exported (a JSON object: not null and
   not a list).
 - `pdf-text-client.ts:parsePageCount` - throws

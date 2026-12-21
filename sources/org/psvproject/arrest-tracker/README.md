@@ -64,8 +64,10 @@ CoverageLinkAgencyPersonnel only for resolved existing records. It does not
 create officers. Each article and officer is written to the source's
 `mapping-report.json` under the intake workspace's source state directory with
 its status: `article-unavailable`, `article-not-read`,
-`no-supported-officer-identity`, `agency-state-unknown`, `agency-unresolved`,
-`officer-unresolved` or `mapped`. An unsupported passage of an accused officer
+`no-supported-officer-identity`, `name-blank`, `agency-state-unknown`,
+`agency-unresolved`, `officer-unresolved` or `mapped`. An officer whose name is
+only spaces is `name-blank` and is not sent to the matcher (owner,
+2026-12-22). An unsupported passage of an accused officer
 is not reported there; it stops the transformation with an error. A workbook row
 with an empty link cell is reported as a finding on the licensing authority of
 the row's state; a total row or a heading row is counted as not selected
@@ -201,10 +203,13 @@ retrieved`, and one Claude gave no usable answer for as `article not read`;
   article that emits nothing as a whole (status `article-unavailable`,
   `article-not-read` or `no-supported-officer-identity`) and one for each
   officer to match: status `mapped` with the officer's `agencyPersonnelId`, or
-  `agency-unresolved`, `agency-state-unknown` or
+  `name-blank`, `agency-unresolved`, `agency-state-unknown` or
   `officer-unresolved` with `agencyPersonnelId: null`. `officer-unresolved` also
   has the `reason` from `data.resolvePersonnel`. A name that holds several
-  people has one entry for each.
+  people has one entry for each. For a person with several agencies, a
+  `mapped` entry names the linked agency_personnel row's own agency
+  (`agency`, `state`), found with `data.agencyOfPersonnel`; any other entry
+  lists all the person's agencies (`agencies`) (owner, 2026-12-22).
 - `transform.ts:transform` throws
   `org/psvproject/arrest-tracker: article-facts.json entry is not in articles.json: <url>`
   for a `article-facts.json` entry whose URL is not in `articles.json`,

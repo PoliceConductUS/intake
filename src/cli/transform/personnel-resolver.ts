@@ -120,8 +120,32 @@ export type SavedMatchCache = Pick<
   "readCallResult" | "appendOutcome"
 >;
 
+// The results of a text as the first run gave them: a link for each person
+// matched and the reason of each person not matched (owner, 2026-12-22). A
+// value of the earlier shape (`agencyPersonnelIds`) cannot be read.
 const savedMatch = z
-  .object({ agencyPersonnelIds: z.array(z.string().min(1)).min(1) })
+  .object({
+    results: z
+      .array(
+        z.union([
+          z.object({ agencyPersonnelId: z.string().min(1) }).strict(),
+          z
+            .object({
+              reason: z.enum([
+                "no-officer",
+                "not-a-person",
+                "name-unknown",
+                "ai-not-reached",
+              ]),
+              name: z.string().optional(),
+            })
+            .strict(),
+        ]),
+      )
+      .refine((results) =>
+        results.some((result) => "agencyPersonnelId" in result),
+      ),
+  })
   .strict();
 
 /**
@@ -315,13 +339,13 @@ export function createTransformDataContext({
   }
 
   // The saved match of a text in a record: the newest succeeded outcome of its
-  // request, the agency_personnel source IDs of every person matched in it.
+  // request, the results the first run gave for every person in it.
   // Once a text is matched, the match is used as is and never checked again
   // (owner, 2026-12-20).
   async function savedMatchOf(
     request: CallRequest,
     record: string,
-  ): Promise<string[] | undefined> {
+  ): Promise<PersonnelResult[] | undefined> {
     const envelope = await cache.readCallResult(request);
     const outcome = [...(envelope?.spec.outcomes ?? [])]
       .reverse()
@@ -333,21 +357,21 @@ export function createTransformDataContext({
         `${namespace}: the saved match of record ${record} cannot be read: ${zodProblems(parsed.error)}`,
         { cause: parsed.error },
       );
-    return parsed.data.agencyPersonnelIds;
+    return parsed.data.results;
   }
 
-  // Saves the agency_personnel source IDs matched in a text, each once. A
+  // Saves the results of a text in which at least one person matched. A
   // record and text is matched once per call, so it is saved once.
   async function saveMatch(
     request: CallRequest,
     startedAt: string,
-    agencyPersonnelIds: string[],
+    results: PersonnelResult[],
   ): Promise<void> {
     await cache.appendOutcome(request, {
       status: "succeeded",
       startedAt,
       completedAt: now().toISOString(),
-      response: { agencyPersonnelIds: [...new Set(agencyPersonnelIds)] },
+      response: { results },
       commandId,
       intakeVersion: intakeVersion(),
     });
@@ -406,6 +430,28 @@ export function createTransformDataContext({
   }
 
   return {
+    async agencyOfPersonnel(agencyPersonnelId) {
+      const id = await ledger.read(
+        namespace,
+        "AgencyPersonnel",
+        agencyPersonnelId,
+      );
+      if (id === undefined)
+        throw new Error(
+          `AgencyPersonnel source id ${agencyPersonnelId} resolves to no canonical agency_personnel row in ${namespace} (ADR 0023).`,
+        );
+      const [row] = rowsFromResult(
+        await client.query(
+          `select agency_id::text as agency_id from agency_personnel where id = $1`,
+          [id],
+        ),
+      );
+      if (row === undefined)
+        throw new Error(
+          `agency_personnel row ${id} (source id ${agencyPersonnelId} in ${namespace}) is not in the database.`,
+        );
+      return ledger.sourceIdFor(namespace, "Agency", String(row.agency_id));
+    },
     async resolvePersonnel(queries) {
       const results: PersonnelResult[][] = new Array(queries.length);
       const read: {
@@ -435,7 +481,7 @@ export function createTransformDataContext({
             date?.kind !== firstDate?.kind
           )
             throw new Error(
-              `${namespace}: record ${query.record} has the text ${JSON.stringify(query.text)} with two record dates, ${JSON.stringify(firstDate)} and ${JSON.stringify(date)} (invariant broken).`,
+              `${namespace}: record ${query.record} has the text with SHA-256 ${createHash("sha256").update(textKey(query.text)).digest("hex")} with two record dates, ${JSON.stringify(firstDate)} and ${JSON.stringify(date)} (invariant broken).`,
             );
           sameAs.set(index, first);
           agenciesOf.get(first)!.push(...query.agencyIds);
@@ -453,9 +499,7 @@ export function createTransformDataContext({
           query.record,
         );
         if (saved !== undefined) {
-          results[index] = saved.map((agencyPersonnelId) => ({
-            agencyPersonnelId,
-          }));
+          results[index] = saved;
           linked.add(textKey(query.text));
           continue;
         }
@@ -539,16 +583,13 @@ export function createTransformDataContext({
           )
             ? [{ reason: "not-a-person" }]
             : found;
-        const ids = found.flatMap((result) =>
-          "agencyPersonnelId" in result ? [result.agencyPersonnelId] : [],
-        );
         // A text linked in any record, as a plain name or through AI, gets no
         // "AI read ... no officer linked" line.
-        if (ids.length > 0) {
+        if (found.some((result) => "agencyPersonnelId" in result)) {
           await saveMatch(
             matchRequest(query.record, query.text),
             startedAt,
-            ids,
+            results[entry.index]!,
           );
           linked.add(textKey(query.text));
           continue;

@@ -91,6 +91,10 @@ Shared code used: `slugify` from
   `clearinghouse: <url> has no list of results.`,
   `Refusing an authenticated request outside the API origin.` or a failed
   write of the call log.
+- `acquire.ts:acquire` - a search page with a case that has no ID fails that
+  agency's search like a failed call:
+  `clearinghouse: <url> has a case with no ID: <case JSON>.` (owner,
+  2026-12-22).
 - `acquire.ts:acquire` - a search with a failed call is logged as
   `clearinghouse: <name> (<agency ID>) — search failed (<error>).`, counted as
   failed, and writes no file for that agency; the loop continues. After the

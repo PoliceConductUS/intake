@@ -187,8 +187,8 @@ effect goes through an adapter passed in.
 
   | Code                   | Problem                                                                                                                                                                  | Reason                 | Type    |
   | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- | ------- |
-  | `complaint-entries`    | The entries call failed, or the entries do not have the expected shape                                                                                                   | retrieval_failed       | error   |
-  | `complaint-no-date`    | The chosen complaint's entry has no filing date that is a calendar date (owner, 2026-12-21)                                                                              | retrieval_failed       | error   |
+  | `complaint-entries`    | The entries call failed, or the entries do not have the expected shape, after one forced request for a saved answer that cannot be read (owner, 2026-12-22)              | retrieval_failed       | error   |
+  | `complaint-no-date`    | The chosen complaint's entry has no filing date that is a calendar date (owner, 2026-12-21); a warning (owner, 2026-12-22)                                               | retrieval_failed       | warning |
   | `complaint-not-found`  | No complaint is identified                                                                                                                                               | pending                | warning |
   | `complaint-no-copy`    | The complaint is not available, or has no file path on `storage.courtlistener.com`                                                                                       | missing_copy           | warning |
   | `complaint-no-check`   | CourtListener records no 40-character SHA-1                                                                                                                              | retrieval_failed       | error   |

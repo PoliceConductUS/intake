@@ -191,6 +191,49 @@ describe("a complaint problem is a state and a finding, one per code", () => {
     );
   });
 
+  test.each([
+    ["not a page", { status: 200, body: "not json" }],
+    [
+      "entries of the wrong shape",
+      entries({ entry_number: 1, description: "COMPLAINT" }),
+    ],
+  ])(
+    "a saved entries answer that cannot be read (%s) gets one forced request, and a good answer is summarized (owner, 2026-12-22)",
+    async (_kind, broken) => {
+      const first = await summarize({ entries: broken });
+      expect(first.result.findings.map(({ code }) => code)).toEqual([
+        "complaint-entries",
+      ]);
+      expect(first.world.work()).toMatchObject({ entries: 1 });
+      const second = await summarize({}, { h: first.h, next: true });
+      expect(second.world.work()).toMatchObject({ entries: 1 });
+      expect(second.result.findings).toEqual([]);
+      expect(second.result.ai_complaint_summary).not.toBeNull();
+    },
+  );
+
+  test("a saved entries answer that cannot be read and a broken fresh answer make the finding, after one forced request (owner, 2026-12-22)", async () => {
+    const broken = entries({ entry_number: 1, description: "COMPLAINT" });
+    const first = await summarize({ entries: broken });
+    const second = await summarize(
+      { entries: broken },
+      { h: first.h, next: true },
+    );
+    expect(second.world.work()).toMatchObject({ entries: 1 });
+    expect(second.result.findings.map(({ code }) => code)).toEqual([
+      "complaint-entries",
+    ]);
+  });
+
+  test("a saved entries answer that failed with no answer (404) gets no forced request", async () => {
+    const first = await summarize({ entries: json({}, 404) });
+    const second = await summarize(
+      { entries: json({}, 404) },
+      { h: first.h, next: true },
+    );
+    expect(second.world.work()).toMatchObject({ entries: 0 });
+  });
+
   test("complaint-no-date: the chosen complaint entry has no date that is a calendar date (owner, 2026-12-21)", async () => {
     for (const date_filed of [null, "2023-02-30"]) {
       const { result, world } = await summarize({
@@ -198,7 +241,8 @@ describe("a complaint problem is a state and a finding, one per code", () => {
       });
       expectProblem(result, {
         code: "complaint-no-date",
-        type: "error",
+        // A warning (owner, 2026-12-22).
+        type: "warning",
         reason: "retrieval_failed",
         value: null,
         message: `We could not summarize the complaint in this case because the list of documents filed in it gives no date for the complaint. The case on CourtListener: ${DOCKET_URL}`,

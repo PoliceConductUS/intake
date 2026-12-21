@@ -98,6 +98,12 @@ export type TransformDataContext = {
   resolvePersonnel(
     queries: readonly PersonnelQuery[],
   ): Promise<PersonnelResult[][]>;
+  /**
+   * The source's own ID of the agency of a matched agency_personnel row,
+   * read-only. Optional: only a source that reports the linked row's agency
+   * needs it (owner, 2026-12-22).
+   */
+  agencyOfPersonnel?(agencyPersonnelId: string): Promise<string>;
   // Resolve an agency name to an EXISTING agency's source id, or null (no unique
   // match). Optional: only sources that name agencies as free text need it.
   resolveAgency?(input: {

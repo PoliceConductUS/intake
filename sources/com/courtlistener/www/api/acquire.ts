@@ -454,28 +454,43 @@ export async function findCase(
       kind: "left-out",
       reason: `its party ${unnamed + 1} has no name`,
     };
-  const docket = await client.docket(docketId, CALL);
-  if (docket.status === "skipped") return { kind: "skipped" };
-  // A docket answer that cannot be read fails with no time to try again
-  // (ruling A); a saved one gets no forced request (pending owner ruling).
-  if (docket.status === "failed" && unreadable(docket))
-    return {
-      kind: "unreadable",
-      reason: `its docket could not be read (${docket.error.message})`,
-    };
-  if (docket.status === "failed")
-    return {
-      kind: "failed",
-      reason: `its docket could not be had (${docket.error.message})`,
-      retryAfter: retryAfterOf(docket.outcome, docketId),
-    };
-  const parsed = docketSchema.safeParse(docket.docket);
-  if (!parsed.success)
-    return {
-      kind: "unreadable",
-      reason: `its docket could not be read (${zodProblems(parsed.error)})`,
-    };
-  const about = parsed.data;
+  // The docket, or why it cannot be had. An answer that cannot be read fails
+  // with no time to try again (ruling A); a saved one first gets one forced
+  // request (owner, 2026-12-22).
+  const readDocket = async (force: boolean) => {
+    const docket = await client.docket(
+      docketId,
+      force ? { ...CALL, force: true } : CALL,
+    );
+    if (docket.status === "skipped") return { kind: "skipped" as const };
+    if (docket.status === "failed" && unreadable(docket))
+      return {
+        kind: "unreadable" as const,
+        reason: `its docket could not be read (${docket.error.message})`,
+        saved: client.saved(docket.outcome),
+      };
+    if (docket.status === "failed")
+      return {
+        kind: "failed" as const,
+        reason: `its docket could not be had (${docket.error.message})`,
+        retryAfter: retryAfterOf(docket.outcome, docketId),
+      };
+    const parsed = docketSchema.safeParse(docket.docket);
+    if (!parsed.success)
+      return {
+        kind: "unreadable" as const,
+        reason: `its docket could not be read (${zodProblems(parsed.error)})`,
+        saved: client.saved(docket.outcome),
+      };
+    return { kind: "read" as const, about: parsed.data };
+  };
+  let docket = await readDocket(false);
+  if (docket.kind === "unreadable" && docket.saved)
+    docket = await readDocket(true);
+  if (docket.kind === "unreadable")
+    return { kind: "unreadable", reason: docket.reason };
+  if (docket.kind !== "read") return docket;
+  const { about } = docket;
   const absoluteUrl = (about.absolute_url ?? "").trim();
   const court = (about.court_id ?? "").trim();
   const docketNumber = (about.docket_number ?? "").trim();

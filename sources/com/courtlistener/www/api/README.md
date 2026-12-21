@@ -115,8 +115,9 @@ Every docket row the transform reads ends in one of four outcomes:
   not JSON is a failed call with the error
   `CourtListener's saved answer for <url> is not JSON (<SyntaxError message>).`
   Either fires the one forced request for a search, `docket-entries` or
-  `parties` answer (ruling d); a docket gets none, and its case fails with no
-  time to try again.
+  `parties` answer (ruling d) or a docket answer (owner, 2026-12-22); the case
+  fails with no time to try again only when the fresh answer cannot be read
+  either.
 - `acquire.ts:findCase` - a saved `parties` answer from an earlier acquire
   that cannot be read (a 2xx body that is not JSON or not a page, one that
   does not fit, or a party name that is not text) gets one forced request; a fresh answer that can be read is used. A
@@ -132,8 +133,8 @@ Every docket row the transform reads ends in one of four outcomes:
   `its docket could not be had (<error>)` and a time to try again (owner's
   ruling, 2026-12-20). A 2xx docket answer that is not a JSON object is
   `its docket could not be read (CourtListener's answer for <url> does not have the expected shape.)`,
-  with no time to try again (ruling A), and gets no forced request (pending
-  owner ruling); a 2xx parties answer that is not JSON or not a page is `its parties could not be
+  with no time to try again (ruling A); a saved one first gets one forced
+  request (owner, 2026-12-22); a 2xx parties answer that is not JSON or not a page is `its parties could not be
 read (<that error>)`, with no time to try again (owner, 2026-12-21). A party
   whose name is not text is a failed lookup with the reason
   `its parties could not be read (party <n> has a name that is not text: <name as JSON>)`,
@@ -296,7 +297,7 @@ number`, `... has a document ID that is not a whole number`), or
   written different content (two CourtListener dockets with one court and docket
   number), the transform stops with
   `case <case ID> from docket <ID> in <file> is different from the same case from docket <ID> in <file>.`
-  (accepted as built, pending owner ruling).
+  (owner, 2026-12-22).
 - `transform.ts:transform` - `accounting` has one entry, `dockets`: every
   docket, counted once however many files have it, is emitted, reported, or not
   selected under `no officer linked`. The last log line of the transform counts

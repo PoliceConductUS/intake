@@ -16,7 +16,7 @@ Every source whose transform links a record to an officer by name SHALL link off
 
 ### Requirement: One result for each person
 
-Results SHALL come back in the order of the texts, with one for each person a text names, and one for a text that names nobody or has no candidate. A text with a saved match SHALL instead get one result for each saved agency_personnel row, each row once, and none for a person who was not matched.
+Results SHALL come back in the order of the texts, with one for each person a text names, and one for a text that names nobody or has no candidate. A text with a saved match SHALL get the results the first run gave it: a link for each person matched and the reason of each person not matched (owner, 2026-12-22).
 
 #### Scenario: Two people in one text
 
@@ -26,7 +26,7 @@ Results SHALL come back in the order of the texts, with one for each person a te
 #### Scenario: Two names for one officer
 
 - **WHEN** AI reads `Robert Jones aka Bob Jones` as `Robert Jones` and `Bob Jones`, and both fit the same officer
-- **THEN** the text has two results, each a link to that officer, and the saved match has the officer's agency_personnel row once
+- **THEN** the text has two results, each a link to that officer, and every later run gives the same two from the saved match (owner, 2026-12-22)
 
 #### Scenario: Only Doe names from AI
 
@@ -38,6 +38,21 @@ Results SHALL come back in the order of the texts, with one for each person a te
 - **WHEN** one call has two queries with the same record and text, one for agency A and one for agency B, as for a PSV person at two agencies when the conduct happened
 - **THEN** the text is matched once, against the officers of A and B, and both queries get that result
 
+#### Scenario: One person matched and one not, on a later run
+
+- **WHEN** `Robert Jones as next friend of Mary Smith` linked Robert Jones and found no officer for Mary Smith, and a later run has the same record and text
+- **THEN** the later run gives the same two results, the link and `no-officer` for Mary Smith, with no AI call (owner, 2026-12-22)
+
+#### Scenario: Submission entries at two departments
+
+- **WHEN** a submission has two officer entries with the same name, one at department A and one at department B
+- **THEN** each entry is matched with its own department's officers and saved under the submission ID and that department's agency ID (owner, 2026-12-22)
+
+#### Scenario: Submission entries with one name at one department
+
+- **WHEN** a submission has two officer entries with the same name at the same department
+- **THEN** the transform stops, naming the submission and the name (owner, 2026-12-22)
+
 ### Requirement: An officer hired after the record does not match
 
 An officer SHALL be left out when the agency_personnel row certainly started after the record's date. The date SHALL be read as a full date, also with a time after it, a year and month, or a year; a year or a month counts as its last day when compared with a start, and as its first day when compared with an end. Any other value SHALL count as no date, and SHALL be logged when it is not blank.
@@ -46,6 +61,11 @@ An officer SHALL be left out when the agency_personnel row certainly started aft
 
 - **WHEN** a report's incident date is `2023-12-04T08:00:00Z`
 - **THEN** the record's date is 2023-12-04
+
+#### Scenario: Submission date with a time and no time zone
+
+- **WHEN** an approved submission's incident date is `2023-12-04T08:30`
+- **THEN** the transform stops, naming the submission and the date as typed (owner, 2026-12-22)
 
 #### Scenario: Date with only a month
 
@@ -567,12 +587,12 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 
 ### Requirement: A match is saved
 
-`data transform` SHALL save the match of a text under the source, the record and the text (with capitals, accents and spaces ignored, but the marks that can separate people or add a nickname kept), with the source's own IDs of the agency_personnel rows matched in it, each once. A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing. A later run SHALL look up the saved match before it reads names or asks AI, SHALL use it as is, and SHALL NOT match that text again.
+`data transform` SHALL save the match of a text under the source, the record and the text (with capitals, accents and spaces ignored, but the marks that can separate people or add a nickname kept), with the results it gave (owner, 2026-12-22). A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing. A later run SHALL look up the saved match before it reads names or asks AI, SHALL use it as is, and SHALL NOT match that text again.
 
 #### Scenario: Saved match in another agency's file
 
 - **WHEN** a party was matched to an officer of agency A, and in a later run the case is in agency B's file only
-- **THEN** the later run returns the saved match as is, with no new outcome (owner, 2026-12-20)
+- **THEN** the later run returns the saved match as is, with no new outcome (owner, 2026-12-20); a record in several agency files keeps the first file's saved match (owner, 2026-12-22)
 
 #### Scenario: Saved match whose agency_personnel row is gone
 

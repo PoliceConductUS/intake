@@ -140,6 +140,7 @@ it("links only article-supported identities and reports unresolved officers", as
       agencyId: "agency-1",
     }),
     resolvePersonnel: personnelResolver(() => "officer-1"),
+    agencyOfPersonnel: async () => "agency-1",
   };
   const args = {
     paths: [
@@ -304,6 +305,7 @@ it("links only article-supported identities and reports unresolved officers", as
           queries.push(...asked);
           return asked.map(() => results);
         },
+        agencyOfPersonnel: async () => "agency-2",
       },
     });
   const entries = async () =>
@@ -323,16 +325,14 @@ it("links only article-supported identities and reports unresolved officers", as
     (entry) => entry.name === "John Smith",
   );
   expect(mapped).toHaveLength(1);
+  // A linked entry names the linked row's own agency (owner, 2026-12-22).
   expect(mapped[0]).toMatchObject({
     status: "mapped",
     agencyPersonnelId: "officer-1",
-    agencies: [
-      { agency: "Example Police Department", state: "TX" },
-      { agency: "Second Police Department", state: "TX" },
-    ],
+    agency: "Second Police Department",
+    state: "TX",
   });
-  expect(mapped[0]).not.toHaveProperty("agency");
-  expect(mapped[0]).not.toHaveProperty("state");
+  expect(mapped[0]).not.toHaveProperty("agencies");
   // The second job's passage is kept in the entry and the association notes.
   expect(mapped[0]!.passages).toEqual([body, "Officer John Smith"]);
   const notes = Object.values(
@@ -360,9 +360,19 @@ it("links only article-supported identities and reports unresolved officers", as
   expect(none.filter((line) => line.includes("left out"))).toEqual([
     "org/psvproject/arrest-tracker: https://example.com/article left out: no officer linked: no-officer 1.",
   ]);
-  expect(
-    (await entries()).filter((entry) => entry.name === "John Smith"),
-  ).toHaveLength(1);
+  // An entry with no link lists all the person's agencies.
+  const unlinked = (await entries()).filter(
+    (entry) => entry.name === "John Smith",
+  );
+  expect(unlinked).toHaveLength(1);
+  expect(unlinked[0]).toMatchObject({
+    status: "officer-unresolved",
+    agencies: [
+      { agency: "Example Police Department", state: "TX" },
+      { agency: "Second Police Department", state: "TX" },
+    ],
+  });
+  expect(unlinked[0]).not.toHaveProperty("agency");
   expect(logged.filter((line) => line.includes("not a date"))).toEqual([
     'org/psvproject/arrest-tracker: https://example.com/article gives a date of the conduct that is not a date: "2023-02-30".',
   ]);
@@ -402,6 +412,39 @@ it("links only article-supported identities and reports unresolved officers", as
   expect(unused.filter((line) => line.includes("publication date"))).toEqual(
     [],
   );
+  // A name of only spaces gets status name-blank and is not sent to the
+  // matcher (owner, 2026-12-22).
+  await writeFile(
+    path.join(dir, "article-facts.json"),
+    JSON.stringify([
+      facts("https://example.com/article", digest(body), [
+        officer("   ", {
+          passages: [body],
+          employment: [job({ duringConduct: "yes", passages: [body] })],
+        }),
+      ]),
+    ]),
+  );
+  const blankAsked: unknown[] = [];
+  const blank: string[] = [];
+  await transform({
+    ...args,
+    logger: { info: (line) => blank.push(line) },
+    data: {
+      ...data,
+      resolvePersonnel: async (asked) => {
+        blankAsked.push(...asked);
+        return [];
+      },
+    },
+  });
+  expect(blankAsked).toEqual([]);
+  expect(
+    (await entries()).filter((entry) => entry.name === "   "),
+  ).toMatchObject([{ status: "name-blank", agencyPersonnelId: null }]);
+  expect(blank.filter((line) => line.includes("left out"))).toEqual([
+    "org/psvproject/arrest-tracker: https://example.com/article left out: no officer linked: name blank 1.",
+  ]);
   // Spec "PSV article": the latest conduct date that can be read is the
   // record date, and a conduct date that is not a date is logged.
   await writeFile(

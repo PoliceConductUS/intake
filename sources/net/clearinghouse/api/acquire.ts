@@ -172,10 +172,12 @@ export const acquire: SourceAcquire = async ({
           `clearinghouse: the search answer for ${url} is a JSON list, not an object.`,
         );
       const page = resultsList(url, body.results);
-      // A case with no ID cannot be asked for its dockets.
+      // A case with no ID cannot be asked for its dockets: that agency's
+      // search fails, the others still run, and the acquire fails at its end
+      // (owner, 2026-12-22).
       const noId = page.find((civilCase) => str(civilCase.id).trim() === "");
       if (noId !== undefined)
-        throw new Error(
+        throw new ClearinghouseCallError(
           `clearinghouse: ${url} has a case with no ID: ${JSON.stringify(noId)}.`,
         );
       cases.push(...page);

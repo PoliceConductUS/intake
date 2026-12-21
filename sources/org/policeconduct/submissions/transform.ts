@@ -40,8 +40,9 @@ const SOURCE = "org/policeconduct/submissions";
 // A submission publishes only with a status verdict a human set to one of these;
 // a rejected one is permanently excluded; anything else is held for review.
 // Findings, errors and the review report's reason never hold submitter text,
-// except the error for an incident date that is not a real day, which keeps
-// the date as typed (owner, 2026-12-21). The log can have an officer's name
+// except the errors for an incident date that is not a real day (owner,
+// 2026-12-21) or has a time but no time zone (owner, 2026-12-22), which keep
+// the date as typed. The log can have an officer's name
 // from a report, which is public.
 const APPROVED = new Set(["approved", "published"]);
 const REJECTED = new Set(["rejected"]);
@@ -239,6 +240,8 @@ async function readEntries(
   queries: PersonnelQuery[],
 ): Promise<OfficerEntry[]> {
   const entries: OfficerEntry[] = [];
+  // The name texts of the entries at each agency.
+  const named = new Set<string>();
   for (const officer of report.officers) {
     if (officer.name.trim() === "" || officer.department.trim() === "") {
       entries.push({ notAsked: "name or agency blank" });
@@ -249,9 +252,19 @@ async function readEntries(
       entries.push({ notAsked: "agency not found" });
       continue;
     }
+    // Two entries with one name at one agency are not merged or chosen
+    // between: the owner decides (owner, 2026-12-22).
+    const key = JSON.stringify([agency.agencyId, officer.name]);
+    if (named.has(key))
+      throw new Error(
+        `${SOURCE}: submission ${report.submissionId} names ${JSON.stringify(officer.name)} twice at agency ${agency.agencyId}.`,
+      );
+    named.add(key);
     entries.push({ query: queries.length, agencyLocation: agency.location });
     queries.push({
-      record: report.submissionId,
+      // Each entry's own saved match: the submission and the entry's agency
+      // (owner, 2026-12-22).
+      record: `${report.submissionId}|${agency.agencyId}`,
       agencyIds: [agency.agencyId],
       text: officer.name,
       recordDate:
@@ -439,6 +452,14 @@ export const transform: SourceTransform = async ({
     if (incidentDate !== "" && !isRealDay(incidentDate))
       throw new Error(
         `${SOURCE}: submission ${report.submissionId} has an incident date that is not a real day: ${JSON.stringify(report.incidentDate)}.`,
+      );
+    // A time with no time zone stops the transform (owner, 2026-12-22).
+    if (
+      /^\d{4}-\d{2}-\d{2}[T ]\d/.test(incidentDate) &&
+      !/(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(incidentDate)
+    )
+      throw new Error(
+        `${SOURCE}: submission ${report.submissionId} has an incident date with a time but no time zone: ${JSON.stringify(report.incidentDate)}.`,
       );
 
     approved.push({

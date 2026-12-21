@@ -361,6 +361,34 @@ describe("CourtListenerClient", () => {
     });
   });
 
+  test.each([
+    ["leaves the API", "https://example.org/next/"],
+    ["repeats", PARTIES],
+  ])(
+    "a parties next link that %s is a failed item with its page's status, fresh and saved",
+    async (_kind, next) => {
+      const h = await harness();
+      const web = api({
+        [PARTIES]: json({ results: [{ name: "Ann Lee" }], next }),
+      });
+      const fresh = await build(h.deps, web).docketParties("123");
+      expect(fresh).toMatchObject({
+        status: "failed",
+        error: {
+          kind: "item",
+          message: `CourtListener gave an unusable next page for ${PARTIES}: ${next}`,
+        },
+        outcome: { httpStatus: 200 },
+      });
+      // Saved by this command: a later command gets the same failure, saved.
+      const saved = await build(h.nextCommand(), api({})).docketParties("123");
+      expect(saved).toMatchObject({
+        status: "failed",
+        outcome: { httpStatus: 200 },
+      });
+    },
+  );
+
   test("lists every page of a docket's parties", async () => {
     const h = await harness();
     const second = `${API}/parties/?cursor=2&docket=123`;

@@ -1,3 +1,4 @@
+import { textKey } from "../../../src/shared/names/text-marks.js";
 import { createHash } from "node:crypto";
 import { describe, it, expect } from "vitest";
 import { createTransformDataContext as createContext } from "../../../src/cli/transform/personnel-resolver.js";
@@ -92,6 +93,66 @@ const createTransformDataContext = (
 // Logged by every call, as decision 20 says, even when the count is 0.
 const NONE_NOT_REACHED =
   "org.subs: 0 text(s) not asked because AI was not reached.";
+
+describe("createTransformDataContext.agencyOfPersonnel (owner, 2026-12-22)", () => {
+  const ledger = (known: Record<string, string>) =>
+    ({
+      read: async (_namespace: string, kind: string, sourceId: string) =>
+        kind === "AgencyPersonnel" ? known[sourceId] : undefined,
+      sourceIdFor: async (_namespace: string, kind: string, id: string) =>
+        `${kind}:${id}`,
+    }) as unknown as SourceNameToCanonicalIdLedger;
+  const client = (rows: { agency_id: string }[]) => {
+    const asked: unknown[][] = [];
+    return {
+      asked,
+      client: {
+        query: async (sql: string, values: unknown[]) => {
+          asked.push([sql.replace(/\s+/g, " ").trim(), values]);
+          return { rows };
+        },
+      } as unknown as DatabaseClient,
+    };
+  };
+
+  it("gives the source's own ID of the agency of an agency_personnel row", async () => {
+    const db = client([{ agency_id: "17" }]);
+    const data = createTransformDataContext(
+      db.client,
+      ledger({ "src-ap": "42" }),
+      "org.psv",
+    );
+    expect(await data.agencyOfPersonnel!("src-ap")).toBe("Agency:17");
+    expect(db.asked).toEqual([
+      [
+        "select agency_id::text as agency_id from agency_personnel where id = $1",
+        ["42"],
+      ],
+    ]);
+  });
+
+  it("throws for a source ID with no agency_personnel row in the ledger", async () => {
+    const data = createTransformDataContext(
+      client([]).client,
+      ledger({}),
+      "org.psv",
+    );
+    await expect(data.agencyOfPersonnel!("src-ap")).rejects.toThrow(
+      "AgencyPersonnel source id src-ap resolves to no canonical agency_personnel row in org.psv (ADR 0023).",
+    );
+  });
+
+  it("throws for an agency_personnel row that is not in the database", async () => {
+    const data = createTransformDataContext(
+      client([]).client,
+      ledger({ "src-ap": "42" }),
+      "org.psv",
+    );
+    await expect(data.agencyOfPersonnel!("src-ap")).rejects.toThrow(
+      "agency_personnel row 42 (source id src-ap in org.psv) is not in the database.",
+    );
+  });
+});
 
 describe("createTransformDataContext.resolveAgency", () => {
   it("resolves a unique match to a minted source id, normalizing the name", async () => {
@@ -836,7 +897,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
           status: "succeeded",
           startedAt: "2026-12-20T00:00:00.000Z",
           completedAt: "2026-12-20T00:00:00.000Z",
-          response: { agencyPersonnelIds: ["src:j"] },
+          response: { results: [{ agencyPersonnelId: "src:j" }] },
           commandId: "transform-1",
           intakeVersion: "test",
         },
@@ -890,7 +951,12 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       ).resolve([text]);
       const [envelope] = [...saved.envelopes.values()];
       expect(envelope!.spec.outcomes.map(({ response }) => response)).toEqual([
-        { agencyPersonnelIds: ["src:rob", "src:mary"] },
+        {
+          results: [
+            { agencyPersonnelId: "src:rob" },
+            { agencyPersonnelId: "src:mary" },
+          ],
+        },
       ]);
       expect(
         await context(agencyPersonnel, {}, { saved }).resolve([text]),
@@ -947,6 +1013,33 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       );
     });
 
+    it("stops on a saved match of the earlier shape (owner, 2026-12-22)", async () => {
+      const saved = memoryCache();
+      const first = context(
+        rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
+        {},
+        {
+          saved,
+        },
+      );
+      await first.resolve(["John Smith"]);
+      const [envelope] = [...saved.envelopes.values()];
+      await saved.cache.appendOutcome(envelope!.spec.request, {
+        ...envelope!.spec.outcomes[0]!,
+        response: { agencyPersonnelIds: ["src:j"] },
+      });
+      await expect(
+        context(
+          rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
+          {},
+          {
+            saved,
+          },
+        ).resolve(["John Smith"]),
+      ).rejects.toThrow(
+        /^org\.subs: the saved match of record r1 cannot be read: /,
+      );
+    });
     it("returns the saved match as is when the database no longer has its agency_personnel row, and logs nothing", async () => {
       const saved = memoryCache();
       await context(
@@ -989,7 +1082,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       expect(saved.envelopes.size).toBe(0);
     });
 
-    it("saves only the people matched when one of two named people matches, and a later run links them with no AI", async () => {
+    it("saves each person's result when one of two named people matches, and a later run gives the same results with no AI (owner, 2026-12-22)", async () => {
       const saved = memoryCache();
       const rosters = { a1: [agencyPersonnelRow("rob", "p1", "Robert Jones")] };
       const text = "Robert Jones as next friend of Mary Smith";
@@ -1010,10 +1103,17 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       ]);
       const [envelope] = [...saved.envelopes.values()];
       expect(envelope!.spec.outcomes.map(({ response }) => response)).toEqual([
-        { agencyPersonnelIds: [link("rob")[0]!.agencyPersonnelId] },
+        {
+          results: [
+            link("rob")[0],
+            { reason: "no-officer", name: "Mary Smith" },
+          ],
+        },
       ]);
       const later = context(rosters, answers, { saved });
-      expect(await later.resolve([text, null, ["a1"]])).toEqual([link("rob")]);
+      expect(await later.resolve([text, null, ["a1"]])).toEqual([
+        [link("rob")[0], { reason: "no-officer", name: "Mary Smith" }],
+      ]);
       expect(later.asked).toEqual([]);
     });
 
@@ -1035,7 +1135,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       expect(saved.envelopes.size).toBe(0);
     });
 
-    it("gives one result for each person when two names in one text match the same officer, and saves the officer once", async () => {
+    it("gives one result for each person when two names in one text match the same officer, and a later run gives the same two (owner, 2026-12-22)", async () => {
       const saved = memoryCache();
       const text = "Robert Jones aka Bob Jones";
       const first = await context(
@@ -1043,11 +1143,11 @@ describe("createTransformDataContext.resolvePersonnel", () => {
         { [text]: { type: "name", names: ["Robert Jones", "Bob Jones"] } },
         { saved },
       ).resolve([text, null, ["a1"]]);
-      // One result for each person; the saved match has each row once.
+      // One result for each person, saved as the first run gave it.
       expect(first).toEqual([[...link("rob"), ...link("rob")]]);
       const [envelope] = [...saved.envelopes.values()];
       expect(envelope!.spec.outcomes[0]!.response).toEqual({
-        agencyPersonnelIds: [link("rob")[0]!.agencyPersonnelId],
+        results: [...link("rob"), ...link("rob")],
       });
     });
   });
@@ -1123,7 +1223,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
         ["Robert Smith", "2021-01-01", ["a1"], "event", "r1"],
       ),
     ).rejects.toThrow(
-      'org.subs: record r1 has the text "Robert Smith" with two record dates, {"value":"2020-01-01","kind":"event"} and {"value":"2021-01-01","kind":"event"} (invariant broken).',
+      `org.subs: record r1 has the text with SHA-256 ${createHash("sha256").update(textKey("Robert Smith")).digest("hex")} with two record dates, {"value":"2020-01-01","kind":"event"} and {"value":"2021-01-01","kind":"event"} (invariant broken).`,
     );
     // The same value with another kind, and no date beside a date.
     await expect(

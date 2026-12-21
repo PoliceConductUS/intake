@@ -723,7 +723,7 @@ describe("com/courtlistener/www/api acquire", () => {
     },
   );
 
-  test("a saved docket file that is not JSON cannot be read: the case fails with no time to try again and no forced request", async () => {
+  test("a saved docket file that is not JSON gets one forced request, and a good answer is used (owner, 2026-12-22)", async () => {
     const h = await harness();
     const search = searchFor({ "Irving Police Department": [hit(109, 1090)] });
     const entries = { "109": complaintOnly(1090, "Irving Police Department") };
@@ -750,13 +750,38 @@ describe("com/courtlistener/www/api acquire", () => {
     const later = await run(h, courtListener({ search, entries }), [irving], {
       deps: h.nextCommand(),
     });
-    expect(later.asked("dockets")).toBe(0);
-    expect(later.files).toEqual([]);
-    expect(later.error).toMatch(
-      /docket 109 \(Irving Police Department \(irving-1\)\): its docket could not be read \(CourtListener's saved answer for https:\/\/www\.courtlistener\.com\/api\/rest\/v4\/dockets\/109\/ is not JSON \(.*\)\.\)$/,
-    );
+    expect(later.error).toBeUndefined();
+    expect(await later.ids("irving-1.dockets.json")).toEqual(["109"]);
   });
 
+  test("a saved docket answer that cannot be read and a broken forced answer fail the case with no time to try again (owner, 2026-12-22)", async () => {
+    const h = await harness();
+    const search = searchFor({ "Irving Police Department": [hit(110, 1100)] });
+    const entries = { "110": complaintOnly(1100, "Irving Police Department") };
+    await run(
+      h,
+      courtListener({
+        search,
+        entries,
+        dockets: { "110": { status: 200, body: "not json" } },
+      }),
+      [irving],
+    );
+    const later = await run(
+      h,
+      courtListener({
+        search,
+        entries,
+        dockets: { "110": { status: 200, body: "[1]" } },
+      }),
+      [irving],
+      { deps: h.nextCommand() },
+    );
+    expect(later.files).toEqual([]);
+    expect(later.error).toMatch(
+      /docket 110 \(Irving Police Department \(irving-1\)\): its docket could not be read \(CourtListener's answer for \S+ does not have the expected shape\.\)$/,
+    );
+  });
   test("a parties answer of 200 that cannot be read, saved by an earlier acquire, gets one forced request, and a good answer is used", async () => {
     const h = await harness();
     const search = searchFor({ "Irving Police Department": [hit(108, 1080)] });
@@ -1107,73 +1132,95 @@ describe("com/courtlistener/www/api acquire", () => {
     );
   });
 
-  describe("a next link that leaves the API cannot be read", () => {
-    const offApi = (results: unknown[] = []) => ({
-      status: 200,
-      body: JSON.stringify({ results, next: "https://example.org/next/" }),
-    });
-
-    test("a fresh search answer fails that search with no forced request and no time to try again (ruling A, 2026-12-20)", async () => {
-      const h = await harness();
-      const result = await run(h, courtListener({ search: () => offApi() }), [
-        irving,
-      ]);
-      expect(result.searches).toHaveLength(1);
-      expect(result.files).toEqual([]);
-      expect(result.error).toMatch(
-        /could not be read\. [^\n]*\nIrving Police Department \(irving-1\): CourtListener gave an unusable next page for \S+: https:\/\/example\.org\/next\/$/,
-      );
-    });
-
-    test("a saved search answer gets one forced search, and a good answer is used (owner, 2026-12-21)", async () => {
-      const h = await harness();
-      await run(h, courtListener({ search: () => offApi() }), [irving]);
-      const later = await run(
-        h,
-        courtListener({
-          search: searchFor({ "Irving Police Department": [hit(127, 1270)] }),
-        }),
-        [irving],
-        { deps: h.nextCommand() },
-      );
-      expect(later.searches).toHaveLength(1);
-      expect(later.error).toBeUndefined();
-      expect(await later.ids("irving-1.dockets.json")).toEqual(["127"]);
-    });
-
-    test("a fresh parties answer fails the case with no forced request and no time to try again (ruling A, 2026-12-20)", async () => {
-      const h = await harness();
-      const result = await run(
-        h,
-        courtListener({
-          search: searchFor({ "Irving Police Department": [hit(128, 1280)] }),
-          parties: { "128": offApi([{ name: "John Smith" }]) },
-        }),
-        [irving],
-      );
-      expect(result.asked("parties")).toBe(1);
-      expect(result.files).toEqual([]);
-      expect(result.error).toMatch(
-        /\ndocket 128 \(Irving Police Department \(irving-1\)\): its parties could not be read \(CourtListener gave an unusable next page for \S+: https:\/\/example\.org\/next\/\)$/,
-      );
-    });
-
-    test("a saved parties answer gets one forced request, and a good answer is used (owner, 2026-12-21)", async () => {
-      const h = await harness();
-      const search = searchFor({
-        "Irving Police Department": [hit(129, 1290)],
+  const API_ROOT = "https://www.courtlistener.com/api/rest/v4/";
+  const escaped = (text: string) =>
+    text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  describe.each([
+    // A next link off the API: refused before it is asked for.
+    ["leaves the API", () => "https://example.org/next/", 1],
+    // A next link to the page that gave it: asked for once, then refused.
+    ["repeats", (path: string) => `${API_ROOT}${path}`, 2],
+  ] as const)(
+    "a next link that %s cannot be read",
+    (_kind, link, partiesAsked) => {
+      const bad = (path: string, results: unknown[] = []) => ({
+        status: 200,
+        body: JSON.stringify({ results, next: link(path) }),
       });
-      await run(h, courtListener({ search, parties: { "129": offApi() } }), [
-        irving,
-      ]);
-      const later = await run(h, courtListener({ search }), [irving], {
-        deps: h.nextCommand(),
+      const searchPath = "search/?cursor=2";
+      const badSearch = () => bad(searchPath);
+
+      test("a fresh search answer fails that search with no forced request and no time to try again (ruling A, 2026-12-20)", async () => {
+        const h = await harness();
+        const result = await run(h, courtListener({ search: badSearch }), [
+          irving,
+        ]);
+        expect(result.files).toEqual([]);
+        expect(result.error).toMatch(
+          new RegExp(
+            `could not be read\\. [^\\n]*\\nIrving Police Department \\(irving-1\\): CourtListener gave an unusable next page for \\S+: ${escaped(link(searchPath))}$`,
+          ),
+        );
       });
-      expect(later.asked("parties")).toBe(1);
-      expect(later.error).toBeUndefined();
-      expect(await later.ids("irving-1.dockets.json")).toEqual(["129"]);
-    });
-  });
+
+      test("a saved search answer gets one forced search, and a good answer is used (owner, 2026-12-21)", async () => {
+        const h = await harness();
+        await run(h, courtListener({ search: badSearch }), [irving]);
+        const later = await run(
+          h,
+          courtListener({
+            search: searchFor({ "Irving Police Department": [hit(127, 1270)] }),
+          }),
+          [irving],
+          { deps: h.nextCommand() },
+        );
+        expect(later.searches).toHaveLength(1);
+        expect(later.error).toBeUndefined();
+        expect(await later.ids("irving-1.dockets.json")).toEqual(["127"]);
+      });
+
+      test("a fresh parties answer fails the case with no forced request and no time to try again (ruling A, 2026-12-20)", async () => {
+        const h = await harness();
+        const path = "parties/?docket=128&cursor=2";
+        const result = await run(
+          h,
+          courtListener({
+            search: searchFor({ "Irving Police Department": [hit(128, 1280)] }),
+            parties: { "128": bad(path, [{ name: "John Smith" }]) },
+          }),
+          [irving],
+        );
+        expect(result.asked("parties")).toBe(partiesAsked);
+        expect(result.files).toEqual([]);
+        expect(result.error).toMatch(
+          new RegExp(
+            `\\ndocket 128 \\(Irving Police Department \\(irving-1\\)\\): its parties could not be read \\(CourtListener gave an unusable next page for \\S+: ${escaped(link(path))}\\)$`,
+          ),
+        );
+      });
+
+      test("a saved parties answer gets one forced request, and a good answer is used (owner, 2026-12-21)", async () => {
+        const h = await harness();
+        const search = searchFor({
+          "Irving Police Department": [hit(129, 1290)],
+        });
+        await run(
+          h,
+          courtListener({
+            search,
+            parties: { "129": bad("parties/?docket=129&cursor=2") },
+          }),
+          [irving],
+        );
+        const later = await run(h, courtListener({ search }), [irving], {
+          deps: h.nextCommand(),
+        });
+        expect(later.asked("parties")).toBe(1);
+        expect(later.error).toBeUndefined();
+        expect(await later.ids("irving-1.dockets.json")).toEqual(["129"]);
+      });
+    },
+  );
 
   test("a search result with no document ID fails that search, naming every agency of the search and the result (owner, 2026-12-21)", async () => {
     const h = await harness();
