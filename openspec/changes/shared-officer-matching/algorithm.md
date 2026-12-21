@@ -1,0 +1,65 @@
+# How a court case is matched to an officer
+
+The owner's procedure, 2026-12-20. Not built. `data acquire` finds the cases
+(`courtlistener-agency-search`), and `data transform` matches the parties
+(`design.md` decisions 2 and 23 to 25); the result is the same as this one
+procedure. Where this file and `design.md` differ, `design.md` holds.
+
+## Finding the cases
+
+```text
+For each agency
+  Search the text of complaints for the agency's name, alternate names and
+  short forms, in the federal district courts of the agency's state
+  For each case found
+    Does CourtListener have the text of a complaint, original or amended?
+      (the newest complaint with text is used)
+      no  -> next case
+      yes -> take the latest of them
+    Does that complaint name the agency?
+      no  -> next case; never compared with this agency's officers
+      yes -> the case is kept for this agency
+```
+
+## Matching the parties of a case
+
+```text
+Agencies of the case: every agency that kept it, the one with the most
+agency_personnel rows first, then the lowest agency.id
+For each party of the case
+  Read the names of the people it names (a plain name, or AI)
+  For each name
+    (names are read only when the party has a candidate at an agency of the case)
+    Is a match saved for this name, at an agency of this case, whose job
+    still exists?
+      yes -> link it; next name
+      no  -> for each agency of the case, in the order above
+               for each officer of the agency in range, in the order below
+                 fits  -> link, save the match; next name
+                 no    -> next officer
+               no officer fits -> next agency
+             no agency fits -> no link; the next run tries again
+```
+
+In range: the case was filed on or after the job's start, and no later than
+the job's end plus the filing period of the agency's state. A job with no
+start or no end has no limit on that side. This range is for filing dates; for
+the date of an event (a video, an article, a report) only the start counts.
+
+Order of the officers of one agency: `design.md` decision 23, in short the
+closest name fit, then the longest service, then the job's ID.
+
+Matching rules: the name rules of `design.md` decisions 3 to 6, with AI asked
+when the party's text is more than a plain name.
+
+## Owner rulings of 2026-12-20
+
+- A short form inside another agency's name does not count ("Houston Police"
+  in South Houston Police Department): `courtlistener-agency-search` decision 9.
+- The US Supreme Court is not searched.
+- The search starts at the earliest start date of any officer the agency has
+  ever had, because a case can match an officer who has left.
+
+## Later (owner, 2026-12-20)
+
+- Request from CourtListener the complaints it does not have.

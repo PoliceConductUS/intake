@@ -2,7 +2,7 @@
 
 ### Requirement: One matcher for every source
 
-Every source whose transform links a record to an officer by name SHALL link officers only through `resolvePersonnel`, giving it the agency, the text that names a person, and the record's date or an explicit `null`. No such source SHALL have matching rules of its own. Officers SHALL be looked up only within the given agency. Results SHALL come back in the order of the texts, with one for each person a text names, and one for a text that names nobody or has no candidate.
+Every source whose transform links a record to an officer by name SHALL link officers only through `resolvePersonnel`, giving it the record, the agencies to look in, the text that names a person, and the record's date with its kind (`filed` or `event`) or an explicit `null`. No such source SHALL have matching rules of its own. Officers SHALL be looked up only within the given agencies.
 
 #### Scenario: Blank text
 
@@ -14,9 +14,18 @@ Every source whose transform links a record to an officer by name SHALL link off
 - **WHEN** the text names an officer who works only at another agency
 - **THEN** no officer matches
 
+### Requirement: One result for each person
+
+Results SHALL come back in the order of the texts, with one for each person a text names, and one for a text that names nobody or has no candidate.
+
+#### Scenario: Two people in one text
+
+- **WHEN** the text is `Robert and Mary Smith` and both are officers of the agency
+- **THEN** that text has two results, one link for each
+
 ### Requirement: An officer hired after the record does not match
 
-An officer SHALL be left out when the job certainly started after the record's date. The date SHALL be read as a full date, also with a time after it, a year and month, or a year; a year or a month counts as its last day. Any other value SHALL count as no date, and SHALL be logged when it is not blank.
+An officer SHALL be left out when the job certainly started after the record's date. The date SHALL be read as a full date, also with a time after it, a year and month, or a year; a year or a month counts as its last day when compared with a start, and as its first day when compared with an end. Any other value SHALL count as no date, and SHALL be logged when it is not blank.
 
 #### Scenario: Date with a time
 
@@ -68,15 +77,39 @@ An officer SHALL be left out when the job certainly started after the record's d
 - **WHEN** the record's date is 2022 and the officer's job started on 2022-05-01
 - **THEN** that officer can match
 
-#### Scenario: Two officers share the name
-
-- **WHEN** a case filed on 2021-05-06 names two officers of one agency who share a name, and their jobs started on 2012-01-03 and 2022-10-14
-- **THEN** the case is linked to the officer who started on 2012-01-03
-
 #### Scenario: Job started later
 
 - **WHEN** the record's date is 2021-05-06 and the officer's job started on 2022-10-14
 - **THEN** that officer does not match
+
+### Requirement: A case filed long after the job ended does not match
+
+For a `filed` date, an officer SHALL be left out when the job certainly ended more than the filing period of the agency's state before the date. A job with no end SHALL have no upper limit. A job that ended exactly one filing period before the date SHALL be in range. When a `filed` text reaches a job with a known end at an agency for which no filing period is found, the transform SHALL stop and name the agency and its location path. For an `event` date, the end SHALL NOT count.
+
+#### Scenario: Ended exactly one period before
+
+- **WHEN** a Texas case is filed on 2022-03-01 and the officer's job ended on 2020-03-01
+- **THEN** that officer can match
+
+#### Scenario: Agency with no state
+
+- **WHEN** a case is filed for an agency with no state ancestor, and one of its officers' jobs has an end date
+- **THEN** the transform stops and names the agency and its location path
+
+#### Scenario: Within the filing period
+
+- **WHEN** a Texas case was filed on 2023-06-01, Texas has a filing period of 2 years, and the officer's job ended on 2022-01-15
+- **THEN** the officer can match
+
+#### Scenario: After the filing period
+
+- **WHEN** a Texas case was filed on 2023-06-01 and the officer's job ended on 2021-03-01
+- **THEN** the officer does not match
+
+#### Scenario: State with no filing period
+
+- **WHEN** a case is filed for an agency in a state that has no row in `state_filing_period`
+- **THEN** the transform stops when a job with a known end is checked, and names the agency and its location path
 
 ### Requirement: The person's name is split with the officer's stored name
 
@@ -237,8 +270,8 @@ Directly after a name, "Senior" SHALL be read as Sr, "Junior" as Jr, and "2nd", 
 
 #### Scenario: Rank that starts with Senior
 
-- **WHEN** the text is `John Smith, Senior Corporal` or `John Smith, 2nd Lieutenant` and the agency has John Smith Sr and John Smith Jr
-- **THEN** AI is asked and returns `John Smith`, both match, and neither is linked
+- **WHEN** the text is `John Smith, Senior Corporal` or `John Smith, 2nd Lieutenant`, the case was filed in 2020, and the agency has John Smith Sr, who started in 2001, and John Smith Jr, who started in 2010
+- **THEN** AI is asked and returns `John Smith`, both fit equally, and John Smith Sr is linked for the longer service
 
 #### Scenario: Suffix before a rank
 
@@ -276,7 +309,7 @@ A text SHALL be a plain name for a candidate when, without the words left out an
 #### Scenario: Second officer with an initial
 
 - **WHEN** the text is `John Adam Smith` and the agency has John Smith and J Smith
-- **THEN** both match and neither is linked
+- **THEN** both match, and John Smith is linked, because his first name fits as written
 
 #### Scenario: Rank after a comma
 
@@ -446,18 +479,85 @@ The matcher SHALL save each `name` and `not-name` answer under the text, prompt 
 - **WHEN** a text has no saved answer and AI cannot be reached
 - **THEN** the reason is `ai-not-reached`: no answer is saved, it has no match in this run, the log lists it, and the next run asks again
 
-### Requirement: More than one officer fits
+### Requirement: The first officer that fits is linked
 
-When two or more officers of the agency match one person named in a text, the matcher SHALL link none of them to that person and SHALL give the reason `several-officers`.
+When two or more officers of one agency match one person named in a text, the matcher SHALL link the first in the order of design decision 23: the closest name fit (first name, then middle name, then suffix), then the longest service at the agency, counted from the person's earliest start there by the record's date, then the lowest ID of the linked job.
 
-#### Scenario: Two officers
+#### Scenario: Two officers share the name
 
-- **WHEN** the text is `Bob Smith` and the agency has Robert Smith and Bobby Smith
-- **THEN** neither is linked to that text, and both can still match other texts
+- **WHEN** a case filed on 2021-05-06 names John Smith, and the agency has two officers named John Smith, who started on 2012-01-03 and 2016-04-01
+- **THEN** the officer who started on 2012-01-03 is linked
+
+#### Scenario: Suffix on one side
+
+- **WHEN** the text is `John Smith Jr` and the agency has John Smith Jr and John Smith, who started earlier
+- **THEN** John Smith Jr is linked, because the same suffix on both sides comes first
+
+#### Scenario: Written first name before an initial
+
+- **WHEN** the text is `James Taylor` and the agency has James I Taylor and J Taylor
+- **THEN** James I Taylor is linked
+
+#### Scenario: Hired again
+
+- **WHEN** the text is `John Smith`, the case was filed in 2020, and the agency has John A Smith, hired in 2000 and again in 2018, and John B Smith, hired in 2010
+- **THEN** John A Smith is linked, because his service counts from 2000
+
+#### Scenario: Same fit
+
+- **WHEN** the text is `Bob Smith`, the agency has Robert Smith, who started in 2005, and Bobby Smith, who started in 2015, and the case was filed in 2020
+- **THEN** Robert Smith is linked, and Bobby Smith can still match other texts
+
+### Requirement: AI once for a text with several agencies
+
+When a source gives more than one agency for a text, AI SHALL be asked about the text at most once. When no agency has an officer who fits, the reason SHALL be the same as for one agency: `not-a-person` for a Doe text or an AI `not-name` answer, `name-unknown` or `ai-not-reached` when AI was needed and gave no names, else `no-officer`.
+
+#### Scenario: Two agencies and a long text
+
+- **WHEN** the text `Officer Smith, individually and as an employee of the City` is given with two agencies, and neither has a candidate for whom it is a plain name
+- **THEN** AI is asked once, and each name it returns is matched at the first agency, then the second
+
+### Requirement: The first agency where an officer fits is used
+
+When a source gives more than one agency for a text, the matcher SHALL try them with the most `agency_personnel` rows in the database first, then by the lowest `agency.id`, and SHALL match each person at the first agency where an officer fits. CourtListener SHALL give each party of a case every agency whose saved file has the case, and SHALL match a case in several files once.
+
+#### Scenario: Case found for two agencies
+
+- **WHEN** a case is saved for Harris County Sheriff's Office and for Houston Police Department, and the party `J. Taylor` fits an officer at each
+- **THEN** only the officer of the agency with more officers is linked
+
+### Requirement: A match is saved
+
+`data transform` SHALL save each match under the source, the record, the text and the person's name as read, with capitals, accents, punctuation and spaces ignored, with the source's own ID of the job. A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing.
+
+#### Scenario: Agency no longer has the case
+
+- **WHEN** a party was matched to an officer of agency A, and in a later run the case is in agency B's file only
+- **THEN** the saved match is not used, and the party is matched at agency B
+
+#### Scenario: New officer after a match
+
+- **WHEN** a party was matched to an officer, and a later run has another officer who fits better
+- **THEN** the later run links the saved officer
+
+#### Scenario: Name read differently
+
+- **WHEN** a party was matched under the name AI read, and after a change of prompt AI reads another name from the same text
+- **THEN** the new name is matched again
+
+#### Scenario: No match yet
+
+- **WHEN** a party matched nobody, and a later run has an officer who fits
+- **THEN** the later run links that officer
 
 ### Requirement: A person with several jobs is linked to one
 
-When the matched person has more than one job at the agency, the matcher SHALL link the job that started most recently on or before the record's date, or the job that started last when the record has no date. When several of those started on the same day, it SHALL link the Peace Officer job; if there is none, one that is not Jailer or Telecommunications Operator; and otherwise the first by the database's `agency_personnel` ID. A job with a start date comes before one without.
+When the matched person has more than one job at the agency, the matcher SHALL link, among the person's jobs in range, the job that started most recently on or before the record's date, or the job that started last when the record has no date. When several of those started on the same day, it SHALL link the Peace Officer job, else one that is not Jailer or Telecommunications Operator, else the first by ID (design decision 16). A job with a start date comes before one without.
+
+#### Scenario: Latest job out of range
+
+- **WHEN** a Texas case is filed in 2020, and the person has job A, started 2000 with no end, and job B, from 2010 to 2012
+- **THEN** job A is linked, because job B ended more than two years before the filing
 
 #### Scenario: Two jobs of the same kind on one day
 
@@ -486,16 +586,16 @@ When the matched person has more than one job at the agency, the matcher SHALL l
 
 ### Requirement: No match has a reason
 
-The matcher SHALL give one reason for each person it does not match: `no-officer`, `several-officers`, `not-a-person`, `name-unknown` or `ai-not-reached`. A source SHALL say that no officer was found only for `no-officer`. The result SHALL have the person's name when AI read one or the text is a plain name, except for `not-a-person` and for a text with no candidate: first name first, as spelled in the text, with the suffix.
+The matcher SHALL give one reason for each person it does not match: `no-officer`, `not-a-person`, `name-unknown` or `ai-not-reached`. A source SHALL say that no officer was found only for `no-officer`. The result SHALL have the person's name when AI read one or the text is a plain name, except for `not-a-person` and for a text with no candidate: first name first, as spelled in the text, with the suffix.
 
-#### Scenario: Two officers fit a party
+#### Scenario: No officer fits a party
 
-- **WHEN** the text is `Bob Smith` and the agency has Robert Smith and Bobby Smith
-- **THEN** the reason is `several-officers` and not `no-officer`
+- **WHEN** the text is `Bob Smith` and the agency has no officer named Smith who can match
+- **THEN** the reason is `no-officer`
 
 ### Requirement: The log shows why there is no link
 
-The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and the number that are `ai-not-reached`. Each source but Irving SHALL write one line for each record in which it looked for names and that has no link: the count of each reason, the names that several officers fit, and why a name did not go to the matcher. A record left out before that, for a reason of the source's own, SHALL keep its present count and log.
+The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and the number that are `ai-not-reached`. Each source but Irving SHALL write one line for each record in which it looked for names and that has no link: the count of each reason, and why a name did not go to the matcher. A record left out before that, for a reason of the source's own, SHALL keep its present count and log.
 
 #### Scenario: Irving arrest with two people in one name
 
@@ -504,8 +604,8 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and the
 
 #### Scenario: Case with several reasons
 
-- **WHEN** no party of a CourtListener case is linked, one because two officers fit and the others because no officer was found
-- **THEN** the case is counted once, as "no officer linked", and its line in the log has the count of both reasons and the name that two officers fit
+- **WHEN** no party of a CourtListener case is linked, one because AI was not sure and the others because no officer was found
+- **THEN** the case is counted once, as "no officer linked", and its line in the log has the count of both reasons
 
 #### Scenario: Count of records with no link
 
@@ -573,8 +673,8 @@ A submission with a linked officer SHALL get one finding for each officer entry 
 
 #### Scenario: Two officers fit an entry
 
-- **WHEN** a submitted report names an officer who is linked and Bob Smith, and the agency has Robert Smith and Bobby Smith
-- **THEN** the finding says that more than one officer fits, and not that none has the name
+- **WHEN** a submitted report names Bob Smith, and the agency has Robert Smith and Bobby Smith, who both fit as short names
+- **THEN** the one with the longer service is linked, and the report has no finding for that name
 
 #### Scenario: AI not reached
 
@@ -594,7 +694,6 @@ Each reason except `ai-not-reached` SHALL have its own code. The message for `no
 | -------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
 | `no-officer`, report with a date | `officer-not-on-agency-roster` | for a name in the entry, no officer was found who had started at the agency given by the date of the incident |
 | `no-officer`, no date            | `officer-not-on-agency-roster` | for a name in the entry, no officer was found on the roster of the agency given                               |
-| `several-officers`               | `several-officers-fit-name`    | a name in the entry fits more than one officer on the roster                                                  |
 | `not-a-person`                   | `officer-name-not-a-person`    | the entry, or a part of it, does not name a particular person                                                 |
 | `name-unknown`                   | `officer-name-unclear`         | an officer's name could not be read from the entry                                                            |
 | `ai-not-reached`                 | None (ADR 0039, section 5)     | The log only; the next run asks again                                                                         |

@@ -4,11 +4,13 @@ Six sources (CourtListener, Clearinghouse, submissions, the Police Sexual Violen
 
 ## What Changes
 
-- `resolvePersonnel` takes the agency, the text that names a person, and the record's date. All matching rules are in the matcher it calls. A source has none of its own.
+- `resolvePersonnel` takes the record, the agencies to look in, the text that names a person, and the record's date with whether it is a filing date. All matching rules are in the matcher it calls. A source has none of its own.
 - It makes the variants of the officer's name and of the person's name in the text. They match when the first, middle and last names each fit: either side, as written, is a variant of the other, with a stricter rule when only one name has a middle name (design decision 6).
 - Ranks and standard wording, such as "individually" or "official capacity", are left out. When an officer of the agency could fit (a candidate, design decision 3) and the text is not just a name that matches one (a plain name, decision 4), AI reads the text and returns the name of each person in it, and intake compares them.
 - A clear AI answer, a name or not a name, is saved by the text it was asked about, and that source does not ask about it again until the prompt or the effort changes. Anything else is not saved as an answer, and the next run asks again.
 - The date is required. A source with no date says so.
+- An officer can match a court case filed from the start of the job until the end of the job plus the state's filing period (owner, 2026-12-20).
+- When several officers fit a person, the closest name fit is linked, then the longest service, then the first by ID. When a source gives several agencies, the first where an officer fits is used. A match is saved and not made again (owner, 2026-12-20).
 - `data transform` can read an older acquisition, so that the links of every acquisition can be shown to the owner before a reset loads them. The option does not change which acquisition is the latest.
 - A link the owner does not want can be left out with the source's `excluded.yaml`, which today works only when a licensing authority (the state body that licenses officers, on whose page the exclusion is shown) can hold it.
 - The similarity score and its 0.85 limit are removed.
@@ -29,6 +31,7 @@ Six sources (CourtListener, Clearinghouse, submissions, the Police Sexual Violen
 
 ## Impact
 
+- Saved matches: `src/cli/transform/personnel-resolver.ts` and `createTransformDataContext`.
 - Code: `src/shared/names/`, `src/cli/transform/{personnel-resolver,source-transform,index}.ts`, `src/cli/transform/exclusion-annotations.ts`, `src/cli/service-clients.ts`, `src/cli/data/{index,source-pipeline}.ts` and `src/cli/state/transform-completion.ts` (`data transform --acquisition`), `test/architecture.test.ts`, `src/cli/import/artifacts/{config,existing-import}.ts` (the check for a second import deleted), `src/cli/import/artifacts/name-similarity.ts` (deleted), `sources/lib/civil-defendants.ts`, `sources/org/psvproject/arrest-tracker/read-articles.ts`, and the transform of each source that links officers.
 - No migration and no new generated types. The site shows the stored message of a finding (a note about a problem with a record); it does not read the codes. New links reach the site with its next release.
 - Data: links of every source can change. Each source's links before and after are compared and shown to the owner before the reset. One exception: when AI could not read a text before, but can during the reset, a link from it is shown to the owner after the reset, before a release. The owner sees the list of those texts before.
