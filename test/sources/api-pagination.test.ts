@@ -28,7 +28,9 @@ it.each([
       )
       .mockResolvedValue(Response.json({ results: [], next: null }));
     try {
-      await acquire({
+      const lines: string[] = [];
+      const run = acquire({
+        logger: { info: (line) => lines.push(line) },
         clients: unusedServiceClients(),
         sourceDir: dir,
         state: dir,
@@ -51,6 +53,12 @@ it.each([
           }),
         },
       });
+      await expect(run).rejects.toThrow(
+        "net/clearinghouse/api: 1 agency search(es) failed after their retries, so those agencies have no cases file. Running the acquire again searches every agency:\nExample Police (fixture): Refusing an authenticated request outside the API origin.",
+      );
+      expect(lines).toContain(
+        "clearinghouse: Example Police (fixture) — search failed (Refusing an authenticated request outside the API origin.).",
+      );
       expect(
         fetch.mock.calls.map(([url]) => new URL(String(url)).origin),
       ).toEqual([origin, origin]);

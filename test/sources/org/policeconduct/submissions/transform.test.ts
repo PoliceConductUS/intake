@@ -25,6 +25,35 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true })));
 });
 
+// Each way the officer matcher can break the one-answer-per-query rule, and
+// the message the transform stops with.
+const brokenAnswerCounts = [
+  ["too few", (answers: PersonnelResult[][]) => answers.slice(1)],
+  ["too many", (answers: PersonnelResult[][]) => [...answers, []]],
+] as const;
+
+async function brokenAnswers(
+  source: string,
+  resolvePersonnel: TransformDataContext["resolvePersonnel"],
+  change: (answers: PersonnelResult[][]) => PersonnelResult[][],
+  run: (
+    data: Pick<TransformDataContext, "resolvePersonnel">,
+  ) => Promise<unknown>,
+) {
+  let message = "";
+  const error = await run({
+    resolvePersonnel: async (queries) => {
+      const answers = change(await resolvePersonnel(queries));
+      message = `${source}: ${answers.length} officer answer(s) for ${queries.length} queries (invariant broken).`;
+      return answers;
+    },
+  }).then(
+    () => undefined,
+    (thrown: Error) => thrown,
+  );
+  return { message, error };
+}
+
 async function writeJson(filePath: string, value: unknown): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true });
   await writeFile(filePath, JSON.stringify(value), "utf8");
@@ -340,6 +369,29 @@ function run(
 }
 
 describe("submissions row accounting", () => {
+  it.each(brokenAnswerCounts)(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const { dir, submissions, state } = await bucket();
+      await verifiedReport(submissions, "counted", {
+        title: "Counted",
+        location: "5910 N MacArthur Blvd, Irving, TX 75039",
+        incidentDate: "2023-12-04",
+        "officers[0][name]": "James Markham",
+        "officers[0][department]": "Irving Police Department",
+      });
+      await approve(submissions, "counted");
+      const { message, error } = await brokenAnswers(
+        "org/policeconduct/submissions",
+        data.resolvePersonnel,
+        change,
+        (broken) => run(dir, state, { ...data, ...broken }),
+      );
+      expect(message).not.toBe("");
+      expect(error?.message).toBe(message);
+    },
+  );
+
   it("gives every submission, verify record and status record one outcome", async () => {
     const { dir, submissions, state } = await bucket();
     await verifiedReport(submissions, "approved-ok", {

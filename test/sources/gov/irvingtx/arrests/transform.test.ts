@@ -7,9 +7,39 @@ import { ArrestProfiles } from "../../../../../src/shared/io/index.js";
 import { transform } from "../../../../../sources/gov/irvingtx/arrests/transform.js";
 import type { NormalizedArrest } from "../../../../../sources/gov/irvingtx/arrests/arrest.js";
 import type {
+  PersonnelResult,
   TransformDataContext,
   SourceManifest,
 } from "../../../../../src/cli/transform/source-transform.js";
+
+// Each way the officer matcher can break the one-answer-per-query rule, and
+// the message the transform stops with.
+const brokenAnswerCounts = [
+  ["too few", (answers: PersonnelResult[][]) => answers.slice(1)],
+  ["too many", (answers: PersonnelResult[][]) => [...answers, []]],
+] as const;
+
+async function brokenAnswers(
+  source: string,
+  resolvePersonnel: TransformDataContext["resolvePersonnel"],
+  change: (answers: PersonnelResult[][]) => PersonnelResult[][],
+  run: (
+    data: Pick<TransformDataContext, "resolvePersonnel">,
+  ) => Promise<unknown>,
+) {
+  let message = "";
+  const error = await run({
+    resolvePersonnel: async (queries) => {
+      const answers = change(await resolvePersonnel(queries));
+      message = `${source}: ${answers.length} officer answer(s) for ${queries.length} queries (invariant broken).`;
+      return answers;
+    },
+  }).then(
+    () => undefined,
+    (thrown: Error) => thrown,
+  );
+  return { message, error };
+}
 
 const boundaries = [
   {
@@ -461,4 +491,50 @@ describe("arrests run", () => {
       "gov/irvingtx/arrests: the data context has no resolveAgency.",
     );
   });
+
+  it.each(brokenAnswerCounts)(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
+      tempDirs.push(dir);
+      const jsonl = path.join(dir, "arrests-normalized.jsonl");
+      await writeFile(
+        jsonl,
+        [
+          arrest({ officerNames: ["MATTHEW JONES"] }),
+          arrest({ officerNames: ["BRENDON FOWLER"], bookingNo: "2" }),
+        ]
+          .map((a) => JSON.stringify(a))
+          .join("\n"),
+        "utf8",
+      );
+      const provenance = path.join(dir, "analytics-provenance.json");
+      await writeFile(
+        provenance,
+        JSON.stringify({
+          beatBoundaries: boundaries,
+          provenance: { workbookSha256: "hash" },
+          audit: { sourceArrestRows: 2 },
+        }),
+      );
+      const { message, error } = await brokenAnswers(
+        "gov/irvingtx/arrests",
+        data.resolvePersonnel,
+        change,
+        (broken) =>
+          transform({
+            paths: [jsonl, provenance],
+            readXlsx: (() => {
+              throw new Error("unused");
+            }) as never,
+            state: dir,
+            emit: async () => {},
+            env: {},
+            data: { ...data, ...broken },
+          }),
+      );
+      expect(message).not.toBe("");
+      expect(error?.message).toBe(message);
+    },
+  );
 });

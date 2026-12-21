@@ -86,26 +86,24 @@ export function createAcquireDataContext(
   // again after a failed read.
   const selectedByDate = new Map<string, Promise<string[]>>();
   function selectedIds(selectedOn: string): Promise<string[]> {
-    let ids = selectedByDate.get(selectedOn);
-    if (ids === undefined) {
-      ids = client
-        .query(`select id from public.selected_agency($1::date)`, [selectedOn])
-        .then((result) =>
-          rowsFromResult(result).map(
-            (row) =>
-              readRow(
-                selectedAgencyId,
-                row,
-                `a selected agency on ${selectedOn}`,
-              ).id,
-          ),
-        )
-        .catch((error: unknown) => {
+    const cached = selectedByDate.get(selectedOn);
+    if (cached !== undefined) return cached;
+    const ids: Promise<string[]> = client
+      .query(`select id from public.selected_agency($1::date)`, [selectedOn])
+      .then((result) =>
+        rowsFromResult(result).map(
+          (row) =>
+            readRow(selectedAgencyId, row, `a selected agency on ${selectedOn}`)
+              .id,
+        ),
+      )
+      .catch((error: unknown) => {
+        // Only this read's own entry: a later read may have replaced it.
+        if (selectedByDate.get(selectedOn) === ids)
           selectedByDate.delete(selectedOn);
-          throw error;
-        });
-      selectedByDate.set(selectedOn, ids);
-    }
+        throw error;
+      });
+    selectedByDate.set(selectedOn, ids);
     return ids;
   }
   return {
@@ -169,7 +167,8 @@ export function createAcquireDataContext(
       );
 
       const hasMore = rows.length > pageSize;
-      // The id in the label is the unread one: the row has not been read yet.
+      // The error label takes the id from the row as the database gave it,
+      // because it is the row that failed to read.
       const page = rows
         .slice(0, pageSize)
         .map((row) =>
@@ -178,18 +177,16 @@ export function createAcquireDataContext(
       const last = page.at(-1);
       return {
         items: await Promise.all(
-          page.map(async (read) => {
-            return {
-              agencyId: await ledger.sourceIdFor(namespace, "Agency", read.id),
-              name: read.name,
-              state: read.state,
-              county: read.county,
-              place: read.place,
-              earliestCurrentStart: read.earliest_current_start,
-              earliestStart: read.earliest_start,
-              alternateNames: read.alternate_names,
-            };
-          }),
+          page.map(async (read) => ({
+            agencyId: await ledger.sourceIdFor(namespace, "Agency", read.id),
+            name: read.name,
+            state: read.state,
+            county: read.county,
+            place: read.place,
+            earliestCurrentStart: read.earliest_current_start,
+            earliestStart: read.earliest_start,
+            alternateNames: read.alternate_names,
+          })),
         ),
         nextCursor:
           hasMore && last !== undefined

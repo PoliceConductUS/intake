@@ -157,18 +157,20 @@ describe("net/clearinghouse/api acquire", () => {
     expect(missouri.cases.map((c: { id: number }) => c.id)).toEqual([22]);
   });
 
-  it("counts a search whose response has no list of results as a failed search, and writes no file for the agency", async () => {
+  it("fails the acquire naming an agency whose search response has no list of results, and writes no file for it", async () => {
     stubFetch(() => ({ detail: "unexpected" }));
     const { sourceDir, logs, result } = await run([
       agency("a-1", "Austin Police Department", "TX"),
     ]);
-    await result;
+    await expect(result).rejects.toThrow(
+      /^net\/clearinghouse\/api: 1 agency search\(es\) failed after their retries, so those agencies have no cases file\. Running the acquire again searches every agency:\nAustin Police Department \(a-1\): .*has no list of results/,
+    );
     expect(
       (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
     ).toEqual([]);
     expect(logs.some((line) => line.includes("has no list of results"))).toBe(
       true,
     );
-    expect(logs.at(-1)).toContain("1 skipped after errors");
+    expect(logs.at(-1)).toContain("1 failed.");
   });
 });

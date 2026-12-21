@@ -1,3 +1,7 @@
+import type {
+  PersonnelResult,
+  TransformDataContext,
+} from "../../../../../src/cli/transform/source-transform.js";
 import { personnelResolver } from "../../../personnel-resolver.js";
 import { expect, it, vi } from "vitest";
 import {
@@ -882,3 +886,102 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+// Each way the officer matcher can break the one-answer-per-query rule, and
+// the message the transform stops with.
+const brokenAnswerCounts = [
+  ["too few", (answers: PersonnelResult[][]) => answers.slice(1)],
+  ["too many", (answers: PersonnelResult[][]) => [...answers, []]],
+] as const;
+
+async function brokenAnswers(
+  source: string,
+  resolvePersonnel: TransformDataContext["resolvePersonnel"],
+  change: (answers: PersonnelResult[][]) => PersonnelResult[][],
+  run: (
+    data: Pick<TransformDataContext, "resolvePersonnel">,
+  ) => Promise<unknown>,
+) {
+  let message = "";
+  const error = await run({
+    resolvePersonnel: async (queries) => {
+      const answers = change(await resolvePersonnel(queries));
+      message = `${source}: ${answers.length} officer answer(s) for ${queries.length} queries (invariant broken).`;
+      return answers;
+    },
+  }).then(
+    () => undefined,
+    (thrown: Error) => thrown,
+  );
+  return { message, error };
+}
+
+it.each(brokenAnswerCounts)(
+  "stops when the officer matcher gives %s answers",
+  async (_label, change) => {
+    const dir = await mkdtemp(path.join(tmpdir(), "officer-transform-"));
+    const body = "Officer John Smith worked for Example Police Department.";
+    await writeFile(path.join(dir, "article.html"), body);
+    await writeFile(path.join(dir, "article.txt"), body);
+    await writeFile(
+      path.join(dir, "articles.json"),
+      JSON.stringify([
+        {
+          url: "https://example.com/article",
+          status: 200,
+          error: null,
+          title: "Report",
+          sha256: digest(body),
+          bodyFile: "article.html",
+          textFile: "article.txt",
+        },
+      ]),
+    );
+    await writeFile(
+      path.join(dir, "spreadsheet.json"),
+      JSON.stringify({
+        url: spreadsheets[1].url,
+        rows: [
+          {
+            row: 4,
+            name: "John Smith",
+            state: "TX",
+            url: "https://example.com/article",
+          },
+        ],
+      }),
+    );
+    await writeFile(
+      path.join(dir, "article-facts.json"),
+      JSON.stringify([
+        facts("https://example.com/article", digest(body), [
+          officer("John Smith", {
+            passages: [body],
+            employment: [job({ passages: [body] })],
+          }),
+        ]),
+      ]),
+    );
+    const resolveAgency = async () => ({ agencyId: "agency-1" });
+    const { message, error } = await brokenAnswers(
+      "org/psvproject/arrest-tracker",
+      personnelResolver(() => "officer-1"),
+      change,
+      (broken) =>
+        transform({
+          paths: [
+            path.join(dir, "spreadsheet.json"),
+            path.join(dir, "articles.json"),
+            path.join(dir, "articles", "nested.html"),
+          ],
+          state: dir,
+          emit: async () => {},
+          readXlsx,
+          data: { resolveAgency, ...broken },
+        }),
+    );
+    await rm(dir, { recursive: true, force: true });
+    expect(message).not.toBe("");
+    expect(error?.message).toBe(message);
+  },
+);

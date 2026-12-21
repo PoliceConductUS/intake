@@ -105,6 +105,30 @@ async function runWith(data = fakeData()) {
 }
 
 describe("com/youtube/policeactivity run", () => {
+  it.each([
+    ["too few", (answers: PersonnelResult[][]) => answers.slice(1)],
+    ["too many", (answers: PersonnelResult[][]) => [...answers, []]],
+  ])(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const data = fakeData();
+      let message = "";
+      const error = await runWith({
+        ...data,
+        resolvePersonnel: async (queries: PersonnelQuery[]) => {
+          const answers = change(await data.resolvePersonnel(queries));
+          message = `com/youtube/policeactivity: ${answers.length} officer answer(s) for ${queries.length} queries (invariant broken).`;
+          return answers;
+        },
+      }).then(
+        () => undefined,
+        (thrown: Error) => thrown,
+      );
+      expect(message).not.toBe("");
+      expect(error?.message).toBe(message);
+    },
+  );
+
   it("links a video to every officer it names that resolves at the acquired agency", async () => {
     const { byKind } = await runWith();
 

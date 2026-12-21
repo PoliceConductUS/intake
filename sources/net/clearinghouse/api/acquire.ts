@@ -149,7 +149,8 @@ export const acquire: SourceAcquire = async ({
   };
 
   let searched = 0;
-  let failed = 0;
+  // Each agency whose search failed after its retries, with the error.
+  const failures: string[] = [];
   let agenciesWithCases = 0;
   let totalCases = 0;
   // Page every agency into memory first, so the long, throttled search phase below
@@ -198,9 +199,10 @@ export const acquire: SourceAcquire = async ({
     try {
       cases = await casesForAgency(agencyName, stateId);
     } catch (error) {
-      failed += 1;
+      const message = error instanceof Error ? error.message : String(error);
+      failures.push(`${agencyName} (${record.agencyId}): ${message}`);
       log.info(
-        `clearinghouse: ${agencyName} (${record.agencyId}) — search failed, skipped (${error instanceof Error ? error.message : String(error)}).`,
+        `clearinghouse: ${agencyName} (${record.agencyId}) — search failed (${message}).`,
       );
       continue;
     }
@@ -233,6 +235,10 @@ export const acquire: SourceAcquire = async ({
 
   log.info(
     `clearinghouse: ${totalCases} case(s) across ${agenciesWithCases} of ${searched} agencies searched; ` +
-      `${failed} skipped after errors.`,
+      `${failures.length} failed.`,
   );
+  if (failures.length > 0)
+    throw new Error(
+      `net/clearinghouse/api: ${failures.length} agency search(es) failed after their retries, so those agencies have no cases file. Running the acquire again searches every agency:\n${failures.join("\n")}`,
+    );
 };

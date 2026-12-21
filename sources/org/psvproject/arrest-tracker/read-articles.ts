@@ -240,11 +240,11 @@ export async function readArticles(
       if (before !== undefined) results.push(before);
       continue;
     }
-    const page = await readFile(path.join(dir, article.textFile), "utf8");
     if (article.sha256 === null)
       throw new Error(
         `org/psvproject/arrest-tracker: article ${article.url} has a text file but no SHA-256 (invariant broken).`,
       );
+    const page = await readFile(path.join(dir, article.textFile), "utf8");
     const bound = { url: article.url, sha256: article.sha256, reader: READER };
     if (before?.reader === READER) {
       const quotes = allPassages(before);

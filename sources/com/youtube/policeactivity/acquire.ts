@@ -128,6 +128,8 @@ export const acquire: SourceAcquire = async ({
   let searched = 0;
   let upToDate = 0;
   let failed = 0;
+  // Each agency-year whose search failed for a reason other than quota.
+  const failures: string[] = [];
   let notSearched = 0;
   let quotaHit = false;
 
@@ -203,6 +205,9 @@ export const acquire: SourceAcquire = async ({
           log.info(error.message);
         } else {
           failed += 1;
+          failures.push(
+            `${agencyName} (${agency.agencyId}) ${year}: ${searchFailure.error}`,
+          );
           log.info(
             `com/youtube/policeactivity: ${agencyName} (${agency.agencyId}) ${year} — search failed (${searchFailure.error}).`,
           );
@@ -248,4 +253,8 @@ export const acquire: SourceAcquire = async ({
   log.info(
     `com/youtube/policeactivity: ${searched} agency-years searched, ${upToDate} with no year to search from ${floorYear}, ${failed} failed, ${notSearched} not searched after the quota stop${quotaHit ? ", stopped on quota" : ""}. state=${state}`,
   );
+  if (failures.length > 0)
+    throw new Error(
+      `com/youtube/policeactivity: ${failures.length} agency search(es) failed, so those years have no videos. Running the acquire again searches them:\n${failures.join("\n")}`,
+    );
 };

@@ -229,7 +229,7 @@ describe("com/youtube/policeactivity acquire", () => {
     expect(logs.join("\n")).not.toMatch(/caption/i);
   });
 
-  it("writes the cached years of an agency whose search failed, with the failure in the file", async () => {
+  it("writes the cached years of an agency whose search failed, with the failure in the file, and fails the acquire", async () => {
     stubFetch({ search: () => ({ status: 404, body: { error: {} } }) });
     const { result, file, logs, cache } = await run(
       [agency("sa-1", "Irving Police Department", "TX", "Irving")],
@@ -249,7 +249,9 @@ describe("com/youtube/policeactivity acquire", () => {
         },
       },
     );
-    await result;
+    await expect(result).rejects.toThrow(
+      /^com\/youtube\/policeactivity: 1 agency search\(es\) failed, so those years have no videos\. Running the acquire again searches them:\nIrving Police Department \(sa-1\) 2026: .*404/,
+    );
 
     const saved = await file("sa-1.videos.json");
     expect(saved.videos.map((v: { videoId: string }) => v.videoId)).toEqual([
@@ -263,12 +265,14 @@ describe("com/youtube/policeactivity acquire", () => {
     expect(logs.at(-1)).toContain("1 failed");
   });
 
-  it("writes no file for an agency whose search failed and that has no cached year", async () => {
+  it("writes no file for an agency whose search failed and that has no cached year, and fails the acquire", async () => {
     stubFetch({ search: () => ({ status: 404, body: { error: {} } }) });
     const { result, files, logs } = await run([
       agency("sa-1", "Irving Police Department", "TX", "Irving"),
     ]);
-    await result;
+    await expect(result).rejects.toThrow(
+      /^com\/youtube\/policeactivity: 1 agency search\(es\) failed, so those years have no videos\. Running the acquire again searches them:\nIrving Police Department \(sa-1\) 2026: .*404/,
+    );
     expect(await files()).toEqual([]);
     expect(logs.at(-1)).toContain("1 failed");
   });
