@@ -107,12 +107,17 @@ effect goes through an adapter passed in.
   records it connects. It throws for a subject kind with no attachment rule,
   for a subject that connects no page, when a linked row is missing a slug,
   path, ID, name or title column its link reads, and when a report's
-  `incident_date` is not a date. A report with no `incident_date` and a
+  `incident_date` is not a date. It throws
+  `Annotation link: CoverageHomepagePlacement requires position.` when a
+  homepage placement has no numeric `position`, and the registry's row reader
+  throws `Annotation on <kind> <id>: expected one <rowKind> <rowId>, found <n>.`
+  when a linked ID matches zero or several rows. A report with no `incident_date` and a
   licensing authority whose location is not a state get a link with no URL; a
   person with no name parts gets an empty label.
 - `annotation-page.ts:annotationDisplayValue` - `(field, value)` returns the
   value the site shows: text as it is, other JSON as JSON text, the excluded
-  record's name for `excluded_records`, and `null` for JSON null, blank text,
+  record's `name` for `excluded_records` when the value is an object with a
+  non-blank `name` (otherwise its JSON text), and `null` for JSON null, blank text,
   `id` and a column ending in `_id` that does not start with `source_`.
 - `annotation-page.ts:ANNOTATION_ATTACHMENT_COLUMNS` - the seven attachment
   columns, from `personnel_id` to `licensing_authority_id`.
@@ -178,7 +183,7 @@ effect goes through an adapter passed in.
 
   | Code                   | Problem                                                                                                                                                                  | Reason                 | Type    |
   | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- | ------- |
-  | `complaint-entries`    | The entries call failed, or the entries do not have the expected shape                                                                                                   | retrieval_failed       | error   |
+  | `complaint-entries`    | The entries call failed, the entries do not have the expected shape, or the chosen complaint's entry has no filing date                                                  | retrieval_failed       | error   |
   | `complaint-not-found`  | No complaint is identified                                                                                                                                               | pending                | warning |
   | `complaint-no-copy`    | The complaint is not available, or has no file path on `storage.courtlistener.com`                                                                                       | missing_copy           | warning |
   | `complaint-no-check`   | CourtListener records no 40-character SHA-1                                                                                                                              | retrieval_failed       | error   |
@@ -205,8 +210,8 @@ effect goes through an adapter passed in.
   decided the outcome.
 - `complaint-summary-resolvers.ts:complaintMessage` (not exported) - the
   reader-facing message of each code and the address it gives. The texts are
-  those of the `courtlistener-complaint-summaries` spec. The complaint's address is
-  its page on `https://www.courtlistener.com`, and the docket's address when
+  those of the `courtlistener-complaint-summaries` spec. The complaint's
+  address is its page on `https://www.courtlistener.com`, and the docket's address when
   the document has no page there.
 - `src/shared/courtlistener-complaint.ts:latestComplaint` - a document that
   is not an attachment is a candidate when its description or its entry's
@@ -243,8 +248,9 @@ effect goes through an adapter passed in.
   for type `correction` with no `replacement_value`. Not exported.
 - `resolver-registry.ts:createSpecForKind` - throws
   `No CreateSpec for kind <kind>; cannot derive its columns.` Not exported.
-- `resolver-registry.ts:mutationsForKind` - throws when `${kind}Create` is
-  absent from `importMutationEnvelopeTypes`.
+- `resolver-registry.ts:mutationsForKind` - throws
+  `No Create mutation for kind <kind>.` when `${kind}Create` is absent from
+  `importMutationEnvelopeTypes`.
 
 ## Side Effects
 
@@ -271,7 +277,12 @@ effect goes through an adapter passed in.
   passed in.
 - `resolver-registry.ts:annotationSubjectResolver` - `backend.existingRow`
   when the record lacks `subject_kind` or `subject_id`, and
-  `backend.findForeignKeyTarget`.
+  `backend.findForeignKeyTarget`; with no same-run target, `resolveReference`,
+  which reads the ledger (`findCanonicalId`), `getLocationPathByPath` or
+  `findRowsByColumns`.
+- `path-resolver.ts:pathSegmentResolver` - `backend.findForeignKeyTarget`, and
+  `backend.findRowsByColumns` for the parent's row when the same-run target is
+  absent or names another parent.
 - `resolver-registry.ts:configurationForKind` - fills the in-memory
   `CONFIGURATIONS` map, once per kind.
 

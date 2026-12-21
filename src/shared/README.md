@@ -158,8 +158,9 @@ Subdirectories:
 - `timestamp-value.ts:timestampValue` discards fractional seconds before
   conversion and passes `null`, `undefined`, and non-timestamp fields through
   unchanged. For any other value of a listed timestamp field it throws a
-  `ZodError` from `timestampWithTimezone` when the value has no explicit
-  timezone or its date is not a valid calendar date.
+  `ZodError` from `timestampWithTimezone` when the value is not a string or
+  `Date`, has no explicit timezone, or has a date that is not a valid calendar
+  date.
 - `license.ts:canonicalLicenseType` must byte-match the SQL
   `canonical_license_type` function (stated in the file's comment).
 - `agency-address-schema.ts:agencyAddressText` rejects empty text and the

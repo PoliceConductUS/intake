@@ -19,7 +19,7 @@ Source namespace `gov/census/www2/gazetteer`: the US Census Gazetteer and TIGER 
 - `acquire.ts:fetchOk` throws `census: failed to fetch <url>: <status>` on a response that is not ok.
 - `acquire.ts:readBytes` throws `census: incomplete download from <url>` when the response has a `content-length` header and the byte count differs from it. A response without that header is accepted. A downloaded zip is not opened by the acquire; a zip cut short has no end-of-central-directory record, so the transform fails when it opens it.
 - The `fetchRange` callback built in `acquire.ts:acquire` requests the last 65,557 bytes of the file with the header `Range: bytes=-65557`. It takes a 200 response as the full body, and otherwise throws `census: invalid range response from <url>` unless the response is a 206 whose `content-range` ends at the file's last byte and matches the bytes received.
-- `transform.ts:readGazetteerZip` reads the first zip entry whose name ends in `.txt`, in any letter case, and throws `No .txt entry found in Gazetteer zip` when there is none.
+- `transform.ts:readGazetteerZip` reads the first zip entry whose name ends in `.txt`, in any letter case, and throws `No .txt entry found in Gazetteer zip: <zip path>` when there is none.
 - `transform.ts:transform` takes the hierarchy from the hierarchy file when one was acquired and from `buildHierarchyFromTiger` otherwise.
 - `transform.ts:transform` writes no finding: no licensing authority stands for a location path. Every row and feature it reads is emitted, counted under a named reason, or stops the transform with an error.
 - `transform.ts:transform` states its row accounting with one entry for each input, named by the file name, or by `tl_<year>_<state>_<kind>.zip` for an input of one file per state:
@@ -30,7 +30,7 @@ Source namespace `gov/census/www2/gazetteer`: the US Census Gazetteer and TIGER 
   - the consolidated-city TIGER files: a feature is emitted, or counted under `outside 50 states plus District of Columbia`.
 - `transform.ts:transform` passes `addSupplementalPlaces`, as `places`, only the place TIGER features whose GEOID was imported as a `place:GEOID:<geoid>` location path. These are the polygons that decide whether a county subdivision is `covered`.
 - Each `LocationPathGeometries` record that `transform.ts:transform` emits is keyed by the location path's source key and holds `location_path_id`, `geometry` as a JSON string (`JSON.stringify` of the MultiPolygon), `sourceLocationPathKey` equal to the key, and `selectedYear` as a number.
-- `transform.ts:toLocationPathSpec` writes `path` only for a state-level location path and defaults `resolution_class` to `primary`.
+- `transform.ts:toLocationPathSpec` writes `path` and `state_code` only for a state-level location path and defaults `resolution_class` to `primary`.
 
 ## Side Effects
 

@@ -105,7 +105,8 @@ phase that needs it:
   punctuation or spaces); a later `data transform` uses the saved match before it ranks
   officers, and a new outcome is added only when the match differs from the saved
   one. For each text it returns one result per person the text names:
-  `{ agencyPersonnelId }`, `no-officer` or `not-a-person`, so one text can
+  `{ agencyPersonnelId }`, `no-officer` (with the person's name) or
+  `not-a-person`, so one text can
   return links and reasons together. A text it cannot read as people returns
   one reason for the whole text instead: `not-a-person`, `no-officer` (no
   officer of the agencies could fit), `name-unknown` or `ai-not-reached`. The mint

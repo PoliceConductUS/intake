@@ -229,8 +229,10 @@ Subdirectories:
   differ from `spec.originalId`.
 - `CallResult.ts:CallResult`: `metadata.name` is
   `callRequestFingerprint(spec.request)`. A request is rejected when a key
-  anywhere in `parameters` is named like a credential (`authorization`,
-  `cookie`, `x-api-key`, `api_key`, `token`, `password`, `secret`), or when
+  anywhere in `parameters` is named like a credential, in any letter case
+  (`authorization`, `proxy-authorization`, `cookie`, `set-cookie`,
+  `x-api-key`, `apikey`, `api-key`, `api_key`, `token`, `password`,
+  `secret`), or when
   its `url` has a user, a password or a query parameter with such a name. A
   succeeded outcome has exactly one of `response` and `file` and no `error`;
   a failed outcome has an `error` and neither. `spec.outcomes` has at least

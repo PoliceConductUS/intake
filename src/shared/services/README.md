@@ -113,7 +113,7 @@ Clients:
   - `extractText(file)` - `file` is a `StoredBinaryFile`. Succeeded:
     `{ text }`, a `pdf-text-client.ts:DocumentText` (`{ pages }`, each page
     `{ page, method: "text" | "ocr", text }`), and the outcome of the last
-    page read.
+    page read, or of the page count when the file has no pages.
   - `skips()`.
 - `pdf-text-client.ts:pdfPageCountRequest`,
   `pdf-text-client.ts:pdfPageTextRequest` - the `CallRequest` of each
@@ -126,7 +126,7 @@ Clients:
   `DocumentText` of a file with no cache; the Minnesota POST acquire uses it.
 - `pdf-text-client.ts:needsOcr` - `(textLayer)`; true for a page with fewer
   than 40 characters that are not white space in its text layer, not counting
-  the court's header stamp line ("Case … Page N of N"); a scanned filing's
+  any line that is the court's header stamp ("Case … Page N of N"); a scanned filing's
   text layer holds only that stamp (`pdf-text-client.ts:COURT_HEADER_STAMP`, not
   exported).
 - `pdf-text-client.ts:parsePageCount` - `(pdfinfoOutput)` returns the page

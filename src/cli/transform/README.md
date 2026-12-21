@@ -119,7 +119,9 @@ transform access to personnel and agencies in the database.
 ## Invariants
 
 - `index.ts:transformSource` - exit code 1 when a source that is not
-  standalone has no input paths.
+  standalone has no input paths. With the deps from
+  `buildTransformSourceDeps`, empty paths reject first with the
+  snapshot-mismatch error unless the acquired snapshot is also empty.
 - `index.ts:transformSource` - exit code 1 with
   `emitted undeclared kind(s)` when the source emits a kind missing from its
   `produces`.
@@ -205,7 +207,8 @@ transform access to personnel and agencies in the database.
 
 ## Side Effects
 
-- `index.ts:transformSource` - reads `DATABASE_URL`; when it is set, connects
+- `index.ts:transformSource` - reads `DATABASE_URL`; when it is set and not
+  blank, connects
   to the database and reads the workspace (through `intakeWorkspace`) for the
   call cache, the ledger and the name reader;
   runs the source's `transform` function; writes log lines, including the

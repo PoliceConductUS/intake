@@ -15,8 +15,8 @@ resolution and no agency guessing — the agency is the search key (ADR 0023).
 3. For each agency, search **within the channel**
    (`search?channelId=…&q=…&type=video`) using the agency name and its place as the query, and for
    each hit store `videoId`, `title`, `description`, `publishedAt`,
-   `channelId` and `url`, with `searchedAt` kept for each year searched. The
-   file is **stamped with the agency's namespace-local source id**:
+   `channelId` and `url`. The `searchedAt` of each year searched is kept in
+   `<state>/video-cache.json`, not in the file. The file is **stamped with the agency's namespace-local source id**:
    `{ agency: { id, name, state, county, place }, channelId, videos, searchFailure? }`.
 4. **Not built.** Built instead: a search of a year replaces that year's cached
    videos, so a video that is gone drops out with no record.
@@ -64,7 +64,8 @@ of `shared-officer-matching` (ADR 0041).
 
 - CoverageLink key: `videoId` — stable across runs; the same video found under
   two agencies is one CoverageLink with links to each matched officer. The
-  transform throws when two copies of one video differ.
+  transform throws when two copies of one video that each link an officer
+  differ; a copy that links no officer is not compared.
 - CoverageLinkAgencyPersonnel key: `${videoId}|${agencyPersonnelId}`, so re-runs
   never duplicate.
 

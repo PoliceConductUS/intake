@@ -28,7 +28,7 @@ match for each name before it ranks officers, and saves the match it makes
 - `officer-match.ts:hasWords(words, run)` tells whether `run` is in `words`, in
   order. It returns false for an empty `run`.
 - `name-variants.ts:nameVariants(name, shortNames)` returns the forms of a
-  name's first, middle and last part. It matches nothing.
+  name's first, middle and last part and its suffix. It matches nothing.
 - `name-variants.ts:nameWords(value)` returns the words of a name or text,
   without capitals, accents or punctuation; an apostrophe joins ("O'Brien" is
   one word).
@@ -86,7 +86,10 @@ match for each name before it ranks officers, and saves the match it makes
 - `job-on-date.ts:inRange` asks `filingYears` only for a `filed` date and a job
   with an end; the resolver's `filingYears` throws, naming the agency and its
   location path, when the agency's state has no filing period.
-- `person-name-reader.ts` saves only the answers `name` and `not-name`. A text
+- `person-name-reader.ts` saves only the answers `name` and `not-name`
+  (operation `person-name`) and reads back only those. The claude-code client
+  also records each batch call under the command's `runId`, so a later run
+  never reuses those records. A text
   whose answer is `unknown`, or that AI was not reached for, is asked again in
   the next run. A name that has a word the text does not have is `unknown`.
   Once AI is not reached, the reader asks nothing more in that run. A batch

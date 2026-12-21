@@ -67,9 +67,10 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   `agency_personnel` rows is tried first, and the person is matched at the first
   agency where an officer fits.
 - AI is asked who a text names when the text is more than a plain name. It sees
-  only the text. The names it returns are matched by the same rules. Its answer
-  is saved, so each text is asked about once. When AI cannot be reached, nothing
-  is linked and the next `data transform` asks again.
+  only the text. The names it returns are matched by the same rules. A name or
+  no-person answer is saved, so the text is not asked about again. When AI is
+  unsure, or cannot be reached, nothing is linked and the next `data transform`
+  asks again.
 - Each match is saved. A later `data transform`, a reset too, links the same
   officer, even when the officers in the database have changed. A saved match is
   not used when its job's agency is not among the record's agencies, or the

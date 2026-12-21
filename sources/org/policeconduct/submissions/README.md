@@ -181,8 +181,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   `officer-name-unclear`. The message says whether the entry is not linked or
   only partly linked. When AI could not be reached, there is no finding, because
   the next run asks again. The findings go on the emitted `Review`, with the
-  field `officers[<position>]`, the value null, and evidence `{ file, officer }`
-  giving the submission file and the officer's position counted from 1. A
+  field `officers[<index>]` (counted from 0), the value null, and evidence
+  `{ file, officer }`: `file` is `submissions/<file>`, and `officer` is the
+  officer's position counted from 1. A
   finding does not hold the name or agency the submitter typed; the log can hold
   the name.
 - The log names each approved submission held because no officer is linked, with

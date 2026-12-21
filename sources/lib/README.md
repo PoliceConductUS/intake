@@ -2,7 +2,7 @@
 
 ## Overview
 
-Code shared by intake sources. It holds nine modules:
+Code shared by intake sources. It holds ten modules:
 
 - `body-excerpt.ts`: the excerpt of a response body for an error message.
 - `civil-case-id.ts`: the civil-case ID and court token helpers.
@@ -249,7 +249,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `#harmonicc_pos` in field 0 and `#host_rev` in field 4, and
   `Invalid Common Crawl rank` unless the rank of a wanted domain is a safe
   integer of 1 or more. A wanted domain that is absent from the snapshot is
-  left out of the result.
+  left out of the result. Input with no lines gives an empty result, and it
+  stops reading once every wanted domain is found.
 - `news-ranks.ts` (module-level block) - when run as the entry script it
   throws `Supply a downloaded domain-ranks.txt.gz file and publisher hostnames`
   unless the arguments hold a snapshot path and at least one host name.

@@ -21,18 +21,24 @@ census gazetteer streams its geometries, in place of returning them all in one
   `.records` folder as soon as it arrives, and keeps only a small pointer per
   record. `flush` writes one file of pointers that the manifest then names.
 - The streaming came with the config-driven intake redesign (2026-09-30). The
-  gazetteer's geometry output is about 1 GB on disk, which would be several GB
-  held in memory as one returned manifest.
-- The runtime already stops a source that emits a kind it did not declare
-  (`src/cli/transform/index.ts`).
-- The `config-driven-source-import` spec says a transform "MUST NOT emit
-  through an injected callback", which the gazetteer's streaming breaks. How
-  the spec states that exception until this change lands is an owner decision.
+  gazetteer's geometry output (its `.records` folder in the workspace) is about
+  1.0 GB on disk, which would be several GB held in memory as one returned
+  manifest.
+- The sink rejects any kind other than `LocationPathGeometries` when it is
+  emitted (`src/cli/transform/emit-sink.ts`). The runtime stops a source that
+  returned or emitted a kind it did not declare, but only after the transform
+  returns (`src/cli/transform/index.ts`).
+- The `config-driven-source-import` spec (as changed by
+  `shared-officer-matching`) says a transform returns its records in the
+  manifest, except `LocationPathGeometries`, the one kind the runtime streams
+  through `deps.emit` (owner's ruling, 2026-12-20). The streaming change
+  replaces that exception with one rule for every kind.
 
 ## Why stream everything
 
 - Memory stays bounded for every large source, not only the gazetteer.
-  Personnel education is about 1.8 million rows; arrests and other large
+  Personnel education has 1,803,731 rows (a read-only count on the shared
+  database, 2026-12-20); arrests and other large
   sources are in the same group.
 - One contract for every source is simpler than a rule with one exception.
 - The import reads the same output either way: artifact files and the
@@ -48,18 +54,21 @@ census gazetteer streams its geometries, in place of returning them all in one
    that fails halfway would leave half its files. The sink should write to a
    staging folder and swap it in only when the transform succeeds, so a failed
    or interrupted run leaves no output and can be run again.
-3. **Same key, different content.** The owner's rule of 2026-11-19: one shared
-   helper adds a record by key, keeps an identical repeat (counted as
-   `repeated row`) and throws on the same key with different content, naming
-   both rows. Streaming keeps this by holding only each key and a hash of its
-   content in memory.
+3. **Same key, different content.** The owner's rule of 2026-11-19, not built
+   yet (task in `openspec/changes/report-every-left-out-source-record/tasks.md`):
+   one shared helper adds a record by key, keeps an identical repeat (counted
+   as `repeated row`) and throws on the same key with different content,
+   naming both rows. Today each source runs its own check, and the sink throws
+   on every repeated key, even an identical one. Streaming can keep the rule by
+   holding only each key and a hash of its content in memory.
 4. **Accounting.** Row accounting (`read`, `emitted`, `reported`,
    `notSelected`) must still add up when records leave as they are made.
 5. **Order.** Output must stay the same for the same input, so streamed files
    are written in a stable order.
 6. **Tests.** A returning transform is a plain function a test calls and
-   checks. A streaming one needs a test sink that collects records. About 250
-   test files would change, so a shared test helper should come first.
+   checks. A streaming one needs a test sink that collects records. Today 21
+   test files call a transform (`transform(`), and each would change, so a
+   shared test helper should come first.
 
 ## Open questions
 

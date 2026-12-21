@@ -50,7 +50,8 @@ passages that say so. Victims, complainants, witnesses and relatives are not
 recorded.
 
 A later `data transform` matches the same facts against the agencies and
-officers the database has by then and asks Claude nothing. A later acquisition
+officers the database has by then. It does not read the articles again; the
+shared officer matcher can still ask AI for the names in an officer's text. A later acquisition
 keeps the facts of an article while the page still holds every passage quoted
 from it, so a changed advertisement or headline does not cause another read.
 Changing the instructions or the shape of the record does. The original

@@ -105,11 +105,13 @@ Every docket row the transform reads ends in one of four outcomes:
   `src/shared/courtlistener-complaint.ts:latestComplaint` picks, the latest
   complaint with text. A case whose complaints all have no text, or whose latest
   complaint with text is not among the documents the search returned, is left
-  out. A failed parties or docket call is a failed lookup, with the reason
+  out. A failed parties or docket call, including a 2xx answer the client
+  cannot read, is a failed lookup, with the reason
   `its parties could not be had (<error>)` or
-  `its docket could not be had (<error>)`. A parties or docket answer that
-  cannot be read leaves the case out: `its parties could not be read (party <n> has no name)`
-  or `its docket could not be read (the answer is not an object)`.
+  `its docket could not be had (<error>)` (owner's ruling, 2026-12-20). A
+  party with no name leaves the case out:
+  `its parties could not be read (party <n> has no name)`, where `<n>` counts
+  from 1. An unreadable `docket-entries` answer also leaves the case out.
 - `acquire.ts:acquire` - each failed lookup is logged as
   `com/courtlistener/www/api: docket <ID>: <reason>; try again after <time>.`
   The agencies whose search returned that case get no file, and the acquire
@@ -172,13 +174,17 @@ Every docket row the transform reads ends in one of four outcomes:
   cannot be read or is not JSON. The directories in `paths` are scanned
   (`transform.ts:collectEnvelopePaths`, not exported) only when no path in
   `paths` ends with `.dockets.json`.
-- `transform.ts:transform` - throws `<file> has no agency ID, name or state.`
-  and `<file> has no list of dockets.`
-- `transform.ts:transform` - throws `<file> docket <position> has no ID.` and
-  `<file> docket <ID> has no address.` for any docket, and
+- `transform.ts:transform` - every throw below starts with
+  `com/courtlistener/www/api: `. It throws
+  `<file> has no agency ID, name or state.` and
+  `<file> has no list of dockets.`
+- `transform.ts:transform` - throws `<file> docket <position> has no ID.`
+  (`<position>` counts from 1) and `<file> docket <ID> has no address.` for
+  any docket, and
   `<file> docket <ID> names an officer but has no court or no docket number.`
   and `<file> docket <ID> has a termination date that is not a date: <value>.`
-  for a docket that would build a case.
+  (the value as JSON, so text is in double quotes) for a docket that would
+  build a case.
 - `transform.ts:transform` - reads the files in the order of their names sorted.
   A docket in several agencies' files is one record: its parties are matched
   once, each with every agency whose file has the docket, the docket ID as
@@ -207,8 +213,9 @@ Every docket row the transform reads ends in one of four outcomes:
   `civilCaseNaturalId(court, docketNumber)`. `claims_summary` is the docket's
   `cause`, else the case name. `location_path_id` is the lower-cased state of
   the agency in the last file that has the docket. `primary_source_url` and the
-  `CivilCaseLinks` record carry the docket's address on
-  `https://www.courtlistener.com`.
+  `CivilCaseLinks` record carry the docket's `absolute_url`, with
+  `https://www.courtlistener.com` added in front when it does not start with
+  `http`.
 - `transform.ts:transform` - when a later docket gives a case that is already
   written different content (two CourtListener dockets with one court and docket
   number), the later one replaces it and the log says

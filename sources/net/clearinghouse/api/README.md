@@ -81,7 +81,7 @@ Shared code used: `slugify` from
   (`sources/lib/body-excerpt.ts:bodyExcerpt`). A 400 that means no results is
   an empty page. Any other error stops the acquire at once, for example
   `clearinghouse: <status> for <url> is not a JSON object.` for an OK answer
-  that is not a JSON object, `clearinghouse: <url> has no list of results.`,
+  that is neither a JSON object nor a JSON array, `clearinghouse: <url> has no list of results.`,
   `Refusing an authenticated request outside the API origin.` or a failed
   write of the call log.
 - `acquire.ts:acquire` - a search with a failed call is logged as
