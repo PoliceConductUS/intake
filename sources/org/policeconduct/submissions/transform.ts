@@ -307,12 +307,11 @@ function whyNotLinked(
         "the entry, or a part of it, does not name a particular person",
       ];
     case "name-unknown":
-      return [
-        "officer-name-unclear",
-        "an officer's name could not be read from the entry",
-      ];
     case "ai-not-reached":
-      return undefined;
+      // Both stop the transform in resolveOfficers first.
+      throw new Error(
+        `${SOURCE}: submission ${report.submissionId}: a ${reason} result reached the findings (invariant broken).`,
+      );
   }
 }
 
@@ -341,6 +340,25 @@ function resolveOfficers(
       );
     } else {
       const results = resultsOf(matched, entry.query, SOURCE);
+      // Officer matching on a submission stops on ambiguous data for a
+      // person to resolve: AI unsure of an entry, or AI not reached, stops
+      // the transform. The message never holds the text (owner, 2026-12-22).
+      if (
+        results.some(
+          (result) => "reason" in result && result.reason === "name-unknown",
+        )
+      )
+        throw new Error(
+          `${SOURCE}: submission ${report.submissionId} officers[${index}]: AI could not tell who the entry names, so a person must resolve it.`,
+        );
+      if (
+        results.some(
+          (result) => "reason" in result && result.reason === "ai-not-reached",
+        )
+      )
+        throw new Error(
+          `${SOURCE}: submission ${report.submissionId}: AI was not reached for its officer entries, so it cannot be matched in this run.`,
+        );
       all.push(...results);
       ids = linkedPersonnel(results);
       for (const id of ids) resolved.add(id);

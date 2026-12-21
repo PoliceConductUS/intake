@@ -597,13 +597,7 @@ describe("submissions findings", () => {
 
   it("gives one finding for each entry and reason, says when an entry is partly linked, and none when AI was not reached", async () => {
     const { dir, submissions, state } = await bucket();
-    const names = [
-      "Markham and others",
-      "Bob Smith",
-      "???",
-      "John Doe",
-      "Late Reply",
-    ];
+    const names = ["Markham and others", "Bob Smith", "John Doe"];
     await verifiedReport(submissions, "reasons", {
       title: "Reasons",
       location: "5910 N MacArthur Blvd, Irving, TX 75039",
@@ -625,9 +619,7 @@ describe("submissions findings", () => {
       ],
       // Two officers fit Bob Smith: the resolver links one (design decision 23).
       [{ agencyPersonnelId: "ap-smith" }],
-      [{ reason: "name-unknown" }],
       [{ reason: "not-a-person" }],
-      [{ reason: "ai-not-reached" }],
     ];
     const manifest = await run(dir, state, {
       resolveAgency: data.resolveAgency,
@@ -655,47 +647,52 @@ describe("submissions findings", () => {
         "An officer entry in this report is only partly linked, because for a name in the entry, no officer was found who had started at the agency given by the date of the incident.",
       ],
       [
-        "officer-name-unclear",
-        "officers[2]",
-        `${whole}an officer's name could not be read from the entry.`,
-      ],
-      [
         "officer-name-not-a-person",
-        "officers[3]",
+        "officers[2]",
         `${whole}the entry, or a part of it, does not name a particular person.`,
       ],
     ]);
   });
 
-  it("drops a finding while its entry is ai-not-reached, and makes it again when AI answers (spec: Findings on a published submission)", async () => {
-    const { dir, submissions, state } = await bucket();
-    await verifiedReport(submissions, "two-runs", {
-      title: "Two runs",
-      location: "5910 N MacArthur Blvd, Irving, TX 75039",
-      incidentDate: "2023-12-04",
-      "officers[0][name]": "James Markham",
-      "officers[0][department]": "Irving Police Department",
-      "officers[1][name]": "Unclear Name",
-      "officers[1][department]": "Irving Police Department",
-    });
-    await approve(submissions, "two-runs");
-    const codes = async (second: PersonnelResult[]) => {
-      const manifest = await run(dir, state, {
+  it.each([
+    [
+      "AI cannot tell who an entry names",
+      { reason: "name-unknown" as const },
+      "org/policeconduct/submissions: submission unclear officers[1]: AI could not tell who the entry names, so a person must resolve it.",
+    ],
+    [
+      "AI is not reached",
+      { reason: "ai-not-reached" as const },
+      "org/policeconduct/submissions: submission unclear: AI was not reached for its officer entries, so it cannot be matched in this run.",
+    ],
+  ])(
+    "stops when %s, naming the submission and never the text (owner, 2026-12-22)",
+    async (_kind, second, message) => {
+      const { dir, submissions, state } = await bucket();
+      await verifiedReport(submissions, "unclear", {
+        title: "Unclear",
+        location: "5910 N MacArthur Blvd, Irving, TX 75039",
+        incidentDate: "2023-12-04",
+        "officers[0][name]": "James Markham",
+        "officers[0][department]": "Irving Police Department",
+        "officers[1][name]": "Unclear Name",
+        "officers[1][department]": "Irving Police Department",
+      });
+      await approve(submissions, "unclear");
+      const thrown = await run(dir, state, {
         resolveAgency: data.resolveAgency,
         resolvePersonnel: async () => [
           [{ agencyPersonnelId: "ap-markham" }],
-          second,
+          [second],
         ],
-      });
-      const defects = records(manifest, "Reviews")["two-runs"]!.metadata!
-        .defects as { code: string; field: string }[];
-      return defects.map(({ code, field }) => [code, field]);
-    };
-    const found = [["officer-name-unclear", "officers[1]"]];
-    expect(await codes([{ reason: "name-unknown" }])).toEqual(found);
-    expect(await codes([{ reason: "ai-not-reached" }])).toEqual([]);
-    expect(await codes([{ reason: "name-unknown" }])).toEqual(found);
-  });
+      }).then(
+        () => undefined,
+        (error: Error) => error,
+      );
+      expect(thrown?.message).toBe(message);
+      expect(thrown?.message).not.toMatch(/Unclear Name/);
+    },
+  );
 
   it("gives each entry its own record, the submission and the entry's agency (owner, 2026-12-22)", async () => {
     const { dir, submissions, state } = await bucket();

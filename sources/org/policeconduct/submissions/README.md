@@ -201,10 +201,15 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
 - `transform.ts:resolveOfficers` links each person an officer entry names and
   gives one `warning` finding for each entry and reason why a person in it is
   not linked: `officer-name-or-agency-blank`,
-  `officer-not-on-agency-roster`, `officer-name-not-a-person` or
-  `officer-name-unclear`. The message says whether the entry is not linked or
-  only partly linked. When AI could not be reached, there is no finding, because
-  the next run asks again. The findings go on the emitted `Review`, with the
+  `officer-not-on-agency-roster` or `officer-name-not-a-person`. The message
+  says whether the entry is not linked or only partly linked. An entry AI is
+  unsure of throws
+  `org/policeconduct/submissions: submission <ID> officers[<index>]: AI could not tell who the entry names, so a person must resolve it.`,
+  and AI not reached throws
+  `org/policeconduct/submissions: submission <ID>: AI was not reached for its officer entries, so it cannot be matched in this run.`
+  Neither message holds the text (owner, 2026-12-22). Two officers that fit
+  one name keep the matcher's order, and a person with several
+  agency_personnel rows keeps the latest row (owner, 2026-12-22). The findings go on the emitted `Review`, with the
   field `officers[<index>]` (counted from 0), the value null, and evidence
   `{ file, officer }`: `file` is `submissions/<file>`, and `officer` is the
   officer's position counted from 1. A

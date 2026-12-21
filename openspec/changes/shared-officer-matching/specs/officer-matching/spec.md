@@ -749,7 +749,17 @@ For every source, the matcher SHALL log one line for each text that AI answered 
 
 ### Requirement: Findings on a published submission
 
-A submission with a linked officer SHALL get one finding for each officer entry and each reason why a person in it is not linked, except `ai-not-reached`. An earlier finding on an entry that is now `ai-not-reached` SHALL be marked resolved, and come back when AI answers.
+A submission with a linked officer SHALL get one finding for each officer entry and each reason why a person in it is not linked. An entry that is `name-unknown` or `ai-not-reached` SHALL stop the transform instead (owner, 2026-12-22).
+
+#### Scenario: Submission entry AI is unsure of
+
+- **WHEN** AI answers `unknown` for an officer entry of an approved submission
+- **THEN** the transform stops, naming the submission and the entry's position, never the text (owner, 2026-12-22)
+
+#### Scenario: AI not reached for a submission
+
+- **WHEN** AI is not reached for an officer entry of an approved submission
+- **THEN** the transform stops, naming the submission; there is no retry in a later run without the stop (owner, 2026-12-22)
 
 #### Scenario: One of two people linked
 
@@ -773,7 +783,7 @@ A submission with a linked officer SHALL get one finding for each officer entry 
 
 ### Requirement: Messages of the findings
 
-Each reason except `ai-not-reached` SHALL have its own code. The message for `no-officer` depends on whether the report has a date.
+Each reason a published submission can have SHALL have its own code. The message for `no-officer` depends on whether the report has a date.
 
 #### Scenario: Codes and messages
 
@@ -785,8 +795,6 @@ Each reason except `ai-not-reached` SHALL have its own code. The message for `no
 | `no-officer`, report with a date | `officer-not-on-agency-roster` | for a name in the entry, no officer was found who had started at the agency given by the date of the incident |
 | `no-officer`, no date            | `officer-not-on-agency-roster` | for a name in the entry, no officer was found on the roster of the agency given                               |
 | `not-a-person`                   | `officer-name-not-a-person`    | the entry, or a part of it, does not name a particular person                                                 |
-| `name-unknown`                   | `officer-name-unclear`         | an officer's name could not be read from the entry                                                            |
-| `ai-not-reached`                 | None (ADR 0039, section 5)     | The log only; the next run asks again                                                                         |
 
 #### Scenario: Entry that does not reach the matcher
 
