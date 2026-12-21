@@ -476,14 +476,15 @@ same names with its own kind and entity substituted:
   `Agencies.ts:AgenciesResolvedEnvelope` (every record resolved to
   `{ metadata, spec }`).
 - `Agencies.ts:RecordMetadata` is a record's optional metadata: `action`
-  (`PUT`, `PATCH`, or `POST`), `name`, and `selector`.
+  (`PUT`, `PATCH`, or `POST`), `name`, `selector`, and `defects` (a list of
+  `Finding`).
 - `Agencies.ts:ImportArtifactWriteOptions` is
   `{ externalizeRecords, recordsDirectory }`.
 - `Agencies.ts:Agencies` is the IO object `{ kind, schema, new, read,
 write }`. `read(filePath, options)` accepts `expectedKind`,
-  `expectedSha256`, `expectedNamespace`, and `raw`. Its options type also
-  accepts `relativeTo`, which the plural read never uses: it resolves record
-  refs against the artifact file path.
+  `expectedSha256`, `expectedNamespace`, and `raw`; it resolves record refs
+  against the artifact file path, which it passes as `relativeTo` to the
+  single-record read.
   `write(directory, envelope, options)` returns `{ path, sha256 }`.
 - `Agencies.ts:read` and `Agencies.ts:write` are aliases of the plural read
   and write.

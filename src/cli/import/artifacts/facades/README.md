@@ -176,8 +176,9 @@ effect goes through an adapter passed in.
 - `complaint-summary-resolvers.ts:summarizeComplaint` - the steps, each
   through its service client: the docket's entries (asked again after 120
   days), the latest identified complaint, its download from
-  `https://storage.courtlistener.com`, a check that the bytes start with
-  `%PDF-`, the file's SHA-1 against the one CourtListener records, its text,
+  `https://storage.courtlistener.com` (after a check, before the download,
+  that CourtListener records a SHA-1 of 40 lower-case hex digits), a check that
+  the bytes start with `%PDF-`, the file's SHA-1 against the recorded one, its text,
   and the model's summary. A problem ends the work with no summary, the
   unavailability state of its code and one finding:
 
@@ -202,7 +203,8 @@ effect goes through an adapter passed in.
   field `ai_complaint_summary`, the docket ID as its source record ID, and
   evidence of the docket, the complaint document once one is identified, and
   the downloaded file (with `retrieved_at` and `sha256`) once there is one.
-  Its value is null before a complaint is identified, the HTTP status for
+  Its value is null before a complaint is identified and for
+  `complaint-entries`, the HTTP status for
   `complaint-download`, `{ recordedSha1, servedSha1, servedSha256, bytes }`
   for `complaint-mismatch`, and the document number otherwise. The state's
   `detail` is the finding's message, its `sourceUrl` the address the message

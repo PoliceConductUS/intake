@@ -533,7 +533,7 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 
 ### Requirement: A match is saved
 
-`data transform` SHALL save each match under the source, the record, the text and the person's name as read, with capitals, accents, punctuation and spaces ignored, with the source's own ID of the job. A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing.
+`data transform` SHALL save each match under the source, the record, the text (with capitals, accents and spaces ignored, but the marks that can separate people or add a nickname kept) and the person's name as read (with capitals, accents, punctuation and spaces ignored), with the source's own ID of the job. A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing.
 
 #### Scenario: Agency no longer has the case
 
@@ -619,7 +619,7 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and the
 
 #### Scenario: Case that cannot be shown
 
-- **WHEN** a CourtListener or Clearinghouse case fits an officer but has no title or no filing date
+- **WHEN** a CourtListener or Clearinghouse case fits an officer but has no title or no filing date that is a real day
 - **THEN** it makes no link, keeps the finding it makes today, and its line in the log has the source's own ID of each such officer's job (`agencyPersonnelId`)
 
 #### Scenario: Report held for its location

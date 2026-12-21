@@ -77,7 +77,7 @@ Shared code used: `slugify` from
   Agencies are searched in order, so no request is made for an agency after
   the one that throws.
 - `acquire.ts:acquire` - only a failed call (`ClearinghouseCallError`) is
-  caught: no answer or a body that could not be read,
+  caught: no answer or a body that could not be received,
   `clearinghouse: no answer for <url>: <error>`, or an error status after the
   retries a 429 or 5xx gets, `clearinghouse: <status> for <url>: <body excerpt>`
   (`sources/lib/body-excerpt.ts:bodyExcerpt`). A 400 that means no results is
@@ -114,7 +114,7 @@ Shared code used: `slugify` from
   `filing_date` when it starts with `YYYY-MM-DD` and is a real calendar day.
   A missing filing date, a year alone, or a date that is not a real calendar
   day gives the case no filed date; no date is made from `filing_year`
-  (owner's ruling, 2026-12-20). Such a case is left out at step 4 and logged,
+  (owner's ruling, 2026-12-20). Such a case that names an officer is left out at step 4 and logged,
   with one of six reasons: `no filing date`, `only a filing year (<year>)`
   (blank date, a year given), `a filing date that is not a real day ("<raw>")`
   (a `YYYY-MM-DD` start that is not a real day),

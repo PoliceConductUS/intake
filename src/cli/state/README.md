@@ -88,8 +88,9 @@ It registers no CLI command.
 - `transform-completion.ts:beginTransform` - creates `state` and writes
   `<state>/transform-completion.json`.
 - `transform-completion.ts:snapshotInput` - for a source that is not
-  standalone, reads `<state>/acquire.yaml` and every file under the acquired
-  directory it names.
+  standalone, reads every file under the acquired directory: the named
+  acquisition, or, when none is named, the latest one that
+  `<state>/acquire.yaml` names.
 - `transform-completion.ts:completeTransform` - writes that file and reads
   the input directory and the `Artifacts` to compute digests.
 - `transform-completion.ts:requireTransformCompletion` - reads
