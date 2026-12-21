@@ -44,7 +44,8 @@ Every docket row the transform reads ends in one of four outcomes:
   of every party of the docket, plaintiffs and defendants, not only those in the
   caption; a blank party name is left out and logged as
   `com/courtlistener/www/api: docket <ID>: party <n> has a blank name and is left out.`,
-  where `<n>` counts from 1), and `complaint` (`document_number` and `absolute_url` of the
+  where `<n>` counts from 1 (owner, 2026-12-21); a party with no name, missing
+  or null, leaves the whole case out instead (ruling A, owner, 2026-12-20)), and `complaint` (`document_number` and `absolute_url` of the
   complaint that kept the case).
 - `acquire.ts:shortForms` - the short forms of a stored agency name: `X Police`
   and `X PD` for `X Police Department`; `X Sheriff` and `X Sheriff's Department`
@@ -144,8 +145,10 @@ read (<that error>)`, with no time to try again (owner, 2026-12-21). A party
   `is not a real day`). A field of another type fails the lookup. A blank or
   missing `absolute_url`, `court_id` or `docket_number` leaves the case out
   with the reason `its docket has no address`, `its docket has no court` or
-  `its docket has no docket number` (owner's ruling, 2026-12-20). A party with no name leaves the case out with the reason
-  `its party <n> has no name`, where `<n>` counts from 1. Only a readable answer
+  `its docket has no docket number` (owner's ruling, 2026-12-20). A party with no name (missing or null) leaves the case out with the reason
+  `its party <n> has no name`, where `<n>` counts from 1 (ruling A, owner,
+  2026-12-20); a party whose name is blank text is only skipped and logged
+  (owner, 2026-12-21). Only a readable answer
   that lacks data leaves a case out: a party with no name, no complaint with
   text, a complaint that does not name the agency, a docket with no address,
   court or docket number, or no date.

@@ -85,6 +85,10 @@ a README that only links to its children.
 - Acquire phases save raw source data. Most make network calls to the source's
   site and write raw files to the source directory and state they are given;
   each source's README lists its own calls and files. The exceptions:
+  - `gov/irvingtx/arrests` makes no network call. It reads a workbook and an
+    evidence bundle from `$INTAKE_WORKSPACE/gov/irvingtx/arrests/source/`,
+    checks their SHA-256 against the receipts, and writes the normalized
+    output.
   - `org/policeconduct/manual` makes no network call. It reads the record from
     the environment or from stdin and writes to state.
   - `org/policeconduct/submissions` runs the `aws` command, which uploads to

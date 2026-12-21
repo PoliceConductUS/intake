@@ -248,10 +248,13 @@ export function createCourtListenerClient(
       let httpStatus = 200;
       let progressed = false;
       while (url !== null) {
+        // A next link that repeats or leaves the API is an answer that
+        // cannot be read, with the status of the page that gave it.
         if (seen.has(url) || !url.startsWith(`${API}/`))
           return {
             kind: "item-failure",
             message: `CourtListener gave an unusable next page for ${firstUrl}: ${url}`,
+            httpStatus,
           };
         const answer = await get(url);
         if (answer.kind === "outage") return { ...answer, progressed };

@@ -13,6 +13,7 @@ import { transform } from "../../../../../sources/org/policeconduct/submissions/
 import { Artifacts } from "../../../../../src/shared/io/Artifacts.js";
 import { buildArtifactsEnvelope } from "../../../../../src/cli/transform/source-transform.js";
 import type {
+  PersonnelQuery,
   PersonnelResult,
   TransformDataContext,
   SourceManifest,
@@ -702,6 +703,29 @@ describe("submissions findings", () => {
     expect(await codes([{ reason: "name-unknown" }])).toEqual(found);
     expect(await codes([{ reason: "ai-not-reached" }])).toEqual([]);
     expect(await codes([{ reason: "name-unknown" }])).toEqual(found);
+  });
+
+  it("gives the matcher the incident date without spaces around it", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "spaced", {
+      title: "Spaced",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: " 2023-12-04 ",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+    });
+    await approve(submissions, "spaced");
+    const asked: PersonnelQuery[] = [];
+    await run(dir, state, {
+      resolveAgency: data.resolveAgency,
+      resolvePersonnel: async (queries) => {
+        asked.push(...queries);
+        return queries.map(() => [{ agencyPersonnelId: "ap-markham" }]);
+      },
+    });
+    expect(asked.map(({ recordDate }) => recordDate)).toEqual([
+      { value: "2023-12-04", kind: "event" },
+    ]);
   });
 
   it("says an entry with one person linked and one with no name is only partly linked", async () => {

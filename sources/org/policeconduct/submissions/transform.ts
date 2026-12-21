@@ -257,7 +257,7 @@ async function readEntries(
       recordDate:
         report.incidentDate.trim() === ""
           ? null
-          : { value: report.incidentDate, kind: "event" },
+          : { value: report.incidentDate.trim(), kind: "event" },
     });
   }
   return entries;

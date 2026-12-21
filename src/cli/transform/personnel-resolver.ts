@@ -435,7 +435,7 @@ export function createTransformDataContext({
             date?.kind !== firstDate?.kind
           )
             throw new Error(
-              `${namespace}: record ${query.record} has the same text with two record dates (invariant broken).`,
+              `${namespace}: record ${query.record} has the text ${JSON.stringify(query.text)} with two record dates, ${JSON.stringify(firstDate)} and ${JSON.stringify(date)} (invariant broken).`,
             );
           sameAs.set(index, first);
           agenciesOf.get(first)!.push(...query.agencyIds);
@@ -543,7 +543,7 @@ export function createTransformDataContext({
           "agencyPersonnelId" in result ? [result.agencyPersonnelId] : [],
         );
         // A text linked in any record, as a plain name or through AI, gets no
-        // "no officer linked" line.
+        // "AI read ... no officer linked" line.
         if (ids.length > 0) {
           await saveMatch(
             matchRequest(query.record, query.text),

@@ -129,8 +129,9 @@ export const transform: SourceTransform = async ({
       }
       const publishedAt = published.slice(0, 10);
 
-      // Every officer the video names is looked for AT THIS AGENCY (the agency
-      // is fixed by acquire).
+      // Every officer the video names is looked for at the agency of this file
+      // (fixed by acquire); the resolver merges the agencies of one video's
+      // queries for the same text (design decisions 1 and 24).
       const mentions = officerMentions(title, description).map(
         ({ name, passage }) => {
           queries.push({

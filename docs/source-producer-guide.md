@@ -50,7 +50,10 @@ passes:
 - `clients`, the command's clients for the services in
   [ADR 0039](adr/0039-the-cache-holds-call-results-and-files.md)
   (CourtListener, inference, claude-code, download, PDF text). An acquire uses
-  them for those services; other sites are called with `fetch` directly;
+  them for those services; other sites are called with `fetch` directly. MN
+  POST (`com/site/my/mnitservices/post-license-search`) is the exception: it
+  extracts PDF text and calls the Anthropic API directly, and caches both in
+  its own state;
 - an optional `previousSourceDirs`, the read-only inputs of earlier
   acquisitions;
 - an optional logger.

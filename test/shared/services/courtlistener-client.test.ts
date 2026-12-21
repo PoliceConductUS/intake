@@ -419,7 +419,7 @@ describe("CourtListenerClient", () => {
     expect((await client.docketEntries("124")).status).toBe("succeeded");
   });
 
-  test("a saved parties file that is not JSON is that case's failure, naming the address (ruling d)", async () => {
+  test("a saved parties file that is not JSON is that case's failure, naming the address, for which the acquire makes one forced request (owner, 2026-12-21)", async () => {
     const h = await harness();
     await build(
       h.deps,

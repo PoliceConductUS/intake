@@ -1,6 +1,6 @@
 import type { PersonnelResult } from "../../../../../src/cli/transform/source-transform.js";
 import { personnelResolver } from "../../../personnel-resolver.js";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import {
   readSpreadsheet,
   spreadsheets,
@@ -92,6 +92,7 @@ it("preserves every named entry, investigation-only link, and actual hyperlink",
 
 it("links only article-supported identities and reports unresolved officers", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "officer-transform-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const body = "Officer John Smith worked for Example Police Department.";
   await writeFile(path.join(dir, "article.html"), body);
   await writeFile(path.join(dir, "article.txt"), body);
@@ -373,13 +374,17 @@ it("links only article-supported identities and reports unresolved officers", as
     job({ duringConduct: "yes", passages: [body] }),
     job({ duringConduct: "yes", passages: ["Officer John Smith"] }),
   ]);
+  queries.length = 0;
   await twoJobs([{ agencyPersonnelId: "officer-1" }]);
+  expect(queries).toMatchObject([{ agencyIds: ["agency-1"] }]);
   const [same] = (await entries()).filter(
     (entry) => entry.name === "John Smith",
   );
-  expect(same).toMatchObject({ agency: "Example Police Department" });
+  expect(same).toMatchObject({
+    agency: "Example Police Department",
+    passages: [body, "Officer John Smith"],
+  });
   expect(same).not.toHaveProperty("agencies");
-  await withPublished("2024-06-01");
   // A publication date that is not a real day is logged and not used.
   await withPublished("2024-02-30");
   const unread: string[] = [];

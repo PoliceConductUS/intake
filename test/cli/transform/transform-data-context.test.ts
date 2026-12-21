@@ -1122,7 +1122,26 @@ describe("createTransformDataContext.resolvePersonnel", () => {
         ["Robert Smith", "2020-01-01", ["a1"], "event", "r1"],
         ["Robert Smith", "2021-01-01", ["a1"], "event", "r1"],
       ),
-    ).rejects.toThrow(/two record dates \(invariant broken\)/);
+    ).rejects.toThrow(
+      'org.subs: record r1 has the text "Robert Smith" with two record dates, {"value":"2020-01-01","kind":"event"} and {"value":"2021-01-01","kind":"event"} (invariant broken).',
+    );
+    // The same value with another kind, and no date beside a date.
+    await expect(
+      resolve(
+        ["Robert Smith", "2020-01-01", ["a1"], "event", "r1"],
+        ["Robert Smith", "2020-01-01", ["a1"], "filed", "r1"],
+      ),
+    ).rejects.toThrow(
+      'with two record dates, {"value":"2020-01-01","kind":"event"} and {"value":"2020-01-01","kind":"filed"} (invariant broken).',
+    );
+    await expect(
+      resolve(
+        ["Robert Smith", null, ["a1"], "event", "r1"],
+        ["Robert Smith", "2020-01-01", ["a1"], "event", "r1"],
+      ),
+    ).rejects.toThrow(
+      'with two record dates, null and {"value":"2020-01-01","kind":"event"} (invariant broken).',
+    );
     const [first, second] = await resolve(
       ["Robert Smith", null, ["a1"], "event", "r1"],
       ["Robert Smith", null, ["a1"], "event", "r1"],
