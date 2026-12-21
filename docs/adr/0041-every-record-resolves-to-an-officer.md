@@ -27,7 +27,7 @@ Officer links are made two ways today:
   matches the agency name, and the state when the caller gives one, and returns
   null when more than one agency matches.
 - `com/serpapi/landing-page-search` matches names in article text with its own
-  matcher: `bodyNameMatcher` in `sources/lib/news.ts`, used through
+  matcher: `bodyNameMatcher` in `sources/lib/news.ts`, used directly and through
   `sources/lib/personnel-names.ts`.
 
 ## Decision
@@ -101,7 +101,8 @@ officer.
   and `sources/org/policeconduct/submissions/transform.ts` do not pass it. For
   those two sources, a name shared by agencies in two states resolves to nothing.
 - The daily news search (`com/serpapi/landing-page-search`) keeps its own
-  matcher, `bodyNameMatcher`, for now. Moving it to the shared one is a later
+  matcher, `bodyNameMatcher` (used directly and through
+  `sources/lib/personnel-names.ts`), for now. Moving it to the shared one is a later
   change (owner, 2026-12-20).
 - `emit` for a kind that names an officer takes the agency personnel reference
   that only `resolvePersonnel` returns (ADR 0044).

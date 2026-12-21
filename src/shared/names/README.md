@@ -20,8 +20,8 @@ match for each name before it ranks officers, and saves the match it makes
   caller looks up saved matches between them.
 - `officer-match.ts:compareFit(left, right)` orders two fits: the first name as
   written, then as a short name, then as an initial; then the middle name as
-  written, as an initial, then no middle name on one side or both; then the same suffix, none on
-  either side, then a suffix on one side only.
+  written, as an initial, then no middle name on one side or both; then the
+  same suffix, none on either side, then a suffix on one side only.
 - `officer-match.ts:hasWords(words, run)` tells whether `run` is in `words`, in
   order. It returns false for an empty `run`.
 - `name-variants.ts:nameVariants(name, shortNames)` returns the forms of a

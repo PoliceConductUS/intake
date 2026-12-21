@@ -158,8 +158,10 @@ transform access to personnel and agencies in the database.
   kept, so a later call reads the agency again.
   - `resolvePersonnel` takes a list of `{ record, agencyIds, text, recordDate }`
     and gives the results of each, in order: one for each person the text
-    names, or one reason (`not-a-person`, `no-officer`, `name-unknown` or
-    `ai-not-reached`). It matches names with
+    names (`{ agencyPersonnelId }`, `no-officer` or `not-a-person`), so one
+    text can have links and reasons together; or, for a text it cannot read
+    as people, one reason for the whole text (`not-a-person`, `no-officer`,
+    `name-unknown` or `ai-not-reached`). It matches names with
     [`src/shared/names`](../../shared/names/README.md), and only with officers
     of the given agencies whose job is in range on the record date: started by
     it, and for a `filed` date not ended more than the state's filing period
@@ -179,14 +181,16 @@ transform access to personnel and agencies in the database.
   - It asks AI who a text names when the text is not a plain name, once for all
     such texts. When AI is not reached, the result is `ai-not-reached` and
     nothing is saved, so the next `data transform` asks again.
-  - The log has each record date that is not a date, each AI answer whose text
-    linked nobody, and the number of texts not asked because AI was not reached.
+  - The log has each record date that is not a date, each AI answer of names
+    or of no person whose text linked nobody (not an answer that the name is
+    unknown), and the number of texts not asked because AI was not reached.
   - `resolveAgency` returns `null` for a normalized name shorter than 3
     characters. Otherwise it returns `null` unless exactly one agency's stored
     name or alternate name matches the normalized name, in `state` when it is
     given. The normalized name
     writes `Independent School District` as `ISD`, and a county constable's
-    precinct as `Co Const PCT <n>`, as the Texas licensing records do.
+    precinct, in any of the source spellings, as
+    `<county> County Constable Precinct <n>`, as the stored agency names do.
 - `source-order.ts:topologicalOrder` - throws
   `Source dependency cycle among ...`.
 - `read-xlsx.ts:readXlsx` - throws when the named worksheet is absent, and

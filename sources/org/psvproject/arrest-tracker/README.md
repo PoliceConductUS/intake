@@ -154,6 +154,9 @@ selected under a reason.
 - `read-articles.ts:ArticleFacts` rejects unknown keys, a state that is not a
   two-letter upper-case code or `null` (a federal agency), and an entry with no
   passage.
+- `read-articles.ts:readArticles` throws
+  `org/psvproject/arrest-tracker: article <url> has a text file but no SHA-256 (invariant broken).`
+  before it reads the text file of an article with no `sha256`.
 - `read-articles.ts:readArticles` drops a passage that is not in the article,
   an entry with no passage left, and a person whose own passages do not hold
   their last name, and logs each dropped entry.
@@ -162,8 +165,9 @@ selected under a reason.
   `sha256`. Facts that quote nothing are kept only for the same page. It keeps
   the earlier facts of an article that can no longer be downloaded.
 - `read-articles.ts:readArticles` gives no entry to an article that was never
-  read: one with no text, or one Claude gave no usable answer for. It logs the
-  reason. The transform counts such an article as `article not read`; the next
+  read: one with no text, or one Claude gave no usable answer for. It logs
+  `Not read: <url> (<error or outage>)` for an article Claude gave no usable
+  answer for. An article with no text is skipped without a log line. The transform counts such an article as `article not read`; the next
   acquisition asks again after an outage.
 - `transform.ts:transform` throws
   `org/psvproject/arrest-tracker: article-facts.json repeats an article URL` when

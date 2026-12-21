@@ -16,9 +16,9 @@ annotation's page and links (`annotation-page.ts`).
 Callers in the import are `../config.ts`, `../data-context.ts` and
 `../resolver-kit.ts`. Source code also imports from here:
 `sources/org/policeconduct/manual/entity-model.ts` uses
-`identityColumnForKind`, and `sources/lib/news.ts` and two files in
-`sources/com/serpapi/landing-page-search` (`aliases.ts`, `publication.ts`)
-use `normalizeCoverageUrl`.
+`identityColumnForKind`, and `sources/lib/news.ts` and three files in
+`sources/com/serpapi/landing-page-search` (`aliases.ts`, `publication.ts`,
+`release-pages.ts`) use `normalizeCoverageUrl`.
 No file here touches disk, network, `process.env` or logging directly; every
 effect goes through an adapter passed in.
 

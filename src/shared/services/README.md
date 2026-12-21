@@ -76,8 +76,9 @@ Clients:
   and optional `fetch` and `timeoutMs`; returns
   `inference-client.ts:InferenceClient`:
   - `structuredAnswer({ model, prompt, text, inputName, schema, maxTokens, effort?, runId? })` -
-    a call with a new `runId` is never answered from the cache. Succeeded: `{ value, model }`, the model's answer parsed by `schema` and
-    the model the response names. `prompt` is sent as the system prompt and
+    a call with a new `runId` is never answered from the cache. Succeeded:
+    `{ value, model }`, the model's answer parsed by `schema` and the model
+    the response names. `prompt` is sent as the system prompt and
     `text` as the user message.
   - `skips()`.
 - `inference-client.ts:structuredAnswerRequest` - the `CallRequest`:
@@ -101,7 +102,8 @@ Clients:
   optional `timeoutMs`; returns `download-client.ts:DownloadClient`:
   - `download(url, { fetch?, refreshAfterMs? }?)` - succeeded: `{ file }`, the
     `StoredBinaryFile` (`{ envelope, bytes, filePath }`). A `fetch` given here
-    is used for this URL's host in place of the client's.
+    is used for this download's `GET` in place of the client's. The host's
+    check keeps the `fetch` of the first download from that host.
   - `skips()`.
 - `download-client.ts:downloadRequest` - the `CallRequest`:
   `service: "download"`, `operation: "get"`, `url`.
@@ -114,9 +116,11 @@ Clients:
   - `skips()`.
 - `pdf-text-client.ts:pdfPageCountRequest`,
   `pdf-text-client.ts:pdfPageTextRequest` - the `CallRequest` of each
-  operation: `service: "pdf-text"`, `operation: "page-count"` or
-  `"page-text"` with `parameters: { page, ocrDpi, minTextLayerChars }`, and
-  `inputs: [{ name: "pdf", sha256 }]`.
+  operation: `service: "pdf-text"`, `operation: "page-count"` with no
+  `parameters`, or `"page-text"` with
+  `parameters: { page, ocrDpi, minTextLayerChars, ignoredTextLayerLines }`,
+  where `ignoredTextLayerLines` is the source of `COURT_HEADER_STAMP`; both
+  have `inputs: [{ name: "pdf", sha256 }]`.
 - `pdf-text-client.ts:extractDocumentText` - `(pdfPath, run?)` returns the
   `DocumentText` of a file with no cache; the Minnesota POST acquire uses it.
 - `pdf-text-client.ts:needsOcr` - `(textLayer)`; true for a page with fewer
@@ -221,7 +225,7 @@ The base:
   is an item failure. An attempt after an outage starts at the page that
   failed and keeps the pages already read. `docketEntriesRequest`,
   `docketPartiesRequest` and `docketRequest` throw on an ID that is not all
-  digits, and `searchComplaintsRequest` on a search with no name.
+  digits, and `searchComplaintsRequest` on a search with no name or no court.
 - `inference-client.ts:createInferenceClient` - the check lists one model:
   no key, no answer, 401, 403 or any other API error reports the service
   down. The SDK's own retries are off. A stop reason other than `end_turn`,

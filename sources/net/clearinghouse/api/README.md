@@ -64,17 +64,23 @@ Shared code used: `slugify` from
   ID for the run, so a case found under several agencies is fetched once.
 - `acquire.ts:acquire` - agencies come from
   `data.agencies({ selectedOn, cursor, limit: 50 })`, where `selectedOn` is
-  today's date as `YYYY-MM-DD`, worked out once for the acquire. The data context reads `public.selected_agency` once for each date, and again after a failed read; a row it cannot read throws `Cannot read <what>: <problems>`, where `<what>` is `agency <ID>`, `agency <ID> in <state>` or `a selected agency on <date>`. An agency with an empty name throws
+  today's date as `YYYY-MM-DD`, worked out once for the acquire. The data
+  context reads `public.selected_agency` once for each date, and again after a
+  failed read; a row it cannot read throws `Cannot read <what>: <problems>`,
+  where `<what>` is `agency <ID>`, `agency <ID> in <state>` or
+  `a selected agency on <date>`. An agency with an empty name throws
   `net/clearinghouse/api: agency <agency ID> has a blank name.`, and an agency
   whose state has no entry in `CLEARINGHOUSE_STATE_ID` throws
-  `net/clearinghouse/api: agency <agency ID> has a state the Clearinghouse has no ID for: <state>.`
+  `net/clearinghouse/api: agency <agency ID> has a state the Clearinghouse has no ID for: "<state>".`
   Agencies are searched in order, so no request is made for an agency after
   the one that throws.
 - `acquire.ts:acquire` - an error while searching one agency, including a
-  response with no list of results, is caught, logged with the agency's name
-  and ID as `search failed, skipped`, counted as failed, and the loop
-  continues; `acquire` itself does not throw for it and writes no file for
-  that agency.
+  response with no list of results, is caught after its retries, logged as
+  `clearinghouse: <name> (<agency ID>) — search failed (<error>).`, counted as
+  failed, and writes no file for that agency; the loop continues. After the
+  last agency, when any search failed, `acquire` throws
+  `net/clearinghouse/api: <n> agency search(es) failed after their retries, so those agencies have no cases file. Running the acquire again searches every agency:`
+  followed by one `<name> (<agency ID>): <error>` line for each.
 - `acquire.ts:acquire` - the file name is
   `encodeURIComponent(agencyId)` followed by `.cases.json`, where `agencyId`
   is the agency's source ID. The agency's name and state are not part of the
