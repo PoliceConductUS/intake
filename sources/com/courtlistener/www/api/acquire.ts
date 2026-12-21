@@ -234,6 +234,10 @@ type CaseResult =
   // A lookup of the case that failed: the agencies that found it get no file,
   // and the acquire throws at its end.
   | { kind: "failed"; reason: string; retryAfter: string }
+  // A lookup whose answer came but cannot be read, even after a forced
+  // request: it fails like a failed lookup, and may be run again at any time
+  // (owner's ruling, 2026-12-20).
+  | { kind: "unreadable"; reason: string }
   | { kind: "skipped" };
 
 function agencySearch(
@@ -336,7 +340,7 @@ export async function findCase(
       );
     if ("unreadable" in read)
       return {
-        kind: "left-out",
+        kind: "unreadable",
         reason: `its docket entries could not be read (${read.unreadable})`,
       };
   }
@@ -378,7 +382,8 @@ export async function findCase(
       reason: `its docket could not be had (${docket.error.message})`,
       retryAfter: retryAfterOf(docket.outcome, docketId),
     };
-  // The client fails a docket answer that is not an object.
+  // The client saves only a docket answer that is an object; any other answer
+  // is a failed call, so a succeeded answer here is always an object.
   if (!isRecord(docket.docket))
     throw new Error(
       `${SOURCE}: docket ${docketId}: a succeeded docket answer is not an object (invariant broken).`,
@@ -547,6 +552,8 @@ export const acquire: SourceAcquire = async ({
       log.info(
         `${SOURCE}: docket ${docketId}: ${result.reason}; try again after ${result.retryAfter}.`,
       );
+    if (result.kind === "unreadable")
+      log.info(`${SOURCE}: docket ${docketId}: ${result.reason}.`);
     if (result.kind === "found")
       for (const place of result.blankParties)
         log.info(
@@ -567,7 +574,10 @@ export const acquire: SourceAcquire = async ({
     });
     if (
       found.some(
-        ([, , result]) => result.kind === "skipped" || result.kind === "failed",
+        ([, , result]) =>
+          result.kind === "skipped" ||
+          result.kind === "failed" ||
+          result.kind === "unreadable",
       )
     )
       continue;
@@ -632,7 +642,12 @@ export const acquire: SourceAcquire = async ({
   const failedLookups: string[] = [];
   const skippedLookups: string[] = [];
   for (const [docketId, result] of cases) {
-    if (result.kind !== "failed" && result.kind !== "skipped") continue;
+    if (
+      result.kind !== "failed" &&
+      result.kind !== "unreadable" &&
+      result.kind !== "skipped"
+    )
+      continue;
     const finders = [...groups.values()]
       .filter((group) => group.cases?.has(docketId) === true)
       .flatMap((group) => group.agencies)
@@ -642,6 +657,8 @@ export const acquire: SourceAcquire = async ({
       failedLookups.push(
         `docket ${docketId} (${finders}): ${result.reason}; try again after ${result.retryAfter}`,
       );
+    else if (result.kind === "unreadable")
+      failedLookups.push(`docket ${docketId} (${finders}): ${result.reason}`);
     else
       skippedLookups.push(
         `docket ${docketId} (${finders}): skipped, because CourtListener is down`,

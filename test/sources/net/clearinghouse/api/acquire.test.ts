@@ -282,19 +282,27 @@ describe("net/clearinghouse/api acquire", () => {
     ).toEqual(["a-2.cases.json"]);
   });
 
-  it("stops at once on a 200 answer whose JSON is not an object, naming the URL", async () => {
-    const requests = stubFetch(() => "just text");
-    const { result } = await run([
-      agency("a-1", "Austin Police Department", "TX"),
-      agency("a-2", "Dallas Police Department", "TX"),
-    ]);
-    const thrown = await result.then(
-      () => undefined,
-      (failure: Error) => failure,
-    );
-    expect(thrown?.message).toBe(
-      `clearinghouse: 200 for ${requests[0]} is not a JSON object.`,
-    );
-    expect(requests).toHaveLength(1);
-  });
+  it.each([
+    ["a string", "just text", "is not a JSON object"],
+    ["a list", [{ id: 1 }], "is a JSON list, not an object"],
+  ])(
+    "stops at once on a 200 answer whose JSON is %s, not an object, naming the URL",
+    async (_kind, answer, what) => {
+      const requests = stubFetch(() => answer);
+      const { result } = await run([
+        agency("a-1", "Austin Police Department", "TX"),
+        agency("a-2", "Dallas Police Department", "TX"),
+      ]);
+      const thrown = await result.then(
+        () => undefined,
+        (failure: Error) => failure,
+      );
+      expect(thrown?.message).toBe(
+        what === "is not a JSON object"
+          ? `clearinghouse: 200 for ${requests[0]} is not a JSON object.`
+          : `clearinghouse: the search answer for ${requests[0]} is a JSON list, not an object.`,
+      );
+      expect(requests).toHaveLength(1);
+    },
+  );
 });

@@ -300,6 +300,8 @@ export type AccusedOfficer = {
   passages: string[];
   /** When the conduct happened, else when the article was published. */
   recordDate: string | null;
+  /** When the conduct happened, as far as it can be read. */
+  conductDate: string | null;
   /** Dates of the conduct that are not real dates. */
   skippedDates: string[];
 };
@@ -344,6 +346,7 @@ export function accusedOfficers(facts: ArticleFacts): AccusedOfficer[] {
         state: job.state,
         passages: [...new Set([...person.passages, ...job.passages])],
         recordDate: conduct.recordDate ?? facts.publishedOn,
+        conductDate: conduct.recordDate,
         skippedDates: conduct.skippedDates,
       }));
     });

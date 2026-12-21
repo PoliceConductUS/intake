@@ -213,6 +213,12 @@ export function createPdfTextClient(
       return { kind: "response", response: await work(tracked) };
     } catch (error) {
       if (!exitedWithStatus(error)) throw error;
+      // Only a program the runner ran can exit with a status.
+      if (program === "")
+        throw new Error(
+          "pdf-text: a program exited with a status, but no program was run (invariant broken).",
+          { cause: error },
+        );
       return {
         kind: "item-failure",
         message: `${program} could not read the file: ${error.message}`,

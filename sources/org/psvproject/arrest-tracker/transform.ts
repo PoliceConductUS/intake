@@ -155,6 +155,17 @@ export const transform: SourceTransform = async ({
       logger?.info(
         `${SOURCE}: ${article.url} gives a date of the conduct that is not a date: ${JSON.stringify(date)}.`,
       );
+    for (const officer of new Map(
+      officers
+        .filter(
+          ({ conductDate, recordDate }) =>
+            conductDate === null && recordDate !== null,
+        )
+        .map((officer) => [officer.name, officer]),
+    ).values())
+      logger?.info(
+        `${SOURCE}: ${article.url} gives no date of the conduct by ${officer.name} that can be read, so its publication date ${officer.recordDate} is used for officer matching.`,
+      );
     const named: Named[] = [];
     for (const officer of officers) {
       if (officer.passages.some((passage) => !text.includes(passage)))

@@ -601,18 +601,39 @@ describe("com/courtlistener/www/api acquire", () => {
     expect(await again.ids("irving-1.dockets.json")).toEqual(["106"]);
   });
 
-  test("an unreadable docket-entries answer gets one forced request, then the case is left out and logged", async () => {
-    const h = await harness();
-    const web = courtListener({
-      search: searchFor({ "Irving Police Department": [hit(107, 1070)] }),
-      entries: { "107": page([{ entry_number: 1, description: "COMPLAINT" }]) },
-    });
-    const result = await run(h, web, [irving]);
-    expect(result.asked("docket-entries")).toBe(2);
-    expect(result.lines).toContain(
-      "com/courtlistener/www/api: docket 107 left out: its docket entries could not be read (Invalid input: expected array, received undefined).",
-    );
-  });
+  test.each([
+    [
+      "an entries page of the wrong shape",
+      page([{ entry_number: 1, description: "COMPLAINT" }]),
+      "docket 107 (Irving Police Department (irving-1)): its docket entries could not be read (Invalid input: expected array, received undefined)",
+    ],
+    [
+      "a body that is not JSON",
+      { status: 200, body: "not json" },
+      "docket 107 (Irving Police Department (irving-1)): its docket entries could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/docket-entries/?docket=107&order_by=entry_number does not have the expected shape.); try again after 2026-11-18T12:00:00.000Z",
+    ],
+  ] as const)(
+    "a docket-entries answer that cannot be read (%s) gets one forced request, then writes no file for the agencies that found the case, and the acquire throws naming it",
+    async (_kind, answer, line) => {
+      const h = await harness();
+      const web = courtListener({
+        search: searchFor({
+          "Irving Police Department": [hit(107, 1070)],
+          "Edina Police Department": [],
+        }),
+        entries: { "107": answer },
+      });
+      const result = await run(h, web, [
+        irving,
+        agency("edina-1", "Edina Police Department", "MN"),
+      ]);
+      expect(result.asked("docket-entries")).toBe(2);
+      expect(result.files).toEqual(["edina-1.dockets.json"]);
+      expect(result.error).toBe(
+        `com/courtlistener/www/api: 1 case lookup(s) failed. Running the acquire again after the time given makes only these:\n${line}`,
+      );
+    },
+  );
 
   test.each([
     [
@@ -634,6 +655,11 @@ describe("com/courtlistener/www/api acquire", () => {
       "parties",
       { parties: { "108": { status: 200, body: '{"results":"x"}' } } },
       "its parties could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/parties/?docket=108 does not have the expected shape.)",
+    ],
+    [
+      "dockets",
+      { dockets: { "108": { status: 200, body: "not json" } } },
+      "its docket could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/dockets/108/ does not have the expected shape.)",
     ],
     [
       "dockets",
@@ -713,6 +739,7 @@ describe("com/courtlistener/www/api acquire", () => {
       agency("edina-1", "Edina Police Department", "MN"),
     ]);
     expect(result.files).toEqual(["edina-1.dockets.json"]);
+    expect(await result.ids("edina-1.dockets.json")).toEqual([]);
     expect(result.searches).toHaveLength(2);
     expect(result.error).toMatch(
       /^com\/courtlistener\/www\/api: the acquire is not complete\. Run it again to make the skipped calls\.\ndocket 109 \(Irving Police Department \(irving-1\)\): skipped, because CourtListener is down\ncourtlistener: went down at \S+; 1 call\(s\) skipped\. Try again after \S+\.$/,

@@ -24,6 +24,7 @@ const fixtureSourcesRoot = path.join(
 
 const tempDirs: string[] = [];
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await Promise.all(
     tempDirs.splice(0).map((dir) => rm(dir, { recursive: true })),
   );
@@ -170,7 +171,6 @@ describe("acquireSource", () => {
         },
       }),
     );
-    vi.unstubAllGlobals();
 
     expect(result).toEqual({ exitCode: 0 });
     expect(
@@ -198,6 +198,10 @@ describe("acquireSource", () => {
   it("fails when calls were skipped because a service went down, and is not recorded as completed", async () => {
     const workspace = await makeWorkspace();
     let checks = 0;
+    // The download client checks a host by asking for its root, "/". The
+    // first check answers, so the download is tried; the download itself gets
+    // a 503, and every later check gets no answer, so the host counts as down
+    // and the call is skipped.
     vi.stubGlobal("fetch", async (url: string) => {
       if (new URL(url).pathname !== "/")
         return new Response("", {
@@ -218,7 +222,6 @@ describe("acquireSource", () => {
         },
       }),
     );
-    vi.unstubAllGlobals();
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toMatch(

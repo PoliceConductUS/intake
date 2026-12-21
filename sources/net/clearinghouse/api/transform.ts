@@ -121,44 +121,64 @@ function namesAgency(
   return false;
 }
 
+// The case's filing date as given, and how it reads. Every use below reads it
+// from here, so the filing day and the matcher's date never disagree.
+function filingDate(civilCase: Case): {
+  given: string;
+  read: ReturnType<typeof readRecordDate>;
+} {
+  const given = text(civilCase.filing_date);
+  return { given, read: readRecordDate(given) };
+}
+
+const FULL_DAY = /^\d{4}-\d{2}-\d{2}/;
+
 // The case's filing day, when its filing date is a real calendar day. A year
-// alone, or an impossible date, gives none: no date is made up (owner's ruling,
-// 2026-12-20).
+// alone, a month, or an impossible date gives none: no date is made up
+// (owner's ruling, 2026-12-20).
 function filedDate(civilCase: Case): string | undefined {
-  const date = text(civilCase.filing_date);
-  if (!/^\d{4}-\d{2}-\d{2}/.test(date)) return undefined;
-  return readRecordDate(date).date === null ? undefined : date.slice(0, 10);
+  const { given, read } = filingDate(civilCase);
+  return FULL_DAY.test(given) && read.date !== null
+    ? given.slice(0, 10)
+    : undefined;
 }
 
 // Why a case has no filing day, as the finding and the log say it.
 function noFiledDate(civilCase: Case): string {
-  const date = text(civilCase.filing_date);
-  if (date !== "")
-    return `a filing date that is not a real day (${JSON.stringify(date)})`;
-  return typeof civilCase.filing_year === "number"
-    ? `only a filing year (${civilCase.filing_year})`
-    : "no filing date";
+  const { given, read } = filingDate(civilCase);
+  const quoted = JSON.stringify(given);
+  if (given === "")
+    return typeof civilCase.filing_year === "number"
+      ? `only a filing year (${civilCase.filing_year})`
+      : "no filing date";
+  if (read.date === null)
+    return FULL_DAY.test(given)
+      ? `a filing date that is not a real day (${quoted})`
+      : `a filing date that is not a date (${quoted})`;
+  return /^\d{4}$/.test(given)
+    ? `a filing date that is a year alone (${quoted})`
+    : `a filing date with no day (${quoted})`;
 }
 
 // An officer is left out only when the job certainly started after the case, so
 // a case with only a year counts as the whole year, not its 1 January.
-// A filing date that cannot be read is logged when the year replaces it.
+// A filing date that cannot be read is logged here, once, and the matcher gets
+// the filing year or no date in its place.
 function recordDate(
   civilCase: Case,
   sourceCaseId: string,
   log: { info(message: string): void },
 ): string | null {
-  const date = civilCase.filing_date ?? null;
-  const read = readRecordDate(date);
-  if (read.date !== null || typeof civilCase.filing_year !== "number") {
-    return date;
-  }
-  if (read.skipped) {
+  const { given, read } = filingDate(civilCase);
+  if (read.date !== null) return given;
+  const year = civilCase.filing_year;
+  if (read.skipped)
     log.info(
-      `${SOURCE}: the filing date ${JSON.stringify(date)} of case ${sourceCaseId} is not a date, so its filing year ${civilCase.filing_year} is used for officer matching only.`,
+      typeof year === "number"
+        ? `${SOURCE}: the filing date ${JSON.stringify(given)} of case ${sourceCaseId} is not a date, so its filing year ${year} is used for officer matching only.`
+        : `${SOURCE}: the filing date ${JSON.stringify(given)} of case ${sourceCaseId} is not a date, and the case has no filing year, so officer matching uses no date.`,
     );
-  }
-  return String(civilCase.filing_year);
+  return typeof year === "number" ? String(year) : null;
 }
 
 function caseUrl(civilCase: Case): string {

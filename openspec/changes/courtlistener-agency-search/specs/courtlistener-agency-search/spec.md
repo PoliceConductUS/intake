@@ -26,11 +26,16 @@ The CourtListener acquire SHALL search the text of complaint documents for the a
 
 ### Requirement: A failed request
 
-A search that fails or is skipped SHALL write no file for the agencies that share it, and the acquire SHALL throw. A per-case request that is skipped, or a `parties`, `dockets/<id>/` or forced `docket-entries` request that fails, SHALL write no file for the agencies whose search returned the case, and the acquire SHALL throw at its end naming the case. A 200 answer that cannot be read SHALL count as failed. A failed `docket-entries` result SHALL first fire one forced request.
+A search that fails or is skipped SHALL write no file for the agencies that share it, and the acquire SHALL throw. A per-case request that is skipped, or a `parties`, `dockets/<id>/` or forced `docket-entries` request that fails, SHALL write no file for the agencies whose search returned the case, and the acquire SHALL throw at its end naming the case. An answer that cannot be read SHALL count as failed. A failed or unreadable `docket-entries` result SHALL first fire one forced request.
 
 #### Scenario: Parties or docket answer that cannot be read
 
 - **WHEN** a case's `parties` or `dockets/<id>/` request answers 200 with a body that cannot be read (not JSON, not an object, or not a page of objects)
+- **THEN** no file is written for the agencies whose search returned the case, and the acquire throws at its end naming the case (owner's ruling, 2026-12-20)
+
+#### Scenario: Docket entries that cannot be read
+
+- **WHEN** a case's `docket-entries` answer, after its forced request, is not JSON, is not a page, or has entries of the wrong shape
 - **THEN** no file is written for the agencies whose search returned the case, and the acquire throws at its end naming the case (owner's ruling, 2026-12-20)
 
 #### Scenario: Refused search
@@ -47,6 +52,15 @@ A search that fails or is skipped SHALL write no file for the agencies that shar
 
 - **WHEN** the `parties` request of one case fails for that case
 - **THEN** no file is written for the agencies whose search returned the case, and the acquire throws naming the case
+
+### Requirement: A readable answer that lacks data
+
+Only a readable answer that lacks data SHALL leave a case out; the acquire SHALL log the case and SHALL NOT fail for it.
+
+#### Scenario: Readable answer that lacks data
+
+- **WHEN** a case's answers can be read, but a party has no name, no complaint has text, the latest complaint with text does not name the agency, or the case has no date
+- **THEN** the case is left out and logged, and the acquire does not fail for it
 
 ### Requirement: Which documents are complaints
 

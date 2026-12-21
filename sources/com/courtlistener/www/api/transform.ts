@@ -20,11 +20,17 @@ import {
   resultsOf,
   whyNoLink,
 } from "../../../../lib/officer-results.js";
+import { readRecordDate } from "../../../../../src/shared/names/job-on-date.js";
 import { stateAuthorityRecords } from "../../../../lib/state-authority-findings.js";
 
 const SOURCE = "com/courtlistener/www/api";
 const COURTLISTENER = "https://www.courtlistener.com";
 const DATE = /^\d{4}-\d{2}-\d{2}/;
+
+// A full calendar day that exists (not 2023-02-30 or 2023-13-01).
+function isRealDay(value: string): boolean {
+  return DATE.test(value) && readRecordDate(value).date !== null;
+}
 
 type Docket = {
   id?: number | string;
@@ -118,6 +124,19 @@ export const transform: SourceTransform = async ({
       if (docketId === "") {
         throw new Error(`${SOURCE}: ${file} docket ${index + 1} has no ID.`);
       }
+      // A string would be read one letter at a time.
+      const parties: unknown = docket.parties;
+      if (
+        parties !== undefined &&
+        !(
+          Array.isArray(parties) &&
+          parties.every((party) => typeof party === "string")
+        )
+      ) {
+        throw new Error(
+          `${SOURCE}: ${file} docket ${docketId} has parties that are not a list of names: ${JSON.stringify(parties)}.`,
+        );
+      }
       const address = text(docket.absolute_url);
       if (address === "") {
         throw new Error(
@@ -196,10 +215,18 @@ export const transform: SourceTransform = async ({
     }
 
     const title = text(docket.case_name);
-    if (title === "" || !DATE.test(filed)) {
+    if (title === "" || !isRealDay(filed)) {
+      const date =
+        filed === ""
+          ? "filing date"
+          : `filing date that is a real day (it gives ${JSON.stringify(filed)})`;
       const missing = [
         ...(title === "" ? ["a title"] : []),
-        ...(DATE.test(filed) ? [] : ["a filing date"]),
+        ...(isRealDay(filed) ? [] : [`a ${date}`]),
+      ].join(" and ");
+      const lacks = [
+        ...(title === "" ? ["title"] : []),
+        ...(isRealDay(filed) ? [] : [date]),
       ].join(" and ");
       // The finding goes on the licensing authority of each state whose
       // agency's file has the case, naming the first such agency there.
@@ -223,7 +250,7 @@ export const transform: SourceTransform = async ({
       }
       reported += 1;
       log.info(
-        `${SOURCE}: docket ${docketId} (${url}) left out: names an officer (${resolvedPersonnelIds.join(", ")}) but has no ${missing.replace(/\ba /g, "")}; reported on the licensing authority of ${[...new Set(agencies.map(({ state }) => state))].join(", ")}.`,
+        `${SOURCE}: docket ${docketId} (${url}) left out: names an officer (${resolvedPersonnelIds.join(", ")}) but has no ${lacks}; reported on the licensing authority of ${[...new Set(agencies.map(({ state }) => state))].join(", ")}.`,
       );
       continue;
     }
@@ -239,7 +266,7 @@ export const transform: SourceTransform = async ({
       );
     }
     const terminated = text(docket.date_terminated);
-    if (terminated !== "" && !DATE.test(terminated)) {
+    if (terminated !== "" && !isRealDay(terminated)) {
       throw new Error(
         `${SOURCE}: ${file} docket ${docketId} has a termination date that is not a date: ${JSON.stringify(docket.date_terminated)}.`,
       );

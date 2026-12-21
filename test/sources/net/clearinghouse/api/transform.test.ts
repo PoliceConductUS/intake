@@ -306,7 +306,7 @@ describe("net/clearinghouse/api run", () => {
           filing_year: null,
         },
         message:
-          'Civil case 800 (Roe v. Austin) in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it a filing date that is not a real day ("unknown").',
+          'Civil case 800 (Roe v. Austin) in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it a filing date that is not a date ("unknown").',
         evidence: [{ url: "https://clearinghouse.net/case/800" }],
         source_namespace: "net/clearinghouse/api",
         source_record_id: "800",
@@ -424,6 +424,58 @@ describe("net/clearinghouse/api run", () => {
     expect(byKind.CivilCasePersonnel).toEqual({});
     expect(logs).toContain(
       'net/clearinghouse/api: case 2 (https://clearinghouse.net/case/2) left out: names an officer (ao-1) but has a filing date that is not a real day ("2023-02-30"); reported on the licensing authority of TX.',
+    );
+  });
+
+  it("names truthfully why a filing date that is a year alone, a month, or not a date gives no filing day", async () => {
+    const data = fakeData();
+    const { byKind, logs } = await runFiles(
+      {
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(4, {
+              name: "D",
+              filing_date: "2023",
+              filing_year: 2023,
+            }),
+            austinCase(5, {
+              name: "E",
+              filing_date: "2023-05",
+              filing_year: 2023,
+            }),
+            austinCase(6, { name: "F", filing_date: "unknown" }),
+          ],
+        },
+      },
+      data,
+    );
+    expect(
+      data.calls
+        .filter(({ text }) => text === "John Smith")
+        .map(({ recordDate }) => recordDate),
+    ).toEqual([
+      { value: "2023", kind: "filed" },
+      { value: "2023-05", kind: "filed" },
+      null,
+    ]);
+    expect(byKind.CivilCases).toEqual({});
+    expect(logs).toContain(
+      'net/clearinghouse/api: the filing date "unknown" of case 6 is not a date, and the case has no filing year, so officer matching uses no date.',
+    );
+    expect(
+      (
+        byKind.LicensingAuthorities.tx.metadata?.defects as {
+          message: string;
+        }[]
+      ).map(({ message }) => message.replace(/^.* gives it /, "")),
+    ).toEqual([
+      'a filing date that is a year alone ("2023").',
+      'a filing date with no day ("2023-05").',
+      'a filing date that is not a date ("unknown").',
+    ]);
+    expect(logs).toContain(
+      'net/clearinghouse/api: case 5 (https://clearinghouse.net/case/5) left out: names an officer (ao-1) but has a filing date with no day ("2023-05"); reported on the licensing authority of TX.',
     );
   });
 

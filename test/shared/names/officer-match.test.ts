@@ -81,6 +81,8 @@ describe("a text that is only a name", () => {
     ["John Smith, Jr.", "John||Smith|Jr."],
     ["John Smith, Jr.", "John||Smith"],
     ["John Smith", "John||Smith|Sr."],
+    // A stored suffix the matcher does not know (F) does not stop a fit, even
+    // when the text has a suffix of its own.
     ["John Smith III", "John||Smith|F"],
     ["John Smith", "John||Smith Jr"],
     ["Smith, John V", "John|Victor|Smith"],

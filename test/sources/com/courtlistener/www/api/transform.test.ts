@@ -283,6 +283,8 @@ describe("com/courtlistener/www/api transform", () => {
           docket(202, { case_name: "  " }),
           docket(203, { case_name: "", date_filed: "April 2023" }),
           docket(204, { date_filed: null, parties: ["Jane Roe"] }),
+          docket(205, { date_filed: "2023-02-30" }),
+          docket(206, { date_filed: "2023-13-01" }),
         ],
       },
     });
@@ -321,10 +323,30 @@ describe("com/courtlistener/www/api transform", () => {
               case_name: "  ",
               date_filed: "2023-04-01",
             }),
-            finding(203, "a title and a filing date", {
-              case_name: "",
-              date_filed: "April 2023",
-            }),
+            finding(
+              203,
+              'a title and a filing date that is a real day (it gives "April 2023")',
+              {
+                case_name: "",
+                date_filed: "April 2023",
+              },
+            ),
+            finding(
+              205,
+              'a filing date that is a real day (it gives "2023-02-30")',
+              {
+                case_name: "Doe 205 v. City",
+                date_filed: "2023-02-30",
+              },
+            ),
+            finding(
+              206,
+              'a filing date that is a real day (it gives "2023-13-01")',
+              {
+                case_name: "Doe 206 v. City",
+                date_filed: "2023-13-01",
+              },
+            ),
           ],
         },
         spec: {},
@@ -333,12 +355,15 @@ describe("com/courtlistener/www/api transform", () => {
     expect(lines).toContain(
       `${SOURCE}: docket 201 (https://www.courtlistener.com/docket/201/doe-v-city/) left out: names an officer (ao-1) but has no filing date; reported on the licensing authority of TX.`,
     );
+    expect(lines).toContain(
+      `${SOURCE}: docket 205 (https://www.courtlistener.com/docket/205/doe-v-city/) left out: names an officer (ao-1) but has no filing date that is a real day (it gives "2023-02-30"); reported on the licensing authority of TX.`,
+    );
     expect(manifest.accounting).toEqual([
       {
         input: "dockets",
-        read: 5,
+        read: 7,
         emitted: 1,
-        reported: 3,
+        reported: 5,
         notSelected: { "no officer linked": 1 },
       },
     ]);
@@ -459,6 +484,26 @@ describe("com/courtlistener/www/api transform", () => {
       "a termination date that is not a date",
       { date_terminated: "pending" },
       /a1\.dockets\.json docket 123 has a termination date that is not a date: "pending"\.$/,
+    ],
+    [
+      "parties that are a string",
+      { parties: "John Smith" as unknown as string[] },
+      /a1\.dockets\.json docket 123 has parties that are not a list of names: "John Smith"\.$/,
+    ],
+    [
+      "a party that is not a name",
+      { parties: ["John Smith", 5] as unknown as string[] },
+      /a1\.dockets\.json docket 123 has parties that are not a list of names: \["John Smith",5\]\.$/,
+    ],
+    [
+      "a termination date that is not a real day",
+      { date_terminated: "2023-02-30" },
+      /a1\.dockets\.json docket 123 has a termination date that is not a date: "2023-02-30"\.$/,
+    ],
+    [
+      "a termination date in month 13",
+      { date_terminated: "2023-13-01" },
+      /a1\.dockets\.json docket 123 has a termination date that is not a date: "2023-13-01"\.$/,
     ],
   ])("throws on a docket with %s", async (_problem, overrides, message) => {
     await expect(

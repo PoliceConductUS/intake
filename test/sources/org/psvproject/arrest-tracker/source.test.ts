@@ -260,26 +260,32 @@ it("links only article-supported identities and reports unresolved officers", as
   await writeFile(
     path.join(dir, "article-facts.json"),
     JSON.stringify([
-      facts("https://example.com/article", digest(body), [
-        officer("John Smith", {
-          passages: [body],
-          employment: [
-            job({ duringConduct: "yes", passages: [body] }),
-            job({
-              agency: "Second Police Department",
-              duringConduct: "yes",
-              passages: [body],
-            }),
-          ],
-          accusations: [undated],
-        }),
-      ]),
+      {
+        ...facts("https://example.com/article", digest(body), [
+          officer("John Smith", {
+            passages: [body],
+            employment: [
+              job({ duringConduct: "yes", passages: [body] }),
+              job({
+                agency: "Second Police Department",
+                duringConduct: "yes",
+                passages: [body],
+              }),
+            ],
+            accusations: [undated],
+          }),
+        ]),
+        publishedOn: "2024-06-01",
+      },
     ]),
   );
   const logged: string[] = [];
   await transform({ ...args, logger: { info: (line) => logged.push(line) } });
   expect(logged.filter((line) => line.includes("not a date"))).toEqual([
     'org/psvproject/arrest-tracker: https://example.com/article gives a date of the conduct that is not a date: "2023-02-30".',
+  ]);
+  expect(logged.filter((line) => line.includes("publication date"))).toEqual([
+    "org/psvproject/arrest-tracker: https://example.com/article gives no date of the conduct by John Smith that can be read, so its publication date 2024-06-01 is used for officer matching.",
   ]);
   await writeFile(path.join(dir, "article.html"), "Changed source");
   await expect(transform(args)).rejects.toThrow("digest");

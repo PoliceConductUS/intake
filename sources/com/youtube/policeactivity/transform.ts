@@ -110,15 +110,18 @@ export const transform: SourceTransform = async ({
       if (videoId === "" || url === "" || title === "") {
         throw new Error(`${SOURCE}: ${row} has no video ID, URL or title.`);
       }
-      const publishedAt = text(video.publishedAt).slice(0, 10);
+      // The whole value must read as a date; the full-day pattern also keeps
+      // out a year or a month alone, since a video is published on one day.
+      const published = text(video.publishedAt);
       if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(publishedAt) ||
-        readRecordDate(publishedAt).date === null
+        !/^\d{4}-\d{2}-\d{2}/.test(published) ||
+        readRecordDate(published).date === null
       ) {
         throw new Error(
           `${SOURCE}: ${row} has a published date that is not a date: ${JSON.stringify(video.publishedAt)}.`,
         );
       }
+      const publishedAt = published.slice(0, 10);
 
       // Every officer the video names is looked for AT THIS AGENCY (the agency
       // is fixed by acquire).

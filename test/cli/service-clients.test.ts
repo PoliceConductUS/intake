@@ -50,6 +50,11 @@ test("a client takes its key from Parameter Store at its first call, and its res
   expect(read.mock.calls).toEqual([
     ["/policeconduct/secrets/COURTLISTENER_API_TOKEN"],
   ]);
+  // Two requests, both with the stored key: the service check, then the call.
+  expect(calls.map((call) => call.url)).toEqual([
+    expect.stringContaining("/api/rest/v4/courts/"),
+    expect.stringContaining("/api/rest/v4/docket-entries/"),
+  ]);
   expect(calls.map((call) => call.headers.get("authorization"))).toEqual([
     "Token stored-token",
     "Token stored-token",

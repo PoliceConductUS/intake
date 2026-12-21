@@ -22,7 +22,8 @@ export type RecordDay = {
  * because an officer is left out only when the job certainly started after the
  * record, and `first` is its first day, compared with an end. Both are null
  * for a value that is not a real date; `skipped` is true when that value is not
- * blank.
+ * blank. A value with a time gives the calendar day as written: its time and
+ * any time zone offset are ignored, not converted.
  */
 export function readRecordDate(value: string | null): {
   date: string | null;

@@ -57,7 +57,10 @@ export const acquire: SourceAcquire = async ({
   await mkdir(sourceDir, { recursive: true });
   const apiLogPath = path.join(sourceDir, ".api-calls.jsonl");
 
-  const fetchJson = async (url: string): Promise<Record<string, unknown>> => {
+  // An object, or a list: the dockets of a case can come as a bare list.
+  const fetchJson = async (
+    url: string,
+  ): Promise<Record<string, unknown> | unknown[]> => {
     if (new URL(url).origin !== new URL(API).origin)
       throw new Error(
         "Refusing an authenticated request outside the API origin.",
@@ -101,7 +104,7 @@ export const acquire: SourceAcquire = async ({
           throw new Error(
             `clearinghouse: ${response.status} for ${url} is not a JSON object.`,
           );
-        return body as Record<string, unknown>;
+        return body as Record<string, unknown> | unknown[];
       }
       // A zero-match search is a 400 here (see isNoResults) — return an empty
       // page instead of throwing, so an agency with no cases is not a failure.
@@ -141,7 +144,7 @@ export const acquire: SourceAcquire = async ({
     const raw = await fetchJson(url);
     const rows = Array.isArray(raw)
       ? (raw as Record<string, unknown>[])
-      : resultsList(url, (raw as { results?: unknown }).results);
+      : resultsList(url, raw.results);
     const dockets = rows.map(({ docket_entries: _ignored, ...rest }) => rest);
     docketCache.set(caseId, dockets);
     return dockets;
@@ -160,6 +163,11 @@ export const acquire: SourceAcquire = async ({
     let url = `${API}/cases/?${params.toString()}`;
     while (url !== "") {
       const body = await fetchJson(url);
+      // A page of search results is an object, never a bare list.
+      if (Array.isArray(body))
+        throw new Error(
+          `clearinghouse: the search answer for ${url} is a JSON list, not an object.`,
+        );
       cases.push(...resultsList(url, body.results));
       url = str(body.next);
     }

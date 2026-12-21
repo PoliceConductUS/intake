@@ -292,6 +292,19 @@ describe("com/youtube/policeactivity run", () => {
     ).rejects.toThrow(/x\.videos\.json video 1 \("v1"\).*"last week"/);
   });
 
+  it("throws on a video whose published date has text after the day", async () => {
+    await expect(
+      transformFiles({
+        "x.videos.json": {
+          ...envelope,
+          videos: [{ ...envelope.videos[0], publishedAt: "2025-02-28garbage" }],
+        },
+      }),
+    ).rejects.toThrow(
+      /x\.videos\.json video 1 \("v1"\) has a published date that is not a date: "2025-02-28garbage"\.$/,
+    );
+  });
+
   it("throws on a video whose published date is not a real day", async () => {
     await expect(
       transformFiles({
