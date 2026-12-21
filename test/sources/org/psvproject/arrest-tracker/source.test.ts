@@ -200,6 +200,7 @@ it("links only article-supported identities and reports unresolved officers", as
   });
   expect(entry).not.toHaveProperty("recordDate");
   expect(entry).not.toHaveProperty("skippedDates");
+  expect(entry).not.toHaveProperty("conductDate");
   const asked: unknown[] = [];
   const notFoundLines: string[] = [];
   const otherState = await transform({
@@ -579,7 +580,8 @@ it("gives every workbook row one outcome and reports a row with an empty link ce
           "article not read": 1,
           "article supports no officer identity": 1,
           "no officer linked": 1,
-          "total or heading line of the sheet": 0,
+          "total row": 0,
+          "heading row": 0,
         },
       },
     ]);
@@ -637,7 +639,7 @@ it("gives every workbook row one outcome and reports a row with an empty link ce
   }
 });
 
-it("counts the total and heading lines of the sheet and reports neither", async () => {
+it("counts total rows and heading rows apart and reports neither (owner, 2026-12-21)", async () => {
   const label = { state: "", url: null, title: "", category: "", outcome: "" };
   const { dir, run } = await trackerFixture({
     rows: [
@@ -654,7 +656,7 @@ it("counts the total and heading lines of the sheet and reports neither", async 
         read: 3,
         emitted: 1,
         reported: 0,
-        notSelected: { "total or heading line of the sheet": 2 },
+        notSelected: { "total row": 1, "heading row": 1 },
       },
     ]);
   } finally {

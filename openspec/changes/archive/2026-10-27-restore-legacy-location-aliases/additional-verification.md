@@ -24,7 +24,7 @@ records every disposition.
 
 The reviewed input for this application is retained at:
 
-`/Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy/command/2026-09-21T06-13-08-325Z-tjhbnm3bnpd421xofgc67xco/org.policeconduct.manual/output/reviewed-aliases.json`
+`intake-workspace/dev-copy/command/2026-09-21T06-13-08-325Z-tjhbnm3bnpd421xofgc67xco/org.policeconduct.manual/output/reviewed-aliases.json`
 
 Manual source history and data-chain files are in the local workspace outside
 Git. The reviewed alias batch and evidence are checked in on redesign. A reset

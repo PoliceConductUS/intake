@@ -65,12 +65,40 @@ Only a readable answer that lacks data SHALL leave a case out; the acquire SHALL
 #### Scenario: Party with a blank name
 
 - **WHEN** a case's party has a name that is blank text
-- **THEN** only that party is left out of the case, and it is logged; the case is kept
+- **THEN** only that party is left out of the case, and it is logged; the case's other parties are still matched (owner, 2026-12-21)
 
 #### Scenario: Answer of the wrong type
 
 - **WHEN** a party's name is present but not text, a saved `parties` or `docket-entries` answer is not a list of objects, or a docket answer has a field of the wrong type or a termination date that is not a real day
-- **THEN** the lookup counts as failed: no file is written for the agencies whose search returned the case, and the acquire throws at its end naming the case (owner's ruling, 2026-12-20)
+- **THEN** the lookup counts as failed: no file is written for the agencies whose search returned the case, and the acquire throws at its end naming the case (owner's ruling, 2026-12-20; the termination date, owner, 2026-12-21)
+
+### Requirement: An answer that cannot be read is asked for again once
+
+A `parties` or search answer that cannot be read, saved or fresh, SHALL fire one forced request before the case or the search fails (owner, 2026-12-21).
+
+#### Scenario: Parties answer that cannot be read gets one forced request
+
+- **WHEN** a case's `parties` answer, saved or fresh, cannot be read
+- **THEN** one forced request is made; a fresh answer that can be read is used and the case goes on, and one that cannot fails the case, naming it (owner, 2026-12-21)
+
+#### Scenario: Search answer that cannot be read gets one forced request
+
+- **WHEN** a search answer, saved or fresh, cannot be read, or has a result with no docket or document ID
+- **THEN** one forced request is made; a fresh answer that can be read is used, and one that cannot fails that search: its agencies get no file, the other searches still run, and the acquire throws at its end naming the agencies of the search and the result (owner, 2026-12-21)
+
+### Requirement: One docket in several files is the same
+
+The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states. It SHALL stop when two dockets give different records of the same case, naming both (owner, 2026-12-21).
+
+#### Scenario: Different copies of one docket
+
+- **WHEN** docket 123 is in the files of two agencies, and the two copies differ
+- **THEN** the transform stops, naming both files
+
+#### Scenario: Agencies in different states
+
+- **WHEN** docket 123 is in the files of a Texas agency and a District of Columbia agency
+- **THEN** the transform stops, naming the docket and the states
 
 ### Requirement: Which documents are complaints
 

@@ -109,9 +109,13 @@ Every docket row the transform reads ends in one of four outcomes:
   `parties` answer that does not fit (`results` must be a list of objects) is
   a failed call with the error
   `CourtListener's saved answer for <url> does not have the expected shape (<problems>).`
-  For `docket-entries` this fires the forced request; for `parties` it is a
-  failed lookup, `its parties could not be had (<error>)`, whose time to try
-  again is when the saved answer is due to be refreshed.
+  For `docket-entries` this fires the forced request.
+- `acquire.ts:findCase` - a `parties` answer that cannot be read, saved or
+  fresh (a saved answer that does not fit, or a party name that is not text),
+  gets one forced request; a fresh answer that can be read is used. When the
+  fresh answer cannot be read either, the lookup fails with the reason
+  `its parties could not be read (<problem>)` and no time to try again
+  (owner, 2026-12-21).
 - `acquire.ts:findCase` - the complaint is the one
   `src/shared/courtlistener-complaint.ts:latestComplaint` picks, the latest
   complaint with text. A case whose complaints all have no text, or whose latest
@@ -190,10 +194,13 @@ Every docket row the transform reads ends in one of four outcomes:
   already written stay. The CourtListener client throws
   `ServiceUnavailableError` when the service is down, or
   `COURTLISTENER_API_TOKEN` is not set, before the first search.
-- `acquire.ts:acquire` - throws
-  `com/courtlistener/www/api: a search result for agency <name> (<agency ID>) has no docket ID.`
-  or `... has no document ID.`; when agencies share the search, it reads
-  `agencies <name> (<agency ID>), ...`.
+- `acquire.ts:acquire` - a search answer that cannot be read, saved or fresh,
+  or one with a result that has no docket or document ID, gets one forced
+  request. When the fresh answer cannot be used either, that search fails: its
+  agencies get no file, the other searches still run, and the acquire throws
+  at its end with `<n> search(es) could not be read` and the line
+  `<name> (<agency ID>), ...: search result {"docket_id":...,"id":...} has no docket ID`
+  (or `... has no document ID`) (owner, 2026-12-21).
 - `acquire.ts:acquire`, `transform.ts:transform` - throw
   `... (invariant broken).` when their own bookkeeping fails:
   `docket <ID>: a succeeded docket-entries answer was not read`,
@@ -232,10 +239,12 @@ Every docket row the transform reads ends in one of four outcomes:
   A docket in several agencies' files is one record: its parties are matched
   once, each with every agency whose file has the docket, the docket ID as
   `record`, and the docket's `date_filed` as a `filed` date, or no date when
-  `date_filed` is blank. A docket whose records differ between files is logged
-  as
-  `docket <ID> in <file> replaces a different record of the same docket in <file>.`,
-  and the later file's record is used.
+  `date_filed` is blank. A docket whose records differ between files stops the
+  transform with
+  `docket <ID> in <file> is different from the same docket in <file>.`, and a
+  docket whose agencies are in different states stops it with
+  `docket <ID> is in the files of agencies in different states: <states>.`
+  (owner, 2026-12-21).
 - `transform.ts:transform` - a docket with no party linked to agency personnel
   is left out; the log line is
   `com/courtlistener/www/api: docket <ID> (<URL>) left out: no officer linked: <how many parties have each reason>.`
@@ -265,8 +274,9 @@ Every docket row the transform reads ends in one of four outcomes:
   `http`.
 - `transform.ts:transform` - when a later docket gives a case that is already
   written different content (two CourtListener dockets with one court and docket
-  number), the later one replaces it and the log says
-  `case <case ID> from docket <ID> in <file> replaces a different record of the same case from docket <ID> in <file>.`
+  number), the transform stops with
+  `case <case ID> from docket <ID> in <file> is different from the same case from docket <ID> in <file>.`
+  (owner, 2026-12-21).
 - `transform.ts:transform` - `accounting` has one entry, `dockets`: every
   docket, counted once however many files have it, is emitted, reported, or not
   selected under `no officer linked`. The last log line of the transform counts

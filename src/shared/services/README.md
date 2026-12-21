@@ -288,12 +288,14 @@ The base:
   that failed (`pdfinfo`, `pdftotext`, `pdftoppm` or `tesseract`); any other
   error is thrown. A status with no program run throws
   `pdf-text: a program exited with a status, but no program was run (invariant broken).`
-  A saved answer of the wrong shape throws
-  `pdf-text: the saved page count of <sha256> cannot be read (<problems>).` or
+  A saved answer of the wrong shape (a page count is a non-negative integer
+  `pages`; a page is `{ page, method: "text" | "ocr", text }`), or a saved page
+  whose `page` is not the page asked for, makes the client read the PDF again
+  once and append the fresh answer, which it uses (owner, 2026-12-21). Only
+  when the fresh answer cannot be used either does it throw
+  `pdf-text: the saved page count of <sha256> cannot be read (<problems>).`,
   `pdf-text: the saved text of page <n> of <sha256> cannot be read (<problems>).`
-  (a page count is a non-negative integer `pages`; a page is
-  `{ page, method: "text" | "ocr", text }`). A saved page whose `page` is not
-  the page asked for throws
+  or
   `pdf-text: the saved text of page <n> of <sha256> is the text of page <saved page>.`
 - `courtlistener-client.ts` - a saved list answer (`search`,
   `docket-entries`, `parties`) whose `results` is not a list of objects is a failed call (an

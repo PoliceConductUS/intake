@@ -68,8 +68,8 @@ its status: `article-unavailable`, `article-not-read`,
 `officer-unresolved` or `mapped`. An unsupported passage of an accused officer
 is not reported there; it stops the transformation with an error. A workbook row
 with an empty link cell is reported as a finding on the licensing authority of
-the row's state; a total or heading line is counted as not selected instead,
-and a row with an empty link cell that is not a total or heading line and
+the row's state; a total row or a heading row is counted as not selected
+instead, and a row with an empty link cell that is neither and
 names no state stops the transformation. Every workbook row is
 counted as emitted, reported or not selected under a reason.
 
@@ -195,7 +195,8 @@ counted as emitted, reported or not selected under a reason.
   resolves at that agency. Every other case emits nothing.
   A federal agency has no state in `article-facts.json`, so its officers are
   reported as `agency-state-unknown`.
-- `transform.ts:transform` writes one `mapping-report.json` entry for each
+- `transform.ts:transform` writes one `mapping-report.json` entry, without
+  `recordDate`, `skippedDates` or `conductDate`, for each
   article that emits nothing as a whole (status `article-unavailable`,
   `article-not-read` or `no-supported-officer-identity`) and one for each
   officer to match: status `mapped` with the officer's `agencyPersonnelId`, or
@@ -220,9 +221,10 @@ counted as emitted, reported or not selected under a reason.
     its `value`, the workbook URL, sheet and row number as its `evidence`, and
     `<spreadsheet file>#<row>` as its `source_record_id`, where the file is
     the path of `spreadsheet.json` below the folder of `articles.json`.
-  - A row with text only in its first column that ends in a colon, or in a colon
-    and a number (`Year End: 388`, `Investigation Without Outcome:`): counted as
-    not selected, `total or heading line of the sheet`.
+  - A row with text only in its first column that ends in a colon and a
+    number (`Year End: 388`): counted as not selected, `total row`; one that
+    ends in a colon with no number (`Investigation Without Outcome:`): counted
+    as not selected, `heading row` (owner, 2026-12-21).
   - Any other row whose `url` is `null` and whose state is empty: throws
     `org/psvproject/arrest-tracker: <spreadsheet file> GENERAL row <row> has an empty link cell and names no state: <name>`.
   - A row whose article emitted a `CoverageLinks` record: counted as emitted.

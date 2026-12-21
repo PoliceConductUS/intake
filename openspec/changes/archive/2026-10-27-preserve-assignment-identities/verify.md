@@ -24,7 +24,7 @@ its existing ID `x0dkvdlb4r5jap8nkpyosl28` was preserved by adding the normalize
 forward mapping and updating the reverse mapping through canonical IO.
 
 Evidence and mapping receipts:
-`/Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy/audits/assignment-identity-fix-20260923/`.
+`intake-workspace/dev-copy/audits/assignment-identity-fix-20260923/`.
 
 The current database and existing mutation history were not changed. The next
 `npm run cli -- data reset --no-acquire` transforms existing inputs again and

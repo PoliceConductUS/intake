@@ -182,22 +182,24 @@ effect goes through an adapter passed in.
   and the model's summary. A problem ends the work with no summary, the
   unavailability state of its code and one finding:
 
-  | Code                   | Problem                                                                                                                                                                  | Reason                 | Type    |
-  | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- | ------- |
-  | `complaint-entries`    | The entries call failed, the entries do not have the expected shape, or the chosen complaint's entry has no filing date                                                  | retrieval_failed       | error   |
-  | `complaint-not-found`  | No complaint is identified                                                                                                                                               | pending                | warning |
-  | `complaint-no-copy`    | The complaint is not available, or has no file path on `storage.courtlistener.com`                                                                                       | missing_copy           | warning |
-  | `complaint-no-check`   | CourtListener records no 40-character SHA-1                                                                                                                              | retrieval_failed       | error   |
-  | `complaint-download`   | The download failed                                                                                                                                                      | retrieval_failed       | warning |
-  | `complaint-not-pdf`    | The bytes do not start with `%PDF-`                                                                                                                                      | retrieval_failed       | error   |
-  | `complaint-no-text`    | The text call failed, or every page is blank                                                                                                                             | available_unsummarized | warning |
-  | `complaint-no-summary` | The model call failed, the model returned no paragraphs (the text is unreadable or is not the complaint), or the summary cites a page number above the file's page count | available_unsummarized | warning |
+  | Code                | Problem                                                                | Reason           | Type  |
+  | ------------------- | ---------------------------------------------------------------------- | ---------------- | ----- |
+  | `complaint-entries` | The entries call failed, or the entries do not have the expected shape | retrieval_failed | error |
 
-  `complaint-mismatch` (error) does not end the work: the served file is
-  read and summarized, and the summary's `source.sha1Verified` is `false`.
-  When any client answers `skipped`, the result is `skipped`: the resolvers
-  return no value for either field, report nothing and call
-  `keepFindings()`.
+| `complaint-no-date` | The chosen complaint's entry has no filing date that is a calendar date (owner, 2026-12-21) | retrieval_failed | error |
+| `complaint-not-found` | No complaint is identified | pending | warning |
+| `complaint-no-copy` | The complaint is not available, or has no file path on `storage.courtlistener.com` | missing_copy | warning |
+| `complaint-no-check` | CourtListener records no 40-character SHA-1 | retrieval_failed | error |
+| `complaint-download` | The download failed | retrieval_failed | warning |
+| `complaint-not-pdf` | The bytes do not start with `%PDF-` | retrieval_failed | error |
+| `complaint-no-text` | The text call failed, or every page is blank | available_unsummarized | warning |
+| `complaint-no-summary` | The model call failed, the model returned no paragraphs (the text is unreadable or is not the complaint), or the summary cites a page number above the file's page count | available_unsummarized | warning |
+
+`complaint-mismatch` (error) does not end the work: the served file is
+read and summarized, and the summary's `source.sha1Verified` is `false`.
+When any client answers `skipped`, the result is `skipped`: the resolvers
+return no value for either field, report nothing and call
+`keepFindings()`.
 
 - `complaint-summary-resolvers.ts:summarizeComplaint` - each finding has
   field `ai_complaint_summary`, the docket ID as its source record ID, and

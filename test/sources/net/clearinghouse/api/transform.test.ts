@@ -611,15 +611,6 @@ describe("net/clearinghouse/api run", () => {
       { filing_date: "2023-05-01", terminating_date: 20230501 },
       "net/clearinghouse/api: <file> case 100 has a termination date that is not a real day: 20230501.",
     ],
-    [
-      "a termination date that is not a real day, in a case that names no defendant of the agency",
-      {
-        filing_date: "2023-05-01",
-        terminating_date: "unknown",
-        case_defendants: [],
-      },
-      'net/clearinghouse/api: <file> case 100 has a termination date that is not a real day: "unknown".',
-    ],
   ])(
     "throws naming the file, the case and the value of %s",
     async (_kind, fields, message) => {
@@ -635,6 +626,33 @@ describe("net/clearinghouse/api run", () => {
       expect(thrown?.message.replace(/ \S*a1\.cases\.json /, " <file> ")).toBe(
         message,
       );
+    },
+  );
+
+  it.each([
+    [
+      "a termination date that is not a real day",
+      { terminating_date: "unknown" },
+    ],
+    ["a filing date that is not text", { filing_date: 20230501 }],
+    ["a filing year that is not a number", { filing_year: "2023" }],
+  ])(
+    "checks %s only in a case that is saved, not in one that names no defendant of the agency (owner, 2026-12-21)",
+    async (_kind, fields) => {
+      const { byKind } = await runFiles({
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(100, {
+              name: "Doe v. Austin",
+              filing_date: "2023-05-01",
+              ...fields,
+              case_defendants: [],
+            }),
+          ],
+        },
+      });
+      expect(byKind.CivilCases).toEqual({});
     },
   );
 

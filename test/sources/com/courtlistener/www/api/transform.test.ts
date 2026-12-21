@@ -599,7 +599,8 @@ describe("com/courtlistener/www/api transform", () => {
     });
   });
 
-  const federal = { id: "d1", name: "Federal Protective Service", state: "DC" };
+  // A second Texas agency: a docket's agencies are all in one state.
+  const federal = { id: "d1", name: "Federal Protective Service", state: "TX" };
 
   it("matches a case in several files once, with every agency whose file has it", async () => {
     const data = fakeData();
@@ -662,36 +663,44 @@ describe("com/courtlistener/www/api transform", () => {
     ]);
   });
 
-  it("says so when a later file has a different record of the same docket", async () => {
-    const { byKind, lines } = await run({
-      "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
-      "d1.dockets.json": {
-        agency: federal,
-        dockets: [docket(123, { cause: "Other" })],
-      },
-    });
-    expect(byKind.CivilCases["txnd:3:23-cv-123"].spec).toMatchObject({
-      claims_summary: "Other",
-    });
-    expect(lines).toContainEqual(
-      expect.stringMatching(
-        /^com\/courtlistener\/www\/api: docket 123 in .*\/d1\.dockets\.json replaces a different record of the same docket in .*\/a1\.dockets\.json\.$/,
-      ),
+  it("stops when a later file has a different record of the same docket, naming both files (owner, 2026-12-21)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+        "d1.dockets.json": {
+          agency: federal,
+          dockets: [docket(123, { cause: "Other" })],
+        },
+      }),
+    ).rejects.toThrow(
+      /^com\/courtlistener\/www\/api: docket 123 in .*\/d1\.dockets\.json is different from the same docket in .*\/a1\.dockets\.json\.$/,
     );
   });
 
-  it("says so when a later docket replaces a different record of the same case", async () => {
-    const { byKind, lines } = await run({
-      "a1.dockets.json": {
-        agency: irving,
-        dockets: [docket(123), docket(124, { docket_number: "3:23-cv-123" })],
-      },
-    });
-    expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
-    expect(lines).toContainEqual(
-      expect.stringMatching(
-        /^com\/courtlistener\/www\/api: case txnd:3:23-cv-123 from docket 124 in .*\/a1\.dockets\.json replaces a different record of the same case from docket 123 in .*\/a1\.dockets\.json\.$/,
-      ),
+  it("stops when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+        "d1.dockets.json": {
+          agency: { ...federal, state: "DC" },
+          dockets: [docket(123)],
+        },
+      }),
+    ).rejects.toThrow(
+      "com/courtlistener/www/api: docket 123 is in the files of agencies in different states: TX, DC.",
+    );
+  });
+
+  it("stops when a later docket gives a different record of the same case, naming both dockets and files (owner, 2026-12-21)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [docket(123), docket(124, { docket_number: "3:23-cv-123" })],
+        },
+      }),
+    ).rejects.toThrow(
+      /^com\/courtlistener\/www\/api: case txnd:3:23-cv-123 from docket 124 in .*\/a1\.dockets\.json is different from the same case from docket 123 in .*\/a1\.dockets\.json\.$/,
     );
   });
 });

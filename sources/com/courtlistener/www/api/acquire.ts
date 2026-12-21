@@ -383,20 +383,34 @@ export async function findCase(
       reason: `its latest complaint with text (document ${complaint.doc.id}) does not name the agency${note}`,
     };
 
-  const parties = await client.docketParties(docketId, CALL);
-  if (parties.status === "skipped") return { kind: "skipped" };
-  if (parties.status === "failed")
-    return {
-      kind: "failed",
-      reason: `its parties could not be had (${parties.error.message})`,
-      retryAfter: retryAfterOf(parties.outcome, docketId),
-    };
   // A name of the wrong type is an answer that cannot be read; a missing name
   // is a readable answer that lacks data.
-  const wrongName = parties.parties.findIndex(
-    ({ name }) =>
-      name !== undefined && name !== null && typeof name !== "string",
-  );
+  const wrongNameOf = (answer: { parties: Record<string, unknown>[] }) =>
+    answer.parties.findIndex(
+      ({ name }) =>
+        name !== undefined && name !== null && typeof name !== "string",
+    );
+  // A saved answer that cannot be read gets one forced request (owner,
+  // 2026-12-21).
+  let parties = await client.docketParties(docketId, CALL);
+  if (
+    (parties.status === "failed" && parties.outcome.status === "succeeded") ||
+    (parties.status === "succeeded" && wrongNameOf(parties) !== -1)
+  )
+    parties = await client.docketParties(docketId, { ...CALL, force: true });
+  if (parties.status === "skipped") return { kind: "skipped" };
+  if (parties.status === "failed")
+    return parties.outcome.status === "succeeded"
+      ? {
+          kind: "unreadable",
+          reason: `its parties could not be read (${parties.error.message})`,
+        }
+      : {
+          kind: "failed",
+          reason: `its parties could not be had (${parties.error.message})`,
+          retryAfter: retryAfterOf(parties.outcome, docketId),
+        };
+  const wrongName = wrongNameOf(parties);
   if (wrongName !== -1)
     return {
       kind: "unreadable",
@@ -546,15 +560,53 @@ export const acquire: SourceAcquire = async ({
   }
 
   const missing: string[] = [];
+  // Searches with a result that has no docket or document ID: the search
+  // fails, and its agencies get no file (owner, 2026-12-21).
+  const unreadSearches: string[] = [];
   for (const group of groups.values()) {
-    const search = await client.searchComplaints(
-      {
-        names: group.phrases,
-        courts: group.courts,
-        filedAfter: group.filedAfter,
-      },
-      CALL,
-    );
+    const input = {
+      names: group.phrases,
+      courts: group.courts,
+      filedAfter: group.filedAfter,
+    };
+    // A result with no docket or document ID fails the search, and its
+    // agencies get no file (owner, 2026-12-21).
+    const read = (
+      results: Record<string, unknown>[],
+    ): { unread: string } | { cases: Map<string, Set<number>> } => {
+      const cases = new Map<string, Set<number>>();
+      for (const hit of results) {
+        const docketId = str(hit.docket_id).trim();
+        const documentId = hit.id;
+        if (
+          !/^\d+$/.test(docketId) ||
+          typeof documentId !== "number" ||
+          !Number.isInteger(documentId)
+        )
+          return {
+            unread: `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: search result ${JSON.stringify({ docket_id: hit.docket_id ?? null, id: hit.id ?? null })} has no ${/^\d+$/.test(docketId) ? "document ID" : "docket ID"}`,
+          };
+        const documents = cases.get(docketId) ?? new Set<number>();
+        documents.add(documentId);
+        cases.set(docketId, documents);
+      }
+      return { cases };
+    };
+    // A saved answer that cannot be read gets one forced request (owner,
+    // 2026-12-21).
+    let search = await client.searchComplaints(input, CALL);
+    if (
+      (search.status === "failed" && search.outcome.status === "succeeded") ||
+      (search.status === "succeeded" && "unread" in read(search.results))
+    )
+      search = await client.searchComplaints(input, { ...CALL, force: true });
+    if (search.status === "failed" && search.outcome.status === "succeeded") {
+      unreadSearches.push(
+        `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: ${search.error.message}`,
+      );
+      log.info(`${SOURCE}: ${unreadSearches.at(-1)}`);
+      continue;
+    }
     if (search.status !== "succeeded") {
       missing.push(
         `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: ${
@@ -566,22 +618,13 @@ export const acquire: SourceAcquire = async ({
       log.info(`${SOURCE}: ${missing.at(-1)}`);
       continue;
     }
-    group.cases = new Map();
-    for (const hit of search.results) {
-      const docketId = str(hit.docket_id).trim();
-      const documentId = hit.id;
-      if (
-        !/^\d+$/.test(docketId) ||
-        typeof documentId !== "number" ||
-        !Number.isInteger(documentId)
-      )
-        throw new Error(
-          `${SOURCE}: a search result for ${group.agencies.length === 1 ? "agency" : "agencies"} ${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")} has no ${/^\d+$/.test(docketId) ? "document ID" : "docket ID"}.`,
-        );
-      const documents = group.cases.get(docketId) ?? new Set<number>();
-      documents.add(documentId);
-      group.cases.set(docketId, documents);
+    const found = read(search.results);
+    if ("unread" in found) {
+      unreadSearches.push(found.unread);
+      log.info(`${SOURCE}: ${found.unread}`);
+      continue;
     }
+    group.cases = found.cases;
   }
 
   // Each case is asked for once, whatever agencies found it (decision 5).
@@ -733,6 +776,9 @@ export const acquire: SourceAcquire = async ({
     ...(missing.length > 0
       ? [`${missing.length} search(es) gave no answer`]
       : []),
+    ...(unreadSearches.length > 0
+      ? [`${unreadSearches.length} search(es) could not be read`]
+      : []),
     ...(failedLookups.length > 0
       ? [`${failedLookups.length} case lookup(s) failed`]
       : []),
@@ -744,7 +790,7 @@ export const acquire: SourceAcquire = async ({
         ? what[0]
         : `${what.slice(0, -1).join(", ")}, and ${what.at(-1)}`;
     throw new Error(
-      `${SOURCE}: ${said}. Running the acquire again, after any time given below, makes ${skips.length > 0 ? "these and the skipped calls" : "only these"}:\n${[...missing, ...failedLookups, ...skippedLookups, ...formatServiceSkips(skips)].join("\n")}`,
+      `${SOURCE}: ${said}. Running the acquire again, after any time given below, makes ${skips.length > 0 ? "these and the skipped calls" : "only these"}:\n${[...missing, ...unreadSearches, ...failedLookups, ...skippedLookups, ...formatServiceSkips(skips)].join("\n")}`,
     );
   }
   if (skips.length > 0)

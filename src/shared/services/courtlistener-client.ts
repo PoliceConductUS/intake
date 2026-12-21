@@ -56,19 +56,23 @@ type CallOptions = { refreshAfterMs?: number };
 
 export type CourtListenerClient = {
   /** Complaint documents whose text has one of the names (`type=rd`). */
+  /** `force: true` skips the saved answer and any running call for it. */
   searchComplaints(
     input: ComplaintSearch,
-    options?: CallOptions,
+    options?: CallOptions & { force?: true },
   ): Promise<CourtListenerSearchResult>;
   /** `force: true` skips the saved answer and any running call for it. */
   docketEntries(
     docketId: string,
     options?: CallOptions & { force?: true },
   ): Promise<CourtListenerEntriesResult>;
-  /** Every party of the docket, not only those in its caption. */
+  /**
+   * Every party of the docket, not only those in its caption. `force: true`
+   * skips the saved answer and any running call for it.
+   */
   docketParties(
     docketId: string,
-    options?: CallOptions,
+    options?: CallOptions & { force?: true },
   ): Promise<CourtListenerPartiesResult>;
   docket(
     docketId: string,

@@ -35,7 +35,7 @@ No website code changes, new dependencies, reset, identity changes, unrelated ed
 
 ### Task 2: Regenerate and publish MN POST evidence
 
-**Files:** New audit directory and command outputs under /Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy; verification artifacts in this change.
+**Files:** New audit directory and command outputs under intake-workspace/dev-copy; verification artifacts in this change.
 
 **Interfaces:** Consume Task 1 enforced acquire/transform/generate workflow and existing source identity mappings. Never reuse helper bypasses. Existing Oregon worktree chain code supports the applied lineage; preserve it unchanged.
 

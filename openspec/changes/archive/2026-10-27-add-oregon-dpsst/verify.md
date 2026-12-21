@@ -35,7 +35,7 @@ Raw HTML remains available for missing agencies, unsupported employment actions
 and incomplete employment episodes. Two agency codes returned explicit no-data
 responses; three further agency candidates did not pass validation.
 
-Workspace: `/Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev`.
+Workspace: `intake-workspace/dev`.
 Acquisition command: `2026-10-06T00-01-44-171Z-kyvl5bijhjgg048p23y07yn8`.
 Transformation command: `2026-10-06T00-03-50-194Z-vtgez5si5bfehcchp5462ymo`.
 

@@ -124,7 +124,8 @@ type World = {
   search?: (q: string) => FakeAnswer;
   /** Successive answers; the last one repeats. */
   entries?: Record<string, FakeAnswer | FakeAnswer[]>;
-  parties?: Record<string, FakeAnswer>;
+  /** Successive answers; the last one repeats. */
+  parties?: Record<string, FakeAnswer | FakeAnswer[]>;
   dockets?: Record<string, FakeAnswer>;
   check?: () => FakeAnswer;
 };
@@ -150,7 +151,13 @@ function courtListener(world: World) {
     }
     if (pathname === "/api/rest/v4/parties/")
       return (
-        world.parties?.[docketId] ??
+        (() => {
+          const answers = world.parties?.[docketId];
+          if (!Array.isArray(answers)) return answers;
+          const n = asked.get(`parties ${docketId}`) ?? 0;
+          asked.set(`parties ${docketId}`, n + 1);
+          return answers[Math.min(n, answers.length - 1)]!;
+        })() ??
         page([{ name: "Irving Police Department" }, { name: " John Smith " }])
       );
     return world.dockets?.[docketId] ?? docketAnswer(Number(docketId));
@@ -954,7 +961,7 @@ describe("com/courtlistener/www/api acquire", () => {
     );
   });
 
-  test("a search result with no document ID for a shared search names every agency of the search", async () => {
+  test("a search result with no document ID fails that search, naming every agency of the search and the result (owner, 2026-12-21)", async () => {
     const h = await harness();
     const web = courtListener({
       search: () => page([{ ...hit(112, 1120), id: null }]),
@@ -964,21 +971,27 @@ describe("com/courtlistener/www/api acquire", () => {
       agency("polk-2", "Polk County Sheriff's Office"),
     ]);
     expect(result.error).toBe(
-      "com/courtlistener/www/api: a search result for agencies Polk County Sheriff's Office (polk-1), Polk County Sheriff's Office (polk-2) has no document ID.",
+      'com/courtlistener/www/api: 1 search(es) could not be read. Running the acquire again, after any time given below, makes only these:\nPolk County Sheriff\'s Office (polk-1), Polk County Sheriff\'s Office (polk-2): search result {"docket_id":112,"id":null} has no document ID',
     );
     expect(result.files).toEqual([]);
   });
 
-  test("a search result with no docket ID stops the acquire, naming the agency", async () => {
+  test("a search result with no docket ID fails only that search: the other searches still write their files", async () => {
     const h = await harness();
     const web = courtListener({
-      search: () => page([{ ...hit(111, 1110), docket_id: null }]),
+      search: searchFor({
+        "Irving Police Department": [{ ...hit(111, 1110), docket_id: null }],
+        "Polk County Sheriff's Office": [hit(401, 4010)],
+      }),
     });
-    const result = await run(h, web, [irving]);
+    const result = await run(h, web, [
+      irving,
+      agency("polk-1", "Polk County Sheriff's Office"),
+    ]);
     expect(result.error).toBe(
-      "com/courtlistener/www/api: a search result for agency Irving Police Department (irving-1) has no docket ID.",
+      'com/courtlistener/www/api: 1 search(es) could not be read. Running the acquire again, after any time given below, makes only these:\nIrving Police Department (irving-1): search result {"docket_id":null,"id":1110} has no docket ID',
     );
-    expect(result.files).toEqual([]);
+    expect(result.files).toEqual(["polk-1.dockets.json"]);
   });
 
   test("a search is asked again only after 120 days", async () => {
@@ -1279,5 +1292,94 @@ describe("findCase", () => {
       document_number: "5010",
       absolute_url: "/docket/doc/5010/",
     });
+  });
+});
+
+describe("a broken CourtListener parties or search answer gets one forced request (owner, 2026-12-21)", () => {
+  const good = page([
+    { name: "Irving Police Department" },
+    { name: "John Smith" },
+  ]);
+  const bad = page([{ name: 5 }]);
+
+  test("parties: a fresh good answer lets the case go on", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(120, 1200)] }),
+      parties: { "120": [bad, good] },
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.asked("parties")).toBe(2);
+    expect(result.error).toBeUndefined();
+    expect(await result.ids("irving-1.dockets.json")).toEqual(["120"]);
+  });
+
+  test("parties: a fresh bad answer fails the case, naming it", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(120, 1200)] }),
+      parties: { "120": [bad] },
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.asked("parties")).toBe(2);
+    expect(result.files).toEqual([]);
+    expect(result.error).toBe(
+      "com/courtlistener/www/api: 1 case lookup(s) failed. Running the acquire again, after any time given below, makes only these:\ndocket 120 (Irving Police Department (irving-1)): its parties could not be read (party 1 has a name that is not text: 5)",
+    );
+  });
+
+  test("parties: a saved answer of the wrong shape is asked for again once", async () => {
+    const h = await harness();
+    const search = searchFor({ "Irving Police Department": [hit(121, 1210)] });
+    await run(h, courtListener({ search }), [irving]);
+    const request = docketPartiesRequest("121");
+    const saved = (await h.deps.cache.readCallResult(request))?.spec
+      .outcomes[0];
+    await h.deps.cache.appendOutcome(request, {
+      ...saved!,
+      response: { results: "x" },
+    });
+    const result = await run(h, courtListener({ search }), [irving], {
+      deps: h.nextCommand(),
+    });
+    expect(result.asked("parties")).toBe(1);
+    expect(result.error).toBeUndefined();
+    expect(await result.ids("irving-1.dockets.json")).toEqual(["121"]);
+  });
+
+  test("search: a fresh good answer lets the search go on", async () => {
+    const h = await harness();
+    let n = 0;
+    const web = courtListener({
+      search: () =>
+        (n += 1) === 1
+          ? page([{ ...hit(122, 1220), docket_id: null }])
+          : page([hit(122, 1220)]),
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.searches).toHaveLength(2);
+    expect(result.error).toBeUndefined();
+    expect(await result.ids("irving-1.dockets.json")).toEqual(["122"]);
+  });
+
+  test("search: a saved answer of the wrong shape is asked for again once", async () => {
+    const h = await harness();
+    const search = searchFor({ "Irving Police Department": [hit(123, 1230)] });
+    const first = courtListener({ search });
+    await run(h, first, [irving]);
+    const url = first.calls.find((call) => call.url.includes("/search/"))!.url;
+    const request = { service: "courtlistener", operation: "search", url };
+    const saved = (await h.deps.cache.readCallResult(request))?.spec
+      .outcomes[0];
+    await h.deps.cache.appendOutcome(request, {
+      ...saved!,
+      response: { results: "x" },
+    });
+    const result = await run(h, courtListener({ search }), [irving], {
+      deps: h.nextCommand(),
+    });
+    expect(result.searches).toHaveLength(1);
+    expect(result.error).toBeUndefined();
+    expect(await result.ids("irving-1.dockets.json")).toEqual(["123"]);
   });
 });

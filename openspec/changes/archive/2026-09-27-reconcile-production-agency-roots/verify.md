@@ -4,7 +4,7 @@ Current production agency reconciliation, 2026-09-27.
 
 ## Scope and evidence
 
-Evidence root: `/Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy/audits/reconcile-production-20260927/`.
+Evidence root: `intake-workspace/dev-copy/audits/reconcile-production-20260927/`.
 
 This is a data correction and rebuild from saved acquired inputs, not fresh acquisition or full production parity. Production membership comes from the fresh sitemap; local before/after snapshots establish retained identity and relationship stability. No viewer code, runtime pipeline code, schema, or deployment was changed.
 

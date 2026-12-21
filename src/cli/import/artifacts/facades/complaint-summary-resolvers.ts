@@ -47,6 +47,7 @@ const analysisSchema = z
 type ComplaintCode =
   | "complaint-entries"
   | "complaint-not-found"
+  | "complaint-no-date"
   | "complaint-no-copy"
   | "complaint-download"
   | "complaint-no-check"
@@ -58,6 +59,7 @@ type ComplaintCode =
 const FINDING_TYPE: Record<ComplaintCode, Finding["type"]> = {
   "complaint-entries": "error",
   "complaint-not-found": "warning",
+  "complaint-no-date": "error",
   "complaint-no-copy": "warning",
   "complaint-download": "warning",
   "complaint-no-check": "error",
@@ -73,6 +75,7 @@ const REASON: Record<
 > = {
   "complaint-entries": "retrieval_failed",
   "complaint-not-found": "pending",
+  "complaint-no-date": "retrieval_failed",
   "complaint-no-copy": "missing_copy",
   "complaint-download": "retrieval_failed",
   "complaint-no-check": "retrieval_failed",
@@ -103,6 +106,11 @@ function complaintMessage(
     case "complaint-not-found":
       return because(
         "we could not find it among the documents filed",
+        "docket",
+      );
+    case "complaint-no-date":
+      return because(
+        "the list of documents filed in it gives no date for the complaint",
         "docket",
       );
     case "complaint-no-copy": {
@@ -239,10 +247,10 @@ export async function summarizeComplaint(input: {
   }
   if (selected === undefined)
     return unavailable("complaint-not-found", null, entries.outcome);
-  // The summary gives the complaint's filing date: an entry without a calendar
-  // date means CourtListener gave the entries in a shape we cannot use.
+  // The summary gives the complaint's filing date: with no calendar date on
+  // the chosen entry, no summary is made (owner, 2026-12-21).
   if (selected.date === null)
-    return unavailable("complaint-entries", null, entries.outcome);
+    return unavailable("complaint-no-date", null, entries.outcome);
 
   const { doc, date } = selected;
   address.complaint = complaintPage(doc, docketUrl);

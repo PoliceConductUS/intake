@@ -31,8 +31,10 @@ export type DocumentText = { pages: DocumentPage[] };
 
 const MIN_TEXT_LAYER_CHARS = 40;
 
-// A saved answer is read back with these, so a saved answer of the wrong shape
-// stops the run instead of reading as a file with no pages.
+// A saved answer is read back with these. A saved answer of the wrong shape,
+// or the text of another page, makes the client read the PDF again once and
+// save the fresh answer; the run stops only when that answer cannot be used
+// either (owner, 2026-12-21).
 const pageCountSchema = z.object({ pages: z.number().int().nonnegative() });
 const pageSchema = z.object({
   page: z.number().int().positive(),
@@ -40,12 +42,17 @@ const pageSchema = z.object({
   text: z.string(),
 });
 
-function readSaved<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
+// The answer as read, or why it cannot be used.
+function readSaved<T>(
+  schema: z.ZodType<T>,
+  value: unknown,
+  what: string,
+): T | { problem: string } {
   const parsed = schema.safeParse(value);
   if (!parsed.success)
-    throw new Error(
-      `pdf-text: the saved ${what} cannot be read (${zodProblems(parsed.error)}).`,
-    );
+    return {
+      problem: `pdf-text: the saved ${what} cannot be read (${zodProblems(parsed.error)}).`,
+    };
   return parsed.data;
 }
 // The header a federal court's filing system stamps on every page of a filed
@@ -246,24 +253,45 @@ export function createPdfTextClient(
     }
   }
 
+  // The saved answer of a request, read with `use`; a saved answer that
+  // cannot be used is asked for again once, and the fresh answer is used.
+  async function usable<T>(
+    request: CallRequest,
+    call: () => Promise<CallAttempt>,
+    use: (response: unknown) => Promise<T | { problem: string }>,
+  ): Promise<
+    | { status: "succeeded"; value: T; outcome: CallOutcome }
+    | Exclude<PdfTextResult, { status: "succeeded" }>
+  > {
+    let answer = await base.cachedCall(request, call);
+    for (let fresh = false; ; fresh = true) {
+      if (answer.status !== "succeeded") return answer;
+      const value = await use(await base.jsonResponse(answer.outcome));
+      if (typeof value !== "object" || value === null || !("problem" in value))
+        return { status: "succeeded", value, outcome: answer.outcome };
+      if (fresh) throw new Error(value.problem);
+      answer = await base.cachedCall(request, call, { force: true });
+    }
+  }
+
   return {
     async extractText(file) {
       const sha256 = file.envelope.spec.sha256;
-      const counted = await base.cachedCall(pdfPageCountRequest(sha256), () =>
-        attempt(async (tracked) => ({
-          pages: parsePageCount(await tracked("pdfinfo", [file.filePath])),
-        })),
+      const counted = await usable(
+        pdfPageCountRequest(sha256),
+        () =>
+          attempt(async (tracked) => ({
+            pages: parsePageCount(await tracked("pdfinfo", [file.filePath])),
+          })),
+        async (response) =>
+          readSaved(pageCountSchema, response, `page count of ${sha256}`),
       );
       if (counted.status !== "succeeded") return counted;
-      const { pages: pageCount } = readSaved(
-        pageCountSchema,
-        await base.jsonResponse(counted.outcome),
-        `page count of ${sha256}`,
-      );
+      const pageCount = counted.value.pages;
       const pages: DocumentPage[] = [];
       let outcome = counted.outcome;
       for (let page = 1; page <= pageCount; page += 1) {
-        const read = await base.cachedCall(
+        const read = await usable(
           pdfPageTextRequest(sha256, page),
           () =>
             attempt(async (tracked) => {
@@ -274,18 +302,20 @@ export function createPdfTextClient(
                 await rm(workDir, { recursive: true, force: true });
               }
             }),
+          async (response) => {
+            const saved = readSaved(
+              pageSchema,
+              response,
+              `text of page ${page} of ${sha256}`,
+            );
+            if ("problem" in saved || saved.page === page) return saved;
+            return {
+              problem: `pdf-text: the saved text of page ${page} of ${sha256} is the text of page ${saved.page}.`,
+            };
+          },
         );
         if (read.status !== "succeeded") return read;
-        const saved = readSaved(
-          pageSchema,
-          await base.jsonResponse(read.outcome),
-          `text of page ${page} of ${sha256}`,
-        );
-        if (saved.page !== page)
-          throw new Error(
-            `pdf-text: the saved text of page ${page} of ${sha256} is the text of page ${saved.page}.`,
-          );
-        pages.push(saved);
+        pages.push(read.value);
         outcome = read.outcome;
       }
       return { status: "succeeded", text: { pages }, outcome };

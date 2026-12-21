@@ -146,9 +146,10 @@ export const transform: SourceTransform = async ({
         cases.set(docketId, { file, url, docket, agencies: [agency] });
         continue;
       }
+      // Different copies of one docket stop the transform (owner, 2026-12-21).
       if (!isDeepStrictEqual(earlier.docket, docket))
-        log.info(
-          `${SOURCE}: docket ${docketId} in ${file} replaces a different record of the same docket in ${earlier.file}.`,
+        throw new Error(
+          `${SOURCE}: docket ${docketId} in ${file} is different from the same docket in ${earlier.file}.`,
         );
       cases.set(docketId, {
         file,
@@ -161,6 +162,13 @@ export const transform: SourceTransform = async ({
 
   const queries: PersonnelQuery[] = [];
   const found = [...cases].map(([docketId, found]) => {
+    // A docket's agencies are all in one state, the case's location
+    // (owner, 2026-12-21).
+    const states = [...new Set(found.agencies.map(({ state }) => state))];
+    if (states.length > 1)
+      throw new Error(
+        `${SOURCE}: docket ${docketId} is in the files of agencies in different states: ${states.join(", ")}.`,
+      );
     const firstQuery = queries.length;
     const agencyIds = [
       ...new Set(found.agencies.map(({ agencyId }) => agencyId)),
@@ -266,7 +274,7 @@ export const transform: SourceTransform = async ({
       );
     }
     const caseId = civilCaseNaturalId(courtToken, docketNumber);
-    // The state of the agency whose file gave the docket.
+    // The state of the docket's agencies, all in one state.
     const lastAgency = agencies.at(-1);
     if (lastAgency === undefined)
       throw new Error(
@@ -287,11 +295,11 @@ export const transform: SourceTransform = async ({
     };
     const origin = `docket ${docketId} in ${file}`;
     const earlier = civilCases[caseId];
-    if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec)) {
-      log.info(
-        `${SOURCE}: case ${caseId} from ${origin} replaces a different record of the same case from ${originOfCase.get(caseId)}.`,
+    // Different records of one case stop the transform (owner, 2026-12-21).
+    if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec))
+      throw new Error(
+        `${SOURCE}: case ${caseId} from ${origin} is different from the same case from ${originOfCase.get(caseId)}.`,
       );
-    }
     civilCases[caseId] = { spec };
     originOfCase.set(caseId, origin);
     links[`${caseId}|courtlistener`] = {

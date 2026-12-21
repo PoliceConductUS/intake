@@ -24,7 +24,9 @@ and reported as a finding on the `Review`. A submission that is verified and
 not emitted is written to `review-report.json` in state with a reason code,
 unless it is rejected. Every submission, verify record and status record is
 counted in the row accounting. Submitter PII never persists, and no finding,
-error message or reason code holds submitter text. The log can hold an
+error message or reason code holds submitter text, with one exception: the
+error for an incident date that is not a real day keeps the date as typed
+(owner, 2026-12-21). The log can hold an
 officer's name from a report, which is public.
 
 ## Overview
@@ -52,7 +54,8 @@ phases are implemented.
   - `title` and `description`, copied unchanged.
   - `incident_date`, `desired_outcome`, `charges` and `submitter_relationship`,
     each null when the submission field is blank; `incident_date` is stored
-    trimmed.
+    trimmed, and a date with no time gets midnight, `YYYY-MM-DDT00:00:00Z`
+    (owner, 2026-12-21).
   - `address`, `city`, `state` and `zip_code`, from the location that was
     used.
 - `submissions.ts:readSubmissions` -

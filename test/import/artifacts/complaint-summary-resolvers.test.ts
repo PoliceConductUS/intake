@@ -191,6 +191,25 @@ describe("a complaint problem is a state and a finding, one per code", () => {
     );
   });
 
+  test("complaint-no-date: the chosen complaint entry has no date that is a calendar date (owner, 2026-12-21)", async () => {
+    for (const date_filed of [null, "2023-02-30"]) {
+      const { result, world } = await summarize({
+        entries: entries({ ...complaintEntry(), date_filed }),
+      });
+      expectProblem(result, {
+        code: "complaint-no-date",
+        type: "error",
+        reason: "retrieval_failed",
+        value: null,
+        message: `We could not summarize the complaint in this case because the list of documents filed in it gives no date for the complaint. The case on CourtListener: ${DOCKET_URL}`,
+        url: DOCKET_URL,
+        evidence: [docketEvidence],
+      });
+      expect(result.ai_complaint_summary).toBeNull();
+      expect(world.work()).toMatchObject({ files: 0, model: 0 });
+    }
+  });
+
   test("complaint-not-found: no complaint is identified in the entries", async () => {
     const { result } = await summarize({
       entries: entries({
@@ -539,19 +558,6 @@ describe("the complaint picked for the summary", () => {
       documentId: 123,
       documentNumber: "1",
     });
-  });
-
-  test("a complaint entry whose date is not a calendar date gives complaint-entries", async () => {
-    for (const date_filed of [null, "2023-02-30"]) {
-      const { result, world } = await summarize({
-        entries: entries({ ...complaintEntry(), date_filed }),
-      });
-      expect(result.findings.map((finding) => finding.code)).toEqual([
-        "complaint-entries",
-      ]);
-      expect(result.ai_complaint_summary).toBeNull();
-      expect(world.work()).toMatchObject({ files: 0, model: 0 });
-    }
   });
 
   test("a complaint entry with no number does not stop the summary", async () => {

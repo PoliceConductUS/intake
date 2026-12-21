@@ -18,7 +18,7 @@ The shared local DB includes two unrelated migrations absent from this branch. T
 ## Data recovery
 
 Completed. Persistent evidence and operational scripts:
-`/Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy/audits/mn-post-document-recovery-20261018`.
+`intake-workspace/dev-copy/audits/mn-post-document-recovery-20261018`.
 
 Original data retained; 34 unresolved licenses remain unresolved. Full acquisition, actual document review, canonical transformation, inspected forward mutation, chain application and publication verification completed.
 

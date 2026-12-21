@@ -225,23 +225,26 @@ describe("PdfTextClient", () => {
       "page count",
       (sha256: string) => pdfPageCountRequest(sha256),
       { pages: "two" },
-      /^pdf-text: the saved page count of [0-9a-f]{64} cannot be read \(pages: .*\)\.$/,
+      { pages: 2 },
+      [["pdfinfo"]],
     ],
     [
       "page text, for another page",
       (sha256: string) => pdfPageTextRequest(sha256, 2),
       { page: 1, method: "ocr", text: "x" },
-      /^pdf-text: the saved text of page 2 of [0-9a-f]{64} is the text of page 1\.$/,
+      { page: 2, method: "ocr", text: "OCR of page 2" },
+      [["pdftotext"], ["pdftoppm"], ["tesseract"]],
     ],
     [
       "page text",
       (sha256: string) => pdfPageTextRequest(sha256, 2),
       { page: 2, method: "scan", text: "x" },
-      /^pdf-text: the saved text of page 2 of [0-9a-f]{64} cannot be read \(method: .*\)\.$/,
+      { page: 2, method: "ocr", text: "OCR of page 2" },
+      [["pdftotext"], ["pdftoppm"], ["tesseract"]],
     ],
   ])(
-    "throws on a saved %s that cannot be used",
-    async (_kind, requestOf, response, message) => {
+    "reads the PDF again once for a saved %s that cannot be used, saves the fresh answer and uses it (owner, 2026-12-21)",
+    async (_kind, requestOf, broken, fresh, programs) => {
       const h = await harness();
       const file = await stored(h);
       await createPdfTextClient({
@@ -251,13 +254,28 @@ describe("PdfTextClient", () => {
       const request = requestOf(file.envelope.spec.sha256);
       const saved = (await h.deps.cache.readCallResult(request))?.spec
         .outcomes[0];
-      await h.deps.cache.appendOutcome(request, { ...saved!, response });
-      await expect(
-        createPdfTextClient({
-          ...h.nextCommand(),
-          runCommand: tools(),
-        }).extractText(file),
-      ).rejects.toThrow(message);
+      await h.deps.cache.appendOutcome(request, {
+        ...saved!,
+        response: broken,
+      });
+      const again = tools();
+      const result = await createPdfTextClient({
+        ...h.nextCommand(),
+        runCommand: again,
+      }).extractText(file);
+      expect(result).toMatchObject({
+        status: "succeeded",
+        text: {
+          pages: [
+            { page: 1, method: "text", text: LAYERS["1"] },
+            { page: 2, method: "ocr", text: "OCR of page 2" },
+          ],
+        },
+      });
+      expect(work(again).map(([program]) => [program])).toEqual(programs);
+      expect(
+        (await h.outcomes(request)).map(({ response }) => response),
+      ).toEqual([expect.anything(), broken, fresh]);
     },
   );
 

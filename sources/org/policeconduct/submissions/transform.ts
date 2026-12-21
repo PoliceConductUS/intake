@@ -354,6 +354,14 @@ function resolveOfficers(
   };
 }
 
+// The incident date as stored: null when blank, and a date with no time gets
+// midnight (owner, 2026-12-21).
+function storedIncidentDate(value: string): string | null {
+  const date = value.trim();
+  if (date === "") return null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00:00Z` : date;
+}
+
 export const transform: SourceTransform = async ({
   env,
   state,
@@ -501,7 +509,7 @@ export const transform: SourceTransform = async ({
         slug: slugify(`${report.title}-${report.submissionId}`),
         title: report.title,
         description: report.description,
-        incident_date: report.incidentDate.trim() || null,
+        incident_date: storedIncidentDate(report.incidentDate),
         desired_outcome: report.outcome === "" ? null : report.outcome,
         charges: report.charges === "" ? null : report.charges,
         submitter_relationship:

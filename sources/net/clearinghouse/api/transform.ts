@@ -138,7 +138,7 @@ const FULL_DAY = /^\d{4}-\d{2}-\d{2}/;
 
 // The case's filing day, when its filing date is a real calendar day. A year
 // alone, a month, or an impossible date gives none: no date is made up
-// (owner's ruling B, 2026-12-20).
+// (owner's ruling, 2026-12-20).
 function filedDate(civilCase: Case): string | undefined {
   const { given } = filingDate(civilCase);
   return isRealDay(given) ? given.slice(0, 10) : undefined;
@@ -277,29 +277,6 @@ export const transform: SourceTransform = async ({
       if (sourceCaseId === "") {
         throw new Error(`${SOURCE}: ${file} case ${index + 1} has no ID.`);
       }
-      // A date or year of the wrong type is an answer that cannot be read,
-      // not one that lacks data.
-      const filingDate: unknown = civilCase.filing_date;
-      if (filingDate != null && typeof filingDate !== "string")
-        throw new Error(
-          `${SOURCE}: ${file} case ${sourceCaseId} has a filing date that is not text: ${JSON.stringify(filingDate)}.`,
-        );
-      const filingYear: unknown = civilCase.filing_year;
-      if (filingYear != null && typeof filingYear !== "number")
-        throw new Error(
-          `${SOURCE}: ${file} case ${sourceCaseId} has a filing year that is not a number: ${JSON.stringify(filingYear)}.`,
-        );
-      // Owner's ruling, 2026-12-20: a termination date that is given but is
-      // not a real day stops the transform, for every case read.
-      const terminating: unknown = civilCase.terminating_date;
-      if (
-        terminating != null &&
-        (typeof terminating !== "string" ||
-          (terminating.trim() !== "" && !isRealDay(terminating.trim())))
-      )
-        throw new Error(
-          `${SOURCE}: ${file} case ${sourceCaseId} has a termination date that is not a real day: ${JSON.stringify(terminating)}.`,
-        );
       if (tokens.size === 0) {
         noDistinctiveWord += 1;
         continue;
@@ -359,6 +336,20 @@ export const transform: SourceTransform = async ({
       continue;
     }
 
+    // Checked only for a case that is saved (owner, 2026-12-21): a date or
+    // year of the wrong type is an answer that cannot be read, not one that
+    // lacks data (owner, 2026-12-21).
+    const filingDate: unknown = civilCase.filing_date;
+    if (filingDate != null && typeof filingDate !== "string")
+      throw new Error(
+        `${SOURCE}: ${file} case ${sourceCaseId} has a filing date that is not text: ${JSON.stringify(filingDate)}.`,
+      );
+    const filingYear: unknown = civilCase.filing_year;
+    if (filingYear != null && typeof filingYear !== "number")
+      throw new Error(
+        `${SOURCE}: ${file} case ${sourceCaseId} has a filing year that is not a number: ${JSON.stringify(filingYear)}.`,
+      );
+
     if (title === "" || filed === undefined) {
       const missing = [
         ...(title === "" ? ["no title"] : []),
@@ -401,6 +392,18 @@ export const transform: SourceTransform = async ({
 
     // Canonical id is the natural docket key (ADR 0028), shared with CL.
     const { id: caseId, docketNumber } = caseIdentity(civilCase, title);
+    // Owner's ruling, 2026-12-20: a termination date that is given but is not
+    // a real day stops the transform; checked only for a case that is saved
+    // (owner, 2026-12-21).
+    const terminating: unknown = civilCase.terminating_date;
+    if (
+      terminating != null &&
+      (typeof terminating !== "string" ||
+        (terminating.trim() !== "" && !isRealDay(terminating.trim())))
+    )
+      throw new Error(
+        `${SOURCE}: ${file} case ${sourceCaseId} has a termination date that is not a real day: ${JSON.stringify(terminating)}.`,
+      );
     const terminated = text(civilCase.terminating_date);
     const spec = {
       id: caseId,

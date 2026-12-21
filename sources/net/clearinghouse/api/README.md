@@ -111,12 +111,13 @@ Shared code used: `slugify` from
   `net/clearinghouse/api: <file> has no agency ID, name or state.`; a file
   whose `cases` is not a list throws
   `net/clearinghouse/api: <file> has no list of cases.`; a case with no `id`
-  throws `net/clearinghouse/api: <file> case <position> has no ID.`; a case
+  throws `net/clearinghouse/api: <file> case <position> has no ID.` Only for a
+  case that is saved (one with a linked officer; owner, 2026-12-21): a case
   whose `filing_date` is given and is not text throws
   `net/clearinghouse/api: <file> case <ID> has a filing date that is not text: <value as JSON>.`,
   and one whose `filing_year` is given and is not a number throws
   `net/clearinghouse/api: <file> case <ID> has a filing year that is not a number: <value as JSON>.`
-  Any case it reads whose `terminating_date` is given (not null) and is not
+  A case it writes whose `terminating_date` is given (not null) and is not
   text, or is text that is not blank and not a real day, throws
   `net/clearinghouse/api: <file> case <ID> has a termination date that is not a real day: <value as JSON>.`
   (owner's ruling, 2026-12-20); a real day is saved as its first 10

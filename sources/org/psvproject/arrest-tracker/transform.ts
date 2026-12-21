@@ -30,20 +30,32 @@ const EMITTED = "emitted";
 const ARTICLE_UNAVAILABLE = "article could not be retrieved";
 const ARTICLE_NOT_READ = "article not read";
 const NO_OFFICER_IDENTITY = "article supports no officer identity";
-const SHEET_LABEL = "total or heading line of the sheet";
+const TOTAL_ROW = "total row";
+const HEADING_ROW = "heading row";
 type Reason =
   | typeof ARTICLE_UNAVAILABLE
   | typeof ARTICLE_NOT_READ
   | typeof NO_OFFICER_IDENTITY
   | typeof NO_OFFICER_LINKED
-  | typeof SHEET_LABEL;
+  | typeof TOTAL_ROW
+  | typeof HEADING_ROW;
 
-// "Year to Date: 414", "Year End: 388", "Investigation Without Outcome:"
-const isSheetLabel = (row: SourceRow): boolean =>
-  /:(\s*\d+)?$/.test(row.name) &&
-  [row.title, row.state, row.category, row.outcome, row.linkText].every(
-    (cell) => !cell,
-  );
+// A row with only a name that ends in ":": a total row when a number follows
+// ("Year to Date: 414", "Year End: 388"), else a heading row ("Investigation
+// Without Outcome:") (owner, 2026-12-21).
+const sheetRow = (
+  row: SourceRow,
+): typeof TOTAL_ROW | typeof HEADING_ROW | undefined => {
+  if (
+    ![row.title, row.state, row.category, row.outcome, row.linkText].every(
+      (cell) => !cell,
+    )
+  )
+    return undefined;
+  if (/:\s*\d+$/.test(row.name)) return TOTAL_ROW;
+  if (/:$/.test(row.name)) return HEADING_ROW;
+  return undefined;
+};
 
 export const transform: SourceTransform = async ({
   paths,
@@ -217,6 +229,7 @@ export const transform: SourceTransform = async ({
       const {
         recordDate: _date,
         skippedDates: _skipped,
+        conductDate: _conduct,
         ...officer
       } = entry.officer;
       const reported = {
@@ -302,7 +315,8 @@ export const transform: SourceTransform = async ({
     [ARTICLE_NOT_READ]: 0,
     [NO_OFFICER_IDENTITY]: 0,
     [NO_OFFICER_LINKED]: 0,
-    [SHEET_LABEL]: 0,
+    [TOTAL_ROW]: 0,
+    [HEADING_ROW]: 0,
   };
   for (const { file, url, rows } of workbooks) {
     for (const row of rows) {
@@ -310,8 +324,9 @@ export const transform: SourceTransform = async ({
       if (row.state !== "") states.add(row.state);
       const place = `${file} GENERAL row ${row.row}`;
       if (row.url === null) {
-        if (isSheetLabel(row)) {
-          notSelected[SHEET_LABEL] += 1;
+        const kind = sheetRow(row);
+        if (kind !== undefined) {
+          notSelected[kind] += 1;
           continue;
         }
         if (row.state === "")

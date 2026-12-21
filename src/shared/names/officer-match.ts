@@ -196,8 +196,8 @@ export function createOfficerMatcher(shortNames: ShortNames) {
     return variants;
   };
 
-  const preparedOfficers = new WeakMap<Officer, Prepared>();
-  function prepare(officer: Officer): Prepared {
+  const preparedOfficers = new WeakMap<Officer, Prepared | null>();
+  function prepare(officer: Officer): Prepared | null {
     const known = preparedOfficers.get(officer);
     if (known !== undefined) return known;
     const last = nameWords(officer.name.last);
@@ -209,19 +209,11 @@ export function createOfficerMatcher(shortNames: ShortNames) {
     const [firstSpelling, ...otherFirstSpellings] = spellings(
       officer.name.first,
     );
+    // A stored first name with no letters or digits: never a candidate, like
+    // a missing last name (design decision 3; owner, 2026-12-21).
     if (firstSpelling === undefined) {
-      const {
-        first: given,
-        middle: second,
-        last: family,
-        suffix,
-      } = officer.name;
-      const fullName = [given, second, family, suffix]
-        .filter((part) => part != null && part !== "")
-        .join(" ");
-      throw new Error(
-        `The officer ${JSON.stringify(fullName)} has a first name with no letters or digits.`,
-      );
+      preparedOfficers.set(officer, null);
+      return null;
     }
     const prepared: Prepared = {
       first,
@@ -403,14 +395,15 @@ export function createOfficerMatcher(shortNames: ShortNames) {
     ): TextRead<T> {
       if (isUnnamed(text)) return { reason: "not-a-person" };
       const words = nameWords(text);
-      const candidates = officers.filter((officer) =>
-        isCandidate(words, prepare(officer)),
-      );
+      const candidates = officers.filter((officer) => {
+        const prepared = prepare(officer);
+        return prepared !== null && isCandidate(words, prepared);
+      });
       if (candidates.length === 0) return { reason: "no-officer" };
       if (canNameSeveral(text)) return { candidates };
       const sections = parts(text);
       for (const candidate of candidates) {
-        const officer = prepare(candidate);
+        const officer = prepare(candidate)!;
         const name = plainName(text, sections, officer);
         if (name === undefined || fit(name, officer) === undefined) continue;
         return { candidates, names: [name] };
@@ -434,7 +427,8 @@ export function createOfficerMatcher(shortNames: ShortNames) {
     ): { officer: T; fit: Fit }[] {
       return candidates
         .flatMap((officer) => {
-          const found = fit(name, prepare(officer));
+          const prepared = prepare(officer);
+          const found = prepared === null ? undefined : fit(name, prepared);
           return found === undefined ? [] : [{ officer, fit: found }];
         })
         .sort((left, right) => compareFit(left.fit, right.fit));

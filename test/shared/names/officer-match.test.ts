@@ -424,9 +424,16 @@ describe("a text that goes to AI", () => {
 });
 
 describe("an officer whose first name has no letters or digits", () => {
-  it("stops with an error that names the officer", () => {
-    expect(() => match("John Smith", [".||Smith"])).toThrow(
-      'The officer ". Smith" has a first name with no letters or digits.',
-    );
+  it("is never a candidate (owner, 2026-12-21)", () => {
+    expect(match("John Smith", [".||Smith"])).toEqual(["no-officer"]);
+    expect(match("John Smith", [".||Smith", "John||Smith"])).toEqual([
+      "John||Smith",
+    ]);
+  });
+
+  it("is never fitted to a name", () => {
+    const name = matcher.readName("John Smith");
+    if ("reason" in name) throw new Error("not a name");
+    expect(matcher.fitting(name, [officer(".||Smith")])).toEqual([]);
   });
 });

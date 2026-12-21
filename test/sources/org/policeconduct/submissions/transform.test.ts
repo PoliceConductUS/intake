@@ -192,9 +192,8 @@ describe("submissions run", () => {
       "The submitter's account, stored verbatim.",
     );
     expect(review.submitter_relationship).toBe("Directly involved");
-    expect(review.incident_date).toBe("2023-12-04");
-    // Raw submitted evidence is preserved; canonical IO requires its timezone
-    // before this timestamp can be filed.
+    // A date with no time gets midnight (owner, 2026-12-21).
+    expect(review.incident_date).toBe("2023-12-04T00:00:00Z");
     expect(() =>
       Artifacts.new(
         buildArtifactsEnvelope(
@@ -203,7 +202,7 @@ describe("submissions run", () => {
           manifest,
         ),
       ),
-    ).toThrow(/incident_date/);
+    ).not.toThrow();
     // The free-text location yields geocode hints for the Review facade.
     expect(review.address).toBe("5910 N MacArthur Blvd, Irving, TX 75039");
     expect(review.city).toBe("Irving");
@@ -866,7 +865,7 @@ describe("submissions inputs that good data cannot have", () => {
           incident_date: unknown;
         }
       ).incident_date,
-    ).toBe("2023-12-04");
+    ).toBe("2023-12-04T00:00:00Z");
   });
 
   it.each(["2023-02-30", "2023-05", "unknown"])(
