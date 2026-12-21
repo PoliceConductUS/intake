@@ -455,6 +455,65 @@ describe("architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
+  test("writes call outcomes only through the service clients, the person-name reader and the personnel resolver", async () => {
+    const files = [
+      ...(await existingFiles(sourceRoot)),
+      ...(await existingFiles(path.join(repoRoot, "sources"))),
+    ].filter((file) => /\.[cm]?tsx?$/.test(file));
+    const allowed = new Set([
+      "src/cli/state/call-cache/index.ts",
+      "src/shared/names/person-name-reader.ts",
+      "src/cli/transform/personnel-resolver.ts",
+    ]);
+    const violations: string[] = [];
+    for (const file of files) {
+      const name = relative(file);
+      if (
+        (await readFile(file, "utf8")).includes("appendOutcome(") &&
+        !allowed.has(name) &&
+        !name.startsWith("src/shared/services/")
+      )
+        violations.push(name);
+    }
+    expect(violations).toEqual([]);
+  });
+
+  test("builds the source call cache only in the transform command", async () => {
+    const files = [
+      ...(await existingFiles(sourceRoot)),
+      ...(await existingFiles(path.join(repoRoot, "sources"))),
+    ].filter((file) => /\.[cm]?tsx?$/.test(file));
+    const allowed = new Set([
+      "src/cli/service-clients.ts",
+      "src/cli/transform/index.ts",
+    ]);
+    const violations: string[] = [];
+    for (const file of files) {
+      if (
+        (await readFile(file, "utf8")).includes("buildSourceCallCache(") &&
+        !allowed.has(relative(file))
+      )
+        violations.push(relative(file));
+    }
+    expect(violations).toEqual([]);
+  });
+
+  test("gives no source matching rules of its own: a source imports only job-on-date from the shared names", async () => {
+    const files = (await existingFiles(path.join(repoRoot, "sources"))).filter(
+      (file) => /\.[cm]?tsx?$/.test(file),
+    );
+    const violations: string[] = [];
+    for (const file of files) {
+      const contents = await readFile(file, "utf8");
+      for (const [, module] of contents.matchAll(
+        /["'][^"']*shared\/names\/([^"']+)["']/g,
+      ))
+        if (module !== "job-on-date.js")
+          violations.push(`${relative(file)}: ${module}`);
+    }
+    expect(violations).toEqual([]);
+  });
+
   test("keeps new migrations free of ID generation, conflict absorption, and trigger bypasses", async () => {
     const migrationsRoot = path.join(repoRoot, "supabase", "migrations");
     const appliedBeforeThisRule = new Set([

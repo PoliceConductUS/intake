@@ -849,6 +849,28 @@ describe("a name inside another agency's name does not count", () => {
     expect(await kept("irving-1")).toBe(false);
   });
 
+  test("a complaint that names the agency by a short form of its stored name is saved", async () => {
+    // South Irving PD contains the short form, so the text is checked.
+    const { kept } = await check("Plaintiff sues the Irving PD.", [irving], {
+      "irving-1": [names("South Irving Marshal", ["South Irving PD"])],
+    });
+    expect(await kept("irving-1")).toBe(true);
+  });
+
+  test("a complaint that names the agency by its alternate name is saved", async () => {
+    const { kept } = await check(
+      "Plaintiff sues PCSO.",
+      [
+        agency("polk-1", "Polk County Sheriffs Office", "FL", {
+          alternateNames: ["PCSO"],
+        }),
+      ],
+      // North PCSO contains the alternate name, so the text is checked.
+      { "polk-1": [names("North Polk Marshal", ["North PCSO"])] },
+    );
+    expect(await kept("polk-1")).toBe(true);
+  });
+
   test("two agencies with the same stored name both keep the case", async () => {
     const { kept } = await check(
       "Plaintiff sues the Polk County Sheriff's Office.",

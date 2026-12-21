@@ -200,8 +200,10 @@ it("links only article-supported identities and reports unresolved officers", as
   expect(entry).not.toHaveProperty("recordDate");
   expect(entry).not.toHaveProperty("skippedDates");
   const asked: unknown[] = [];
+  const notFoundLines: string[] = [];
   const otherState = await transform({
     ...args,
+    logger: { info: (line) => notFoundLines.push(line) },
     data: {
       ...data,
       resolveAgency: async (input) => {
@@ -214,6 +216,9 @@ it("links only article-supported identities and reports unresolved officers", as
     { agencyName: "Example Police Department", state: "TX" },
   ]);
   expect(otherState.artifacts[1].records).toEqual({});
+  expect(notFoundLines.filter((line) => line.includes("left out"))).toEqual([
+    "org/psvproject/arrest-tracker: https://example.com/article left out: no officer linked: agency not found 1.",
+  ]);
   await writeFile(
     path.join(dir, "article-facts.json"),
     JSON.stringify([
@@ -225,10 +230,21 @@ it("links only article-supported identities and reports unresolved officers", as
       ]),
     ]),
   );
-  expect((await transform(args)).artifacts[1].records).toEqual({});
+  const stateLines: string[] = [];
+  expect(
+    (
+      await transform({
+        ...args,
+        logger: { info: (line) => stateLines.push(line) },
+      })
+    ).artifacts[1].records,
+  ).toEqual({});
   expect(
     await readFile(path.join(dir, "mapping-report.json"), "utf8"),
   ).toContain("agency-state-unknown");
+  expect(stateLines.filter((line) => line.includes("left out"))).toEqual([
+    "org/psvproject/arrest-tracker: https://example.com/article left out: no officer linked: state unknown 1.",
+  ]);
   const undated = {
     summary: "Accused.",
     status: "charged" as const,

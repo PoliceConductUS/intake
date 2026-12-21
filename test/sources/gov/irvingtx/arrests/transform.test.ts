@@ -216,6 +216,61 @@ describe("arrests run", () => {
     ]);
   });
 
+  it("gives the arrest to the linked one of two people in one officer text, and does not count the text as unresolved", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
+    tempDirs.push(dir);
+    const state = path.join(dir, "state");
+    await mkdir(state, { recursive: true });
+    const jsonl = path.join(dir, "arrests-normalized.jsonl");
+    await writeFile(
+      jsonl,
+      [
+        arrest({ officerNames: ["BRENDON FOWLER AND MARY SMITH"] }),
+        arrest({ officerNames: ["NOBODY KNOWN"], bookingNo: "2" }),
+      ]
+        .map((a) => JSON.stringify(a))
+        .join("\n"),
+      "utf8",
+    );
+    const provenance = path.join(dir, "analytics-provenance.json");
+    await writeFile(
+      provenance,
+      JSON.stringify({
+        beatBoundaries: boundaries,
+        provenance: { workbookSha256: "hash" },
+        audit: { sourceArrestRows: 2 },
+      }),
+    );
+    const manifest = await transform({
+      paths: [jsonl, provenance],
+      readXlsx: (() => {
+        throw new Error("unused");
+      }) as never,
+      state,
+      emit: async () => {},
+      env: {},
+      data: {
+        ...data,
+        resolvePersonnel: personnelResolver(({ text }) =>
+          text === "BRENDON FOWLER AND MARY SMITH"
+            ? [
+                { agencyPersonnelId: "ap-fowler" },
+                { reason: "no-officer", name: "Mary Smith" },
+              ]
+            : undefined,
+        ),
+      },
+    });
+    expect(Object.keys(records(manifest, "ArrestProfiles"))).toEqual([
+      "ap-fowler",
+    ]);
+    expect(
+      records(manifest, "AgencyArrestProfiles").irving?.spec,
+    ).toMatchObject({
+      coverage: { arrestsWithNoResolvedOfficer: 1, unresolvedNameCount: 1 },
+    });
+  });
+
   it("round trips more than 100 officer profiles through canonical IO without shared aliases", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
     tempDirs.push(dir);
