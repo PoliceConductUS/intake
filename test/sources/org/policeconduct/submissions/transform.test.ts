@@ -847,6 +847,28 @@ describe("submissions inputs that good data cannot have", () => {
     return made;
   }
 
+  it.each(["2023-02-30", "2023-05", "unknown"])(
+    "stops on an approved report whose incident date %s is not a real day, naming the submission and the date",
+    async (incidentDate) => {
+      const { dir, submissions, state } = await bucket();
+      await verifiedReport(submissions, "odd-date", {
+        title: "Odd date",
+        location: "5910 N MacArthur Blvd, Irving, TX 75039",
+        incidentDate,
+        ...OFFICER_MARKHAM,
+      });
+      await approve(submissions, "odd-date");
+      await expect(
+        run(dir, state, {
+          resolveAgency: data.resolveAgency,
+          resolvePersonnel: data.resolvePersonnel,
+        }),
+      ).rejects.toThrow(
+        `org/policeconduct/submissions: submission odd-date has an incident date that is not a real day: ${JSON.stringify(incidentDate)}.`,
+      );
+    },
+  );
+
   it("fails when the data context cannot resolve an agency", async () => {
     const { dir, state } = await oneReport();
     await expect(

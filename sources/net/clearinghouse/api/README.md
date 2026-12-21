@@ -109,7 +109,16 @@ Shared code used: `slugify` from
   `net/clearinghouse/api: <file> has no agency ID, name or state.`; a file
   whose `cases` is not a list throws
   `net/clearinghouse/api: <file> has no list of cases.`; a case with no `id`
-  throws `net/clearinghouse/api: <file> case <position> has no ID.`
+  throws `net/clearinghouse/api: <file> case <position> has no ID.`; a case
+  whose `filing_date` is given and is not text throws
+  `net/clearinghouse/api: <file> case <ID> has a filing date that is not text: <value as JSON>.`,
+  and one whose `filing_year` is given and is not a number throws
+  `net/clearinghouse/api: <file> case <ID> has a filing year that is not a number: <value as JSON>.`
+  A case it writes whose `terminating_date` is given but is not a real day
+  throws
+  `net/clearinghouse/api: <file> case <ID> has a termination date that is not a real day: <value as JSON>.`
+  (owner's ruling, 2026-12-20); a real day is saved as its first 10
+  characters.
 - `transform.ts:transform` - the filed date is the first 10 characters of
   `filing_date` when it starts with `YYYY-MM-DD` and is a real calendar day.
   A missing filing date, a year alone, or a date that is not a real calendar

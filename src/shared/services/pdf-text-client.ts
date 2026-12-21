@@ -276,13 +276,16 @@ export function createPdfTextClient(
             }),
         );
         if (read.status !== "succeeded") return read;
-        pages.push(
-          readSaved(
-            pageSchema,
-            await base.jsonResponse(read.outcome),
-            `text of page ${page} of ${sha256}`,
-          ),
+        const saved = readSaved(
+          pageSchema,
+          await base.jsonResponse(read.outcome),
+          `text of page ${page} of ${sha256}`,
         );
+        if (saved.page !== page)
+          throw new Error(
+            `pdf-text: the saved text of page ${page} of ${sha256} is the text of page ${saved.page}.`,
+          );
+        pages.push(saved);
         outcome = read.outcome;
       }
       return { status: "succeeded", text: { pages }, outcome };

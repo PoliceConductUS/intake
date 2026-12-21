@@ -228,6 +228,12 @@ describe("PdfTextClient", () => {
       /^pdf-text: the saved page count of [0-9a-f]{64} cannot be read \(pages: .*\)\.$/,
     ],
     [
+      "page text of another page",
+      (sha256: string) => pdfPageTextRequest(sha256, 2),
+      { page: 1, method: "ocr", text: "x" },
+      /^pdf-text: the saved text of page 2 of [0-9a-f]{64} is the text of page 1\.$/,
+    ],
+    [
       "page text",
       (sha256: string) => pdfPageTextRequest(sha256, 2),
       { page: 2, method: "scan", text: "x" },

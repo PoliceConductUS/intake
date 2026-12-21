@@ -11,7 +11,10 @@ import type {
   SourceTransform,
 } from "../../../../src/cli/transform/source-transform.js";
 import type { InputAccounting } from "../../../../src/cli/transform/accounting.js";
-import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
+import {
+  isRealDay,
+  readRecordDate,
+} from "../../../../src/shared/names/job-on-date.js";
 import {
   checkAnswerCount,
   linkedPersonnel,
@@ -420,6 +423,14 @@ export const transform: SourceTransform = async ({
       continue;
     }
 
+    // Owner's ruling, 2026-12-20: an incident date that is given but is not a
+    // real day stops the transform; no date is made up.
+    const incidentDate = report.incidentDate.trim();
+    if (incidentDate !== "" && !isRealDay(incidentDate))
+      throw new Error(
+        `${SOURCE}: submission ${report.submissionId} has an incident date that is not a real day: ${JSON.stringify(report.incidentDate)}.`,
+      );
+
     approved.push({
       report,
       inputs,
@@ -490,7 +501,8 @@ export const transform: SourceTransform = async ({
         slug: slugify(`${report.title}-${report.submissionId}`),
         title: report.title,
         description: report.description,
-        incident_date: report.incidentDate === "" ? null : report.incidentDate,
+        incident_date:
+          report.incidentDate.trim() === "" ? null : report.incidentDate,
         desired_outcome: report.outcome === "" ? null : report.outcome,
         charges: report.charges === "" ? null : report.charges,
         submitter_relationship:

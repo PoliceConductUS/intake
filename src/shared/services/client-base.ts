@@ -453,12 +453,20 @@ export function formatServiceSkips(skips: readonly ServiceSkips[]): string[] {
 }
 
 /** An acquire that skipped calls is not complete. */
+/** The error of an acquire that skipped calls, one line for each. */
+export function incompleteAcquire(
+  sourceId: string,
+  lines: readonly string[],
+): Error {
+  return new Error(
+    `${sourceId}: the acquire is not complete. Run it again to make the skipped calls.\n${lines.join("\n")}`,
+  );
+}
+
 export function requireNoSkips(
   sourceId: string,
   skips: readonly ServiceSkips[],
 ): void {
   if (skips.length > 0)
-    throw new Error(
-      `${sourceId}: the acquire is not complete. Run it again to make the skipped calls.\n${formatServiceSkips(skips).join("\n")}`,
-    );
+    throw incompleteAcquire(sourceId, formatServiceSkips(skips));
 }

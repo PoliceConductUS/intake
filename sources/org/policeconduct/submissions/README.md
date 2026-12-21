@@ -154,7 +154,10 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   `submissions.ts:ReportSubmission`; other keys in the file are not carried into
   the record.
 - `transform.ts:transform` throws when `env.SUBMISSIONS_BUCKET_DIR` is undefined
-  or blank, and when `data` or `data.resolveAgency` is undefined.
+  or blank, and when `data` or `data.resolveAgency` is undefined. It throws
+  `org/policeconduct/submissions: submission <ID> has an incident date that is not a real day: <incidentDate as JSON>.`
+  for a submission whose incident date is given but is not a real day
+  (`src/shared/names/job-on-date.ts:isRealDay`; owner's ruling, 2026-12-20).
 - `transform.ts:transform` gives each `reportNew` submission one outcome, in
   this order:
   - no verify record, or one that is not verified: not selected, `not verified`;

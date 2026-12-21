@@ -59,7 +59,7 @@ Only a readable answer that lacks data SHALL leave a case out; the acquire SHALL
 
 #### Scenario: Readable answer that lacks data
 
-- **WHEN** a case's answers can be read, but a party has no name (missing or null), no complaint has text, the latest complaint with text does not name the agency, or the case has no date
+- **WHEN** a case's answers can be read, but a party has no name (missing or null), the docket has no address, court or docket number (missing or blank), no complaint has text, the latest complaint with text does not name the agency, or the case has no date
 - **THEN** the case is left out and logged, and the acquire does not fail for it
 
 #### Scenario: Party with a blank name
@@ -69,8 +69,8 @@ Only a readable answer that lacks data SHALL leave a case out; the acquire SHALL
 
 #### Scenario: Answer of the wrong type
 
-- **WHEN** a party's name is present but not text, or a docket answer lacks a URL, court or docket number, or has a field of the wrong type or a termination date that is not a real day
-- **THEN** the lookup counts as failed: no file is written for the agencies whose search returned the case, and the acquire throws at its end naming the case
+- **WHEN** a party's name is present but not text, a saved `parties` or `docket-entries` answer is not a list of objects, or a docket answer has a field of the wrong type or a termination date that is not a real day
+- **THEN** the lookup counts as failed: no file is written for the agencies whose search returned the case, and the acquire throws at its end naming the case (owner's ruling, 2026-12-20)
 
 ### Requirement: Which documents are complaints
 

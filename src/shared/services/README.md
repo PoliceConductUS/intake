@@ -217,9 +217,12 @@ The base:
   answer, is stored as a `BinaryFile` with a download origin and named in the
   outcome's `file`. That needs the request's `url` and the attempt's
   `httpStatus`; without them it throws.
-- `client-base.ts:requireNoSkips` - throws
+- `client-base.ts:incompleteAcquire(sourceId, lines)` returns the error
   `<sourceId>: the acquire is not complete. Run it again to make the skipped calls.`
-  followed by the `formatServiceSkips` lines.
+  followed by one line for each entry of `lines`. The CourtListener acquire
+  uses it with its skipped-case lines and the `formatServiceSkips` lines.
+- `client-base.ts:requireNoSkips` - throws `incompleteAcquire` with the
+  `formatServiceSkips` lines.
 - `courtlistener-client.ts:createCourtListenerClient` - the check is
   `GET /api/rest/v4/courts/?page_size=1` with the token: no token, no answer,
   401, 403 or any other status that is not 2xx reports the service down. The
@@ -289,7 +292,15 @@ The base:
   `pdf-text: the saved page count of <sha256> cannot be read (<problems>).` or
   `pdf-text: the saved text of page <n> of <sha256> cannot be read (<problems>).`
   (a page count is a non-negative integer `pages`; a page is
-  `{ page, method: "text" | "ocr", text }`).
+  `{ page, method: "text" | "ocr", text }`). A saved page whose `page` is not
+  the page asked for throws
+  `pdf-text: the saved text of page <n> of <sha256> is the text of page <saved page>.`
+- `courtlistener-client.ts` - a saved list answer (`docket-entries`,
+  `parties`) whose `results` is not a list of objects is a failed call (an
+  item failure) with
+  `CourtListener's saved answer for <url> does not have the expected shape (<problems>).`
+  `courtlistener-client.ts:isRecord` is exported (a JSON object: not null and
+  not a list).
 - `pdf-text-client.ts:parsePageCount` - throws
   `pdfinfo did not report a page count`.
 - `pdf-text-client.ts:runCommand` (not exported) - throws

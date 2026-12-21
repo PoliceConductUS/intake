@@ -894,6 +894,25 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     ]);
   });
 
+  it("logs a saved not-name answer for a text naming an officer of the agency in each run", async () => {
+    const saved = memoryCache();
+    const rosters = { a1: [job("smith", "p1", "John Smith")] };
+    const text = "John Smith as next friend of M.S.";
+    for (let runNumber = 1; runNumber <= 2; runNumber += 1) {
+      const { resolve, lines } = context(
+        rosters,
+        { [text]: { type: "not-name" } },
+        { saved },
+      );
+      expect(await resolve([text, null, ["a1"]])).toEqual([
+        [{ reason: "not-a-person" }],
+      ]);
+      expect(lines).toContain(
+        `org.subs: AI read "${text}" as no person; no officer linked.`,
+      );
+    }
+  });
+
   it("links a name AI could not read in one run when the next run reads it", async () => {
     const saved = memoryCache();
     const rosters = { a2: [job("jones", "p2", "Ann Jones")] };

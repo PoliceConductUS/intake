@@ -419,6 +419,48 @@ describe("CourtListenerClient", () => {
     expect((await client.docketEntries("124")).status).toBe("succeeded");
   });
 
+  test.each([
+    [
+      "parties",
+      PARTIES,
+      { results: {} },
+      "results: Invalid input: expected array, received object",
+    ],
+    [
+      "docket entries",
+      ENTRIES,
+      { results: [null] },
+      "results.0: Invalid input: expected record, received null",
+    ],
+  ] as const)(
+    "a saved %s answer that does not fit is that case's failure, naming the address",
+    async (kind, url, response, problem) => {
+      const h = await harness();
+      const web = api({ [url]: json({ results: [], next: null }) });
+      const ask = (client: ReturnType<typeof build>) =>
+        kind === "parties"
+          ? client.docketParties("123")
+          : client.docketEntries("123");
+      await ask(build(h.deps, web));
+      const request =
+        kind === "parties"
+          ? docketPartiesRequest("123")
+          : docketEntriesRequest("123");
+      const saved = (await h.deps.cache.readCallResult(request))?.spec
+        .outcomes[0];
+      await h.deps.cache.appendOutcome(request, { ...saved!, response });
+      const again = api({});
+      expect(await ask(build(h.nextCommand(), again))).toMatchObject({
+        status: "failed",
+        error: {
+          kind: "item",
+          message: `CourtListener's saved answer for ${url} does not have the expected shape (${problem}).`,
+        },
+      });
+      expect(again.calls).toEqual([]);
+    },
+  );
+
   test("an answer without the expected shape is an item failure, not a thrown error", async () => {
     for (const body of [
       "<html>",

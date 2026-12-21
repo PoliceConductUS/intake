@@ -277,6 +277,18 @@ export const transform: SourceTransform = async ({
       if (sourceCaseId === "") {
         throw new Error(`${SOURCE}: ${file} case ${index + 1} has no ID.`);
       }
+      // A date or year of the wrong type is an answer that cannot be read,
+      // not one that lacks data.
+      const filingDate: unknown = civilCase.filing_date;
+      if (filingDate != null && typeof filingDate !== "string")
+        throw new Error(
+          `${SOURCE}: ${file} case ${sourceCaseId} has a filing date that is not text: ${JSON.stringify(filingDate)}.`,
+        );
+      const filingYear: unknown = civilCase.filing_year;
+      if (filingYear != null && typeof filingYear !== "number")
+        throw new Error(
+          `${SOURCE}: ${file} case ${sourceCaseId} has a filing year that is not a number: ${JSON.stringify(filingYear)}.`,
+        );
       if (tokens.size === 0) {
         noDistinctiveWord += 1;
         continue;
@@ -379,6 +391,12 @@ export const transform: SourceTransform = async ({
     // Canonical id is the natural docket key (ADR 0028), shared with CL.
     const { id: caseId, docketNumber } = caseIdentity(civilCase, title);
     const terminated = text(civilCase.terminating_date);
+    // Owner's ruling, 2026-12-20: a termination date that is given but is not
+    // a real day stops the transform.
+    if (terminated !== "" && !isRealDay(terminated))
+      throw new Error(
+        `${SOURCE}: ${file} case ${sourceCaseId} has a termination date that is not a real day: ${JSON.stringify(civilCase.terminating_date)}.`,
+      );
     const spec = {
       id: caseId,
       title,
@@ -392,9 +410,7 @@ export const transform: SourceTransform = async ({
       slug: slugify(`${title}-${caseId}`),
       outcome: text(civilCase.prevailing_party) || null,
       primary_source_url: url || null,
-      date_terminated: /^\d{4}-\d{2}-\d{2}/.test(terminated)
-        ? terminated.slice(0, 10)
-        : null,
+      date_terminated: terminated === "" ? null : terminated.slice(0, 10),
       location_path_id: state,
     };
     const earlier = civilCases[caseId];

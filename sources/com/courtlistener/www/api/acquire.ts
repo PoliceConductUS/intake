@@ -15,9 +15,13 @@ import {
 } from "../../../../../src/shared/courtlistener-complaint.js";
 import { isRealDay } from "../../../../../src/shared/names/job-on-date.js";
 import { zodProblems } from "../../../../../src/shared/zod-problems.js";
-import { formatServiceSkips } from "../../../../../src/shared/services/client-base.js";
+import {
+  formatServiceSkips,
+  incompleteAcquire,
+} from "../../../../../src/shared/services/client-base.js";
 import {
   complaintSearchPhrases,
+  isRecord,
   REFRESH_ENTRIES_MS,
   type CourtListenerClient,
   type CourtListenerEntriesResult,
@@ -106,10 +110,6 @@ type Docket = {
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : value == null ? "" : String(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The usual short forms of a stored name (decision 2). */
@@ -228,6 +228,9 @@ type CaseResult =
       docket: Docket;
       // The 1-based places of the parties whose name is blank, left out.
       blankParties: number[];
+      // A docket filing date that is not a real day, when an entry's date was
+      // used in its place.
+      unreadDate: string | null;
       // The complaint's text is kept only when an agency needs the name check.
       complaint: { id: number; text?: string };
     }
@@ -310,20 +313,24 @@ function retryAfterOf(
   return outcome.retryAfter;
 }
 
-// The docket fields the transform needs. A docket answer that does not fit is
-// a case lookup that failed (owner's ruling, 2026-12-20).
-const text = z.string().refine((value) => value.trim() !== "", "is blank");
+// The docket fields the transform needs. A field of the wrong type is a case
+// lookup that failed; a blank or missing address, court or docket number is a
+// readable answer that lacks data, and leaves the case out (owner's rulings,
+// 2026-12-20).
 const docketSchema = z.object({
-  absolute_url: text,
-  court_id: text,
-  docket_number: text,
+  absolute_url: z.string().nullish(),
+  court_id: z.string().nullish(),
+  docket_number: z.string().nullish(),
   case_name: z.string().nullish(),
   cause: z.string().nullish(),
   date_filed: z.string().nullish(),
-  // Blank means no date, as null does.
+  // Blank, or only spaces, means no date, as null does.
   date_terminated: z
     .string()
-    .refine((value) => value === "" || isRealDay(value), "is not a real day")
+    .refine(
+      (value) => value.trim() === "" || isRealDay(value),
+      "is not a real day",
+    )
     .nullish(),
 });
 
@@ -418,10 +425,18 @@ export async function findCase(
       reason: `its docket could not be read (${zodProblems(parsed.error)})`,
     };
   const about = parsed.data;
+  const lacking = [
+    ["address", about.absolute_url],
+    ["court", about.court_id],
+    ["docket number", about.docket_number],
+  ].find(([, value]) => (value ?? "").trim() === "");
+  if (lacking !== undefined)
+    return { kind: "left-out", reason: `its docket has no ${lacking[0]}` };
 
   // Decision 6: the docket's date, else the earliest dated docket entry.
+  const docketDate = calendarDate(about.date_filed);
   const date =
-    calendarDate(about.date_filed) ??
+    docketDate ??
     read.entries
       .map((entry) => calendarDate(entry.date_filed))
       .filter((value) => value !== undefined)
@@ -431,6 +446,10 @@ export async function findCase(
   const names = parties.parties.map((party) => str(party.name).trim());
   return {
     kind: "found",
+    unreadDate:
+      docketDate === undefined && (about.date_filed ?? "").trim() !== ""
+        ? (about.date_filed ?? null)
+        : null,
     blankParties: names.flatMap((name, index) =>
       name === "" ? [index + 1] : [],
     ),
@@ -441,12 +460,12 @@ export async function findCase(
     docket: {
       id: docketId,
       case_name: about.case_name ?? "",
-      docket_number: about.docket_number,
-      court: about.court_id,
+      docket_number: about.docket_number ?? "",
+      court: about.court_id ?? "",
       date_filed: date,
-      date_terminated: about.date_terminated || null,
+      date_terminated: about.date_terminated?.trim() || null,
       cause: about.cause ?? "",
-      absolute_url: about.absolute_url,
+      absolute_url: about.absolute_url ?? "",
       parties: names.filter((name) => name !== ""),
       complaint: {
         document_number: complaint.doc.document_number,
@@ -583,11 +602,16 @@ export const acquire: SourceAcquire = async ({
       );
     if (result.kind === "unreadable")
       log.info(`${SOURCE}: docket ${docketId}: ${result.reason}.`);
-    if (result.kind === "found")
+    if (result.kind === "found") {
+      if (result.unreadDate !== null)
+        log.info(
+          `${SOURCE}: docket ${docketId}: its filing date ${JSON.stringify(result.unreadDate)} is not a real day, so the earliest dated docket entry gives the date.`,
+        );
       for (const place of result.blankParties)
         log.info(
           `${SOURCE}: docket ${docketId}: party ${place} has a blank name and is left out.`,
         );
+    }
   }
 
   let written = 0;
@@ -713,7 +737,8 @@ export const acquire: SourceAcquire = async ({
     );
   }
   if (skips.length > 0)
-    throw new Error(
-      `${SOURCE}: the acquire is not complete. Run it again to make the skipped calls.\n${[...skippedLookups, ...formatServiceSkips(skips)].join("\n")}`,
-    );
+    throw incompleteAcquire(SOURCE, [
+      ...skippedLookups,
+      ...formatServiceSkips(skips),
+    ]);
 };

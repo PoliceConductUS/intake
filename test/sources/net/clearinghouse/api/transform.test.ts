@@ -585,6 +585,45 @@ describe("net/clearinghouse/api run", () => {
     ).rejects.toThrow(/a1\.cases\.json case 2 has no ID\./);
   });
 
+  it.each([
+    [
+      "a filing date that is not text",
+      { filing_date: 20230501 },
+      "net/clearinghouse/api: <file> case 100 has a filing date that is not text: 20230501.",
+    ],
+    [
+      "a filing year that is not a number",
+      { filing_date: "2023-05-01", filing_year: "2023" },
+      'net/clearinghouse/api: <file> case 100 has a filing year that is not a number: "2023".',
+    ],
+    [
+      "a termination date that is not a real day",
+      { filing_date: "2023-05-01", terminating_date: "2023-02-30" },
+      'net/clearinghouse/api: <file> case 100 has a termination date that is not a real day: "2023-02-30".',
+    ],
+    [
+      "a termination date that is not a date",
+      { filing_date: "2023-05-01", terminating_date: "unknown" },
+      'net/clearinghouse/api: <file> case 100 has a termination date that is not a real day: "unknown".',
+    ],
+  ])(
+    "throws naming the file, the case and the value of %s",
+    async (_kind, fields, message) => {
+      const thrown = await runFiles({
+        "a1.cases.json": {
+          agency: austin,
+          cases: [austinCase(100, { name: "Doe v. Austin", ...fields })],
+        },
+      }).then(
+        () => undefined,
+        (error: Error) => error,
+      );
+      expect(thrown?.message.replace(/ \S*a1\.cases\.json /, " <file> ")).toBe(
+        message,
+      );
+    },
+  );
+
   it("fails when an input folder cannot be read", async () => {
     await expect(
       transform({

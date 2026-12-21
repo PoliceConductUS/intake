@@ -1,4 +1,6 @@
+import { z } from "zod";
 import type { CallOutcome, CallRequest } from "../io/CallResult.js";
+import { zodProblems } from "../zod-problems.js";
 import {
   createServiceClientBase,
   httpFailure,
@@ -13,6 +15,12 @@ const ORIGIN = "https://www.courtlistener.com";
 const API = `${ORIGIN}/api/rest/v4`;
 
 type Records = Record<string, unknown>[];
+
+// A saved list answer as every page put together. A fresh answer is checked
+// page by page; a saved one is checked here, as it is read back.
+const savedRecords = z.object({
+  results: z.array(z.record(z.string(), z.unknown())),
+});
 type Failed = { status: "failed"; error: ItemFailure; outcome: CallOutcome };
 type Skipped = { status: "skipped"; service: string; retryAfter: string };
 
@@ -166,7 +174,8 @@ export function docketEntriesRequest(docketId: string): UrlRequest {
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** A JSON object: not null and not a list. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -308,12 +317,21 @@ export function createCourtListenerClient(
       options,
     );
     if (result.status !== "succeeded") return result;
-    const response = (await base.jsonResponse(result.outcome)) as {
-      results: Records;
-    };
+    const saved = savedRecords.safeParse(
+      await base.jsonResponse(result.outcome),
+    );
+    if (!saved.success)
+      return {
+        status: "failed",
+        error: {
+          kind: "item",
+          message: `CourtListener's saved answer for ${request.url} does not have the expected shape (${zodProblems(saved.error)}).`,
+        },
+        outcome: result.outcome,
+      };
     return {
       status: "succeeded",
-      records: response.results,
+      records: saved.data.results,
       outcome: result.outcome,
     };
   }

@@ -700,6 +700,60 @@ describe("com/courtlistener/www/api acquire", () => {
   );
 
   test.each([
+    ["no address", { absolute_url: undefined }, "its docket has no address"],
+    ["a blank address", { absolute_url: "" }, "its docket has no address"],
+    ["a blank court", { court_id: " " }, "its docket has no court"],
+    [
+      "no docket number",
+      { docket_number: null },
+      "its docket has no docket number",
+    ],
+  ])(
+    "a docket answer with %s leaves the case out of every file and logs it",
+    async (_kind, fields, reason) => {
+      const h = await harness();
+      const web = courtListener({
+        search: searchFor({ "Irving Police Department": [hit(108, 1080)] }),
+        entries: { "108": complaintOnly(1080) },
+        dockets: { "108": docketAnswer(108, fields) },
+      });
+      const result = await run(h, web, [irving]);
+      expect(result.error).toBeUndefined();
+      expect(await result.ids("irving-1.dockets.json")).toEqual([]);
+      expect(result.lines).toContain(
+        `com/courtlistener/www/api: docket 108 left out: ${reason}.`,
+      );
+    },
+  );
+
+  test("a termination date of only spaces is no date", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(108, 1080)] }),
+      entries: { "108": complaintOnly(1080) },
+      dockets: { "108": docketAnswer(108, { date_terminated: "  " }) },
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.error).toBeUndefined();
+    expect(await result.read("irving-1.dockets.json")).toMatchObject({
+      dockets: [{ id: "108", date_terminated: null }],
+    });
+  });
+
+  test("logs a docket date that is not a real day when the earliest entry date is used", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(108, 1080)] }),
+      entries: { "108": complaintOnly(1080) },
+      dockets: { "108": docketAnswer(108, { date_filed: "2023-02-30" }) },
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.lines).toContain(
+      'com/courtlistener/www/api: docket 108: its filing date "2023-02-30" is not a real day, so the earliest dated docket entry gives the date.',
+    );
+  });
+
+  test.each([
     ["no name", {}],
     ["a null name", { name: null }],
   ])(
@@ -749,19 +803,18 @@ describe("com/courtlistener/www/api acquire", () => {
       /^its docket could not be read \(.*case_name.*\)$/,
     ],
     [
-      "dockets 200, no address",
-      { dockets: { "108": docketAnswer(108, { absolute_url: undefined }) } },
-      /^its docket could not be read \(.*absolute_url.*\)$/,
-    ],
-    [
-      "dockets 200, a blank court",
-      { dockets: { "108": docketAnswer(108, { court_id: " " }) } },
-      /^its docket could not be read \(.*court_id.*\)$/,
-    ],
-    [
-      "dockets 200, no docket number",
-      { dockets: { "108": docketAnswer(108, { docket_number: null }) } },
+      "dockets 200, a docket number that is a number",
+      { dockets: { "108": docketAnswer(108, { docket_number: 5 }) } },
       /^its docket could not be read \(.*docket_number.*\)$/,
+    ],
+    [
+      "dockets 200, a termination date in February that does not exist",
+      {
+        dockets: {
+          "108": docketAnswer(108, { date_terminated: "2023-02-30" }),
+        },
+      },
+      "its docket could not be read (date_terminated: is not a real day)",
     ],
     [
       "dockets 200, a termination date that is not a real day",
