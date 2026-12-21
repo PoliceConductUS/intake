@@ -281,9 +281,12 @@ export const transform: SourceTransform = async ({
         typeof rawId !== "string" &&
         typeof rawId !== "number"
       ) {
-        throw new Error(
-          `${SOURCE}: ${file} case ${index + 1} has an ID that is not text or a number: ${JSON.stringify(rawId)}.`,
+        // A case whose ID is not text or a number is left out and logged
+        // (owner, 2026-12-22).
+        log.info(
+          `${SOURCE}: ${file} case ${index + 1} left out: its ID is not text or a number: ${JSON.stringify(rawId)}.`,
         );
+        continue;
       }
       const sourceCaseId = text(String(rawId ?? ""));
       if (sourceCaseId === "") {

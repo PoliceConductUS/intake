@@ -117,7 +117,11 @@ Shared code used: `slugify` from
   `net/clearinghouse/api: <file> has no agency ID, name or state.`; a file
   whose `cases` is not a list throws
   `net/clearinghouse/api: <file> has no list of cases.`; a case with no `id`
-  throws `net/clearinghouse/api: <file> case <position> has no ID.` Only for a
+  throws `net/clearinghouse/api: <file> case <position> has no ID.` A case
+  whose ID is not text or a number is left out and logged
+  (owner, 2026-12-22):
+  `net/clearinghouse/api: <file> case <position> left out: its ID is not text or a number: <ID as JSON>.`
+  Only for a
   case that is written out (one with a linked officer, a title and a filed
   date; owner, 2026-12-21 and 2026-12-22): a case whose `filing_year` is
   given and is not a number throws
