@@ -9,8 +9,10 @@ import type {
 } from "../../../../src/cli/transform/source-transform.js";
 import { slugify } from "../../../lib/civil-defendants.js";
 import {
+  checkAnswerCount,
   linkedPersonnel,
   NO_OFFICER_LINKED,
+  resultsOf,
   whyNoLink,
 } from "../../../lib/officer-results.js";
 import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
@@ -188,7 +190,7 @@ export const transform: SourceTransform = async ({
   const log = logger ?? { info() {} };
   if (data === undefined) {
     throw new Error(
-      `${SOURCE}: run requires a data context (DATABASE_URL) to resolve officers.`,
+      `${SOURCE}: transform requires a data context (DATABASE_URL) to resolve officers.`,
     );
   }
   const envelopePaths = paths.filter((p) => p.endsWith(".cases.json"));
@@ -278,6 +280,7 @@ export const transform: SourceTransform = async ({
   }
 
   const matched = await data.resolvePersonnel(queries);
+  checkAnswerCount(matched, queries.length, SOURCE);
   for (const {
     file,
     state,
@@ -290,7 +293,9 @@ export const transform: SourceTransform = async ({
     const filed = filedDate(civilCase);
     const url = caseUrl(civilCase);
     const caseLabel = `case ${sourceCaseId}${url === "" ? "" : ` (${url})`}`;
-    const results = matched.slice(firstQuery, firstQuery + queryCount).flat();
+    const results = Array.from({ length: queryCount }, (_, offset) =>
+      resultsOf(matched, firstQuery + offset, SOURCE),
+    ).flat();
     const resolvedPersonnelIds = linkedPersonnel(results);
     if (resolvedPersonnelIds.length === 0) {
       noOfficerLinked += 1;

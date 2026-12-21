@@ -132,10 +132,13 @@ export const acquire: SourceAcquire = async ({
   let quotaHit = false;
 
   const agencies: AcquireAgencyRecord[] = [];
+  // One date for every page, so a run that crosses midnight UTC pages one
+  // selection.
+  const selectedOn = new Date().toISOString().slice(0, 10);
   let cursor: string | undefined;
   do {
     const page = await data.agencies({
-      selectedOn: new Date().toISOString().slice(0, 10),
+      selectedOn,
       cursor,
       limit: 50,
     });

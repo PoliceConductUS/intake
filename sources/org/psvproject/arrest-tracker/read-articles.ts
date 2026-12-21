@@ -241,7 +241,11 @@ export async function readArticles(
       continue;
     }
     const page = await readFile(path.join(dir, article.textFile), "utf8");
-    const bound = { url: article.url, sha256: article.sha256!, reader: READER };
+    if (article.sha256 === null)
+      throw new Error(
+        `org/psvproject/arrest-tracker: article ${article.url} has a text file but no SHA-256 (invariant broken).`,
+      );
+    const bound = { url: article.url, sha256: article.sha256, reader: READER };
     if (before?.reader === READER) {
       const quotes = allPassages(before);
       if (
@@ -308,10 +312,11 @@ function conductDate(
   const skippedDates: string[] = [];
   let latest: { value: string; last: string } | null = null;
   for (const { conductDate } of person.accusations) {
+    if (conductDate === null) continue;
     const { date, skipped } = readRecordDate(conductDate);
-    if (skipped) skippedDates.push(conductDate!);
+    if (skipped) skippedDates.push(conductDate);
     if (date !== null && (latest === null || date > latest.last))
-      latest = { value: conductDate!, last: date };
+      latest = { value: conductDate, last: date };
   }
   return { recordDate: latest?.value ?? null, skippedDates };
 }

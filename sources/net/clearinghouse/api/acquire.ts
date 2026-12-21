@@ -156,10 +156,13 @@ export const acquire: SourceAcquire = async ({
   // does not hold a DB connection open across it — a DB restart mid-run would
   // otherwise drop the idle connection. The agency list is only a few thousand rows.
   const agencyRecords: Awaited<ReturnType<typeof data.agencies>>["items"] = [];
+  // One date for every page, so a run that crosses midnight UTC pages one
+  // selection.
+  const selectedOn = new Date().toISOString().slice(0, 10);
   let cursor: string | undefined;
   do {
     const page = await data.agencies({
-      selectedOn: new Date().toISOString().slice(0, 10),
+      selectedOn,
       cursor,
       limit: 50,
     });

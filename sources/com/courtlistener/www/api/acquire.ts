@@ -274,10 +274,17 @@ function readEntries(result: CourtListenerEntriesResult):
     return { unreadable: zodProblems(error) };
   }
   const texts = new Map<number, unknown>();
-  for (const entry of result.entries)
-    for (const document of entry.recap_documents as unknown[])
+  for (const entry of result.entries) {
+    // latestComplaint has read every entry's recap_documents as a list.
+    const documents: unknown = entry.recap_documents;
+    if (!Array.isArray(documents))
+      throw new Error(
+        `${SOURCE}: an entry's recap_documents is not a list after latestComplaint read it (invariant broken).`,
+      );
+    for (const document of documents)
       if (isRecord(document) && typeof document.id === "number")
         texts.set(document.id, document.plain_text);
+  }
   return { complaint, texts, entries: result.entries };
 }
 
@@ -404,11 +411,14 @@ export const acquire: SourceAcquire = async ({
   const client = clients.courtListener;
 
   const records: AcquireAgencyRecord[] = [];
+  // One date for every page, so a run that crosses midnight UTC pages one
+  // selection.
+  const selectedOn = new Date().toISOString().slice(0, 10);
   let cursor: string | undefined;
   do {
     const page = await data.agencies({
       states: Object.keys(STATE_COURTS),
-      selectedOn: new Date().toISOString().slice(0, 10),
+      selectedOn,
       cursor,
       limit: 50,
     });

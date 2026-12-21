@@ -95,8 +95,9 @@ export function serviceStart(
   on: RecordDay | null,
 ): string | undefined {
   return jobs
-    .filter((job) => job.startDate !== null && startedBy(job, on))
-    .map((job) => job.startDate!)
+    .flatMap((job) =>
+      job.startDate !== null && startedBy(job, on) ? [job.startDate] : [],
+    )
     .sort()[0];
 }
 

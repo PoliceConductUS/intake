@@ -167,6 +167,33 @@ describe("com/courtlistener/www/api transform", () => {
     expect(spec).not.toHaveProperty("complaint_summary_unavailability");
   });
 
+  it.each([
+    ["too few", (answers: unknown[]) => answers.slice(1)],
+    ["too many", (answers: unknown[]) => [...answers, []]],
+  ])(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const data = fakeData();
+      const resolvePersonnel = data.resolvePersonnel;
+      await expect(
+        run(
+          {
+            "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+          },
+          {
+            ...data,
+            resolvePersonnel: async (queries: PersonnelQuery[]) =>
+              change(await resolvePersonnel(queries)) as Awaited<
+                ReturnType<typeof resolvePersonnel>
+              >,
+          },
+        ),
+      ).rejects.toThrow(
+        /^com\/courtlistener\/www\/api: \d+ officer answer\(s\) for \d+ queries \(invariant broken\)\.$/,
+      );
+    },
+  );
+
   it("produces LicensingAuthorities", () => {
     expect(source.produces).toEqual([
       "CivilCases",

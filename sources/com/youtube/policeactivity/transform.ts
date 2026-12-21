@@ -8,12 +8,15 @@ import type {
   SourceTransform,
 } from "../../../../src/cli/transform/source-transform.js";
 import {
+  checkAnswerCount,
   linkedPersonnel,
   resultsOf,
   NO_OFFICER_LINKED,
   whyNoLink,
 } from "../../../lib/officer-results.js";
 import type { AcquiredVideo } from "./video-cache.js";
+
+const SOURCE = "com/youtube/policeactivity";
 
 type VideoEnvelope = {
   agency?: { id?: string; name?: string; state?: string };
@@ -62,7 +65,7 @@ export const transform: SourceTransform = async ({
   const log = logger ?? { info() {} };
   if (data === undefined) {
     throw new Error(
-      "com/youtube/policeactivity: run requires a data context (DATABASE_URL) to resolve officers (ADR 0023).",
+      `${SOURCE}: transform requires a data context (DATABASE_URL) to resolve officers (ADR 0023).`,
     );
   }
   const envelopePaths = paths.filter((p) => p.endsWith(".videos.json"));
@@ -91,14 +94,10 @@ export const transform: SourceTransform = async ({
     const agencyId = text(envelope.agency?.id);
     const agencyName = text(envelope.agency?.name);
     if (agencyId === "" || agencyName === "") {
-      throw new Error(
-        `com/youtube/policeactivity: ${file} has no agency ID or name.`,
-      );
+      throw new Error(`${SOURCE}: ${file} has no agency ID or name.`);
     }
     if (!Array.isArray(envelope.videos)) {
-      throw new Error(
-        `com/youtube/policeactivity: ${file} has no videos list.`,
-      );
+      throw new Error(`${SOURCE}: ${file} has no videos list.`);
     }
 
     for (const [index, video] of envelope.videos.entries()) {
@@ -108,14 +107,12 @@ export const transform: SourceTransform = async ({
       const title = text(video.title);
       const row = `${file} video ${index + 1} (${JSON.stringify(videoId)})`;
       if (videoId === "" || url === "" || title === "") {
-        throw new Error(
-          `com/youtube/policeactivity: ${row} has no video ID, URL or title.`,
-        );
+        throw new Error(`${SOURCE}: ${row} has no video ID, URL or title.`);
       }
       const publishedAt = text(video.publishedAt).slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(publishedAt)) {
         throw new Error(
-          `com/youtube/policeactivity: ${row} has a published date that is not a date: ${JSON.stringify(video.publishedAt)}.`,
+          `${SOURCE}: ${row} has a published date that is not a date: ${JSON.stringify(video.publishedAt)}.`,
         );
       }
 
@@ -144,25 +141,28 @@ export const transform: SourceTransform = async ({
   }
 
   const matched = await data.resolvePersonnel(queries);
+  checkAnswerCount(matched, queries.length, SOURCE);
   for (const { file, videoId, url, spec, mentions } of found) {
     const resolved = new Map<string, string>();
-    for (const { passage, query } of mentions)
-      for (const agencyPersonnelId of linkedPersonnel(
-        resultsOf(matched, query, "com/youtube/policeactivity"),
-      ))
+    const answers = mentions.map(({ passage, query }) => ({
+      passage,
+      results: resultsOf(matched, query, SOURCE),
+    }));
+    for (const { passage, results } of answers)
+      for (const agencyPersonnelId of linkedPersonnel(results))
         if (!resolved.has(agencyPersonnelId))
           resolved.set(agencyPersonnelId, passage);
     if (resolved.size === 0) {
       noOfficerLinked += 1;
       log.info(
-        `com/youtube/policeactivity: video ${videoId} (${url}) left out: ${NO_OFFICER_LINKED}: ${whyNoLink(mentions.flatMap(({ query }) => resultsOf(matched, query, "com/youtube/policeactivity")))}.`,
+        `${SOURCE}: video ${videoId} (${url}) left out: ${NO_OFFICER_LINKED}: ${whyNoLink(answers.flatMap(({ results }) => results))}.`,
       );
       continue;
     }
     const earlier = coverageLinks[videoId];
     if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec)) {
       throw new Error(
-        `com/youtube/policeactivity: video ${videoId} in ${file} differs from the same video in ${fileOfVideo.get(videoId)}.`,
+        `${SOURCE}: video ${videoId} in ${file} differs from the same video in ${fileOfVideo.get(videoId)}.`,
       );
     }
     coverageLinks[videoId] = { spec };
@@ -181,7 +181,7 @@ export const transform: SourceTransform = async ({
   }
 
   log.info(
-    `com/youtube/policeactivity: ${Object.keys(coverageLinks).length} videos with a resolved officer, ` +
+    `${SOURCE}: ${Object.keys(coverageLinks).length} videos with a resolved officer, ` +
       `${Object.keys(coverageLinkAgencyPersonnel).length} video-officer links`,
   );
 

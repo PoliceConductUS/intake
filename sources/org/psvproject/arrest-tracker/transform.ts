@@ -8,8 +8,10 @@ import type {
   PersonnelResult,
 } from "../../../../src/cli/transform/source-transform.js";
 import {
+  checkAnswerCount,
   linkedPersonnel,
   NO_OFFICER_LINKED,
+  resultsOf,
   whyNoLink,
 } from "../../../lib/officer-results.js";
 import { stateAuthorityRecords } from "../../../lib/state-authority-findings.js";
@@ -190,6 +192,7 @@ export const transform: SourceTransform = async ({
   }
 
   const matched = await data.resolvePersonnel(queries);
+  checkAnswerCount(matched, queries.length, SOURCE);
   for (const { article, references, named, report } of read) {
     const all: PersonnelResult[] = [];
     const notAsked: string[] = [];
@@ -217,7 +220,7 @@ export const transform: SourceTransform = async ({
         );
         continue;
       }
-      const results = matched[entry.query]!;
+      const results = resultsOf(matched, entry.query, SOURCE);
       all.push(...results);
       for (const result of results)
         report.push(

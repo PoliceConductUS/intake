@@ -1,5 +1,9 @@
 import { BeatBoundariesSchema } from "./beats.js";
-import { linkedPersonnel, resultsOf } from "../../../lib/officer-results.js";
+import {
+  checkAnswerCount,
+  linkedPersonnel,
+  resultsOf,
+} from "../../../lib/officer-results.js";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -31,7 +35,7 @@ export const transform: SourceTransform = async ({
 }): Promise<SourceManifest> => {
   if (data === undefined) {
     throw new Error(
-      "gov/irvingtx/arrests: run data context (resolveAgency/resolvePersonnel) is required.",
+      "gov/irvingtx/arrests: transform data context (resolveAgency/resolvePersonnel) is required.",
     );
   }
   const file = paths.find((candidate) =>
@@ -107,6 +111,7 @@ export const transform: SourceTransform = async ({
       recordDate: null,
     })),
   );
+  checkAnswerCount(matched, names.length, "gov/irvingtx/arrests");
   const officersByName = new Map(
     names.map((name, index) => [
       name,

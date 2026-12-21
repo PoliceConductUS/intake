@@ -109,12 +109,15 @@ export function nameSpellings(name: string): string[] {
   return [plain, plain.replace(/'/g, "\u2019"), plain.replace(/'/g, "")];
 }
 
+/** A CourtListener request, which always has its URL. */
+type UrlRequest = CallRequest & { url: string };
+
 /** Every spelling of the names, each once, sorted. */
 export function complaintSearchPhrases(names: readonly string[]): string[] {
   return [...new Set(names.flatMap(nameSpellings))].sort();
 }
 
-export function searchComplaintsRequest(input: ComplaintSearch): CallRequest {
+export function searchComplaintsRequest(input: ComplaintSearch): UrlRequest {
   const phrases = complaintSearchPhrases(input.names);
   if (phrases.length === 0)
     throw new Error("A CourtListener complaint search needs a name.");
@@ -139,7 +142,7 @@ function docketIdOf(docketId: string): string {
   return docketId;
 }
 
-export function docketRequest(docketId: string): CallRequest {
+export function docketRequest(docketId: string): UrlRequest {
   return {
     service: "courtlistener",
     operation: "docket",
@@ -147,7 +150,7 @@ export function docketRequest(docketId: string): CallRequest {
   };
 }
 
-export function docketPartiesRequest(docketId: string): CallRequest {
+export function docketPartiesRequest(docketId: string): UrlRequest {
   return {
     service: "courtlistener",
     operation: "parties",
@@ -155,7 +158,7 @@ export function docketPartiesRequest(docketId: string): CallRequest {
   };
 }
 
-export function docketEntriesRequest(docketId: string): CallRequest {
+export function docketEntriesRequest(docketId: string): UrlRequest {
   docketIdOf(docketId);
   return {
     service: "courtlistener",
@@ -293,7 +296,7 @@ export function createCourtListenerClient(
   }
 
   async function records(
-    request: CallRequest,
+    request: UrlRequest,
     options: CallOptions & { force?: true },
   ): Promise<
     | { status: "succeeded"; records: Records; outcome: CallOutcome }
@@ -302,7 +305,7 @@ export function createCourtListenerClient(
   > {
     const result = await base.cachedCall(
       request,
-      allPages(request.url!),
+      allPages(request.url),
       options,
     );
     if (result.status !== "succeeded") return result;
@@ -348,7 +351,7 @@ export function createCourtListenerClient(
       const request = docketRequest(docketId);
       const result = await base.cachedCall(
         request,
-        oneObject(request.url!),
+        oneObject(request.url),
         options,
       );
       if (result.status !== "succeeded") return result;

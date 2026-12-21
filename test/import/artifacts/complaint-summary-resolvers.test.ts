@@ -564,7 +564,11 @@ describe("the complaint picked for the summary", () => {
 });
 
 describe("the complaint-summary resolvers of a civil case", () => {
-  async function resolveBoth(primarySourceUrl: unknown, answers: Outside = {}) {
+  async function resolveBoth(
+    primarySourceUrl: unknown,
+    answers: Outside = {},
+    referenceNamespace?: string,
+  ) {
     const h = await harness();
     const world = outside(h.deps, answers);
     const reported: Finding[] = [];
@@ -583,7 +587,11 @@ describe("the complaint-summary resolvers of a civil case", () => {
         },
         raw: (property: string) => raw[property],
       },
-      source: { namespace: NAMESPACE, name: "case-1" },
+      source: {
+        namespace: NAMESPACE,
+        name: "case-1",
+        ...(referenceNamespace === undefined ? {} : { referenceNamespace }),
+      },
       backend: { serviceClients: () => world.clients },
       report: (finding: Finding) => reported.push(finding),
       keepFindings: () => {
@@ -634,5 +642,55 @@ describe("the complaint-summary resolvers of a civil case", () => {
     expect(unavailability).toBeNull();
     expect(kept).toBe(0);
     expect(world.work()).toMatchObject({ entries: 1, files: 1, model: 1 });
+  });
+
+  test.each([
+    ["null", null],
+    ["missing", undefined],
+  ])(
+    "keep the source's values of a case whose URL is %s, and ask nothing",
+    async (_label, url) => {
+      const { summary, unavailability, reported, kept, world } =
+        await resolveBoth(url);
+      expect(summary).toBe("from the source");
+      expect(unavailability).toBe("also from the source");
+      expect(reported).toEqual([]);
+      expect(kept).toBe(1);
+      expect(world.work()).toEqual({
+        entries: 0,
+        files: 0,
+        model: 0,
+        pdfTools: 0,
+      });
+    },
+  );
+
+  test("report the complaint's finding once when both fields are filled", async () => {
+    const { summary, unavailability, reported } = await resolveBoth(
+      DOCKET_URL,
+      { entries: json({}, 404) },
+    );
+    expect(summary).toBeNull();
+    expect(unavailability).toMatchObject({ reason: "retrieval_failed" });
+    expect(reported).toEqual([
+      expect.objectContaining({
+        code: "complaint-entries",
+        source_namespace: NAMESPACE,
+      }),
+    ]);
+  });
+
+  test("name the reference namespace of the record in its finding when it has one", async () => {
+    const { reported } = await resolveBoth(
+      DOCKET_URL,
+      { entries: json({}, 404) },
+      "org/policeconduct/manual",
+    );
+    expect(reported).toEqual([
+      expect.objectContaining({
+        code: "complaint-entries",
+        source_namespace: "org/policeconduct/manual",
+      }),
+    ]);
   });
 });

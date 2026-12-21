@@ -392,6 +392,31 @@ describe("net/clearinghouse/api run", () => {
     );
   });
 
+  it.each([
+    ["too few", (answers: unknown[]) => answers.slice(1)],
+    ["too many", (answers: unknown[]) => [...answers, []]],
+  ])(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const data = fakeData();
+      const resolvePersonnel = data.resolvePersonnel;
+      await expect(
+        runFiles(
+          { "a1.cases.json": envelope },
+          {
+            ...data,
+            resolvePersonnel: async (queries: PersonnelQuery[]) =>
+              change(await resolvePersonnel(queries)) as Awaited<
+                ReturnType<typeof resolvePersonnel>
+              >,
+          },
+        ),
+      ).rejects.toThrow(
+        /^net\/clearinghouse\/api: \d+ officer answer\(s\) for \d+ queries \(invariant broken\)\.$/,
+      );
+    },
+  );
+
   it("logs why a case that names the agency has no link", async () => {
     const { logs } = await runFiles({ "a1.cases.json": envelope });
     expect(logs).toContain(

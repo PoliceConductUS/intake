@@ -49,3 +49,18 @@ export function resultsOf(
     );
   return results;
 }
+
+/**
+ * Throws a named error unless `resolvePersonnel` gave exactly one answer for
+ * each query. A transform checks this once, right after the call.
+ */
+export function checkAnswerCount(
+  matched: readonly (readonly PersonnelResult[])[],
+  queryCount: number,
+  source: string,
+): void {
+  if (matched.length !== queryCount)
+    throw new Error(
+      `${source}: ${matched.length} officer answer(s) for ${queryCount} queries (invariant broken).`,
+    );
+}

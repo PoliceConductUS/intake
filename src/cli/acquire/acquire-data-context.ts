@@ -66,8 +66,10 @@ function decodeCursor(cursor: string): { officerCount: number; id: string } {
 }
 
 /**
- * Agencies selected for the run date (public.selected_agency), ordered by officer count (largest first), with their location context
- * from location_path, keyset-paginated on (officer_count desc, id desc). Each
+ * Agencies selected for the run date (public.selected_agency), ordered by
+ * officer count (largest first), with their location context from
+ * location_path, keyset-paginated on (officer_count desc, id desc). The
+ * selected ids are read once per date and sent with the query of each page. Each
  * agency's canonical id is exchanged for the calling namespace's own source id
  * (ADR 0023) so the acquire never sees a canonical id or foreign key.
  */
@@ -167,16 +169,16 @@ export function createAcquireDataContext(
       );
 
       const hasMore = rows.length > pageSize;
-      const page = rows.slice(0, pageSize);
-      const last = page[page.length - 1];
+      // The id in the label is the unread one: the row has not been read yet.
+      const page = rows
+        .slice(0, pageSize)
+        .map((row) =>
+          readRow(selectedAgencyPage, row, `agency ${String(row.id)}`),
+        );
+      const last = page.at(-1);
       return {
         items: await Promise.all(
-          page.map(async (row) => {
-            const read = readRow(
-              selectedAgencyPage,
-              row,
-              `agency ${String(row.id)}`,
-            );
+          page.map(async (read) => {
             return {
               agencyId: await ledger.sourceIdFor(namespace, "Agency", read.id),
               name: read.name,
@@ -191,7 +193,7 @@ export function createAcquireDataContext(
         ),
         nextCursor:
           hasMore && last !== undefined
-            ? encodeCursor(Number(last.officer_count), String(last.id))
+            ? encodeCursor(last.officer_count, last.id)
             : undefined,
       };
     },

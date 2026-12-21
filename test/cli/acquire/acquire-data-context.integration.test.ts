@@ -319,7 +319,7 @@ test.each([
   },
 );
 
-test("agencies reads the selected agencies once per date across pages and contexts' calls", async () => {
+test("agencies reads the selected agencies once per date across the pages of one context", async () => {
   const selections: unknown[] = [];
   const counted = createAcquireDataContext(
     {
@@ -402,5 +402,20 @@ test.each([
   );
   await expect(reads.agencies({ selectedOn: "2026-12-03" })).rejects.toThrow(
     /Cannot read agency x: /,
+  );
+});
+
+test("agencies stops on a selected agency row it cannot read", async () => {
+  const reads = createAcquireDataContext(
+    {
+      query: async (sql: string) => ({
+        rows: sql.includes("selected_agency") ? [{ id: null }] : [],
+      }),
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  await expect(reads.agencies({ selectedOn: "2026-12-03" })).rejects.toThrow(
+    "Cannot read a selected agency on 2026-12-03: id: Invalid input: expected string, received null",
   );
 });
