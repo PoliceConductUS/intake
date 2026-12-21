@@ -5,7 +5,13 @@
 Partly superseded
 
 > **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
-> takes effect when that ADR is accepted. The marker file of a source is `intake.source.ts`, not `transform.ts` ([ADR 0044](0044-the-source-module-contract.md)). The rename itself holds.
+> takes effect when that ADR is accepted. The marker file of a source is
+> `intake.source.ts`, not `transform.ts`
+> ([ADR 0044](0044-the-source-module-contract.md)). `produces`, `standalone`
+> and the `acquire` and `transform` functions are declared on the source object
+> in `intake.source.ts`, and the loader reads `transform` from that object;
+> discovery and its errors name `intake.source.ts` (ADR 0044). The rename itself
+> holds.
 
 > Completes the command-surface change of ADR 0035 by renaming the produce phase
 > end to end. Supersedes the "run phase" / "produce phase" terminology used
@@ -39,14 +45,14 @@ ADR 0035), the code (`src/cli/transform/`), the phase-types module
 `TransformDataContext` (and its factory `createTransformDataContext`),
 `TransformSourceDeps` / `buildTransformSourceDeps`.
 
-**2. A source is a folder with `transform.ts`.** Every source under `sources/` has a
+**2. A source is a folder with `transform.ts`.** _(Superseded by ADR 0044.)_ Every source under `sources/` has a
 required `transform.ts` and an optional `acquire.ts`. Phase modules are named for the
 verb that runs them (`transform.ts` ↔ `data transform`, `acquire.ts` ↔ `data
 acquire`). `transform.ts` exports `transform` (the produce function), `produces` (its
 declared kinds, ADR 0021), and an optional `standalone` flag; `acquire.ts` exports
 `acquire`. `transform.ts` is what makes a folder a source.
 
-**3. Detection follows the file name.** The source glob (which folders are sources)
+**3. Detection follows the file name.** _(Superseded by ADR 0044.)_ The source glob (which folders are sources)
 and `describeSources` (the `sources` catalog) both key on `transform.ts` and report
 the `transform` phase. Fail-loud messages name `transform.ts` ("no transform module
 at …", "must export a transform function").

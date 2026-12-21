@@ -19,6 +19,7 @@ import type {
 } from "../../../../../src/cli/transform/source-transform.js";
 
 import { personnelResolver } from "../../../personnel-resolver.js";
+import { brokenAnswerCounts, brokenAnswers } from "../../../broken-answers.js";
 
 const tempDirs: string[] = [];
 afterEach(async () => {
@@ -340,6 +341,28 @@ function run(
 }
 
 describe("submissions row accounting", () => {
+  it.each(brokenAnswerCounts)(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const { dir, submissions, state } = await bucket();
+      await verifiedReport(submissions, "counted", {
+        title: "Counted",
+        location: "5910 N MacArthur Blvd, Irving, TX 75039",
+        incidentDate: "2023-12-04",
+        "officers[0][name]": "James Markham",
+        "officers[0][department]": "Irving Police Department",
+      });
+      await approve(submissions, "counted");
+      const { message, error } = await brokenAnswers(
+        "org/policeconduct/submissions",
+        data.resolvePersonnel,
+        change,
+        (broken) => run(dir, state, { ...data, ...broken }),
+      );
+      expect(error.message).toBe(message);
+    },
+  );
+
   it("gives every submission, verify record and status record one outcome", async () => {
     const { dir, submissions, state } = await bucket();
     await verifiedReport(submissions, "approved-ok", {
@@ -714,6 +737,9 @@ describe("submissions findings", () => {
     expect(logged).toContain(
       "org/policeconduct/submissions: report elsewhere held: no officer linked: agency not found 1.",
     );
+    // Spec "Left out before names are looked for": the report that waits for
+    // review gets no line.
+    expect(logged.filter((line) => line.includes("waiting"))).toEqual([]);
   });
 
   it("emits a review with an empty finding list when every officer resolves", async () => {

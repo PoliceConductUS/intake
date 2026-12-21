@@ -92,6 +92,22 @@ const succeeded = (
 });
 
 describe("reading an article", () => {
+  test.each([
+    ["is present", "a.txt"],
+    ["is missing", "missing.txt"],
+  ])(
+    "stops on an article with a text file but no SHA-256, whether the text file %s",
+    async (_label, textFile) => {
+      await expect(
+        read(succeeded([smith], [agency]), {
+          article: { sha256: null, textFile },
+        }),
+      ).rejects.toThrow(
+        `org/psvproject/arrest-tracker: article ${URL} has a text file but no SHA-256 (invariant broken).`,
+      );
+    },
+  );
+
   test("asks with the article's own tracker rows and keeps everything it says", async () => {
     const { result, ask } = await read(succeeded([smith], [agency]));
     expect(JSON.parse(ask.mock.calls[0][0].text)).toEqual({

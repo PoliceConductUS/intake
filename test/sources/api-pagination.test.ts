@@ -28,7 +28,9 @@ it.each([
       )
       .mockResolvedValue(Response.json({ results: [], next: null }));
     try {
-      await acquire({
+      const lines: string[] = [];
+      const run = acquire({
+        logger: { info: (line) => lines.push(line) },
         clients: unusedServiceClients(),
         sourceDir: dir,
         state: dir,
@@ -47,10 +49,28 @@ it.each([
                 earliestStart: null,
                 alternateNames: [],
               },
+              {
+                agencyId: "next",
+                name: "Next Police",
+                state: "MN",
+                place: null,
+                county: null,
+                earliestCurrentStart: null,
+                earliestStart: null,
+                alternateNames: [],
+              },
             ],
           }),
         },
       });
+      // A refused page URL is not a failed call: the acquire stops at once,
+      // and the next agency gets no request (the two requests below).
+      await expect(run).rejects.toThrow(
+        /^Refusing an authenticated request outside the API origin\.$/,
+      );
+      expect(lines.filter((line) => line.includes("search failed"))).toEqual(
+        [],
+      );
       expect(
         fetch.mock.calls.map(([url]) => new URL(String(url)).origin),
       ).toEqual([origin, origin]);

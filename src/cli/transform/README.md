@@ -22,8 +22,9 @@ transform access to personnel and agencies in the database.
 - `index.ts:buildTransformSourceDeps` - `(sourceId, paths, env, options)`
   returns the `TransformSourceDeps` for `transformSource`. `sourcesRoot` is
   `<process.cwd()>/sources`.
-- `index.ts:sourceInputDir` - `(workspace, sourceId)` returns the directory
-  of the latest acquisition.
+- `index.ts:sourceInputDir` - `(workspace, sourceId, acquisition?)` returns
+  the directory of the named acquisition, or of the latest one when none is
+  named.
 - `index.ts:sourceInputPaths` - `(inputDir)` returns the sorted input files
   at every depth. An entry whose name starts with `.` is skipped. It throws
   `Unsupported source input entry: <path>` on an entry that is neither a file
@@ -32,16 +33,18 @@ transform access to personnel and agencies in the database.
 - `source-transform.ts:SourceTransform` - `(deps: TransformDeps)` returns a
   `SourceManifest`.
 - `source-transform.ts:SourceAcquire` - `(deps: AcquireDeps)`. `AcquireDeps`
-  has `clients`, the `ServiceClients` of the acquire command.
+  has `sourceDir`, `previousSourceDirs` (the inputs of the earlier
+  acquisitions, read-only), `state`, `env`, `data`, `logger` and `clients`,
+  the `ServiceClients` of the acquire command.
 - `source-transform.ts:TransformDeps`, `source-transform.ts:AcquireDeps`,
   `source-transform.ts:TransformDataContext`,
   `source-transform.ts:AcquireDataContext`,
   `source-transform.ts:SourceManifest` - the types passed to and returned by
   a source.
-- `source-transform.ts:EmittedRecords`, `ResolvedPersonnel`,
+- `source-transform.ts:EmittedRecords`, `PersonnelQuery`, `PersonnelResult`,
   `ResolvedAgencyLocation`, `ResolvedAgency`, `AcquireAgencyRecord`,
-  `AcquireAgencyPage`, `AcquireSearchResult` - the types those types are
-  built from.
+  `AcquireAgencyNames`, `AcquireAgencyPage`, `AcquireSearchResult` - the types
+  those types are built from.
 - `source-transform.ts:buildArtifactsEnvelope` -
   `(sourceId, digest, manifest, refItems?)` returns an `ArtifactsEnvelope`
   named `<sourceId>-<digest>`.
@@ -70,7 +73,20 @@ transform access to personnel and agencies in the database.
   manifest, including the records that refer to them.
 - `exclusion-annotations.ts:attachExclusionEvidence` -
   `(manifest, excluded, namespace)` returns the manifest with
-  `source_exclusions` set on the licensing authority record.
+  `source_exclusions` replaced by `{ <namespace>: <the exclusions it owns> }`
+  on every licensing authority that is mapped to the namespace or already has
+  exclusions for it. Entries for other namespaces are removed.
+- `accounting.ts:InputAccounting` - type; one input's `read`, `emitted`,
+  `reported` and `notSelected` counts (ADR 0042).
+- `accounting.ts:accountingTotals` - `(sourceId, accounting)` returns the log
+  text of a source's row accounting; it throws when the accounting is not a
+  list, an entry names no input, a count is not a whole number of 0 or more,
+  or an entry's `emitted`, `reported` and `notSelected` do not add up to its
+  `read`.
+- `personnel-resolver.ts:TransformDataContextDeps` - type; the argument of
+  `createTransformDataContext`.
+- `personnel-resolver.ts:SavedMatchCache` - type; the part of the call cache
+  that holds saved matches (`readCallResult`, `appendOutcome`).
 - `personnel-resolver.ts:createTransformDataContext` -
   `({ client, ledger, namespace, readNames, logger, cache, commandId, intakeVersion, now })`
   returns a `TransformDataContext`. `readNames` is the name reader, and `cache`
@@ -115,7 +131,9 @@ transform access to personnel and agencies in the database.
   `Transform paths must exactly match the completed acquired snapshot.`
   `transformSource` calls it before the no-paths check.
 - `source-transform.ts:recordOrigin` - throws
-  `Source namespace and source ID must be supplied together.`
+  `Source namespace and source ID must be supplied together.`, and throws
+  `Invalid source id: <namespace>` for a namespace that
+  `assertValidSourceId` rejects.
 - `load-source-module.ts:loadSourceProduces` - throws
   `Source <id> must declare a produces array` when the source has no
   `produces`. `src/cli/source-discovery.ts:loadIntakeSource` checks the array
@@ -133,33 +151,47 @@ transform access to personnel and agencies in the database.
   mapped for the namespace or carries exclusions for it, it does not throw and
   returns the manifest unchanged: the exclusion is only in the log.
 - `personnel-resolver.ts:createTransformDataContext` - `resolvePersonnel`
-  throws when the agency source ID maps to no canonical agency.
+  throws when an agency source ID maps to no canonical agency, when the agency
+  is not in the database or has more than one row of location and filing
+  period, when a saved match cannot be read, and with
+  `<namespace>: AI gave <n> answer(s) for <m> text(s).` when AI gives a
+  different number of answers than the texts sent to it. A failed agency read
+  is not kept, so a later call reads the agency again.
   - `resolvePersonnel` takes a list of `{ record, agencyIds, text, recordDate }`
     and gives the results of each, in order: one for each person the text
-    names. It matches names with
+    names (`{ agencyPersonnelId }`, `no-officer` or `not-a-person`), so one
+    text can have links and reasons together; or, for a text it cannot read
+    as people, one reason for the whole text (`not-a-person`, `no-officer`,
+    `name-unknown` or `ai-not-reached`). It matches names with
     [`src/shared/names`](../../shared/names/README.md), and only with officers
     of the given agencies whose job is in range on the record date: started by
     it, and for a `filed` date not ended more than the state's filing period
     before it. It tries the agencies with the most `agency_personnel` rows
     first. When several officers of one agency fit, it links the closest name
-    fit, then the longest service, then the lowest job ID.
+    fit, then the longest service, then the first job by ID.
   - It throws, naming the agency and its location path, when a `filed` text
     reaches a job with a known end at an agency with no filing period.
   - It saves each match in the source's call cache (operation `officer-match`),
-    under the record, the text and the name as read, and uses a saved match
-    before it ranks officers. A saved match is not used when its job is not at
+    under a key of the record, a SHA-256 of `textKey(text)` and the name as
+    read without capitals, accents, punctuation or spaces
+    (`nameWords(name).join("")`), and uses a saved match before it ranks
+    officers. It adds an outcome to the saved match only when its match differs
+    from the saved one. A saved match is not used when its job is not at
     one of the text's agencies, or the database no longer has the job; the log
     names the second.
   - It asks AI who a text names when the text is not a plain name, once for all
     such texts. When AI is not reached, the result is `ai-not-reached` and
-    nothing is saved, so the next run asks again.
-  - The log has each record date that is not a date, each AI answer whose text
-    linked nobody, and the number of texts AI was not asked about.
-  - `resolveAgency` returns `null` unless exactly one agency's stored name or
-    alternate name matches the normalized name, in `state` when it is given, and for a normalized name
-    shorter than 3 characters. The normalized name writes `Independent School
-District` as `ISD`, and a county constable's precinct as `Co Const PCT <n>`,
-    as the Texas licensing records do.
+    nothing is saved, so the next `data transform` asks again.
+  - The log has each record date that is not a date, each AI answer of names
+    or of no person whose text linked nobody (not an answer that the name is
+    unknown), and the number of texts not asked because AI was not reached.
+  - `resolveAgency` returns `null` for a normalized name shorter than 3
+    characters. Otherwise it returns `null` unless exactly one agency's stored
+    name or alternate name matches the normalized name, in `state` when it is
+    given. The normalized name
+    writes `Independent School District` as `ISD`, and a county constable's
+    precinct, in any of the source spellings, as
+    `<county> County Constable Precinct <n>`, as the stored agency names do.
 - `source-order.ts:topologicalOrder` - throws
   `Source dependency cycle among ...`.
 - `read-xlsx.ts:readXlsx` - throws when the named worksheet is absent, and
@@ -173,8 +205,9 @@ District` as `ISD`, and a county constable's precinct as `Co Const PCT <n>`,
 
 ## Side Effects
 
-- `index.ts:transformSource` - reads `DATABASE_URL` and the workspace (through
-  `intakeWorkspace`); connects to the database when `DATABASE_URL` is set;
+- `index.ts:transformSource` - reads `DATABASE_URL`; when it is set, connects
+  to the database and reads the workspace (through `intakeWorkspace`) for the
+  call cache, the ledger and the name reader;
   runs the source's `transform` function; writes log lines, including the
   exclusion and accounting totals, through the command log that
   `deps.makeWorkspace` opens, records a caught error as that log's last

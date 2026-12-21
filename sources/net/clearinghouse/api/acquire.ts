@@ -5,6 +5,7 @@ import type {
   SourceAcquire,
 } from "../../../../src/cli/transform/source-transform.js";
 import { CLEARINGHOUSE_STATE_ID } from "./state-ids.js";
+import { bodyExcerpt } from "../../../lib/body-excerpt.js";
 
 const API = "https://clearinghouse.net/api/v2p1";
 const POLICING_CASE_TYPE = 5039;
@@ -22,9 +23,12 @@ function resultsList(url: string, value: unknown): Record<string, unknown>[] {
   return value as Record<string, unknown>[];
 }
 
-function bodyText(body: unknown): string {
-  return typeof body === "string" ? body : JSON.stringify(body);
-}
+/**
+ * A call to the Clearinghouse that failed: no answer, or an error status after
+ * its retries. It is the only error an agency's search is skipped for; the
+ * acquire fails at its end, naming the agency.
+ */
+class ClearinghouseCallError extends Error {}
 
 // The Clearinghouse API answers a zero-match search with HTTP 400 and a body of
 // `["No results for {...}"]` rather than 200 with an empty result set. That is a
@@ -59,10 +63,21 @@ export const acquire: SourceAcquire = async ({
         "Refusing an authenticated request outside the API origin.",
       );
     for (let attempt = 0; ; attempt += 1) {
-      const response = await fetch(url, {
-        headers: { Authorization: `Token ${token}` },
-      });
-      const text = await response.text();
+      // A request with no answer, or an answer whose body cannot be read, is
+      // a failed call.
+      let response: Response;
+      let text: string;
+      try {
+        response = await fetch(url, {
+          headers: { Authorization: `Token ${token}` },
+        });
+        text = await response.text();
+      } catch (error) {
+        throw new ClearinghouseCallError(
+          `clearinghouse: no answer for ${url}: ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error },
+        );
+      }
       let body: unknown;
       try {
         body = JSON.parse(text);
@@ -81,7 +96,13 @@ export const acquire: SourceAcquire = async ({
           ...(response.ok ? {} : { body }),
         })}\n`,
       );
-      if (response.ok) return body as Record<string, unknown>;
+      if (response.ok) {
+        if (typeof body !== "object" || body === null)
+          throw new Error(
+            `clearinghouse: ${response.status} for ${url} is not a JSON object.`,
+          );
+        return body as Record<string, unknown>;
+      }
       // A zero-match search is a 400 here (see isNoResults) — return an empty
       // page instead of throwing, so an agency with no cases is not a failure.
       if (isNoResults(response.status, body)) {
@@ -89,8 +110,8 @@ export const acquire: SourceAcquire = async ({
       }
       const retryable = response.status === 429 || response.status >= 500;
       if (!retryable || attempt >= MAX_RETRIES) {
-        throw new Error(
-          `clearinghouse: ${response.status} for ${url}: ${bodyText(body)}`,
+        throw new ClearinghouseCallError(
+          `clearinghouse: ${response.status} for ${url}: ${bodyExcerpt(body)}`,
         );
       }
       const retryAfter = Number(response.headers.get("retry-after"));
@@ -149,17 +170,21 @@ export const acquire: SourceAcquire = async ({
   };
 
   let searched = 0;
-  let failed = 0;
+  // Each agency whose search had a failed call, with the error.
+  const failures: string[] = [];
   let agenciesWithCases = 0;
   let totalCases = 0;
   // Page every agency into memory first, so the long, throttled search phase below
   // does not hold a DB connection open across it — a DB restart mid-run would
   // otherwise drop the idle connection. The agency list is only a few thousand rows.
   const agencyRecords: Awaited<ReturnType<typeof data.agencies>>["items"] = [];
+  // One date for every page, so a run that crosses midnight UTC pages one
+  // selection.
+  const selectedOn = new Date().toISOString().slice(0, 10);
   let cursor: string | undefined;
   do {
     const page = await data.agencies({
-      selectedOn: new Date().toISOString().slice(0, 10),
+      selectedOn,
       cursor,
       limit: 50,
     });
@@ -195,9 +220,12 @@ export const acquire: SourceAcquire = async ({
     try {
       cases = await casesForAgency(agencyName, stateId);
     } catch (error) {
-      failed += 1;
+      // Any other error stops the acquire at once.
+      if (!(error instanceof ClearinghouseCallError)) throw error;
+      const { message } = error;
+      failures.push(`${agencyName} (${record.agencyId}): ${message}`);
       log.info(
-        `clearinghouse: ${agencyName} (${record.agencyId}) — search failed, skipped (${error instanceof Error ? error.message : String(error)}).`,
+        `clearinghouse: ${agencyName} (${record.agencyId}) — search failed (${message}).`,
       );
       continue;
     }
@@ -230,6 +258,10 @@ export const acquire: SourceAcquire = async ({
 
   log.info(
     `clearinghouse: ${totalCases} case(s) across ${agenciesWithCases} of ${searched} agencies searched; ` +
-      `${failed} skipped after errors.`,
+      `${failures.length} failed.`,
   );
+  if (failures.length > 0)
+    throw new Error(
+      `net/clearinghouse/api: ${failures.length} agency search(es) failed, so those agencies have no cases file. Running the acquire again searches every agency:\n${failures.join("\n")}`,
+    );
 };

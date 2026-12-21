@@ -10,14 +10,15 @@ cacheable property is resolved in the order source value, cache, resolver.
 specs (columns, foreign keys, primary key, resolved properties) and a per-kind
 `REGISTRY` of resolver overrides. The other files supply those overrides:
 slug, agency coordinates and `location_path_id`, the `CoverageLink` id, child
-paths, selector-to-id resolution, and a civil case's complaint summary.
+paths, selector-to-id resolution, a civil case's complaint summary, and an
+annotation's page and links (`annotation-page.ts`).
 
 Callers in the import are `../config.ts`, `../data-context.ts` and
 `../resolver-kit.ts`. Source code also imports from here:
 `sources/org/policeconduct/manual/entity-model.ts` uses
-`identityColumnForKind`, and `sources/lib/news.ts` and two files in
-`sources/com/serpapi/landing-page-search` (`aliases.ts`, `publication.ts`)
-use `normalizeCoverageUrl`.
+`identityColumnForKind`, and `sources/lib/news.ts` and three files in
+`sources/com/serpapi/landing-page-search` (`aliases.ts`, `publication.ts`,
+`release-pages.ts`) use `normalizeCoverageUrl`.
 No file here touches disk, network, `process.env` or logging directly; every
 effect goes through an adapter passed in.
 
@@ -25,9 +26,12 @@ effect goes through an adapter passed in.
 
 - `entity-facade.ts:EntityFacade` - class; constructor
   `(kind, columns, resolvers, mutations, options)`; methods `merge`, `value`,
-  `raw`, `correction`, `recordSourceContribution`, `contribution`,
-  `resolvedRow`, `toMutation`; getters `inspectionValues`,
-  `supportsSourceEvidence`, `sourceIdentity`.
+  `raw`, `correction`, `recordSourceContribution`, `recordSourceFindings`,
+  `contribution`, `resolvedRow`, `toMutation`; getters `inspectionValues`,
+  `supportsSourceEvidence`, `sourceIdentity`, `sourceFindings` (the source
+  record's `metadata.defects`), `resolverFindings`,
+  `keepsEarlierResolverFindings` and `correctedPropertyNames` (the properties
+  a source-property correction set).
 - `entity-facade.ts:EntityFacadeBackend` - the backend adapter type: canonical
   id, foreign key, business key and selector lookups, plus `existingRow(id)`
   and `getLocationPathByPath(path)`.
@@ -66,14 +70,17 @@ effect goes through an adapter passed in.
   `({ docketUrl, docketId, sourceNamespace, clients, prompt? })` returns
   `{ status: "skipped" }` or
   `{ status: "done", ai_complaint_summary, complaint_summary_unavailability, findings }`.
-- `complaint-summary-resolvers.ts:selectComplaint` - `(entries)` returns
-  `{ doc, date }` for the latest identified complaint, or `undefined`.
+- `complaint-summary-resolvers.ts` picks the complaint with
+  `src/shared/courtlistener-complaint.ts:latestComplaint`: `(entries)` returns
+  `{ doc, date, hasText }` for the latest complaint, or `undefined`.
 - `complaint-summary-resolvers.ts:COMPLAINT_SUMMARY_MODEL`,
   `complaint-summary-resolvers.ts:COMPLAINT_SUMMARY_PROMPT` - the model
   asked for (`claude-opus-5`) and the prompt sent with a complaint's text. The
   summary's `model` is the model the response named, from the call's outcome.
 - `complaint-summary-resolvers.ts:ComplaintSummaryBackend` -
   `serviceClients()`.
+- `complaint-summary-resolvers.ts:ComplaintSummaryResult` - type; what
+  `summarizeComplaint` returns.
 - `path-resolver.ts:childPathResolver` -
   `({ property, parent, label, establishedBy? })` returns a resolver for
   `${parent}${segment}/`. With `establishedBy`, the identity column, a record
@@ -85,6 +92,34 @@ effect goes through an adapter passed in.
   `(kind, selector, findRows)` returns the id of the one matching row.
 - `selector-resolver.ts:Selector`, `selector-resolver.ts:SelectorRowFinder` -
   types.
+- `path-resolver.ts:pathSegmentResolver` - `({ path, parent })` returns a
+  resolver for a location row's own URL segment, from its path and its
+  parent's path (`/` for a row with no parent). It throws when the path is not
+  the parent's path plus one segment of lowercase letters, digits and hyphens
+  plus `/`, and when a supplied segment differs from that one.
+- `resolver-registry.ts:AnnotationBackend` - `EntityFacadeBackend` plus
+  `findRowsByColumnsWithEmitted(kind, columnValues)`, the backend of an
+  annotation's resolvers.
+- `annotation-page.ts:annotationPage` - `(kind, id, read, readAll)` returns
+  the `AnnotationPage` of an annotation on that subject: the one attachment
+  column set (a linked person, else agency, else review, civil case, location,
+  federal agency, then licensing authority) and the ordered links of the
+  records it connects. It throws for a subject kind with no attachment rule,
+  for a subject that connects no page, when a linked row is missing a slug,
+  path, ID, name or title column its link reads, and when a report's
+  `incident_date` is not a date. A report with no `incident_date` and a
+  licensing authority whose location is not a state get a link with no URL; a
+  person with no name parts gets an empty label.
+- `annotation-page.ts:annotationDisplayValue` - `(field, value)` returns the
+  value the site shows: text as it is, other JSON as JSON text, the excluded
+  record's name for `excluded_records`, and `null` for JSON null, blank text,
+  `id` and a column ending in `_id` that does not start with `source_`.
+- `annotation-page.ts:ANNOTATION_ATTACHMENT_COLUMNS` - the seven attachment
+  columns, from `personnel_id` to `licensing_authority_id`.
+- `annotation-page.ts:AnnotationPage`, `AnnotationLink`,
+  `AnnotationAttachmentColumn`, `AnnotationRowReader`, `AnnotationRowsReader` -
+  types; `AnnotationRowReader` reads one row by kind and ID, and
+  `AnnotationRowsReader` reads every row of a kind whose column holds a value.
 
 ## Invariants
 
@@ -106,10 +141,12 @@ effect goes through an adapter passed in.
 - `entity-facade.ts:EntityFacade.resolvedRow` - with
   `source.action === "PATCH"`, a column absent from the source is not
   resolved. A `DATE_PROPERTIES` value that `representableDate` rejects is
-  written as `null`.
+  written as `null` when the facade supports source evidence and the source
+  supplied that column; otherwise it throws
+  `<kind>.<column> for <namespace>/<name> is not a valid date and has no source evidence to report it under: <value>.`
 - `entity-facade.ts:EntityFacade.toMutation` - throws when an existing row is
-  found and no update mutation is configured, and when `source.commandName`
-  is absent. `data_source_values` is the current row's value with this
+  found and either no update mutation is configured or `source.commandName` is
+  absent. `data_source_values` is the current row's value with this
   source's contribution laid over it, and `source_exclusions` is merged with
   the current row's value through `replaceSourceExclusions`.
 - `agency-personnel-resolvers.ts:slugResolver` - throws on a blank or
@@ -167,24 +204,27 @@ effect goes through an adapter passed in.
   gives, and its `checkedAt` the completion time of the call result that
   decided the outcome.
 - `complaint-summary-resolvers.ts:complaintMessage` (not exported) - the
-  reader-facing message of each code and the address it gives. The texts are those of
-  the `courtlistener-complaint-summaries` spec. The complaint's address is
+  reader-facing message of each code and the address it gives. The texts are
+  those of the `courtlistener-complaint-summaries` spec. The complaint's address is
   its page on `https://www.courtlistener.com`, and the docket's address when
   the document has no page there.
-- `complaint-summary-resolvers.ts:selectComplaint` - a document that is not
-  an attachment is a candidate when its description or its entry's
-  description starts with a complaint label: an optional ordinal, then any
-  of "amended", "corrected" or "supplemental", then "complaint". An
-  attachment is a candidate only when its entry's description starts with a
-  complaint label and its own description is only a complaint label,
-  optionally after "Additional Page(s)" or "Plaintiff's". An unnumbered
-  entry's document is left out when it has no document number, PACER id,
-  file, SHA-1 or URL, is not available, and a numbered complaint entry has
-  the same `docket`, `date_filed`, `time_filed` and `recap_sequence_number`.
-  The candidate with the highest entry number is selected; on a tie, an
-  attachment comes first. It throws a `ZodError` when an entry's
-  `recap_documents`, a candidate document, its entry's `date_filed` or its
-  entry's `entry_number` does not parse.
+- `src/shared/courtlistener-complaint.ts:latestComplaint` - a document that
+  is not an attachment is a candidate when its description or its entry's
+  description starts with a complaint label: an optional "Plaintiff",
+  "Plaintiff's" or "Plaintiffs'", an optional ordinal, then any of "amended",
+  "corrected" or "supplemental", then "complaint". An attachment is a
+  candidate only when its entry's description starts with a complaint label
+  and its own description is only a complaint label, optionally after
+  "Additional Page(s)". An unnumbered entry's document is left out when it has
+  no document number, PACER id, file, SHA-1 or URL, is not available, and a
+  numbered complaint entry has the same `docket`, `date_filed`, `time_filed`
+  and `recap_sequence_number`. The latest complaint is the candidate with text
+  that has the highest entry number (an entry with no number after every
+  numbered one), then an attachment before its main document, then the highest
+  document ID. When no candidate has text, it is the latest candidate without
+  text by the same order. It throws a `ZodError` when an entry's
+  `recap_documents`, a candidate's ID or text, or the chosen document does not
+  parse.
 - `path-resolver.ts:childPathResolver` - a value supplied in the record is
   returned without any check. Otherwise it throws on a missing reference
   field, a missing foreign-key target, a target whose property is empty, an
@@ -219,8 +259,8 @@ effect goes through an adapter passed in.
   `backend.findOrCreateCanonicalId` and `backend.mintId`.
 - `complaint-summary-resolvers.ts:complaintSummaryResolvers` - calls
   CourtListener, the file download, the PDF text programs and the
-  Claude subscription through `backend.serviceClients()`, which reads and writes the cache
-  of call results and files.
+  Claude subscription through `backend.serviceClients()`, which reads and
+  writes the cache of call results and files.
 - `geocode-resolvers.ts:latLngFromAddress` - calls
   `backend.resolveAgencyCoordinates` and `backend.resolveAgencyLocation`
   through `LocationBackend`.

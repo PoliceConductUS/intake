@@ -9,8 +9,10 @@ import type {
 } from "../../../../src/cli/transform/source-transform.js";
 import { slugify } from "../../../lib/civil-defendants.js";
 import {
+  checkAnswerCount,
   linkedPersonnel,
   NO_OFFICER_LINKED,
+  resultsOf,
   whyNoLink,
 } from "../../../lib/officer-results.js";
 import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
@@ -119,23 +121,34 @@ function namesAgency(
   return false;
 }
 
+// The case's filing day, when its filing date is a real calendar day. A year
+// alone, or an impossible date, gives none: no date is made up (owner's ruling,
+// 2026-12-20).
 function filedDate(civilCase: Case): string | undefined {
   const date = text(civilCase.filing_date);
-  if (/^\d{4}-\d{2}-\d{2}/.test(date)) return date.slice(0, 10);
-  if (typeof civilCase.filing_year === "number") {
-    return `${civilCase.filing_year}-01-01`;
-  }
-  return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}/.test(date)) return undefined;
+  return readRecordDate(date).date === null ? undefined : date.slice(0, 10);
 }
 
 // An officer is left out only when the job certainly started after the case, so
 // a case with only a year counts as the whole year, not its 1 January.
-function recordDate(civilCase: Case): string | null {
+// A filing date that cannot be read is logged when the year replaces it.
+function recordDate(
+  civilCase: Case,
+  sourceCaseId: string,
+  log: { info(message: string): void },
+): string | null {
   const date = civilCase.filing_date ?? null;
-  return readRecordDate(date).date === null &&
-    typeof civilCase.filing_year === "number"
-    ? String(civilCase.filing_year)
-    : date;
+  const read = readRecordDate(date);
+  if (read.date !== null || typeof civilCase.filing_year !== "number") {
+    return date;
+  }
+  if (read.skipped) {
+    log.info(
+      `${SOURCE}: the filing date ${JSON.stringify(date)} of case ${sourceCaseId} is not a date, so its filing year ${civilCase.filing_year} is used.`,
+    );
+  }
+  return String(civilCase.filing_year);
 }
 
 function caseUrl(civilCase: Case): string {
@@ -177,7 +190,7 @@ export const transform: SourceTransform = async ({
   const log = logger ?? { info() {} };
   if (data === undefined) {
     throw new Error(
-      `${SOURCE}: run requires a data context (DATABASE_URL) to resolve officers.`,
+      `${SOURCE}: transform requires a data context (DATABASE_URL) to resolve officers.`,
     );
   }
   const envelopePaths = paths.filter((p) => p.endsWith(".cases.json"));
@@ -244,9 +257,9 @@ export const transform: SourceTransform = async ({
       }
 
       const firstQuery = queries.length;
+      const date = recordDate(civilCase, sourceCaseId, log);
       for (const defendant of defendants) {
         const name = text(defendant.name);
-        const date = recordDate(civilCase);
         if (name !== "")
           queries.push({
             record: sourceCaseId,
@@ -267,6 +280,7 @@ export const transform: SourceTransform = async ({
   }
 
   const matched = await data.resolvePersonnel(queries);
+  checkAnswerCount(matched, queries.length, SOURCE);
   for (const {
     file,
     state,
@@ -279,7 +293,9 @@ export const transform: SourceTransform = async ({
     const filed = filedDate(civilCase);
     const url = caseUrl(civilCase);
     const caseLabel = `case ${sourceCaseId}${url === "" ? "" : ` (${url})`}`;
-    const results = matched.slice(firstQuery, firstQuery + queryCount).flat();
+    const results = Array.from({ length: queryCount }, (_, offset) =>
+      resultsOf(matched, firstQuery + offset, SOURCE),
+    ).flat();
     const resolvedPersonnelIds = linkedPersonnel(results);
     if (resolvedPersonnelIds.length === 0) {
       noOfficerLinked += 1;

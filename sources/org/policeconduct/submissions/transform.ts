@@ -12,7 +12,12 @@ import type {
 } from "../../../../src/cli/transform/source-transform.js";
 import type { InputAccounting } from "../../../../src/cli/transform/accounting.js";
 import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
-import { linkedPersonnel, whyNoLink } from "../../../lib/officer-results.js";
+import {
+  checkAnswerCount,
+  linkedPersonnel,
+  resultsOf,
+  whyNoLink,
+} from "../../../lib/officer-results.js";
 import type { Finding } from "../../../../src/shared/data-annotations.js";
 import {
   REPORT_FORM,
@@ -263,6 +268,8 @@ function whyNotLinked(
     case "no-officer":
       return [
         "officer-not-on-agency-roster",
+        // The same read the officer match used: with no readable date it
+        // looked at the whole roster.
         readRecordDate(report.incidentDate).date === null
           ? "for a name in the entry, no officer was found on the roster of the agency given"
           : "for a name in the entry, no officer was found who had started at the agency given by the date of the incident",
@@ -312,7 +319,7 @@ function resolveOfficers(
           "the entry gives no name or no agency",
         );
     } else {
-      const results = matched[entry.query]!;
+      const results = resultsOf(matched, entry.query, SOURCE);
       all.push(...results);
       ids = linkedPersonnel(results);
       for (const id of ids) resolved.add(id);
@@ -359,7 +366,7 @@ export const transform: SourceTransform = async ({
   const resolveAgency = data?.resolveAgency?.bind(data);
   if (data === undefined || resolveAgency === undefined) {
     throw new Error(
-      `${SOURCE}: run data context (resolveAgency/resolvePersonnel) is required.`,
+      `${SOURCE}: transform data context (resolveAgency/resolvePersonnel) is required.`,
     );
   }
   const submissions = await readSubmissions(
@@ -422,6 +429,7 @@ export const transform: SourceTransform = async ({
   }
 
   const matched = await data.resolvePersonnel(queries);
+  checkAnswerCount(matched, queries.length, SOURCE);
   for (const { report, inputs, hold, entries } of approved) {
     const {
       ids: officerIds,

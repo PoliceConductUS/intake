@@ -2,16 +2,30 @@
 
 ## Overview
 
-Code shared by intake sources. It holds nine modules: the civil-case ID and
-court token helpers, the slug helper for civil defendants, the counts and log
-text of officer match results, news article extraction, matching and merging,
-the news inference client, Common Crawl domain-rank lookup, the personnel name
-variants the daily news search uses, the `LicensingAuthorities` records that
-carry a source's findings by state, and a YouTube Data API v3 client built over
-injected fetchers. Officer matching is not here: it is in `src/shared/names`. No module here reads `process.env`,
-writes to disk, or reaches the database.
+Code shared by intake sources. It holds nine modules:
+
+- `body-excerpt.ts`: the excerpt of a response body for an error message.
+- `civil-case-id.ts`: the civil-case ID and court token helpers.
+- `civil-defendants.ts`: the slug helper for civil defendants.
+- `officer-results.ts`: the counts and log text of officer match results.
+- `news.ts`: news article extraction, matching and merging.
+- `news-inference.ts`: the news inference client.
+- `news-ranks.ts`: Common Crawl domain-rank lookup.
+- `personnel-names.ts`: the personnel name variants the daily news search uses.
+- `state-authority-findings.ts`: the `LicensingAuthorities` records that carry
+  a source's findings by state.
+- `youtube.ts`: a YouTube Data API v3 client built over injected fetchers.
+
+Officer matching is not here: it is in `src/shared/names`. No module here reads
+`process.env`, writes to disk, or reaches the database.
 
 ## Interface
+
+### body-excerpt.ts
+
+- `body-excerpt.ts:bodyExcerpt` - `(body) => string`. The body as text (a
+  string as it is, anything else as JSON), cut to its first 200 characters
+  with `…` added when it was longer.
 
 ### civil-case-id.ts
 
@@ -37,8 +51,16 @@ writes to disk, or reaches the database.
 - `officer-results.ts:linkedPersonnel` - `(results) => string[]`. The
   `agencyPersonnelId`s among the results of `data.resolvePersonnel`, each once.
 - `officer-results.ts:whyNoLink` - `(results, notAsked?) => string`. For a log
-  line: how many times each reason occurs, or `no name found`. `notAsked` has the reason of each name that did not
-  go to the matcher.
+  line: how many times each reason occurs, or `no name found`. `notAsked` has
+  the reason of each name that did not go to the matcher.
+- `officer-results.ts:resultsOf` - `(matched, index, source)` returns the
+  results of query `index` among the answers of `data.resolvePersonnel`.
+- `officer-results.ts:checkAnswerCount` - `(matched, queryCount, source)`
+  checks that `data.resolvePersonnel` gave one answer for each query.
+- Every source transform that calls `data.resolvePersonnel` (CourtListener,
+  Clearinghouse, YouTube, Irving, the arrest tracker and the submissions)
+  checks the answer count with `checkAnswerCount` and reads each query's
+  results with `resultsOf`.
 
 ### news.ts
 
@@ -104,8 +126,8 @@ writes to disk, or reaches the database.
   `{ name, firstName?, middleName?, lastName?, suffix? }`.
 - `personnel-names.ts:personnelSearchNames` - `(person) => string[]`. The
   trimmed `name` plus the first, middle or initials, last and suffix
-  combinations, without duplicates. A suffix at the end of `lastName` (`Jr`,
-  `Sr`, `II`, `III`, `IV` or `V`, in any case) is split off the last name and
+  combinations, without duplicates. A suffix at the end of `lastName`, after a
+  space (`Jr`, `Jr.`, `Sr`, `Sr.`, `II`, `III`, `IV` or `V`, in any case), is split off the last name and
   is used as the suffix when `suffix` is empty.
 - `personnel-names.ts:personnelNameEvidence` -
   `(variants, paragraphs) => { name, paragraphHashes }[]`. For each name
@@ -143,6 +165,9 @@ writes to disk, or reaches the database.
   per-minute hint that includes the next `America/Los_Angeles` midnight.
 - `youtube.ts:videoUrl` - `(videoId) => string`.
   `https://www.youtube.com/watch?v=<videoId>`.
+- `youtube.ts:DATA_API_BASE` - `https://www.googleapis.com/youtube/v3`.
+- `youtube.ts:assertDataApiUrl` - `(url) => string`. Returns the URL when it
+  starts with `DATA_API_BASE/`.
 
 ## Invariants
 
@@ -183,7 +208,8 @@ writes to disk, or reaches the database.
   of the smaller hash set.
 - `news.ts:mergeNewsOccurrence` - when more than one article matches, nothing
   is merged and the matches are returned in `ambiguous`. When no article
-  matches and the occurrence has no `support`, no article is created.
+  matches and the occurrence's `support` list is missing or empty, no article
+  is created.
 - `news.ts:mergeNewsOccurrence` - an existing article keeps its identity
   fields. A new article takes `occurrence.sourceId ?? mint()`, and a new
   relationship takes `mint()`. `current` is not changed.
@@ -216,7 +242,8 @@ writes to disk, or reaches the database.
   `assignmentId` and a non-empty list of non-negative integer
   `paragraphIndexes`. Content that is not JSON throws the `JSON.parse` error
   and content that fails the schema throws the zod error; a response with no
-  `choices[0].message.content` is parsed as `null` and fails the schema.
+  `choices` list, or an empty one, is parsed as `null` and fails the schema,
+  and a first choice with no `message` throws a `TypeError`.
 - `news-ranks.ts:readDomainRanks` - throws
   `Expected a Common Crawl domain ranking snapshot` unless the first line has
   `#harmonicc_pos` in field 0 and `#host_rev` in field 4, and
@@ -243,11 +270,23 @@ writes to disk, or reaches the database.
   with `pageToken` until a response has no `nextPageToken`. A repeated
   `videoId` is returned once.
 - `youtube.ts:createYoutubeApi` - a search throws when a response has no
-  `items` list, when a hit has no `videoId`, and when the search has returned
-  500 hits (`youtube.ts:CHANNEL_SEARCH_VIDEO_LIMIT`, not exported), the most
+  `items` list, when a hit has no `videoId`, and when the search has received
+  500 items, repeats included (`youtube.ts:CHANNEL_SEARCH_VIDEO_LIMIT`, not
+  exported), the most
   the API returns for a search with `channelId` and `type=video`.
 - `youtube.ts:createYoutubeApi` - the client does no quota detection; errors
   from the injected `fetchJson` are not caught.
+- `youtube.ts:assertDataApiUrl` - throws
+  `youtube: refusing to request <url>; this client may only call <DATA_API_BASE>.`
+  for any other URL. `createYoutubeApi` checks every URL with it before
+  calling `fetchJson`.
+
+- `officer-results.ts:resultsOf` - throws
+  `<source>: no officer results for query <index> of <n> (invariant broken).`
+  when query `index` has no answer.
+- `officer-results.ts:checkAnswerCount` - throws
+  `<source>: <n> officer answer(s) for <queryCount> queries (invariant broken).`
+  when the number of answers is not the number of queries.
 
 ## Side Effects
 
@@ -264,14 +303,14 @@ writes to disk, or reaches the database.
 - `news.ts:mergeNewsOccurrence` - calls the injected `mint`.
 - `youtube.ts:createYoutubeApi` - network only through the injected
   `fetchJson`: `/channels` and `/search` under
-  `https://www.googleapis.com/youtube/v3`. It never requests captions. No API
-  key is added in this file.
+  `https://www.googleapis.com/youtube/v3` (`DATA_API_BASE`). It never requests
+  captions. No API key is added in this file.
 - `news-ranks.ts` (module-level block) - when run as the entry script it reads
   `process.argv`, reads the gzipped snapshot file from disk, and prints the
   ranks as JSON with `console.log`. `news-ranks.ts:readDomainRanks` consumes
   the lines it is given and does no IO of its own.
-- `civil-case-id.ts`, `civil-defendants.ts`, `personnel-names.ts`,
-  `state-authority-findings.ts` and the
+- `body-excerpt.ts`, `civil-case-id.ts`, `civil-defendants.ts`, `officer-results.ts`,
+  `personnel-names.ts`, `state-authority-findings.ts` and the
   other exports of `news.ts`, `news-ranks.ts` and `youtube.ts` have no side
   effects.
 

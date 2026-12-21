@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { rowsFromResult, type DatabaseClient } from "../database/index.js";
 import type {
   AcquireAgencyPage,
@@ -5,6 +6,7 @@ import type {
   AcquireSearchResult,
 } from "../transform/source-transform.js";
 import type { SourceNameToCanonicalIdLedger } from "../state/source-name-to-canonical-id/index.js";
+import { zodProblems } from "../../shared/zod-problems.js";
 
 const DEFAULT_LIMIT = 100;
 // A job's start: `start_date`, else the `start_date` value in
@@ -20,22 +22,62 @@ const JOB_START = `coalesce(
 )`;
 const SEARCH_LIMIT = 20;
 
+const alternateNames = z.array(z.string());
+const agencyInState = z.object({
+  id: z.string(),
+  name: z.string(),
+  alternate_names: alternateNames,
+});
+
+const selectedAgencyPage = z.object({
+  id: z.string(),
+  name: z.string(),
+  state: z.string(),
+  county: z.string().nullable(),
+  place: z.string().nullable(),
+  officer_count: z.number(),
+  earliest_current_start: z.string().nullable(),
+  earliest_start: z.string().nullable(),
+  alternate_names: alternateNames,
+});
+const selectedAgencyId = z.object({ id: z.string() });
+
+/** The row read by the schema; a row that does not fit stops the run. */
+function readRow<T>(schema: z.ZodType<T>, value: unknown, about: string): T {
+  const read = schema.safeParse(value);
+  if (!read.success)
+    throw new Error(`Cannot read ${about}: ${zodProblems(read.error)}`, {
+      cause: read.error,
+    });
+  return read.data;
+}
+
 function encodeCursor(officerCount: number, id: string): string {
   return Buffer.from(`${officerCount}:${id}`, "utf8").toString("base64");
 }
 
 function decodeCursor(cursor: string): { officerCount: number; id: string } {
   const decoded = Buffer.from(cursor, "base64").toString("utf8");
-  const separator = decoded.indexOf(":");
-  return {
-    officerCount: Number(decoded.slice(0, separator)),
-    id: decoded.slice(separator + 1),
-  };
+  const parts = /^(\d+):(.+)$/s.exec(decoded);
+  const officerCount = parts?.[1];
+  const id = parts?.[2];
+  // The count is compared as a Postgres int4.
+  if (
+    officerCount === undefined ||
+    id === undefined ||
+    Number(officerCount) > 2_147_483_647
+  )
+    throw new Error(
+      `Cannot read the cursor ${JSON.stringify(cursor)}: it is not an officer count and an agency id.`,
+    );
+  return { officerCount: Number(officerCount), id };
 }
 
 /**
- * Agencies selected for the run date (public.selected_agency), ordered by officer count (largest first), with their location context
- * from location_path, keyset-paginated on (officer_count desc, id desc). Each
+ * Agencies selected for the run date (public.selected_agency), ordered by
+ * officer count (largest first), with their location context from
+ * location_path, keyset-paginated on (officer_count desc, id desc). The
+ * selected ids are read once per date and sent with the query of each page. Each
  * agency's canonical id is exchanged for the calling namespace's own source id
  * (ADR 0023) so the acquire never sees a canonical id or foreign key.
  */
@@ -48,6 +90,28 @@ export function createAcquireDataContext(
     string,
     Promise<{ id: string; name: string; alternateNames: string[] }[]>
   >();
+  // The ids of public.selected_agency for each date, read once per date, and
+  // again after a failed read.
+  const selectedByDate = new Map<string, Promise<string[]>>();
+  function selectedIds(selectedOn: string): Promise<string[]> {
+    const cached = selectedByDate.get(selectedOn);
+    if (cached !== undefined) return cached;
+    const ids: Promise<string[]> = client
+      .query(`select id from public.selected_agency($1::date)`, [selectedOn])
+      .then((result) =>
+        rowsFromResult(result).map(
+          (row) =>
+            readRow(selectedAgencyId, row, `a selected agency on ${selectedOn}`)
+              .id,
+        ),
+      )
+      .catch((error: unknown) => {
+        selectedByDate.delete(selectedOn);
+        throw error;
+      });
+    selectedByDate.set(selectedOn, ids);
+    return ids;
+  }
   return {
     async agencies({
       states,
@@ -59,12 +123,14 @@ export function createAcquireDataContext(
       const params: unknown[] = [
         states !== undefined && states.length > 0 ? states : null,
         selectedOn,
+        await selectedIds(selectedOn),
       ];
-      let having = "";
+      let afterCursor = "";
       if (cursor !== undefined && cursor !== "") {
         const { officerCount, id } = decodeCursor(cursor);
         params.push(officerCount, id);
-        having = "having (count(ao.id), a.id) < ($3::int, $4::text)";
+        afterCursor =
+          "and (coalesce(people.officer_count, 0), a.id) < ($4::int, $5::text)";
       }
       params.push(pageSize + 1);
       const limitParam = `$${params.length}`;
@@ -73,23 +139,33 @@ export function createAcquireDataContext(
         await client.query(
           `select a.id as id, a.name as name, a.state as state,
                   parent.display_name as county, lp.display_name as place,
-                  count(ao.id)::int as officer_count,
-                  (min(ao.start_date) filter (
-                    where public.employment_status(ao, $2::date) = 'Current'
-                  ))::text as earliest_current_start,
-                  (min(${JOB_START}))::text as earliest_start,
+                  coalesce(people.officer_count, 0) as officer_count,
+                  people.earliest_current_start::text as earliest_current_start,
+                  people.earliest_start::text as earliest_start,
                   (select coalesce(array_agg(an.name order by an.name), '{}')
                      from agency_alternate_name an
                     where an.agency_id = a.id) as alternate_names
-           from public.selected_agency($2::date) sa
-           join agency a on a.id = sa.id
+           from agency a
            left join location_path lp on lp.location_path_id = a.location_path_id
            left join location_path parent
              on parent.location_path_id = lp.parent_location_path_id
-           left join agency_personnel ao on ao.agency_id = a.id
-           where ($1::text[] is null or a.state = any($1))
-           group by a.id, parent.display_name, lp.display_name
-           ${having}
+           left join (
+             -- Each agency's people, reduced to one narrow row per agency
+             -- before the join, so the wide agency_personnel rows are never
+             -- sorted.
+             select ao.agency_id,
+                    count(ao.id)::int as officer_count,
+                    min(${JOB_START}) filter (
+                      where public.employment_status(ao, $2::date) = 'Current'
+                    ) as earliest_current_start,
+                    min(${JOB_START}) as earliest_start
+               from agency_personnel ao
+              where ao.agency_id = any($3::text[])
+              group by ao.agency_id
+           ) people on people.agency_id = a.id
+           where a.id = any($3::text[])
+             and ($1::text[] is null or a.state = any($1))
+           ${afterCursor}
            order by officer_count desc, a.id desc
            limit ${limitParam}`,
           params,
@@ -97,29 +173,30 @@ export function createAcquireDataContext(
       );
 
       const hasMore = rows.length > pageSize;
-      const page = rows.slice(0, pageSize);
-      const last = page[page.length - 1];
+      // The error label takes the id from the row as the database gave it,
+      // because it is the row that failed to read.
+      const page = rows
+        .slice(0, pageSize)
+        .map((row) =>
+          readRow(selectedAgencyPage, row, `agency ${String(row.id)}`),
+        );
+      const last = page.at(-1);
       return {
         items: await Promise.all(
-          page.map(async (row) => ({
-            agencyId: await ledger.sourceIdFor(
-              namespace,
-              "Agency",
-              String(row.id),
-            ),
-            name: String(row.name ?? ""),
-            state: String(row.state ?? ""),
-            county: (row.county as string | null) ?? null,
-            place: (row.place as string | null) ?? null,
-            earliestCurrentStart:
-              (row.earliest_current_start as string | null) ?? null,
-            earliestStart: (row.earliest_start as string | null) ?? null,
-            alternateNames: (row.alternate_names as string[]).map(String),
+          page.map(async (read) => ({
+            agencyId: await ledger.sourceIdFor(namespace, "Agency", read.id),
+            name: read.name,
+            state: read.state,
+            county: read.county,
+            place: read.place,
+            earliestCurrentStart: read.earliest_current_start,
+            earliestStart: read.earliest_start,
+            alternateNames: read.alternate_names,
           })),
         ),
         nextCursor:
           hasMore && last !== undefined
-            ? encodeCursor(Number(last.officer_count), String(last.id))
+            ? encodeCursor(last.officer_count, last.id)
             : undefined,
       };
     },
@@ -130,8 +207,9 @@ export function createAcquireDataContext(
         throw new Error(
           `Agency source id ${agencyId} in ${namespace} has no canonical id in the ledger.`,
         );
-      // A state's agencies are read once; each call leaves out its own agency
-      // by database ID, so a same-named agency stays.
+      // A state's agencies are read once, and again after a failed read; each
+      // call leaves out its own agency by database ID, so a same-named agency
+      // stays.
       let inState = namesByState.get(state);
       if (inState === undefined) {
         inState = client
@@ -146,12 +224,23 @@ export function createAcquireDataContext(
             [state],
           )
           .then((result) =>
-            rowsFromResult(result).map((row) => ({
-              id: String(row.id),
-              name: String(row.name),
-              alternateNames: (row.alternate_names as string[]).map(String),
-            })),
-          );
+            rowsFromResult(result).map((row) => {
+              const read = readRow(
+                agencyInState,
+                row,
+                `agency ${String(row.id)} in ${state}`,
+              );
+              return {
+                id: read.id,
+                name: read.name,
+                alternateNames: read.alternate_names,
+              };
+            }),
+          )
+          .catch((error: unknown) => {
+            namesByState.delete(state);
+            throw error;
+          });
         namesByState.set(state, inState);
       }
       return (await inState)

@@ -24,11 +24,10 @@ import { EmptyDatabaseClient } from "../../cli/database/empty-database-client.js
 import type { ServiceClients } from "../../../src/shared/services/index.js";
 import { unusedServiceClients } from "../../shared/services/harness.js";
 
-// Returns injected current rows through the lazy current-row read
+// Serves the lazy reads a facade issues: current rows
 // (`select * from <table> where id = any($1)`), so a facade sees an existing
-// database row and emits an update.
-// Serves the lazy reads a facade issues: current rows (`where id = any($1)`),
-// and location paths by `path`/`location_path_id` or aliases by `alias_path`.
+// database row and emits an update, and location paths by
+// `path`/`location_path_id` or aliases by `alias_path`.
 class CurrentRowClient extends EmptyDatabaseClient {
   private readonly locationPaths: LocationPathRow[];
   private readonly aliases: { alias_path: string; location_path_id: string }[];

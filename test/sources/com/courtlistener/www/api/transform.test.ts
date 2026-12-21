@@ -167,6 +167,33 @@ describe("com/courtlistener/www/api transform", () => {
     expect(spec).not.toHaveProperty("complaint_summary_unavailability");
   });
 
+  it.each([
+    ["too few", (answers: unknown[]) => answers.slice(1)],
+    ["too many", (answers: unknown[]) => [...answers, []]],
+  ])(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const data = fakeData();
+      const resolvePersonnel = data.resolvePersonnel;
+      await expect(
+        run(
+          {
+            "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+          },
+          {
+            ...data,
+            resolvePersonnel: async (queries: PersonnelQuery[]) =>
+              change(await resolvePersonnel(queries)) as Awaited<
+                ReturnType<typeof resolvePersonnel>
+              >,
+          },
+        ),
+      ).rejects.toThrow(
+        /^com\/courtlistener\/www\/api: \d+ officer answer\(s\) for \d+ queries \(invariant broken\)\.$/,
+      );
+    },
+  );
+
   it("produces LicensingAuthorities", () => {
     expect(source.produces).toEqual([
       "CivilCases",
@@ -174,6 +201,43 @@ describe("com/courtlistener/www/api transform", () => {
       "CivilCaseLinks",
       "LicensingAuthorities",
     ]);
+  });
+
+  it("does not link an officer the case only mentions and who is not a party", async () => {
+    const data = fakeData();
+    const { byKind } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            docket(127, {
+              case_name: "Doe v. City of Irving (Officer John Smith)",
+              cause: "42:1983 Civil Rights Act (John Smith)",
+              parties: ["City of Irving"],
+            }),
+          ],
+        },
+      },
+      data,
+    );
+
+    expect(data.calls.map(({ text }) => text)).toEqual(["City of Irving"]);
+    expect(byKind.CivilCasePersonnel ?? {}).toEqual({});
+    expect(byKind.CivilCases ?? {}).toEqual({});
+  });
+
+  it("leaves out a docket whose parties are only blank, with no name found", async () => {
+    const { byKind, lines } = await run({
+      "a1.dockets.json": {
+        agency: irving,
+        dockets: [docket(126, { parties: ["", "  "] })],
+      },
+    });
+
+    expect(byKind.CivilCases ?? {}).toEqual({});
+    expect(lines).toContain(
+      `${SOURCE}: docket 126 (https://www.courtlistener.com/docket/126/doe-v-city/) left out: no officer linked: no name found.`,
+    );
   });
 
   it("leaves out a docket with no officer linked, logs the docket, its URL and the reason, and counts it", async () => {

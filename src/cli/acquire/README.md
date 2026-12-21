@@ -11,8 +11,8 @@ This directory exports `registerAcquireCommand` instead of
 adds it to the `data` group as `data acquire [glob]` with
 `--from-local <path...>`. The glob defaults to `*`.
 
-`acquire-data-context.ts` gives a source read-only access to agencies and a
-search over imported records. `agencies`, and `search` on `Agency` and
+`acquire-data-context.ts` gives a source read-only access to agencies, the
+names of the other agencies in a state, and a search over imported records. `agencies`, and `search` on `Agency` and
 `AgencyPersonnel`, return the calling namespace's own source IDs, not
 canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
 `Review` and `CivilCase` it returns the database `id`. `agencies` returns
@@ -33,7 +33,14 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
   not recorded as completed.
 - `acquire-data-context.ts:createAcquireDataContext` -
   `(client, ledger, namespace)` returns an `AcquireDataContext` with
-  `agencies(query)` and `search(kind, query)`.
+  `agencies(query)`, `agencyNamesInState(state, agencyId)` and
+  `search(kind, query)`.
+- `acquire-data-context.ts:createAcquireDataContext` - `agencyNamesInState`
+  returns the name and alternate names of every agency in `state` other than
+  `agencyId`, with no IDs. It throws
+  `Agency source id <agencyId> in <namespace> has no canonical id in the ledger.`
+  for an agency ID the ledger does not map. A state's agencies are read once,
+  and again after a failed read.
 - `acquire-data-context.ts:createAcquireDataContext` - `agencies` returns only
   the agencies in `public.selected_agency(selectedOn)`, where `selectedOn` is a
   `YYYY-MM-DD` date, ordered by officer count then ID, both descending.
@@ -58,8 +65,10 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
   - Any thrown error, including a blank workspace, becomes exit code 1 with
     the message on stderr.
   - Without `DATABASE_URL`, a call to `data.agencies` throws
-    `DATABASE_URL is required for acquire data access (agencies).`, and
-    `data.search` is `undefined`.
+    `DATABASE_URL is required for acquire data access (agencies).`, a call to
+    `data.agencyNamesInState` throws
+    `DATABASE_URL is required for acquire data access (agencyNamesInState).`,
+    and `data.search` is `undefined`.
 - `index.ts:acquireSource` - writes `latest` to the acquire command pointer
   and records completion only after the source's `acquire` returns.
 - `acquire-from-local.ts:resolveLocalInputs` - throws on a path that does not
@@ -72,6 +81,10 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
 - `acquire-data-context.ts:createAcquireDataContext` - `search` throws for a
   kind other than `LocationPath`, `Agency`, `AgencyPersonnel`, `Review` and
   `CivilCase`.
+- `acquire-data-context.ts:createAcquireDataContext` - `agencies` throws
+  `Cannot read the cursor "<cursor>": it is not an officer count and an agency id.`
+  for a `cursor` it did not give out, including one whose officer count is
+  above 2,147,483,647, the largest Postgres `int4`.
 - `acquisition-completion.ts:recordCompletedAcquisition` - writes with flag
   `wx`, so it fails when the receipt already exists.
 - `acquisition-completion.ts:hasCompletedAcquisition` - returns `false` when
@@ -101,8 +114,10 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
   one `staged` line; records a caught error as the log's last record and
   closes the log.
 - `acquire-data-context.ts:createAcquireDataContext` - `select` on `agency`,
-  `location_path`, `agency_personnel`, `personnel`, `reviews` and
-  `civil_cases`; `ledger.sourceIdFor` may write a ledger record.
+  `agency_alternate_name`, `location_path`, `agency_personnel`, `personnel`,
+  `reviews` and `civil_cases`, and `select` from
+  `public.selected_agency(<date>)`; `ledger.read` reads the ledger, and
+  `ledger.sourceIdFor` may write a ledger record.
 - `acquisition-completion.ts:recordCompletedAcquisition` - writes the empty
   file `acquire-complete` beside the output directory.
 

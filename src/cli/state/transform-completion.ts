@@ -113,7 +113,7 @@ async function completedTransform(
   try {
     text = await readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
       throw new Error(
         `No recorded successful transform for ${sourceId}; run intake data transform ${sourceId}.`,
       );

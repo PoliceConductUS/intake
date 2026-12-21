@@ -22,12 +22,12 @@ Officer links are made two ways today:
 
 - `resolvePersonnel`, a method of the transform data context
   (`src/cli/transform/personnel-resolver.ts`), scopes by the agency's source ID
-  and matches the name by decision 3. CourtListener, Clearinghouse, submissions, PSV,
-  YouTube and Irving arrests use it. `resolveAgency`, in the same file, matches
-  the agency name alone, with no state, and returns null when more than one
-  agency shares the name.
+  and matches the name by decision 3. CourtListener, Clearinghouse, submissions,
+  PSV, YouTube and Irving arrests use it. `resolveAgency`, in the same file,
+  matches the agency name, and the state when the caller gives one, and returns
+  null when more than one agency matches.
 - `com/serpapi/landing-page-search` matches names in article text with its own
-  matcher: `bodyNameMatcher` in `sources/lib/news.ts`, used through
+  matcher: `bodyNameMatcher` in `sources/lib/news.ts`, used directly and through
   `sources/lib/personnel-names.ts`.
 
 ## Decision
@@ -44,13 +44,13 @@ agency is never the subject of a record of its own.
 accounted for under ADR 0042 and is never stored at agency level instead.
 
 **3. One matching rule.** A name in a source becomes an officer link when the
-state, the agency and the officer's name match an officer by the rules below. Every
-source resolves officers through `resolvePersonnel`, and agencies through
-`resolveAgency` scoped by state. Only the daily
-news search has its own matcher, for now. No person checks a link before it is
-made. The owner can leave one out afterwards with `data exclude`.
-
-The matcher is `src/shared/names`:
+state, the agency and the officer's name match an officer by the rules below.
+Every source except the daily news search resolves officers through
+`resolvePersonnel`. A source that has only an agency's name resolves it through
+`resolveAgency`, scoped by state when the source gives one. The daily news
+search has its own matcher, for now. No person checks a link before it is made.
+The owner can leave one out afterwards with `data exclude`. The matcher is
+`src/shared/names`:
 
 - The first, middle and last names must each fit. Two names fit when one of them,
   as written, is a variant of the other: a short form (Bob for Robert), an
@@ -60,24 +60,31 @@ The matcher is `src/shared/names`:
 - An officer whose job at the agency started after the record's date cannot
   match. A job with no start date can. For the date a case was filed, a job that
   ended more than the state's filing period before it cannot match either. With
-  several jobs, the link goes to the job in range that started last by that date.
+  several jobs, the link goes to the job in range that started last by that date;
+  among jobs that started the same day, the Peace Officer job, then a title other
+  than Jailer or Telecommunications Operator, then the first by ID.
 - When a record gives more than one agency, the agency with the most
-  `agency_personnel` rows is tried first, and the person is matched at the first agency where an officer
-  fits.
+  `agency_personnel` rows is tried first, and the person is matched at the first
+  agency where an officer fits.
 - AI is asked who a text names when the text is more than a plain name. It sees
   only the text. The names it returns are matched by the same rules. Its answer
   is saved, so each text is asked about once. When AI cannot be reached, nothing
-  is linked and the next run asks again.
-- Each match is saved. A later run, a reset too, links the same officer, even when
-  the officers in the database have changed. A saved match is not used when its
-  job's agency is not among the record's agencies, or the database no longer has
-  the job; the name is then matched again.
+  is linked and the next `data transform` asks again.
+- Each match is saved. A later `data transform`, a reset too, links the same
+  officer, even when the officers in the database have changed. A saved match is
+  not used when its job's agency is not among the record's agencies, or the
+  database no longer has the job; the name is then matched again. A saved match
+  is used only when the name still reads as a person who could be an officer at
+  one of the record's agencies on its date; the saved job itself is not checked
+  against the date.
 
 **4. Several officers fit: the first in a set order is linked.** When the name
 matches more than one officer at the agency, the officer with the closest name
-fit is linked; among equal fits, the longest service at the agency by the record's
-date, then the lowest database ID of the job (owner, 2026-12-20). When the agency name matches more than one agency in the
-state, nothing is linked and the row is left out with that reason.
+fit is linked; among equal fits, the longest service at the agency by the
+record's date (the earliest start at the agency; no start date sorts last), then
+the first job by ID (owner, 2026-12-20). When the agency name matches no agency,
+or more than one in the state, nothing is linked and the row is left out as an
+agency that does not resolve; the Irving arrests transform throws instead.
 
 **5. The officer link is the only fact.** Article, video and submitter text
 stays an attributed claim. The website shows the passage that names the
@@ -91,10 +98,12 @@ officer.
 - PR #82 (Fatal Force) has no records to keep and should be closed.
 - A report whose named officer does not resolve is not published. ADR 0029 §5
   already holds it.
-- `resolveAgency` takes the state. Today a name shared by agencies in two states
-  resolves to nothing.
+- `resolveAgency` takes the state, but `sources/gov/irvingtx/arrests/transform.ts`
+  and `sources/org/policeconduct/submissions/transform.ts` do not pass it. For
+  those two sources, a name shared by agencies in two states resolves to nothing.
 - The daily news search (`com/serpapi/landing-page-search`) keeps its own
-  matcher, `bodyNameMatcher`, for now. Moving it to the shared one is a later
+  matcher, `bodyNameMatcher` (used directly and through
+  `sources/lib/personnel-names.ts`), for now. Moving it to the shared one is a later
   change (owner, 2026-12-20).
 - `emit` for a kind that names an officer takes the agency personnel reference
   that only `resolvePersonnel` returns (ADR 0044).

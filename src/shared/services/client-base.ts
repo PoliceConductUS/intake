@@ -130,10 +130,15 @@ export function createServiceClientBase(
 
   function fromOutcome(outcome: CallOutcome): CachedCallResult {
     if (outcome.status === "succeeded") return { status: "succeeded", outcome };
-    if (outcome.error!.kind === "item")
+    const { error } = outcome;
+    if (error === undefined)
+      throw new Error(
+        `A ${deps.service} failed outcome has no error (invariant broken).`,
+      );
+    if (error.kind === "item")
       return {
         status: "failed",
-        error: { kind: "item", message: outcome.error!.message },
+        error: { kind: "item", message: error.message },
         outcome,
       };
     if (outcome.retryAfter === undefined)
@@ -248,11 +253,26 @@ export function createServiceClientBase(
           throw new Error(
             `A ${deps.service} answer that is kept as a file needs its HTTP status for the file's origin.`,
           );
+        const kept =
+          result.kind === "file"
+            ? {
+                bytes: result.bytes,
+                contentType: result.contentType,
+                extension: result.extension,
+              }
+            : json === undefined
+              ? undefined
+              : {
+                  bytes: json,
+                  contentType: "application/json",
+                  extension: "json",
+                };
+        if (kept === undefined)
+          throw new Error(
+            `A ${deps.service} answer that is kept as a file has no bytes (invariant broken).`,
+          );
         const stored = await deps.cache.writeBinaryFile({
-          bytes: result.kind === "file" ? result.bytes : json!,
-          contentType:
-            result.kind === "file" ? result.contentType : "application/json",
-          extension: result.kind === "file" ? result.extension : "json",
+          ...kept,
           origin: {
             kind: "download",
             url: request.url,
@@ -289,7 +309,11 @@ export function createServiceClientBase(
     }
     const outcome = await record(request, startedAt, result, refreshAfterMs);
     if (result.kind === "outage") {
-      down = { at: outcome.completedAt, retryAfter: outcome.retryAfter! };
+      if (outcome.retryAfter === undefined)
+        throw new Error(
+          `A ${deps.service} outage outcome has no retryAfter: it would never be tried again (invariant broken).`,
+        );
+      down = { at: outcome.completedAt, retryAfter: outcome.retryAfter };
       deps.logger?.info(
         `${deps.service}: down at ${down.at} (${result.message}); its calls are skipped for the rest of this command.`,
       );

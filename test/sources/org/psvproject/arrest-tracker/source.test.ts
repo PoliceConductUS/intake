@@ -27,6 +27,7 @@ import { createTransformDataContext } from "../../../../../src/cli/transform/per
 import type { DatabaseClient } from "../../../../../src/cli/database/index.js";
 import { AgencyPersonnelSpec } from "../../../../../src/shared/io/index.js";
 import type { SourceNameToCanonicalIdLedger } from "../../../../../src/cli/state/source-name-to-canonical-id/index.js";
+import { brokenAnswerCounts, brokenAnswers } from "../../../broken-answers.js";
 
 it("retains reporting when a page also has an article element for weather alerts", () => {
   expect(
@@ -474,13 +475,14 @@ async function trackerFixture(input: {
   );
   return {
     dir,
-    run: () =>
+    run: (logged: string[] = []) =>
       transform({
         paths: [
           path.join(dir, "spreadsheet.json"),
           path.join(dir, "articles.json"),
         ],
         state: dir,
+        logger: { info: (line) => logged.push(line) },
         emit: async () => {},
         readXlsx,
         data: {
@@ -527,7 +529,17 @@ it("gives every workbook row one outcome and reports a row with an empty link ce
     ],
   });
   try {
-    const result = await run();
+    const logged: string[] = [];
+    const result = await run(logged);
+    // Spec "Left out before names are looked for": only the row whose names
+    // were looked for gets a left-out line.
+    const leftOut = logged.filter((line) => line.includes("left out"));
+    expect(leftOut).toHaveLength(1);
+    expect(leftOut[0]).toContain("https://example.com/unknown");
+    for (const url of ["gone", "new", "none"])
+      expect(
+        logged.filter((line) => line.includes(`https://example.com/${url}`)),
+      ).toEqual([]);
     expect(result.accounting).toEqual([
       {
         input: "GENERAL rows",
@@ -882,3 +894,75 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+it.each(brokenAnswerCounts)(
+  "stops when the officer matcher gives %s answers",
+  async (_label, change) => {
+    const dir = await mkdtemp(path.join(tmpdir(), "officer-transform-"));
+    const body = "Officer John Smith worked for Example Police Department.";
+    await writeFile(path.join(dir, "article.html"), body);
+    await writeFile(path.join(dir, "article.txt"), body);
+    await writeFile(
+      path.join(dir, "articles.json"),
+      JSON.stringify([
+        {
+          url: "https://example.com/article",
+          status: 200,
+          error: null,
+          title: "Report",
+          sha256: digest(body),
+          bodyFile: "article.html",
+          textFile: "article.txt",
+        },
+      ]),
+    );
+    await writeFile(
+      path.join(dir, "spreadsheet.json"),
+      JSON.stringify({
+        url: spreadsheets[1].url,
+        rows: [
+          {
+            row: 4,
+            name: "John Smith",
+            state: "TX",
+            url: "https://example.com/article",
+          },
+        ],
+      }),
+    );
+    await writeFile(
+      path.join(dir, "article-facts.json"),
+      JSON.stringify([
+        facts("https://example.com/article", digest(body), [
+          officer("John Smith", {
+            passages: [body],
+            employment: [job({ passages: [body] })],
+          }),
+        ]),
+      ]),
+    );
+    try {
+      const resolveAgency = async () => ({ agencyId: "agency-1" });
+      const { message, error } = await brokenAnswers(
+        "org/psvproject/arrest-tracker",
+        personnelResolver(() => "officer-1"),
+        change,
+        (broken) =>
+          transform({
+            paths: [
+              path.join(dir, "spreadsheet.json"),
+              path.join(dir, "articles.json"),
+              path.join(dir, "articles", "nested.html"),
+            ],
+            state: dir,
+            emit: async () => {},
+            readXlsx,
+            data: { resolveAgency, ...broken },
+          }),
+      );
+      expect(error.message).toBe(message);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);

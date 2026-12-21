@@ -122,12 +122,12 @@ test("states narrows the selected agencies", async () => {
   expect(page.items.map((item) => item.agencyId)).toEqual(["src:mn-old"]);
 });
 
-test("earliestCurrentStart is the earliest start date of the current officers, ignoring those who left, and null with none", async () => {
+test("earliestCurrentStart is the earliest start of the current officers, ignoring those who left, read from data_source_values when start_date is null and the value is a real date, and null with none", async () => {
   const page = await context().agencies({ selectedOn: "2026-12-03" });
   expect(
     page.items.map((item) => [item.agencyId, item.earliestCurrentStart]),
   ).toEqual([
-    ["src:tx-current", "2004-05-06"],
+    ["src:tx-current", "1990-02-03"],
     ["src:tx-leap-before", null],
     ["src:tx-leap", null],
     ["src:tx-cutoff", null],
@@ -219,4 +219,243 @@ test("agencyNamesInState fails for a source ID the ledger does not have", async 
   await expect(context().agencyNamesInState("TX", "unknown")).rejects.toThrow(
     "unknown",
   );
+});
+
+test("agencyNamesInState reads the state again after a failed read", async () => {
+  let reads = 0;
+  const failsOnce = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("where a.state = $1")) {
+          reads += 1;
+          if (reads === 1) return Promise.reject(new Error("connection lost"));
+        }
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  await expect(
+    failsOnce.agencyNamesInState("TX", "src:tx-current"),
+  ).rejects.toThrow("connection lost");
+  const names = await failsOnce.agencyNamesInState("TX", "src:tx-current");
+  expect(reads).toBe(2);
+  expect(names).toHaveLength(6);
+});
+
+test("agencyNamesInState shares one read between two calls at the same time", async () => {
+  let reads = 0;
+  const counted = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("where a.state = $1")) reads += 1;
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  const [forTwin, forCurrent] = await Promise.all([
+    counted.agencyNamesInState("TX", "src:tx-twin"),
+    counted.agencyNamesInState("TX", "src:tx-current"),
+  ]);
+  expect(reads).toBe(1);
+  expect(forTwin).toHaveLength(6);
+  expect(forCurrent).toHaveLength(6);
+});
+
+test("agencyNamesInState fails both calls that wait on one failed read, and reads the state again after", async () => {
+  let reads = 0;
+  const failsOnce = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("where a.state = $1")) {
+          reads += 1;
+          if (reads === 1) return Promise.reject(new Error("connection lost"));
+        }
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  const [first, second] = await Promise.allSettled([
+    failsOnce.agencyNamesInState("TX", "src:tx-current"),
+    failsOnce.agencyNamesInState("TX", "src:tx-twin"),
+  ]);
+  expect(reads).toBe(1);
+  expect(first).toMatchObject({
+    status: "rejected",
+    reason: { message: "connection lost" },
+  });
+  expect(second).toMatchObject({
+    status: "rejected",
+    reason: { message: "connection lost" },
+  });
+  expect(
+    await failsOnce.agencyNamesInState("TX", "src:tx-current"),
+  ).toHaveLength(6);
+  expect(reads).toBe(2);
+});
+
+test.each([
+  [{ id: "x", name: null, alternate_names: [] }],
+  [{ id: "x", name: "X PD", alternate_names: [null] }],
+  [{ id: "x", name: "X PD", alternate_names: null }],
+])(
+  "agencyNamesInState stops on an agency row it cannot read: %j",
+  async (row) => {
+    const reads = createAcquireDataContext(
+      {
+        query: async () => ({ rows: [row] }),
+      } as unknown as DatabaseClient,
+      ledger,
+      "test/namespace",
+    );
+    await expect(
+      reads.agencyNamesInState("TX", "src:tx-current"),
+    ).rejects.toThrow(/agency x in TX/);
+  },
+);
+
+test("agencies reads the selected agencies once per date across the pages of one context", async () => {
+  const selections: unknown[] = [];
+  const counted = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("selected_agency")) selections.push(params?.[0]);
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  const seen: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await counted.agencies({
+      selectedOn: "2026-12-03",
+      cursor,
+      limit: 2,
+    });
+    seen.push(...page.items.map((item) => item.agencyId));
+    cursor = page.nextCursor;
+  } while (cursor !== undefined);
+  expect(seen).toEqual(SELECTED_IN_ORDER);
+  await counted.agencies({ selectedOn: "2026-12-04" });
+  expect(selections).toEqual(["2026-12-03", "2026-12-04"]);
+});
+
+test("agencies reads the selected agencies again after a failed read", async () => {
+  let selections = 0;
+  const failsOnce = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("selected_agency")) {
+          selections += 1;
+          if (selections === 1)
+            return Promise.reject(new Error("connection lost"));
+        }
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  await expect(
+    failsOnce.agencies({ selectedOn: "2026-12-03" }),
+  ).rejects.toThrow("connection lost");
+  const page = await failsOnce.agencies({ selectedOn: "2026-12-03" });
+  expect(page.items.map((item) => item.agencyId)).toEqual(SELECTED_IN_ORDER);
+  expect(selections).toBe(2);
+});
+
+const agencyRow = {
+  id: "x",
+  name: "X PD",
+  state: "TX",
+  county: null,
+  place: null,
+  officer_count: 1,
+  earliest_current_start: null,
+  earliest_start: null,
+  alternate_names: [],
+};
+
+test.each([
+  [{ ...agencyRow, alternate_names: [null] }],
+  [{ ...agencyRow, alternate_names: null }],
+  [{ ...agencyRow, alternate_names: "X" }],
+  [{ ...agencyRow, name: null }],
+  [{ ...agencyRow, state: null }],
+  [{ ...agencyRow, officer_count: "1" }],
+])("agencies stops on an agency row it cannot read: %j", async (row) => {
+  const reads = createAcquireDataContext(
+    {
+      query: async (sql: string) => ({
+        rows: sql.includes("selected_agency") ? [{ id: "x" }] : [row],
+      }),
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  await expect(reads.agencies({ selectedOn: "2026-12-03" })).rejects.toThrow(
+    /Cannot read agency x: /,
+  );
+});
+
+test("agencies stops on a selected agency row it cannot read", async () => {
+  const reads = createAcquireDataContext(
+    {
+      query: async (sql: string) => ({
+        rows: sql.includes("selected_agency") ? [{ id: null }] : [],
+      }),
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  await expect(reads.agencies({ selectedOn: "2026-12-03" })).rejects.toThrow(
+    "Cannot read a selected agency on 2026-12-03: id: Invalid input: expected string, received null",
+  );
+});
+
+test.each([
+  ["has no separator", Buffer.from("tx-current", "utf8").toString("base64")],
+  [
+    "has a count that is not a number",
+    Buffer.from("five:tx-current").toString("base64"),
+  ],
+  ["has no id", Buffer.from("5:").toString("base64")],
+  [
+    "has a count past the largest int4",
+    Buffer.from("2147483648:tx-current").toString("base64"),
+  ],
+])("agencies stops on a cursor that %s", async (_label, cursor) => {
+  await expect(
+    context().agencies({ selectedOn: "2026-12-03", cursor }),
+  ).rejects.toThrow(
+    `Cannot read the cursor ${JSON.stringify(cursor)}: it is not an officer count and an agency id.`,
+  );
+});
+
+test("agencies shares one read of the selected agencies between two pages asked for at the same time", async () => {
+  let selections = 0;
+  const counted = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("selected_agency")) selections += 1;
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  const [all, first] = await Promise.all([
+    counted.agencies({ selectedOn: "2026-12-03" }),
+    counted.agencies({ selectedOn: "2026-12-03", limit: 1 }),
+  ]);
+  expect(selections).toBe(1);
+  expect(all.items.map((item) => item.agencyId)).toEqual(SELECTED_IN_ORDER);
+  expect(first.items.map((item) => item.agencyId)).toEqual(["src:tx-current"]);
 });

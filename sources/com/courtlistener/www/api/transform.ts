@@ -14,8 +14,10 @@ import {
   normalizeDocketNumber,
 } from "../../../../lib/civil-case-id.js";
 import {
+  checkAnswerCount,
   linkedPersonnel,
   NO_OFFICER_LINKED,
+  resultsOf,
   whyNoLink,
 } from "../../../../lib/officer-results.js";
 import { stateAuthorityRecords } from "../../../../lib/state-authority-findings.js";
@@ -63,7 +65,7 @@ export const transform: SourceTransform = async ({
   const log = logger ?? { info() {} };
   if (data === undefined) {
     throw new Error(
-      `${SOURCE}: run requires a data context (DATABASE_URL) to resolve officers (ADR 0023).`,
+      `${SOURCE}: transform requires a data context (DATABASE_URL) to resolve officers (ADR 0023).`,
     );
   }
   const envelopePaths = paths.filter((p) => p.endsWith(".dockets.json"));
@@ -170,6 +172,7 @@ export const transform: SourceTransform = async ({
   });
 
   const matched = await data.resolvePersonnel(queries);
+  checkAnswerCount(matched, queries.length, SOURCE);
   for (const {
     file,
     agencies,
@@ -180,7 +183,9 @@ export const transform: SourceTransform = async ({
     queryCount,
   } of found) {
     const filed = text(docket.date_filed);
-    const results = matched.slice(firstQuery, firstQuery + queryCount).flat();
+    const results = Array.from({ length: queryCount }, (_, offset) =>
+      resultsOf(matched, firstQuery + offset, SOURCE),
+    ).flat();
     const resolvedPersonnelIds = linkedPersonnel(results);
     if (resolvedPersonnelIds.length === 0) {
       noOfficerLinked += 1;
@@ -240,6 +245,12 @@ export const transform: SourceTransform = async ({
       );
     }
     const caseId = civilCaseNaturalId(courtToken, docketNumber);
+    // The state of the agency whose file gave the docket.
+    const lastAgency = agencies.at(-1);
+    if (lastAgency === undefined)
+      throw new Error(
+        `${SOURCE}: ${file} docket ${docketId} has no agency (invariant broken).`,
+      );
     const spec = {
       id: caseId,
       title,
@@ -251,8 +262,7 @@ export const transform: SourceTransform = async ({
       outcome: null,
       primary_source_url: url,
       date_terminated: terminated === "" ? null : terminated.slice(0, 10),
-      // The state of the agency whose file gave the docket.
-      location_path_id: agencies.at(-1)!.state.toLowerCase(),
+      location_path_id: lastAgency.state.toLowerCase(),
     };
     const origin = `docket ${docketId} in ${file}`;
     const earlier = civilCases[caseId];

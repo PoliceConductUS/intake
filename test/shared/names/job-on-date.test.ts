@@ -63,6 +63,7 @@ describe("inRange", () => {
     ["2023-06-01", "2022-01-15", true],
     ["2023-06-01", "2021-03-01", false],
     ["2024-02-29", "2022-02-28", true],
+    ["2024-02-29", "2022-02-27", false],
   ])(
     "a Texas case filed on %s and a job that ended on %s: %s",
     (date, end, expected) => {
@@ -79,6 +80,17 @@ describe("inRange", () => {
     const ended = job("a", "2000-01-01", "Peace Officer", "2020-01-01");
     expect(inRange(ended, filed("2022"), twoYears)).toBe(true);
     expect(inRange(ended, filed("2022-02"), twoYears)).toBe(false);
+  });
+  // Spec scenario "Date with only a month".
+  it("matches an officer who started in the month of a record dated by its month", () => {
+    expect(inRange(job("a", "2023-12-31"), event("2023-12"), noPeriod)).toBe(
+      true,
+    );
+  });
+  it("does not match an officer who started after the month of a record dated by its month", () => {
+    expect(inRange(job("a", "2024-01-01"), event("2023-12"), noPeriod)).toBe(
+      false,
+    );
   });
   it("compares a start with the last day of a filing year", () => {
     expect(inRange(job("a", "2022-05-01"), filed("2022"), noPeriod)).toBe(true);

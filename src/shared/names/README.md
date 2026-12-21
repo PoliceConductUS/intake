@@ -1,4 +1,4 @@
-# Names
+# names
 
 ## Overview
 
@@ -14,22 +14,47 @@ match for each name before it ranks officers, and saves the match it makes
   `readText(text, officers)`, which gives a reason (`not-a-person` or
   `no-officer`), or the candidates with the plain name the text is, or the
   candidates alone when AI must read the names; `readName(name)` for a name AI
-  returned; and `fitting(name, candidates)`, the candidates the name fits with
-  how closely (`Fit`), the closest first. Reading and ranking are two calls,
-  so that the caller looks up saved matches between them.
+  returned, or `not-a-person` when that name is not a person's; and
+  `fitting(name, candidates)`, the candidates the name fits with how closely
+  (`Fit`), the closest first. Reading and ranking are two calls, so that the
+  caller looks up saved matches between them. `readText` and `fitting` throw
+  `The officer "<full name>" has a first name with no letters or digits.` for
+  an officer whose stored first name has none.
 - `officer-match.ts:compareFit(left, right)` orders two fits: the first name as
   written, then as a short name, then as an initial; then the middle name as
-  written, as an initial, then none on one side; then the same suffix, none on
-  either side, then a suffix on one side only.
+  written, then another form of it (an initial or a short name), then no
+  middle name on one side or both; then the
+  same suffix, none on either side, then a suffix on one side only.
 - `officer-match.ts:hasWords(words, run)` tells whether `run` is in `words`, in
-  order.
+  order. It returns false for an empty `run`.
 - `name-variants.ts:nameVariants(name, shortNames)` returns the forms of a
   name's first, middle and last part. It matches nothing.
-- `short-names.ts` reads `short-names.yaml`, the list of short forms of first
-  names. Its license is in `short-names.LICENSE`.
+- `name-variants.ts:nameWords(value)` returns the words of a name or text,
+  without capitals, accents or punctuation; an apostrophe joins ("O'Brien" is
+  one word).
+- `name-variants.ts:spellings(name)` returns a name without punctuation; a name
+  of initials only has two spellings ("K C" and "KC").
+- `short-names.ts:loadShortNames()` returns the list in `short-names.yaml`, the
+  short forms of first names, as `ShortNames`. Its license is in
+  `short-names.LICENSE`.
+- `short-names.ts:shortNamesFrom(list)` returns `ShortNames` for a list, looked
+  up both ways: Robert gives Bob, and Bob gives Robert.
+- `text-marks.ts:canNameSeveral(text)` tells whether a text has a mark or the
+  word "and" that can join two people or add a nickname.
+- `text-marks.ts:textKey(text)` returns the key under which texts ask the same
+  question: capitals, accents, spaces and punctuation make no difference, except
+  the marks that can separate people or add a nickname.
+  `src/cli/transform/personnel-resolver.ts` builds the saved match's key with it.
+- `job-on-date.ts:Job` - type; a job's `id`, `title`, `startDate` and `endDate`.
+- `job-on-date.ts:RecordDay` - type; a record's date as the matcher compares
+  it: its `kind` (`filed` or `event`), its `first` day and its `last` day.
 - `job-on-date.ts:readRecordDate(value)` reads a date, a year and month, or a
   year: `date` is its last day, compared with a start, and `first` its first
-  day, compared with an end.
+  day, compared with an end. Both are null for a value that is not a real
+  date, and `skipped` is true when that value is not blank.
+- `job-on-date.ts:startedBy(job, on)` tells whether a job had started by the
+  record's last day; a job with no start date, or a record with no date, counts
+  as started.
 - `job-on-date.ts:inRange(job, on, filingYears)` tells whether a job is in range
   on a `RecordDay`: started by its last day and, for a `filed` date, ended no
   longer before its first day than the filing period.
@@ -38,6 +63,21 @@ match for each name before it ranks officers, and saves the match it makes
   `serviceStart(jobs, on)` the earliest start among the jobs started by then.
 - `person-name-reader.ts:createPersonNameReader(deps)` returns a function that
   asks AI who each text names.
+- `person-name-reader.ts:PersonNameReader` - type; `(texts)` gives one
+  `PersonNames` answer for each text, in order.
+- `person-name-reader.ts:PersonNames` - type; `name` with `names`, `not-name`,
+  or `unknown` or `ai-not-reached` with a `reason`.
+- `person-name-reader.ts:PERSON_NAME_MODEL`,
+  `person-name-reader.ts:PERSON_NAME_PROMPT` - the model asked and the prompt
+  sent.
+- `person-name-reader.ts:personNameAnswers` - the schema of AI's answer.
+- `officer-match.ts:Officer`, `PersonName`, `Fit`, `TextRead` - types; an
+  officer's `NameParts`, a name read from a text with the text's spelling
+  (`shown`), how closely a name fits (first, middle, suffix; lower first), and
+  what `readText` gives.
+- `name-variants.ts:NameParts`, `ShortNames`, `NameVariants` - types; a name in
+  parts (`first` and `last` required), the lookup of other first names, and
+  the variants of each part.
 
 ## Invariants
 
@@ -49,12 +89,15 @@ match for each name before it ranks officers, and saves the match it makes
 - `person-name-reader.ts` saves only the answers `name` and `not-name`. A text
   whose answer is `unknown`, or that AI was not reached for, is asked again in
   the next run. A name that has a word the text does not have is `unknown`.
+  Once AI is not reached, the reader asks nothing more in that run. A batch
+  that fails is asked again in halves, down to one text.
 
 ## Side Effects
 
 - `person-name-reader.ts` calls the inference client it is given, and reads and
   writes the cache of call results it is given. `short-names.ts` reads
-  `short-names.yaml`. The other files have none.
+  `short-names.yaml`. The other files, `officer-match.ts`, `name-variants.ts`,
+  `job-on-date.ts` and `text-marks.ts`, have none.
 
 ## Verification
 

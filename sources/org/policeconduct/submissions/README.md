@@ -97,8 +97,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   that does not parse. The message leaves out the parser's own text, which
   quotes the file content.
 - `submissions.ts:parse` throws
-  `org/policeconduct/submissions: <filePath> is not a valid <reportNew submission | verify record | status record>: <field>: <problem>`
-  for a file that does not fit its schema.
+  `org/policeconduct/submissions: <filePath> is not a valid <reportNew submission | verify record | status record>: <field>: <problem>; <field>: <problem>; ...`
+  for a file that does not fit its schema, one `<field>: <problem>` for each
+  problem, or just `<problem>` when the problem is not tied to one field.
 - `submissions.ts:jsonFileNames` reads a missing `verify` or `status` folder as
   no records. Every other error from listing a folder propagates, and so does
   a missing folder anywhere else. A bucket with no `verify` folder is
@@ -177,13 +178,13 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   gives one `warning` finding for each entry and reason why a person in it is
   not linked: `officer-name-or-agency-blank`, `officer-agency-not-found`,
   `officer-not-on-agency-roster`, `officer-name-not-a-person` or
-  `officer-name-unclear`. The message says
-  whether the entry is not linked or only partly linked. AI not reached gives no
-  finding, because the next run asks again. The findings go on the emitted
-  `Review`, with the field `officers[<position>]`, the value null, and evidence
-  `{ file, officer }` giving the submission file and the officer's position
-  counted from 1. A finding does not hold the name or agency the submitter
-  typed; the log can hold the name.
+  `officer-name-unclear`. The message says whether the entry is not linked or
+  only partly linked. When AI could not be reached, there is no finding, because
+  the next run asks again. The findings go on the emitted `Review`, with the
+  field `officers[<position>]`, the value null, and evidence `{ file, officer }`
+  giving the submission file and the officer's position counted from 1. A
+  finding does not hold the name or agency the submitter typed; the log can hold
+  the name.
 - The log names each approved submission held because no officer is linked, with
   the reasons, and each held for its location, with the `agencyPersonnelId` of
   each officer it names.
@@ -217,8 +218,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   and `status` JSON files under the submissions folder, and lists the other
   form folders without opening their files.
 - `transform.ts:transform` - calls `data.resolveAgency` for each officer entry
-  of the approved submissions and `data.resolvePersonnel` once for all of them,
-  with the incident date as an `event` date.
+  of the approved submissions that gives both a name and an agency, and
+  `data.resolvePersonnel` once for all of them, with the incident date as an
+  `event` date, or none when the incident date is blank.
 - `transform.ts:writeReviewReport` - files: writes `<state>/review-report.json`.
   Its one top-level key is `heldOrRejected`, a list of entries that hold
   `submissionId`, `title`, and `reason`. Only held submissions are in the

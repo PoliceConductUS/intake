@@ -338,9 +338,9 @@ describe("net/clearinghouse/api run", () => {
     ]);
   });
 
-  it("passes the filing year itself when the filing date cannot be read, and null when there is neither", async () => {
+  it("passes the filing year itself when the filing date cannot be read, and null when there is neither; leaves out and logs each case with no filing date that can be read", async () => {
     const data = fakeData();
-    const { byKind } = await runFiles(
+    const { byKind, logs } = await runFiles(
       {
         "a1.cases.json": {
           agency: austin,
@@ -366,10 +366,65 @@ describe("net/clearinghouse/api run", () => {
       { value: "2023", kind: "filed" },
       null,
     ]);
-    expect(byKind.CivilCases["txwd:1:23-cv-1"].spec).toMatchObject({
-      filed_date: "2019-01-01",
-    });
+    // No filing date is made up: a case with only a year, or an impossible
+    // date, is left out.
+    expect(byKind.CivilCases).toEqual({});
+    expect(logs).toContain(
+      "net/clearinghouse/api: case 1 (https://clearinghouse.net/case/1) left out: names an officer (ao-1) but has no filing date; reported on the licensing authority of TX.",
+    );
+    expect(logs).toContain(
+      "net/clearinghouse/api: case 2 (https://clearinghouse.net/case/2) left out: names an officer (ao-1) but has no filing date; reported on the licensing authority of TX.",
+    );
+    expect(logs).toContain(
+      "net/clearinghouse/api: case 3 (https://clearinghouse.net/case/3) left out: names an officer (ao-1) but has no filing date; reported on the licensing authority of TX.",
+    );
   });
+
+  it("logs a filing date that cannot be read when it passes the filing year", async () => {
+    const { logs } = await runFiles(
+      {
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(2, {
+              name: "B",
+              filing_date: "2023-02-30",
+              filing_year: 2023,
+            }),
+          ],
+        },
+      },
+      fakeData(),
+    );
+    expect(logs).toContain(
+      'net/clearinghouse/api: the filing date "2023-02-30" of case 2 is not a date, so its filing year 2023 is used.',
+    );
+  });
+
+  it.each([
+    ["too few", (answers: unknown[]) => answers.slice(1)],
+    ["too many", (answers: unknown[]) => [...answers, []]],
+  ])(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const data = fakeData();
+      const resolvePersonnel = data.resolvePersonnel;
+      await expect(
+        runFiles(
+          { "a1.cases.json": envelope },
+          {
+            ...data,
+            resolvePersonnel: async (queries: PersonnelQuery[]) =>
+              change(await resolvePersonnel(queries)) as Awaited<
+                ReturnType<typeof resolvePersonnel>
+              >,
+          },
+        ),
+      ).rejects.toThrow(
+        /^net\/clearinghouse\/api: \d+ officer answer\(s\) for \d+ queries \(invariant broken\)\.$/,
+      );
+    },
+  );
 
   it("logs why a case that names the agency has no link", async () => {
     const { logs } = await runFiles({ "a1.cases.json": envelope });

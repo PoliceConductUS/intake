@@ -10,6 +10,7 @@ import type {
   TransformDataContext,
   SourceManifest,
 } from "../../../../../src/cli/transform/source-transform.js";
+import { brokenAnswerCounts, brokenAnswers } from "../../../broken-answers.js";
 
 const boundaries = [
   {
@@ -271,6 +272,52 @@ describe("arrests run", () => {
     });
   });
 
+  it("does not count a blank officer name as unresolved", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
+    tempDirs.push(dir);
+    const state = path.join(dir, "state");
+    await mkdir(state, { recursive: true });
+    const jsonl = path.join(dir, "arrests-normalized.jsonl");
+    await writeFile(
+      jsonl,
+      [
+        arrest({ officerNames: ["MATTHEW JONES", "  "] }),
+        arrest({ officerNames: ["NOBODY KNOWN"], bookingNo: "2" }),
+      ]
+        .map((a) => JSON.stringify(a))
+        .join("\n"),
+      "utf8",
+    );
+    const provenance = path.join(dir, "analytics-provenance.json");
+    await writeFile(
+      provenance,
+      JSON.stringify({
+        beatBoundaries: boundaries,
+        provenance: { workbookSha256: "hash" },
+        audit: { sourceArrestRows: 2 },
+      }),
+    );
+    const manifest = await transform({
+      paths: [jsonl, provenance],
+      readXlsx: (() => {
+        throw new Error("unused");
+      }) as never,
+      state,
+      emit: async () => {},
+      env: {},
+      data,
+    });
+    expect(
+      records(manifest, "AgencyArrestProfiles").irving?.spec,
+    ).toMatchObject({
+      coverage: { arrestsWithNoResolvedOfficer: 1, unresolvedNameCount: 1 },
+    });
+    const report = JSON.parse(
+      await readFile(path.join(state, "arrest-report.json"), "utf8"),
+    ) as { unresolvedNameCount: number };
+    expect(report.unresolvedNameCount).toBe(1);
+  });
+
   it("round trips more than 100 officer profiles through canonical IO without shared aliases", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
     tempDirs.push(dir);
@@ -415,4 +462,49 @@ describe("arrests run", () => {
       "gov/irvingtx/arrests: the data context has no resolveAgency.",
     );
   });
+
+  it.each(brokenAnswerCounts)(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
+      tempDirs.push(dir);
+      const jsonl = path.join(dir, "arrests-normalized.jsonl");
+      await writeFile(
+        jsonl,
+        [
+          arrest({ officerNames: ["MATTHEW JONES"] }),
+          arrest({ officerNames: ["BRENDON FOWLER"], bookingNo: "2" }),
+        ]
+          .map((a) => JSON.stringify(a))
+          .join("\n"),
+        "utf8",
+      );
+      const provenance = path.join(dir, "analytics-provenance.json");
+      await writeFile(
+        provenance,
+        JSON.stringify({
+          beatBoundaries: boundaries,
+          provenance: { workbookSha256: "hash" },
+          audit: { sourceArrestRows: 2 },
+        }),
+      );
+      const { message, error } = await brokenAnswers(
+        "gov/irvingtx/arrests",
+        data.resolvePersonnel,
+        change,
+        (broken) =>
+          transform({
+            paths: [jsonl, provenance],
+            readXlsx: (() => {
+              throw new Error("unused");
+            }) as never,
+            state: dir,
+            emit: async () => {},
+            env: {},
+            data: { ...data, ...broken },
+          }),
+      );
+      expect(error.message).toBe(message);
+    },
+  );
 });

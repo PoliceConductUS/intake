@@ -247,4 +247,17 @@ describe("readSubmissions", () => {
     );
     expect(error?.message).toContain("title");
   });
+
+  it("gives only the message of a problem with no field, with no empty field name", async () => {
+    const submissions = await bucket();
+    const file = path.join(submissions, "2026-01-02", "reportNew", "list.json");
+    await writeJson(file, []);
+    const error = await readSubmissions(submissions).then(
+      () => undefined,
+      (thrown: Error) => thrown,
+    );
+    expect(error?.message).toBe(
+      `org/policeconduct/submissions: ${file} is not a valid reportNew submission: Invalid input: expected object, received array`,
+    );
+  });
 });

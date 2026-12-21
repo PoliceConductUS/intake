@@ -32,3 +32,35 @@ export function whyNoLink(
   if (counts.size === 0) return "no name found";
   return [...counts].map(([reason, count]) => `${reason} ${count}`).join(", ");
 }
+
+/**
+ * The results of query `index`. `resolvePersonnel` answers every query, so a
+ * missing answer is a broken invariant and throws.
+ */
+export function resultsOf(
+  matched: readonly (readonly PersonnelResult[])[],
+  index: number,
+  source: string,
+): readonly PersonnelResult[] {
+  const results = matched[index];
+  if (results === undefined)
+    throw new Error(
+      `${source}: no officer results for query ${index} of ${matched.length} (invariant broken).`,
+    );
+  return results;
+}
+
+/**
+ * Throws a named error unless `resolvePersonnel` gave exactly one answer for
+ * each query. A transform checks this once, right after the call.
+ */
+export function checkAnswerCount(
+  matched: readonly (readonly PersonnelResult[])[],
+  queryCount: number,
+  source: string,
+): void {
+  if (matched.length !== queryCount)
+    throw new Error(
+      `${source}: ${matched.length} officer answer(s) for ${queryCount} queries (invariant broken).`,
+    );
+}

@@ -9,6 +9,7 @@ import type {
   PersonnelResult,
 } from "../../../../../src/cli/transform/source-transform.js";
 import { personnelResolver } from "../../../personnel-resolver.js";
+import { brokenAnswerCounts, brokenAnswers } from "../../../broken-answers.js";
 
 const tempDirs: string[] = [];
 afterEach(async () => {
@@ -105,6 +106,20 @@ async function runWith(data = fakeData()) {
 }
 
 describe("com/youtube/policeactivity run", () => {
+  it.each(brokenAnswerCounts)(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const data = fakeData();
+      const { message, error } = await brokenAnswers(
+        "com/youtube/policeactivity",
+        data.resolvePersonnel,
+        change,
+        (broken) => runWith({ ...data, ...broken }),
+      );
+      expect(error.message).toBe(message);
+    },
+  );
+
   it("links a video to every officer it names that resolves at the acquired agency", async () => {
     const { byKind } = await runWith();
 
@@ -158,10 +173,11 @@ describe("com/youtube/policeactivity run", () => {
       data,
     );
     expect(data.calls).toEqual([]);
-    expect(manifest.artifacts.map((a) => Object.keys(a.records))).toEqual([
-      [],
-      [],
-    ]);
+    expect(
+      Object.fromEntries(
+        manifest.artifacts.map((a) => [a.kind, Object.keys(a.records)]),
+      ),
+    ).toEqual({ CoverageLinks: [], CoverageLinkAgencyPersonnel: [] });
   });
 
   it("emits no coverage link for an unresolvable or unnamed video", async () => {
@@ -207,6 +223,26 @@ describe("com/youtube/policeactivity run", () => {
         reported: 0,
         notSelected: { "no officer linked": 2 },
       },
+    ]);
+  });
+
+  it("logs each video left out because no officer is linked, with its URL and the reason", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "youtube-pa-"));
+    tempDirs.push(dir);
+    const file = path.join(dir, "a1.videos.json");
+    await writeFile(file, JSON.stringify(envelope));
+    const lines: string[] = [];
+    await transform({
+      paths: [file],
+      readXlsx,
+      state: dir,
+      emit: async () => {},
+      data: fakeData(),
+      logger: { info: (line) => lines.push(line) },
+    });
+    expect(lines.filter((line) => line.includes("left out"))).toEqual([
+      "com/youtube/policeactivity: video v2 (https://www.youtube.com/watch?v=v2) left out: no officer linked: no-officer 1.",
+      "com/youtube/policeactivity: video v3 (https://www.youtube.com/watch?v=v3) left out: no officer linked: no name found.",
     ]);
   });
 

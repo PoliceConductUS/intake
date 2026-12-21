@@ -4,10 +4,10 @@
 
 One client for each outside service intake calls through the cache of call
 results and files (ADR 0039): CourtListener, the Anthropic API, the `claude`
-program, file downloads, and the programs that read a PDF's text. A client builds the request, looks in the cache, calls the service
-only when no outcome stands, records the outcome, and returns a result, a
-failure of the one item asked for, or `skipped` when the service has gone
-down.
+program, file downloads, and the programs that read a PDF's text. A client
+builds the request, looks in the cache, calls the service only when no outcome
+stands, records the outcome, and returns a result, a failure of the one item
+asked for, or `skipped` when the service has gone down.
 
 The cache, time, the wait between retries and `fetch` are passed in. The
 clients of one command are built by `src/cli/service-clients.ts`.
@@ -33,13 +33,14 @@ Clients:
   `index.ts:ServiceClients`:
   `{ courtListener, inference, claudeCode, download, pdfText, skips() }`.
   `deps` is `client-base.ts:ClientDeps` plus `fetch`, `env` and the optional
-  `runCommand` of the PDF text client and `runClaude` of the Claude
-  subscription client; the
+  `runCommand` of the PDF text client, `runClaude` of the Claude
+  subscription client and `requestIntervalMs` of the CourtListener client; the
   CourtListener client reads `env.COURTLISTENER_API_TOKEN` and the inference
   client `env.ANTHROPIC_API_KEY`. `skips()` returns the
   `client-base.ts:ServiceSkips` of every client.
 - `courtlistener-client.ts:createCourtListenerClient` - `(deps)` with
-  `fetch`, `readToken` and optional `timeoutMs`; returns
+  `fetch`, `readToken`, optional `timeoutMs` and optional `requestIntervalMs`
+  (the wait between requests, by default `Math.ceil(60_000 / 70)` ms); returns
   `courtlistener-client.ts:CourtListenerClient`:
   - `searchComplaints({ names, courts, filedAfter }, { refreshAfterMs }?)` -
     a search of documents (`type=rd`) whose `plain_text` has one of the
@@ -59,7 +60,8 @@ Clients:
   `courtlistener-client.ts:docketPartiesRequest`,
   `courtlistener-client.ts:docketRequest` - the `CallRequest` of each
   operation: `service: "courtlistener"`, `operation: "search"`,
-  `"docket-entries"`, `"parties"` or `"docket"`, and the `url` of the first page (`"docket"` has one object, not pages).
+  `"docket-entries"`, `"parties"` or `"docket"`, and the `url` of the first
+  page (`"docket"` has one object, not pages).
 - `courtlistener-client.ts:nameSpellings` - `(name)` returns the spellings
   CourtListener treats as different: a name with an apostrophe, or with the
   word "Sheriffs", with a straight apostrophe, a curly one and none. A slash,
@@ -73,14 +75,16 @@ Clients:
 - `inference-client.ts:createInferenceClient` - `(deps)` with `readApiKey`
   and optional `fetch` and `timeoutMs`; returns
   `inference-client.ts:InferenceClient`:
-  - `structuredAnswer({ model, prompt, text, inputName, schema, maxTokens, effort? })` -
-    succeeded: `{ value, model }`, the model's answer parsed by `schema` and
-    the model the response names. `prompt` is sent as the system prompt and
+  - `structuredAnswer` -
+    `({ model, prompt, text, inputName, schema, maxTokens, effort?, runId? })`;
+    a call with a new `runId` is never answered from the cache. Succeeded:
+    `{ value, model }`, the model's answer parsed by `schema` and the model
+    the response names. `prompt` is sent as the system prompt and
     `text` as the user message.
   - `skips()`.
 - `inference-client.ts:structuredAnswerRequest` - the `CallRequest`:
   `service: "anthropic"`, `operation: "messages"`,
-  `parameters: { maxTokens, effort?, outputSchema }`, `prompt`, and
+  `parameters: { maxTokens, effort?, runId?, outputSchema }`, `prompt`, and
   `inputs: [{ name: inputName, sha256 }]` with the SHA-256 of `text`. It does
   not hold `model`.
 - `inference-client.ts:inferenceClient` - `(base, requestOf, ask)` returns the
@@ -91,7 +95,7 @@ Clients:
   used: the program has no such option.
 - `claude-code-client.ts:claudeCodeRequest` - the `CallRequest`:
   `service: "claude-code"`, `operation: "print"`,
-  `parameters: { effort?, outputSchema }`, `prompt`, and `inputs` as in
+  `parameters: { effort?, runId?, outputSchema }`, `prompt`, and `inputs` as in
   `structuredAnswerRequest`.
 - `claude-code-client.ts:ClaudeRunner` - type; `(args, input)` returns what
   the command printed.
@@ -99,7 +103,8 @@ Clients:
   optional `timeoutMs`; returns `download-client.ts:DownloadClient`:
   - `download(url, { fetch?, refreshAfterMs? }?)` - succeeded: `{ file }`, the
     `StoredBinaryFile` (`{ envelope, bytes, filePath }`). A `fetch` given here
-    is used for this URL's host in place of the client's.
+    is used for this download's `GET` in place of the client's. The host's
+    check keeps the `fetch` of the first download from that host.
   - `skips()`.
 - `download-client.ts:downloadRequest` - the `CallRequest`:
   `service: "download"`, `operation: "get"`, `url`.
@@ -112,15 +117,18 @@ Clients:
   - `skips()`.
 - `pdf-text-client.ts:pdfPageCountRequest`,
   `pdf-text-client.ts:pdfPageTextRequest` - the `CallRequest` of each
-  operation: `service: "pdf-text"`, `operation: "page-count"` or
-  `"page-text"` with `parameters: { page, ocrDpi, minTextLayerChars }`, and
-  `inputs: [{ name: "pdf", sha256 }]`.
+  operation: `service: "pdf-text"`, `operation: "page-count"` with no
+  `parameters`, or `"page-text"` with
+  `parameters: { page, ocrDpi, minTextLayerChars, ignoredTextLayerLines }`,
+  where `ignoredTextLayerLines` is the source of `COURT_HEADER_STAMP`; both
+  have `inputs: [{ name: "pdf", sha256 }]`.
 - `pdf-text-client.ts:extractDocumentText` - `(pdfPath, run?)` returns the
   `DocumentText` of a file with no cache; the Minnesota POST acquire uses it.
 - `pdf-text-client.ts:needsOcr` - `(textLayer)`; true for a page with fewer
   than 40 characters that are not white space in its text layer, not counting
   the court's header stamp line ("Case … Page N of N"); a scanned filing's
-  text layer holds only that stamp. `[pdf-text-client.ts:COURT_HEADER_STAMP]`
+  text layer holds only that stamp (`pdf-text-client.ts:COURT_HEADER_STAMP`, not
+  exported).
 - `pdf-text-client.ts:parsePageCount` - `(pdfinfoOutput)` returns the page
   count.
 - `pdf-text-client.ts:CommandRunner` - type; `(command, args)` returns the
@@ -128,8 +136,9 @@ Clients:
 
 The base:
 
-- `client-base.ts:createServiceClientBase` - `(deps)` with `service` and
-  `check`; returns `{ service, cachedCall, jsonResponse, binaryFile, skips }`.
+- `client-base.ts:createServiceClientBase` - `(deps)` with `service`,
+  `check` and an optional `recheck` (asked after a call fails through every
+  retry; the check when not given); returns `{ service, cachedCall, jsonResponse, binaryFile, skips }`.
   - `cachedCall(request, call, { refreshAfterMs, force }?)` returns
     `client-base.ts:CachedCallResult`. With `force: true` it skips the standing
     outcome and any call already running for the same request, and appends
@@ -148,17 +157,32 @@ The base:
 - `client-base.ts:httpGet` - `(fetch, url, { headers?, timeoutMs })` returns
   `{ kind: "answer", status, headers, body }` or `{ kind: "outage", message }`.
 - `client-base.ts:httpFailure` - `(answer, url, now)` returns `undefined` for
-  a 2xx status, an `outage` attempt for 401, 403, 429 and 5xx, and an `item-failure`
-  attempt for any other status.
+  a 2xx status, an `outage` attempt for 401, 403, 429 and 5xx, and an
+  `item-failure` attempt for any other status.
 - `client-base.ts:retryAfterSeconds` - `(headers, now)` reads `Retry-After`
   as seconds or as a date.
 - `client-base.ts:formatServiceSkips` - `(skips)` returns one line for each
-  service: the service, when it went down, the calls skipped and the time to
-  try again.
+  service: the service, when it went down in this command, the calls skipped
+  and the time to try again. A service whose calls were skipped only because
+  of an outage saved earlier gets
+  `<service>: <n> call(s) skipped while waiting after an earlier outage. Try again after <time>.`
+- `client-base.ts:requireNoSkips` - `(sourceId, skips)`; throws when `skips`
+  is not empty, so an acquire that skipped calls is not complete.
+- Types: `client-base.ts:CallAttempt`, `CachedCallResult`, `ServiceCheck`,
+  `ItemFailure`, `ServiceClientBase`, `HttpAnswer`;
+  `courtlistener-client.ts:CourtListenerSearchResult`,
+  `CourtListenerEntriesResult`, `CourtListenerPartiesResult`,
+  `CourtListenerDocketResult`, `ComplaintSearch`;
+  `download-client.ts:DownloadResult`; `inference-client.ts:InferenceEffort`,
+  `StructuredAnswerInput`, `InferenceResult`; `pdf-text-client.ts:DocumentPage`,
+  `DocumentText`, `PdfTextResult` - the shapes of the clients' inputs and
+  results.
 
 ## Invariants
 
-- `client-base.ts:cachedCall` - the order of work:
+- `client-base.ts:cachedCall` - the order of work. A call with `force: true`
+  skips steps 1 to 3: it is not fingerprinted here, does not share a call in
+  progress, and does not use a standing outcome.
   1. The request is fingerprinted, which rejects a request that holds a key
      (see `CallResult` in [io](../io/README.md)).
   2. A second caller of a request that is still in progress shares the first
@@ -185,13 +209,17 @@ The base:
      A success is recorded with a `retryAfter` only when `refreshAfterMs` was
      given.
 - `client-base.ts:cachedCall` - calls that reach the service run one at a
-  time for each client.
+  time for each service. The download client has one service for each host,
+  so downloads from different hosts can run at the same time.
 - `client-base.ts:cachedCall` - an error thrown by `call` is not recorded and
   is thrown to the caller.
 - `client-base.ts:cachedCall` - a JSON response over 256 KB, and every file
   answer, is stored as a `BinaryFile` with a download origin and named in the
   outcome's `file`. That needs the request's `url` and the attempt's
   `httpStatus`; without them it throws.
+- `client-base.ts:requireNoSkips` - throws
+  `<sourceId>: the acquire is not complete. Run it again to make the skipped calls.`
+  followed by the `formatServiceSkips` lines.
 - `courtlistener-client.ts:createCourtListenerClient` - the check is
   `GET /api/rest/v4/courts/?page_size=1` with the token: no token, no answer,
   401, 403 or any other status that is not 2xx reports the service down. The
@@ -202,14 +230,17 @@ The base:
   is an item failure. An attempt after an outage starts at the page that
   failed and keeps the pages already read. `docketEntriesRequest`,
   `docketPartiesRequest` and `docketRequest` throw on an ID that is not all
-  digits, and `searchComplaintsRequest` on a search with no name.
+  digits, and `searchComplaintsRequest` on a search with no name or no court.
 - `inference-client.ts:createInferenceClient` - the check lists one model:
   no key, no answer, 401, 403 or any other API error reports the service
   down. The SDK's own retries are off. A stop reason other than `end_turn`,
   an answer that is not JSON, an answer that does not fit `schema`, and an
   API error with a 4xx status other than 429 are item failures. A connection
-  error, 429 and 5xx are outage attempts. Each outcome records the HTTP
-  status, the request ID, the stop reason and the token counts the API gave.
+  error, 429 and 5xx are outage attempts. An outcome for a response that
+  names a model records the HTTP status, the request ID, the stop reason and
+  the token counts; a response that names no model records the HTTP status and
+  the request ID only; an outage attempt records neither the request ID nor the
+  token counts.
 - `inference-client.ts:createInferenceClient` - the model is not part of the
   request, so two calls that differ only in `model` share one cache entry and
   the second makes no call. Every outcome records `requestedModel`, the
@@ -223,10 +254,12 @@ The base:
   not a Claude subscription reports the service down. `ANTHROPIC_API_KEY` and
   `ANTHROPIC_AUTH_TOKEN` are taken out of the program's environment, so a key
   is never charged. Claude gets the prompt and the text with no tools, settings
-  files, MCP servers or saved session. An answer that does not fit `schema`, or
-  a text the API refuses with a 400, is an item failure. Every other error,
-  such as a usage limit, is an outage attempt. The model is not part of the
-  request, as for the inference client.
+  files, MCP servers or saved session. An answer that does not fit `schema`, an
+  answer that names no model, or a text the API refuses with a 400 is an item
+  failure. Output that cannot be read, and every other error such as a usage
+  limit, is an outage attempt. The run-again check always reports the service
+  down, so an outage attempt is never made an item failure. The model is not
+  part of the request, as for the inference client.
 - `download-client.ts:createDownloadClient` - each host is its own service,
   named `download <host>`, with its own check and its own down mark. The
   check is a `GET` of the host's root; any HTTP answer passes and no answer
@@ -234,22 +267,23 @@ The base:
   `Content-Type` without parameters, or `application/octet-stream`. Its
   extension comes from a known content type, else from the URL's path, else
   `bin`.
-
 - `pdf-text-client.ts:createPdfTextClient` - the check runs `pdfinfo -v`,
   `pdftotext -v`, `pdftoppm -v` and `tesseract --version`, all four, and
   reports the service down when any cannot be run, with one reason that names
   every such program:
   ``<programs> cannot be run; `mise install` provides the PDF tools (<program>: <error>; ...)``.
-  `mise.toml` pins `conda:poppler` and `conda:tesseract`. A file has one call result for its page
-  count and one for each page, each keyed by the file's SHA-256, so no
-  result is too large for the cache to keep inline. A page is read from its
-  text layer with `pdftotext -layout`; a page `needsOcr` is rendered at 300
-  dpi with `pdftoppm` and read with `tesseract`. The image is written under
-  the real path of the temporary directory: on macOS tesseract cannot read a
-  path that starts with `/tmp/`, which is what `os.tmpdir()` gives when
-  `TMPDIR` is not set, as under `mise.toml`. A command that exits with a
-  status other than zero is an item failure of that file; any other error is
-  thrown.
+  `mise.toml` pins `conda:poppler` and `conda:tesseract`. A file has one call
+  result for its page count and one for each page, each keyed by the file's
+  SHA-256, so no result is too large for the cache to keep inline. A page is
+  read from its text layer with `pdftotext -layout`; a page `needsOcr` is
+  rendered at 300 dpi with `pdftoppm` and read with `tesseract`. The image is
+  written under the real path of the temporary directory: on macOS tesseract
+  cannot read a path that starts with `/tmp/`, which is what `os.tmpdir()` gives
+  when `TMPDIR` is not set, as under `mise.toml`. A command that exits with a
+  status other than zero is an item failure of that file, with the message
+  `<program> could not read the file: <error>`, where `<program>` is the one
+  that failed (`pdfinfo`, `pdftotext`, `pdftoppm` or `tesseract`); any other
+  error is thrown.
 - `pdf-text-client.ts:parsePageCount` - throws
   `pdfinfo did not report a page count`.
 - `pdf-text-client.ts:runCommand` (not exported) - throws

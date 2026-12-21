@@ -38,17 +38,17 @@ database.
 
 ## What intake produces
 
-| Record                                                | Ties to an officer through                                                                                             |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Agency, location path                                 | The roster and the place hierarchy that every officer record hangs from.                                               |
-| Personnel, agency personnel (officer@agency), license | The roster itself.                                                                                                     |
-| Discipline                                            | `discipline_agency_personnel`: the officer@agency disciplined.                                                         |
-| License action                                        | The license of the officer.                                                                                            |
-| Civil case                                            | `civil_case_personnel`: each officer named in the case, on either side (ADR 0047).                                     |
-| Report                                                | `review_personnel`: the officer the submitter named, resolved to agency personnel.                                     |
-| Coverage link                                         | `coverage_link_agency_personnel`: the officer the article or video names.                                              |
-| Arrest profile                                        | The arresting officer. Irving's arrest totals for each agency include bookings with no officer; ADR 0041 removes them. |
-| Annotation                                            | The record it describes, or the licensing authority for a source row that could not be built.                          |
+| Record                                                | Ties to an officer through                                                                                                                  |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agency, location path                                 | The roster and the place hierarchy that every officer record hangs from.                                                                    |
+| Personnel, agency personnel (officer@agency), license | The roster itself.                                                                                                                          |
+| Discipline                                            | `discipline_agency_personnel`: the officer@agency disciplined.                                                                              |
+| License action                                        | The license of the officer.                                                                                                                 |
+| Civil case                                            | `civil_case_personnel`: each officer named in the case, on either side (ADR 0047).                                                          |
+| Report                                                | `review_personnel`: the officer the submitter named, resolved to agency personnel.                                                          |
+| Coverage link                                         | `coverage_link_agency_personnel`: the officer the article or video names.                                                                   |
+| Arrest profile                                        | The arresting officer. The Irving source's arrest total for each agency includes bookings with no officer; ADR 0041 decides to remove them. |
+| Annotation                                            | The record it describes, or the licensing authority for a source row that could not be built.                                               |
 
 Supporting records (roster details such as phone numbers and license types,
 place aliases and geometry, coverage homepage placements, case and report
@@ -63,8 +63,9 @@ the working rules for agents.
    keep it. The roster itself, location paths and annotations are the only
    records not attached to an officer. (ADR 0041)
 2. A name becomes an officer link when the state, agency and officer name match
-   an officer. When several fit, the first in a set order is linked. No person checks the link before it is made; the owner
-   can leave one out afterwards with `data exclude`. (ADR 0041)
+   an officer. When several fit, the first in a set order is linked. No person
+   checks the link before it is made; the owner can leave one out afterwards
+   with `data exclude`. (ADR 0041)
 3. Discipline is never a filter. Disciplined officers are the most important
    records intake holds.
 4. Every source row is accounted for: built, reported as an annotation, or left

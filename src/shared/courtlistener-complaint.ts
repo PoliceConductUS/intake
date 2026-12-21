@@ -26,10 +26,14 @@ export type Complaint = {
 };
 
 const records = z.array(z.record(z.string(), z.unknown()));
-const COMPLAINT_LABEL =
-  /^(?:Plaintiff(?:['’]s|s['’]?)?\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+)?(?:(?:amended|corrected|supplemental)\s+)*complaint\b/i;
-const COMPLAINT_ATTACHMENT_LABEL =
-  /^(?:Additional Page\(s\)\s+)?(?:Plaintiff(?:s|['’]s)?\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+)?(?:(?:amended|corrected|supplemental)\s+)*complaint\s*$/i;
+// "Plaintiff", "Plaintiff's" or "Plaintiffs'", then an optional ordinal and
+// any of amended, corrected or supplemental, then "complaint".
+const COMPLAINT_NAME = String.raw`(?:Plaintiff(?:['’]s|s['’])?\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+)?(?:(?:amended|corrected|supplemental)\s+)*complaint`;
+const COMPLAINT_LABEL = new RegExp(String.raw`^${COMPLAINT_NAME}\b`, "i");
+const COMPLAINT_ATTACHMENT_LABEL = new RegExp(
+  String.raw`^(?:Additional Page\(s\)\s+)?${COMPLAINT_NAME}\s*$`,
+  "i",
+);
 const EVENT_KEYS = [
   "docket",
   "date_filed",
@@ -72,6 +76,11 @@ function entryNumber(value: unknown): number | null {
   return null;
 }
 
+const rankSchema = z.object({
+  id: z.number(),
+  plain_text: z.string().nullish(),
+});
+
 /**
  * The latest complaint whose text CourtListener has: the highest entry number
  * (an entry with no number after every numbered one), then a labelled
@@ -80,16 +89,15 @@ function entryNumber(value: unknown): number | null {
  * Undefined when the entries have no complaint. Throws a ZodError when the
  * entries do not have the expected shape.
  */
-const rankSchema = z.object({
-  id: z.number(),
-  plain_text: z.string().nullish(),
-});
-
 export function latestComplaint(
   entries: Record<string, unknown>[],
 ): Complaint | undefined {
-  const candidates = entries.flatMap((entry) =>
-    records.parse(entry.recap_documents).flatMap((raw) => {
+  const parsed = entries.map((entry) => ({
+    entry,
+    documents: records.parse(entry.recap_documents),
+  }));
+  const candidates = parsed.flatMap(({ entry, documents }) =>
+    documents.flatMap((raw) => {
       const explicitAttachment =
         raw.attachment_number != null &&
         COMPLAINT_LABEL.test(label(entry.description)) &&
@@ -112,23 +120,23 @@ export function latestComplaint(
         EVENT_KEYS.every(
           (key) => entry[key] != null && String(entry[key]).trim() !== "",
         ) &&
-        entries.some(
-          (other) =>
+        parsed.some(
+          ({ entry: other, documents: otherDocuments }) =>
             entryNumber(other.entry_number) !== null &&
             EVENT_KEYS.every((key) => other[key] === entry[key]) &&
-            records
-              .parse(other.recap_documents)
-              .some(
-                (otherDoc) =>
-                  otherDoc.attachment_number == null &&
-                  [otherDoc.description, other.description].some((value) =>
-                    COMPLAINT_LABEL.test(label(value)),
-                  ),
-              ),
+            otherDocuments.some(
+              (otherDoc) =>
+                otherDoc.attachment_number == null &&
+                [otherDoc.description, other.description].some((value) =>
+                  COMPLAINT_LABEL.test(label(value)),
+                ),
+            ),
         );
       if (isDuplicateStub) return [];
-      // Only the chosen complaint is checked in full, so a malformed
-      // complaint that is not chosen does not make the answer unreadable.
+      // Every complaint must have the ID and text used to rank it. Only the
+      // chosen complaint is checked in full, so a complaint that is not
+      // chosen and is malformed only in its other fields does not make the
+      // answer unreadable.
       const ranked = rankSchema.parse(raw);
       return [
         {

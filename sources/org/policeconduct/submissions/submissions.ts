@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
 
 // The bucket layout (ADR 0030): submissions/<date>/<formName>/<id>.json, plus
 // submissions/verify/<verificationId>.json (email verification) and
@@ -140,9 +141,7 @@ function parse<Schema extends z.ZodType>(
   const result = schema.safeParse(value);
   if (!result.success) {
     throw new Error(
-      `${SOURCE}: ${filePath} is not a valid ${what}: ${result.error.issues
-        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-        .join("; ")}`,
+      `${SOURCE}: ${filePath} is not a valid ${what}: ${zodProblems(result.error)}`,
     );
   }
   return result.data;

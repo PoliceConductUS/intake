@@ -201,6 +201,25 @@ describe("PdfTextClient", () => {
     expect(again).not.toHaveBeenCalled();
   });
 
+  it.each(["pdftotext", "pdftoppm", "tesseract"])(
+    "a page that %s cannot read is a failure that names that program",
+    async (program) => {
+      const h = await harness();
+      const file = await stored(h);
+      const result = await createPdfTextClient({
+        ...h.deps,
+        runCommand: tools(program),
+      }).extractText(file);
+      expect(result).toMatchObject({
+        status: "failed",
+        error: {
+          kind: "item",
+          message: `${program} could not read the file: Syntax Error: not a PDF`,
+        },
+      });
+    },
+  );
+
   it("a file the tools cannot read is a failure of that file, kept in the cache", async () => {
     const h = await harness();
     const file = await stored(h);
