@@ -111,8 +111,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `{ name, firstName?, middleName?, lastName?, suffix? }`.
 - `personnel-names.ts:personnelSearchNames` - `(person) => string[]`. The
   trimmed `name` plus the first, middle or initials, last and suffix
-  combinations, without duplicates. A suffix at the end of `lastName` (`Jr`,
-  `Sr`, `II`, `III`, `IV` or `V`, in any case) is split off the last name and
+  combinations, without duplicates. A suffix at the end of `lastName`, after a
+  space (`Jr`, `Jr.`, `Sr`, `Sr.`, `II`, `III`, `IV` or `V`, in any case), is split off the last name and
   is used as the suffix when `suffix` is empty.
 - `personnel-names.ts:personnelNameEvidence` -
   `(variants, paragraphs) => { name, paragraphHashes }[]`. For each name
@@ -255,8 +255,9 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   with `pageToken` until a response has no `nextPageToken`. A repeated
   `videoId` is returned once.
 - `youtube.ts:createYoutubeApi` - a search throws when a response has no
-  `items` list, when a hit has no `videoId`, and when the search has returned
-  500 hits (`youtube.ts:CHANNEL_SEARCH_VIDEO_LIMIT`, not exported), the most
+  `items` list, when a hit has no `videoId`, and when the search has received
+  500 items, repeats included (`youtube.ts:CHANNEL_SEARCH_VIDEO_LIMIT`, not
+  exported), the most
   the API returns for a search with `channelId` and `type=video`.
 - `youtube.ts:createYoutubeApi` - the client does no quota detection; errors
   from the injected `fetchJson` are not caught.

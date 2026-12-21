@@ -86,6 +86,8 @@ match for each name before it ranks officers, and saves the match it makes
 - `person-name-reader.ts` saves only the answers `name` and `not-name`. A text
   whose answer is `unknown`, or that AI was not reached for, is asked again in
   the next run. A name that has a word the text does not have is `unknown`.
+  Once AI is not reached, the reader asks nothing more in that run. A batch
+  that fails is asked again in halves, down to one text.
 
 ## Side Effects
 

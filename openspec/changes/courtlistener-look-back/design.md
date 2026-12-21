@@ -1,3 +1,5 @@
+# Design
+
 ## Decisions
 
 1. **Active.** An officer is active when `public.employment_status(agency_personnel, run date)` is `Current`, the rule `public.selected_agency` already uses. (Replaced by `courtlistener-agency-search`: the date is the earliest start of any of the agency's officers, current or former, from `earliestStart`.)

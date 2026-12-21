@@ -47,7 +47,7 @@ passes:
 
 - `sourceDir`, `state` and `env`;
 - a read-only `data` context;
-- `clients`, the command's clients for outside services (ADR 0039), which an
+- `clients`, the command's clients for outside services ([ADR 0039](adr/0039-the-cache-holds-call-results-and-files.md)), which an
   acquire uses for every call;
 - an optional `previousSourceDirs`, the read-only inputs of earlier
   acquisitions;
@@ -58,15 +58,16 @@ Reusable source-owned download state belongs under the supplied `state` path.
 
 `transform.ts` exports `transform`, implementing `SourceTransform`. The source's
 `intake.source.ts` declares the artifact kinds it `produces`. Intake passes the
-saved input `paths`, shared readers such as `readXlsx`, source-owned `state`, an
+saved input `paths`, the shared `readXlsx` reader, source-owned `state`, an
 `emit` adapter, and, when given, the environment, the data context, a logger
 and `validationDate`, the UTC clock for date-sensitive sources.
 
 The transform returns a `SourceManifest`: an `artifacts` array of entries with
 `kind` and `records`, and an `accounting` array that accounts for every input
-row (ADR 0042). Each record is keyed by its stable source-local name and
+row ([ADR 0042](adr/0042-every-source-row-is-accounted-for.md)). Each record is keyed by its stable source-local name and
 has a `spec`. To stream `LocationPathGeometries` records, use the supplied
-`emit(kind, key, spec)` adapter. It rejects every other kind. Root intake assembles, validates, and writes the resulting envelopes.
+`emit(kind, key, spec)` adapter. It rejects every other kind. Root intake
+assembles, validates, and writes the resulting envelopes.
 
 Root intake creates the command directory and `Command` envelope. Source modules
 receive typed dependencies; they do not need to construct or parse a `Command`
@@ -93,7 +94,7 @@ or cases use the supplied data context rather than direct database access.
 `data.resolvePersonnel` asks AI who a text names when the text is not a plain
 name (`src/shared/names/person-name-reader.ts`), and saves each match in the
 source's call cache. A later transform uses the saved match before it ranks
-officers.
+officers, when its job is still at one of the query's agencies.
 
 ## Stable Identity And References
 

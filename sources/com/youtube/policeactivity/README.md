@@ -19,7 +19,7 @@ The intake source for namespace `com/youtube/policeactivity`: videos on the Poli
 ## Invariants
 
 - `acquire.ts:acquire` - throws when `YOUTUBE_API_KEY` is missing or blank, and when the channel id for `@PoliceActivity` cannot be resolved.
-- `acquire.ts:acquire` - the floor year is the current year when `YOUTUBE_MIN_YEAR` is not set. A `YOUTUBE_MIN_YEAR` that is blank or not a whole number throws `YOUTUBE_MIN_YEAR is not a year: <value>` before any request is sent.
+- `acquire.ts:acquire` - the floor year is the current year when `YOUTUBE_MIN_YEAR` is not set. A `YOUTUBE_MIN_YEAR` that is blank or not a whole number throws `com/youtube/policeactivity: YOUTUBE_MIN_YEAR is not a year: "<value>".` before any request is sent.
 - `acquire.ts:acquire` - an agency with a blank name throws `agency <agency ID> has a blank name` before any agency is searched.
 - `acquire.ts:acquire` - the cache key is the agency's source ID (`agencyId` of `AcquireAgencyRecord`) and the output file is `<encodeURIComponent(agencyId)>.videos.json`, so two agencies with one name have separate cache entries and files. The search query is the agency name plus its place, with no state.
 - `acquire.ts:acquire` - each run searches at most one year per agency, the year `video-cache.ts:nextYearToAcquire` returns.
@@ -30,7 +30,7 @@ The intake source for namespace `com/youtube/policeactivity`: videos on the Poli
 - `acquire.ts:acquire` - any other failure in one agency's search is logged, counted, and left uncached so a later run retries it.
 - `acquire.ts:acquire` - an agency whose search failed or was not run still gets its `.videos.json` file with the videos of its cached years. When the search failed, the file holds `searchFailure: { year, error }`. An agency with no cached year gets no file.
 - `acquire.ts:acquire` - never fetches captions: the caption track is served from `https://www.youtube.com/api/timedtext`, a path that host's robots.txt disallows (`Disallow: /api/`). A video a search returns is cached and written with only the `youtube.ts:YoutubeSearchHit` fields.
-- `acquire.ts:acquire` - any response that is not OK and whose body reports the quota spent throws `YoutubeQuotaError` and is not retried. Any other response with status 429 or 5xx is retried up to 5 times (`acquire.ts:MAX_RETRIES`, not exported) with a wait capped at 60 seconds (`acquire.ts:MAX_BACKOFF_MS`, not exported); any other failed status throws, and so does an OK response whose body is not a JSON object.
+- `acquire.ts:acquire` - any response that is not OK and whose body reports the quota spent throws `YoutubeQuotaError` and is not retried. Any other response with status 429 or 5xx is retried up to 5 times (`acquire.ts:MAX_RETRIES`, not exported) with a wait capped at 60 seconds (`acquire.ts:MAX_BACKOFF_MS`, not exported); any other failed status throws, and so does an OK response whose body is not JSON or is JSON `null` or a string or number; a JSON array passes this check.
 - `video-cache.ts:loadVideoCache` - only a missing file yields an empty cache. Any other read error, a file that is not JSON, and a file with no `agencies` object throw.
 - `transform.ts:transform` - throws when `data` is undefined.
 - `transform.ts:transform` - throws, naming the file, on a file with no agency ID or name and on a file with no `videos` list.

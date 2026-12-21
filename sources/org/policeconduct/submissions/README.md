@@ -217,8 +217,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   and `status` JSON files under the submissions folder, and lists the other
   form folders without opening their files.
 - `transform.ts:transform` - calls `data.resolveAgency` for each officer entry
-  of the approved submissions that gives both a name and an agency, and `data.resolvePersonnel` once for all of them,
-  with the incident date as an `event` date.
+  of the approved submissions that gives both a name and an agency, and
+  `data.resolvePersonnel` once for all of them, with the incident date as an
+  `event` date, or none when the incident date is blank.
 - `transform.ts:writeReviewReport` - files: writes `<state>/review-report.json`.
   Its one top-level key is `heldOrRejected`, a list of entries that hold
   `submissionId`, `title`, and `reason`. Only held submissions are in the

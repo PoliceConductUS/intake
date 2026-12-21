@@ -170,7 +170,7 @@ transform access to personnel and agencies in the database.
     such texts. When AI is not reached, the result is `ai-not-reached` and
     nothing is saved, so the next `data transform` asks again.
   - The log has each record date that is not a date, each AI answer whose text
-    linked nobody, and the number of texts AI was not asked about.
+    linked nobody, and the number of texts not asked because AI was not reached.
   - `resolveAgency` returns `null` for a normalized name shorter than 3
     characters. Otherwise it returns `null` unless exactly one agency's stored
     name or alternate name matches the normalized name, in `state` when it is

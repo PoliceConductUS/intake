@@ -7,7 +7,7 @@ Proposed, not built
 > **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
 > takes effect when that ADR is accepted. Frozen with other new sources (2026-11-29). Officer linking follows ADR 0041.
 
-> Models directly on the YouTube coverage source (`sources/youtube.policeactivity`,
+> Models directly on the YouTube coverage source (`sources/com/youtube/policeactivity`,
 > ADR 0022/0023): both link an external publisher's item to a specific officer at a
 > specific agency and emit `CoverageLinks` + `CoverageLinkAgencyPersonnel`. This ADR
 > is design-only — no code yet — because the officer-linking **confidence** is the
@@ -66,8 +66,9 @@ the item is dropped:
   resolvable scope and is never added.
 
 **3. Resolve the name through the existing resolver, unchanged.** Within the scoped
-agency, extract officer mentions with the shared role-prefix extractor
-(`sources/lib`, the one the YouTube source uses — "Officer Smith", "Sgt. Jones") and
+agency, extract officer mentions with the role-prefix pattern the YouTube
+transform uses (`OFFICER_MENTION` in its `transform.ts`, moved to `sources/lib`
+when this source is built — "Officer Smith", "Sgt. Jones") and
 resolve them all in one call of
 `data.resolvePersonnel([{ record, agencyIds, text, recordDate }])`, which has the
 matching rule of ADR 0041 (several officers fit: the first in the order of ADR
@@ -117,8 +118,9 @@ where signal #1 gives scope for free.
 - **Resolve names without agency scope (nationwide roster).** Rejected: "Officer
   Smith" against the national roster is never a unique match; it violates the
   resolve-to-a-specific-officer rule by construction.
-- **A general NLP entity extractor over post text.** Rejected for v1: the shared
-  role-prefix extractor already used for YouTube is predictable and auditable; a
+- **A general NLP entity extractor over post text.** Rejected for v1: the role-prefix
+  pattern the YouTube transform uses (`OFFICER_MENTION` in its `transform.ts`,
+  moved to `sources/lib` when this source is built) is predictable and auditable; a
   looser NER trades that for noise the confidence rule would just discard anyway.
 - **A dedicated `reddit_post` entity.** Rejected: the thing of value is the officer
   link, which the coverage model already expresses; a new entity adds schema with no

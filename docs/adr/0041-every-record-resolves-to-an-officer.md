@@ -47,10 +47,10 @@ accounted for under ADR 0042 and is never stored at agency level instead.
 state, the agency and the officer's name match an officer by the rules below.
 Every source except the daily news search resolves officers through
 `resolvePersonnel`. A source that has only an agency's name resolves it through
-`resolveAgency`, scoped by state. The daily news search has its own matcher, for
-now. No person checks a link
-before it is made. The owner can leave one out afterwards with `data exclude`.
-The matcher is `src/shared/names`:
+`resolveAgency`, scoped by state when the source gives one. The daily news
+search has its own matcher, for now. No person checks a link before it is made.
+The owner can leave one out afterwards with `data exclude`. The matcher is
+`src/shared/names`:
 
 - The first, middle and last names must each fit. Two names fit when one of them,
   as written, is a variant of the other: a short form (Bob for Robert), an
@@ -60,7 +60,9 @@ The matcher is `src/shared/names`:
 - An officer whose job at the agency started after the record's date cannot
   match. A job with no start date can. For the date a case was filed, a job that
   ended more than the state's filing period before it cannot match either. With
-  several jobs, the link goes to the job in range that started last by that date.
+  several jobs, the link goes to the job in range that started last by that date;
+  among jobs that started the same day, the Peace Officer job, then a title other
+  than Jailer or Telecommunications Operator, then the first by ID.
 - When a record gives more than one agency, the agency with the most
   `agency_personnel` rows is tried first, and the person is matched at the first
   agency where an officer fits.
@@ -71,15 +73,17 @@ The matcher is `src/shared/names`:
 - Each match is saved. A later `data transform`, a reset too, links the same
   officer, even when the officers in the database have changed. A saved match is
   not used when its job's agency is not among the record's agencies, or the
-  database no longer has the job; the name is then matched again.
+  database no longer has the job; the name is then matched again. A saved match
+  is used only when the name still reads as a person who could be an officer at
+  one of the record's agencies on its date.
 
 **4. Several officers fit: the first in a set order is linked.** When the name
 matches more than one officer at the agency, the officer with the closest name
 fit is linked; among equal fits, the longest service at the agency by the
-record's date, then the first job by ID (owner, 2026-12-20). When the agency
-name matches no agency, or more than one in the state, nothing is linked and the
-row is left out as an agency that does not resolve; the Irving arrests transform
-throws instead.
+record's date (the earliest start at the agency; no start date sorts last), then
+the first job by ID (owner, 2026-12-20). When the agency name matches no agency,
+or more than one in the state, nothing is linked and the row is left out as an
+agency that does not resolve; the Irving arrests transform throws instead.
 
 **5. The officer link is the only fact.** Article, video and submitter text
 stays an attributed claim. The website shows the passage that names the
