@@ -210,6 +210,26 @@ describe("com/youtube/policeactivity run", () => {
     ]);
   });
 
+  it("logs each video left out because no officer is linked, with its URL and the reason", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "youtube-pa-"));
+    tempDirs.push(dir);
+    const file = path.join(dir, "a1.videos.json");
+    await writeFile(file, JSON.stringify(envelope));
+    const lines: string[] = [];
+    await transform({
+      paths: [file],
+      readXlsx,
+      state: dir,
+      emit: async () => {},
+      data: fakeData(),
+      logger: { info: (line) => lines.push(line) },
+    });
+    expect(lines.filter((line) => line.includes("left out"))).toEqual([
+      "com/youtube/policeactivity: video v2 (https://www.youtube.com/watch?v=v2) left out: no officer linked: no-officer 1.",
+      "com/youtube/policeactivity: video v3 (https://www.youtube.com/watch?v=v3) left out: no officer linked: no name found.",
+    ]);
+  });
+
   it("throws on a file with no agency ID", async () => {
     await expect(
       transformFiles({

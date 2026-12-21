@@ -176,6 +176,20 @@ describe("com/courtlistener/www/api transform", () => {
     ]);
   });
 
+  it("leaves out a docket whose parties are only blank, with no name found", async () => {
+    const { byKind, lines } = await run({
+      "a1.dockets.json": {
+        agency: irving,
+        dockets: [docket(126, { parties: ["", "  "] })],
+      },
+    });
+
+    expect(byKind.CivilCases ?? {}).toEqual({});
+    expect(lines).toContain(
+      `${SOURCE}: docket 126 (https://www.courtlistener.com/docket/126/doe-v-city/) left out: no officer linked: no name found.`,
+    );
+  });
+
   it("leaves out a docket with no officer linked, logs the docket, its URL and the reason, and counts it", async () => {
     const { byKind, lines, manifest } = await run({
       "a1.dockets.json": {

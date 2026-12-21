@@ -57,6 +57,7 @@ describe("which documents are complaints", () => {
     "ANSWER to Complaint",
     "MOTION to Amend Complaint",
     "Amended Answer",
+    "Plaintiffs Amended Complaint",
   ])("%s does not count", (label) => {
     expect(
       latestComplaint([

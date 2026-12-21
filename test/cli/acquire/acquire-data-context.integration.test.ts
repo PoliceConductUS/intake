@@ -122,12 +122,12 @@ test("states narrows the selected agencies", async () => {
   expect(page.items.map((item) => item.agencyId)).toEqual(["src:mn-old"]);
 });
 
-test("earliestCurrentStart is the earliest start date of the current officers, ignoring those who left, and null with none", async () => {
+test("earliestCurrentStart is the earliest start of the current officers, ignoring those who left, read from data_source_values when start_date is null and the value is a real date, and null with none", async () => {
   const page = await context().agencies({ selectedOn: "2026-12-03" });
   expect(
     page.items.map((item) => [item.agencyId, item.earliestCurrentStart]),
   ).toEqual([
-    ["src:tx-current", "2004-05-06"],
+    ["src:tx-current", "1990-02-03"],
     ["src:tx-leap-before", null],
     ["src:tx-leap", null],
     ["src:tx-cutoff", null],
@@ -219,4 +219,27 @@ test("agencyNamesInState fails for a source ID the ledger does not have", async 
   await expect(context().agencyNamesInState("TX", "unknown")).rejects.toThrow(
     "unknown",
   );
+});
+
+test("agencyNamesInState reads the state again after a failed read", async () => {
+  let reads = 0;
+  const failsOnce = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("where a.state = $1")) {
+          reads += 1;
+          if (reads === 1) return Promise.reject(new Error("connection lost"));
+        }
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  await expect(
+    failsOnce.agencyNamesInState("TX", "src:tx-current"),
+  ).rejects.toThrow("connection lost");
+  const names = await failsOnce.agencyNamesInState("TX", "src:tx-current");
+  expect(reads).toBe(2);
+  expect(names).toHaveLength(6);
 });

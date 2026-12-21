@@ -27,7 +27,7 @@ export type Complaint = {
 
 const records = z.array(z.record(z.string(), z.unknown()));
 const COMPLAINT_LABEL =
-  /^(?:Plaintiff(?:['’]s|s['’]?)?\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+)?(?:(?:amended|corrected|supplemental)\s+)*complaint\b/i;
+  /^(?:Plaintiff(?:['’]s|s['’])?\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+)?(?:(?:amended|corrected|supplemental)\s+)*complaint\b/i;
 const COMPLAINT_ATTACHMENT_LABEL =
   /^(?:Additional Page\(s\)\s+)?(?:Plaintiff(?:s|['’]s)?\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+)?(?:(?:amended|corrected|supplemental)\s+)*complaint\s*$/i;
 const EVENT_KEYS = [

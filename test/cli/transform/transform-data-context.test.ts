@@ -921,14 +921,13 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     ]);
   });
 
-  it("matches no officer who works only at another agency", async () => {
-    const { resolve } = context({
+  it("links only the officer of the record's agency when another agency has an officer with the same name", async () => {
+    const { resolve, loaded } = context({
       a: [job("of-a", "p1", "John Smith")],
-      b: [],
+      b: [job("of-b", "p2", "John Smith")],
     });
-    expect(await resolve(["John Smith", null, ["b"]])).toEqual([
-      [{ reason: "no-officer" }],
-    ]);
+    expect(await resolve(["John Smith", null, ["b"]])).toEqual([link("of-b")]);
+    expect(loaded).toEqual(["b"]);
   });
 
   it("links an officer in a later run when the earlier run matched nobody", async () => {

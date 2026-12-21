@@ -25,6 +25,15 @@ async function existingFiles(directory: string): Promise<string[]> {
   return files.flat();
 }
 
+/** Each shared-names module a file imports, other than job-on-date.js. */
+function sharedNamesViolations(contents: string): string[] {
+  return [
+    ...contents.matchAll(/["'][^"']*(shared\/names(?:\.js|\/([^"']+))?)["']/g),
+  ].flatMap(([, imported, module]) =>
+    module === "job-on-date.js" ? [] : [module ?? imported!],
+  );
+}
+
 function relative(filePath: string): string {
   return path.relative(repoRoot, filePath);
 }
@@ -505,13 +514,23 @@ describe("architecture boundaries", () => {
     const violations: string[] = [];
     for (const file of files) {
       const contents = await readFile(file, "utf8");
-      for (const [, module] of contents.matchAll(
-        /["'][^"']*shared\/names\/([^"']+)["']/g,
-      ))
-        if (module !== "job-on-date.js")
-          violations.push(`${relative(file)}: ${module}`);
+      for (const module of sharedNamesViolations(contents))
+        violations.push(`${relative(file)}: ${module}`);
     }
     expect(violations).toEqual([]);
+  });
+
+  test("the shared-names guard flags every import of the shared names but job-on-date", () => {
+    expect(
+      sharedNamesViolations(
+        [
+          'import { a } from "../../src/shared/names";',
+          'import { b } from "../../src/shared/names.js";',
+          'import { c } from "../../src/shared/names/officer-match.js";',
+          'import { d } from "../../src/shared/names/job-on-date.js";',
+        ].join("\n"),
+      ),
+    ).toEqual(["shared/names", "shared/names.js", "officer-match.js"]);
   });
 
   test("keeps new migrations free of ID generation, conflict absorption, and trigger bypasses", async () => {

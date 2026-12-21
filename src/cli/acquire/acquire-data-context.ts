@@ -74,7 +74,7 @@ export function createAcquireDataContext(
           `select a.id as id, a.name as name, a.state as state,
                   parent.display_name as county, lp.display_name as place,
                   count(ao.id)::int as officer_count,
-                  (min(ao.start_date) filter (
+                  (min(${JOB_START}) filter (
                     where public.employment_status(ao, $2::date) = 'Current'
                   ))::text as earliest_current_start,
                   (min(${JOB_START}))::text as earliest_start,
@@ -130,8 +130,9 @@ export function createAcquireDataContext(
         throw new Error(
           `Agency source id ${agencyId} in ${namespace} has no canonical id in the ledger.`,
         );
-      // A state's agencies are read once; each call leaves out its own agency
-      // by database ID, so a same-named agency stays.
+      // A state's agencies are read once, and again after a failed read; each
+      // call leaves out its own agency by database ID, so a same-named agency
+      // stays.
       let inState = namesByState.get(state);
       if (inState === undefined) {
         inState = client
@@ -151,7 +152,11 @@ export function createAcquireDataContext(
               name: String(row.name),
               alternateNames: (row.alternate_names as string[]).map(String),
             })),
-          );
+          )
+          .catch((error: unknown) => {
+            namesByState.delete(state);
+            throw error;
+          });
         namesByState.set(state, inState);
       }
       return (await inState)
