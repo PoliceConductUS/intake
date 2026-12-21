@@ -9,7 +9,6 @@ import {
   createYoutubeApi,
   isQuotaExhaustedBody,
   quotaResetHint,
-  YoutubeLimitError,
   YoutubeQuotaError,
   YoutubeShapeError,
 } from "../../../lib/youtube.js";
@@ -211,7 +210,7 @@ export const acquire: SourceAcquire = async ({
     } else {
       let videos: AcquiredVideo[] | undefined;
       try {
-        videos = await youtube.searchChannelVideos(
+        const search = await youtube.searchChannelVideos(
           channelId,
           agencyQuery(agencyName, place),
           {
@@ -219,17 +218,22 @@ export const acquire: SourceAcquire = async ({
             publishedBefore: `${year + 1}-01-01T00:00:00Z`,
           },
         );
+        videos = search.hits;
+        // A search at the API's 500-video limit stops paging, keeps what it
+        // read, and is a successful search (owner, 2026-12-22).
+        if (search.kind === "limit")
+          log.info(
+            `com/youtube/policeactivity: ${agencyName} (${agency.agencyId}) ${year} — reached the YouTube API's 500-video limit; kept the ${videos.length} video(s) read.`,
+          );
       } catch (error) {
         // Quota exhausted stops every later search (each would fail the same
         // way); a failed call is one agency's, left uncached so a later run
         // retries it, and so is an answer that does not fit its shape (owner,
-        // 2026-12-22) and a search that reaches 500 videos (ruling K). Any
-        // other error stops the acquire at once.
+        // 2026-12-22). Any other error stops the acquire at once.
         if (
           !(error instanceof YoutubeQuotaError) &&
           !(error instanceof YoutubeCallError) &&
-          !(error instanceof YoutubeShapeError) &&
-          !(error instanceof YoutubeLimitError)
+          !(error instanceof YoutubeShapeError)
         )
           throw error;
         searchFailure = { year, error: errorMessage(error) };

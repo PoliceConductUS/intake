@@ -528,6 +528,11 @@ An answer that does not fit the schema is a changed shape, not a bad text: the r
 - **WHEN** Claude's answer for a batch does not fit the schema
 - **THEN** the run stops, naming the source and the schema's problems, and no text is counted as `unknown` (owner, 2026-12-22)
 
+#### Scenario: Login check answer of a changed shape
+
+- **WHEN** `claude auth status` gives an answer that does not fit its shape
+- **THEN** the run stops with `claude auth status gave an answer of a changed shape (<problems>).`; a logged-out status still reads as not logged in (owner, 2026-12-22)
+
 ### Requirement: A clear answer is saved and not asked for again
 
 The matcher SHALL save each `name` and `not-name` answer under the text, prompt and effort, and SHALL NOT ask again for that source while they are the same. Capitals, accents, repeated spaces and punctuation make no difference, except commas, "&", "/", ";", quotation marks and brackets (an apostrophe in a word is not a quotation mark). It SHALL NOT save `unknown` as the answer for a text.
@@ -704,6 +709,11 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, fo
 
 - **WHEN** a YouTube search answer has a field the acquire reads of the wrong type, or no list of items
 - **THEN** that agency's search fails, naming the search and the field, the other agencies are still searched, and the acquire fails at its end (owner, 2026-12-22)
+
+#### Scenario: YouTube search at the 500-video limit
+
+- **WHEN** a YouTube search reaches the API's limit of 500 videos
+- **THEN** the search stops paging, keeps the videos it read, logs one line naming the agency-year and that the limit was reached, and is a successful search (owner, 2026-12-22)
 
 #### Scenario: Saved CourtListener docket of the wrong shape
 

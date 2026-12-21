@@ -115,10 +115,14 @@ describe("youtube api client", () => {
       },
     });
 
-    const hits = await api.searchChannelVideos("UCpa123", "Irving Police", {
-      publishedAfter: "2024-01-01T00:00:00Z",
-      publishedBefore: "2025-01-01T00:00:00Z",
-    });
+    const { kind, hits } = await api.searchChannelVideos(
+      "UCpa123",
+      "Irving Police",
+      {
+        publishedAfter: "2024-01-01T00:00:00Z",
+        publishedBefore: "2025-01-01T00:00:00Z",
+      },
+    );
 
     const searchCalls = jsonCalls.filter((u) => u.includes("/search?"));
     expect(searchCalls).toHaveLength(3);
@@ -130,6 +134,7 @@ describe("youtube api client", () => {
       expect(call).toContain("publishedAfter=2024-01-01T00%3A00%3A00Z");
       expect(call).toContain("publishedBefore=2025-01-01T00%3A00%3A00Z");
     }
+    expect(kind).toBe("complete");
     expect(hits.map((h) => h.videoId)).toEqual(["v1", "v2", "v3", "v4"]);
     expect(hits[0]).toEqual({
       videoId: "v1",
@@ -141,7 +146,7 @@ describe("youtube api client", () => {
     });
   });
 
-  it("throws when a search reaches the API limit of 500 videos", async () => {
+  it("stops paging at the API limit of 500 videos and keeps the videos it read (owner, 2026-12-22)", async () => {
     let page = 0;
     const api = createYoutubeApi({
       fetchJson: async () => {
@@ -153,9 +158,9 @@ describe("youtube api client", () => {
       },
     });
 
-    await expect(
-      api.searchChannelVideos("UCpa123", "Houston Police"),
-    ).rejects.toThrow(/Houston Police.*500 videos/);
+    const result = await api.searchChannelVideos("UCpa123", "Houston Police");
+    expect(result.kind).toBe("limit");
+    expect(result.hits).toHaveLength(500);
     expect(page).toBe(10);
   });
 

@@ -154,7 +154,12 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `{ videoId, title, description, publishedAt, channelId, url }`.
 - `youtube.ts:DateWindow` - type `{ publishedAfter?, publishedBefore? }`.
 - `youtube.ts:YoutubeApi` - type with `resolveChannelId(handle)` and
-  `searchChannelVideos(channelId, query, window?)`.
+  `searchChannelVideos(channelId, query, window?)`, which returns a
+  `YoutubeSearch`.
+- `youtube.ts:YoutubeSearch` - `{ kind: "complete", hits }` or
+  `{ kind: "limit", hits }`; `limit` is a search that reached the API limit
+  of 500 videos and stopped paging, still a successful search (owner,
+  2026-12-22).
 - `youtube.ts:createYoutubeApi` - `({ fetchJson }) => YoutubeApi`. Builds the
   client over the injected fetcher. Each answer is checked with zod: a channel
   answer's `items[].id`, and a search answer's `items` list, each item's
@@ -168,9 +173,6 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 - `youtube.ts:YoutubeShapeError` - `Error` subclass for a search answer that
   does not fit its shape or has a hit with no video ID; the acquire fails only
   that search with it (owner, 2026-12-22).
-- `youtube.ts:YoutubeLimitError` - `Error` subclass for a search that reaches
-  the API limit of 500 videos; the acquire fails only that search with it
-  (ruling K).
 - `youtube.ts:YoutubeQuotaError` - `Error` subclass. Nothing in this folder
   throws it.
 - `youtube.ts:isQuotaExhaustedBody` - `(body) => boolean`. True for
@@ -288,8 +290,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   with `pageToken` until a response has no `nextPageToken`. A repeated
   `videoId` is returned once.
 - `youtube.ts:createYoutubeApi` - a search throws when a response has no
-  `items` list, when a hit has no `videoId`, and when the search has received
-  500 items, repeats included (`youtube.ts:CHANNEL_SEARCH_VIDEO_LIMIT`, not
+  `items` list and when a hit has no `videoId`, and stops paging with kind
+  `limit` when the search has received 500 items, repeats included (`youtube.ts:CHANNEL_SEARCH_VIDEO_LIMIT`, not
   exported), the most
   the API returns for a search with `channelId` and `type=video`.
 - `youtube.ts:createYoutubeApi` - the client does no quota detection; errors

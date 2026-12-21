@@ -58,13 +58,22 @@ export type DateWindow = { publishedAfter?: string; publishedBefore?: string };
 export type YoutubeApi = {
   /** The immutable channel id for a handle like `@PoliceActivity`, or null. */
   resolveChannelId(handle: string): Promise<string | null>;
-  /** Every hit of a search within a channel, optionally date-bounded; throws at the API limit of 500 videos. */
+  /** Every hit of a search within a channel, optionally date-bounded; at the API limit of 500 videos it stops paging and returns the hits it read. */
   searchChannelVideos(
     channelId: string,
     query: string,
     window?: DateWindow,
-  ): Promise<YoutubeSearchHit[]>;
+  ): Promise<YoutubeSearch>;
 };
+
+/**
+ * A search's hits. `limit` means the search reached the API's limit of 500
+ * videos and stopped paging; it is still a successful search (owner,
+ * 2026-12-22).
+ */
+export type YoutubeSearch =
+  | { kind: "complete"; hits: YoutubeSearchHit[] }
+  | { kind: "limit"; hits: YoutubeSearchHit[] };
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : value == null ? "" : String(value);
@@ -81,12 +90,6 @@ function record(value: unknown): Record<string, unknown> {
  * search; the acquire fails at its end (owner, 2026-12-22).
  */
 export class YoutubeShapeError extends Error {}
-
-/**
- * Thrown when a search reaches the API's limit of 500 videos. It fails only
- * that search; the acquire fails at its end (ruling K).
- */
-export class YoutubeLimitError extends Error {}
 
 /**
  * Thrown when the YouTube quota is exhausted: no later search is made, and the
@@ -241,14 +244,11 @@ export function createYoutubeApi(deps: {
             url: videoUrl(videoId),
           });
         }
-        if (received >= CHANNEL_SEARCH_VIDEO_LIMIT) {
-          throw new YoutubeLimitError(
-            `YouTube search for ${JSON.stringify(query)} in channel ${channelId} reached the API limit of ${CHANNEL_SEARCH_VIDEO_LIMIT} videos; the videos past the limit cannot be read. Search a shorter date window.`,
-          );
-        }
+        if (received >= CHANNEL_SEARCH_VIDEO_LIMIT)
+          return { kind: "limit", hits };
         pageToken = body.nextPageToken ?? "";
       } while (pageToken !== "");
-      return hits;
+      return { kind: "complete", hits };
     },
   };
 }
