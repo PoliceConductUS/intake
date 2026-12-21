@@ -117,8 +117,18 @@ describe("com/courtlistener/www/api transform", () => {
       },
     });
     expect(data.calls).toEqual([
-      { agencyId: "a1", text: "City of Irving", recordDate: "2023-04-01" },
-      { agencyId: "a1", text: "John Smith", recordDate: "2023-04-01" },
+      {
+        record: "123",
+        agencyIds: ["a1"],
+        text: "City of Irving",
+        recordDate: { value: "2023-04-01", kind: "filed" },
+      },
+      {
+        record: "123",
+        agencyIds: ["a1"],
+        text: "John Smith",
+        recordDate: { value: "2023-04-01", kind: "filed" },
+      },
     ]);
     expect(byKind.CivilCasePersonnel).toEqual({
       [`${caseId}|ao-1`]: {
@@ -414,8 +424,8 @@ describe("com/courtlistener/www/api transform", () => {
     expect(
       data.calls.map(({ text, recordDate }) => [text, recordDate]),
     ).toEqual([
-      ["City of Irving", "2023-12-04T08:00:00Z"],
-      ["John Smith", "2023-12-04T08:00:00Z"],
+      ["City of Irving", { value: "2023-12-04T08:00:00Z", kind: "filed" }],
+      ["John Smith", { value: "2023-12-04T08:00:00Z", kind: "filed" }],
       ["John Smith", null],
     ]);
   });
@@ -457,14 +467,14 @@ describe("com/courtlistener/www/api transform", () => {
           { agencyPersonnelId: "ao-1" },
           { reason: "no-officer", name: "Mary Smith" },
         ],
-        "Bob Smith": [{ reason: "several-officers", name: "Bob Smith" }],
+        "Bob Smith": [{ reason: "name-unknown" }],
       }),
     );
     expect(Object.keys(byKind.CivilCasePersonnel)).toEqual([
       "txnd:3:23-cv-1|ao-1",
     ]);
     expect(lines).toContain(
-      `${SOURCE}: docket 2 (https://www.courtlistener.com/docket/2/doe-v-city/) left out: no officer linked: several-officers 1 (Bob Smith), no-officer 2.`,
+      `${SOURCE}: docket 2 (https://www.courtlistener.com/docket/2/doe-v-city/) left out: no officer linked: name-unknown 1, no-officer 2.`,
     );
   });
 
@@ -480,21 +490,99 @@ describe("com/courtlistener/www/api transform", () => {
     });
   });
 
-  it("says so when a later docket replaces a different record of the same case", async () => {
-    const { byKind, lines, manifest } = await run({
+  const federal = { id: "d1", name: "Federal Protective Service", state: "DC" };
+
+  it("matches a case in several files once, with every agency whose file has it", async () => {
+    const data = fakeData();
+    const { byKind, manifest } = await run(
+      {
+        "d1.dockets.json": { agency: federal, dockets: [docket(123)] },
+        "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+      },
+      data,
+    );
+    expect(data.calls.map(({ text, agencyIds }) => [text, agencyIds])).toEqual([
+      ["City of Irving", ["a1", "d1"]],
+      ["John Smith", ["a1", "d1"]],
+    ]);
+    expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
+    expect(Object.keys(byKind.CivilCasePersonnel)).toEqual([
+      "txnd:3:23-cv-123|ao-1",
+    ]);
+    expect(manifest.accounting[0]).toMatchObject({ read: 1, emitted: 1 });
+  });
+
+  it("counts a case in several files with no link once, with one line in the log", async () => {
+    const { lines, manifest } = await run(
+      {
+        "a1.dockets.json": { agency: irving, dockets: [docket(7)] },
+        "d1.dockets.json": { agency: federal, dockets: [docket(7)] },
+      },
+      fakeData({}),
+    );
+    expect(
+      lines.filter(
+        (line) => line.includes("docket 7 ") && line.includes("left out"),
+      ),
+    ).toEqual([
+      `${SOURCE}: docket 7 (https://www.courtlistener.com/docket/7/doe-v-city/) left out: no officer linked: no-officer 2.`,
+    ]);
+    expect(manifest.accounting[0]).toMatchObject({
+      read: 1,
+      emitted: 0,
+      notSelected: { "no officer linked": 1 },
+    });
+  });
+
+  it("reads the files sorted by name, whatever order they are given in", async () => {
+    const data = fakeData();
+    await run(
+      {
+        "d1.dockets.json": { agency: federal, dockets: [docket(1)] },
+        "a1.dockets.json": { agency: irving, dockets: [docket(2)] },
+      },
+      data,
+      (dir) => [
+        path.join(dir, "d1.dockets.json"),
+        path.join(dir, "a1.dockets.json"),
+      ],
+    );
+    expect([...new Set(data.calls.map(({ record }) => record))]).toEqual([
+      "2",
+      "1",
+    ]);
+  });
+
+  it("says so when a later file has a different record of the same docket", async () => {
+    const { byKind, lines } = await run({
       "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
       "d1.dockets.json": {
-        agency: { id: "d1", name: "Federal Protective Service", state: "DC" },
-        dockets: [docket(123)],
+        agency: federal,
+        dockets: [docket(123, { cause: "Other" })],
       },
     });
+    expect(byKind.CivilCases["txnd:3:23-cv-123"].spec).toMatchObject({
+      claims_summary: "Other",
+    });
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /^com\/courtlistener\/www\/api: docket 123 in .*\/d1\.dockets\.json replaces a different record of the same docket in .*\/a1\.dockets\.json\.$/,
+      ),
+    );
+  });
 
+  it("says so when a later docket replaces a different record of the same case", async () => {
+    const { byKind, lines } = await run({
+      "a1.dockets.json": {
+        agency: irving,
+        dockets: [docket(123), docket(124, { docket_number: "3:23-cv-123" })],
+      },
+    });
     expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
     expect(lines).toContainEqual(
       expect.stringMatching(
-        /^com\/courtlistener\/www\/api: case txnd:3:23-cv-123 from docket 123 in .*\/(a1|d1)\.dockets\.json replaces a different record of the same case from docket 123 in .*\/(a1|d1)\.dockets\.json\.$/,
+        /^com\/courtlistener\/www\/api: case txnd:3:23-cv-123 from docket 124 in .*\/a1\.dockets\.json replaces a different record of the same case from docket 123 in .*\/a1\.dockets\.json\.$/,
       ),
     );
-    expect(manifest.accounting[0]).toMatchObject({ read: 2, emitted: 2 });
   });
 });

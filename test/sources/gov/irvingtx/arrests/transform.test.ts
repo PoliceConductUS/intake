@@ -41,15 +41,18 @@ const data: TransformDataContext = {
       ? { agencyId: "irving" }
       : null;
   },
-  resolvePersonnel: personnelResolver(({ agencyId, text, recordDate }) => {
-    expect(recordDate).toBeNull();
-    if (agencyId !== "irving") return undefined;
-    return {
-      "MATTHEW JONES": "ap-jones",
-      "M JONES": "ap-jones",
-      "BRENDON FOWLER": "ap-fowler",
-    }[text];
-  }),
+  resolvePersonnel: personnelResolver(
+    ({ record, agencyIds, text, recordDate }) => {
+      expect(recordDate).toBeNull();
+      expect(record).toBe("irving");
+      if (agencyIds.join() !== "irving") return undefined;
+      return {
+        "MATTHEW JONES": "ap-jones",
+        "M JONES": "ap-jones",
+        "BRENDON FOWLER": "ap-fowler",
+      }[text];
+    },
+  ),
 };
 
 function arrest(overrides: Partial<NormalizedArrest>): NormalizedArrest {

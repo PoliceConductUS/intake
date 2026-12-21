@@ -182,11 +182,12 @@ describe("com/youtube/policeactivity run", () => {
     const data = fakeData();
     await runWith(data);
     // Every resolve call is scoped to a1, and no officer is minted.
-    expect(data.calls.every((c) => c.agencyId === "a1")).toBe(true);
+    expect(data.calls.every((c) => c.agencyIds.join() === "a1")).toBe(true);
     expect(data.calls).toContainEqual({
-      agencyId: "a1",
+      record: expect.any(String),
+      agencyIds: ["a1"],
       text: "John Smith",
-      recordDate: "2024-03-05",
+      recordDate: { value: "2024-03-05", kind: "event" },
     });
   });
 

@@ -100,7 +100,12 @@ export const transform: SourceTransform = async ({
     ...new Set(arrests.flatMap((arrest) => arrest.officerNames)),
   ].filter((name) => name.trim() !== "");
   const matched = await data.resolvePersonnel(
-    names.map((text) => ({ agencyId, text, recordDate: null })),
+    names.map((text) => ({
+      record: agencyId,
+      agencyIds: [agencyId],
+      text,
+      recordDate: null,
+    })),
   );
   const officersByName = new Map(
     names.map((name, index) => [name, linkedPersonnel(matched[index]!)]),

@@ -241,9 +241,13 @@ async function readEntries(
     }
     entries.push({ query: queries.length, agencyLocation: agency.location });
     queries.push({
-      agencyId: agency.agencyId,
+      record: report.submissionId,
+      agencyIds: [agency.agencyId],
       text: officer.name,
-      recordDate: report.incidentDate,
+      recordDate:
+        report.incidentDate.trim() === ""
+          ? null
+          : { value: report.incidentDate, kind: "event" },
     });
   }
   return entries;
@@ -262,11 +266,6 @@ function whyNotLinked(
         readRecordDate(report.incidentDate).date === null
           ? "for a name in the entry, no officer was found on the roster of the agency given"
           : "for a name in the entry, no officer was found who had started at the agency given by the date of the incident",
-      ];
-    case "several-officers":
-      return [
-        "several-officers-fit-name",
-        "a name in the entry fits more than one officer on the roster",
       ];
     case "not-a-person":
       return [

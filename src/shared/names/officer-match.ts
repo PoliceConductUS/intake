@@ -1,6 +1,7 @@
 import {
   nameVariants,
   nameWords,
+  spellings,
   type NameParts,
   type NameVariants,
   type ShortNames,
@@ -9,14 +10,29 @@ import { canNameSeveral } from "./text-marks.js";
 
 export type Officer = { name: NameParts };
 
+/** A person's name read from a text, and as the text spells it. */
+export type PersonName = ReadName & { shown: string };
+
 /**
- * What became of one person a text names. `name` is the person's name, first
- * name first, when it is known and names someone.
+ * How closely a name fits an officer (design decision 23.1), lower first: the
+ * first name, the middle name, then the suffix.
  */
-export type PersonMatch<T extends Officer> =
-  | { officer: T; name: string }
-  | { reason: "no-officer" | "several-officers"; name?: string }
-  | { reason: "not-a-person" };
+export type Fit = readonly [first: number, middle: number, suffix: number];
+
+/** Orders two fits, the closer first. */
+export function compareFit(left: Fit, right: Fit): number {
+  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
+}
+
+/**
+ * What a text gives before officers are ranked: a reason, or the candidates
+ * with the plain name the text is, or the candidates alone when AI must read
+ * the names.
+ */
+export type TextRead<T extends Officer> =
+  | { reason: "not-a-person" | "no-officer" }
+  | { candidates: T[]; names: [PersonName] }
+  | { candidates: T[] };
 
 // Ranks and standard wording that stand beside a name.
 const BESIDE_A_NAME = new Set(
@@ -130,6 +146,8 @@ type Prepared = {
   middle: string[];
   suffix: string | undefined;
   initialOnly: boolean;
+  /** The stored first name without punctuation. */
+  firstSpellings: string[];
   /** A word of the first or last name is also a rank or standard wording. */
   hasTitleWord: boolean;
   variants: NameVariants;
@@ -162,10 +180,10 @@ function isUnnamed(text: string): boolean {
 }
 
 /**
- * Finds the officer a text names, among officers of one agency who can match.
- *
- * Two names match when the first, middle and last names each fit: either side
- * as written is a variant of the other.
+ * Reads the person a text names and finds the officers of one agency the name
+ * fits. Two names match when the first, middle and last names each fit: either
+ * side as written is a variant of the other. Which of them is linked is for the
+ * caller (design decisions 23 and 25).
  */
 export function createOfficerMatcher(shortNames: ShortNames) {
   const made = new Map<string, NameVariants>();
@@ -195,6 +213,7 @@ export function createOfficerMatcher(shortNames: ShortNames) {
       suffix:
         stored.length === 1 && SUFFIXES.has(stored[0]!) ? stored[0] : inLast,
       initialOnly: first.length === 1 && first[0]!.length === 1,
+      firstSpellings: spellings(officer.name.first),
       hasTitleWord: [...first, ...last].some((word) => BESIDE_A_NAME.has(word)),
       variants: variantsOf({ ...officer.name, last: last.join(" ") }),
     };
@@ -258,15 +277,16 @@ export function createOfficerMatcher(shortNames: ShortNames) {
     };
   }
 
-  function fits(name: ReadName, officer: Prepared): boolean {
+  // How the name fits the officer, or undefined when it does not.
+  function fit(name: ReadName, officer: Prepared): Fit | undefined {
     const person = split(name, officer);
-    if (person === undefined) return false;
+    if (person === undefined) return undefined;
     if (
       person.suffix !== undefined &&
       officer.suffix !== undefined &&
       person.suffix !== officer.suffix
     )
-      return false;
+      return undefined;
     const variants = variantsOf({
       first: person.first,
       middle: person.middle.join(" "),
@@ -274,14 +294,14 @@ export function createOfficerMatcher(shortNames: ShortNames) {
     });
     const officerFits = variants.first.includes(officer.variants.first[0]!);
     const personFits = officer.variants.first.includes(variants.first[0]!);
-    if (!officerFits && !personFits) return false;
+    if (!officerFits && !personFits) return undefined;
     // With one middle name only, the name without it must be the shorter form:
     // M Cantu can be Melissa Patricia Cantu, Melissa Cantu not M Patricia Cantu.
     if (officer.middle.length === 0 && person.middle.length > 0 && !officerFits)
-      return false;
+      return undefined;
     if (person.middle.length === 0 && officer.middle.length > 0 && !personFits)
-      return false;
-    return variants.middle.every((forms, index) => {
+      return undefined;
+    const middleFits = variants.middle.every((forms, index) => {
       const other = officer.variants.middle[index];
       return (
         other === undefined ||
@@ -289,6 +309,33 @@ export function createOfficerMatcher(shortNames: ShortNames) {
         other.includes(forms[0]!)
       );
     });
+    if (!middleFits) return undefined;
+    const personSpellings = spellings(person.first);
+    const firstFit = officer.firstSpellings.some((spelling) =>
+      personSpellings.includes(spelling),
+    )
+      ? 0
+      : person.first.replace(/ /g, "").length === 1 ||
+          officer.firstSpellings[0]!.replace(/ /g, "").length === 1
+        ? 2
+        : 1;
+    const middleFit =
+      person.middle.length === 0 || officer.middle.length === 0
+        ? 2
+        : person.middle.every(
+              (word, index) =>
+                officer.middle[index] === undefined ||
+                officer.middle[index] === word,
+            )
+          ? 0
+          : 1;
+    const suffixFit =
+      person.suffix !== undefined && officer.suffix !== undefined
+        ? 0
+        : person.suffix === undefined && officer.suffix === undefined
+          ? 1
+          : 2;
+    return [firstFit, middleFit, suffixFit];
   }
 
   // The text as this officer's name with nothing beside it but ranks and
@@ -328,58 +375,54 @@ export function createOfficerMatcher(shortNames: ShortNames) {
 
   return {
     /**
-     * The result for a text that needs no AI, with the candidates when it does:
-     * officers whose last name and a form of the first name are in the text.
+     * Reads a text before any officer is ranked: who can be named (the
+     * candidates, officers whose last name and a form of the first name are in
+     * the text) and, when the text is a plain name that fits one of them, that
+     * name. Without a name, AI must read the text.
      */
     readText<T extends Officer>(
       text: string,
       officers: readonly T[],
-    ): { result: PersonMatch<T> } | { candidates: T[] } {
-      if (isUnnamed(text)) return { result: { reason: "not-a-person" } };
+    ): TextRead<T> {
+      if (isUnnamed(text)) return { reason: "not-a-person" };
       const words = nameWords(text);
       const candidates = officers.filter((officer) =>
         isCandidate(words, prepare(officer)),
       );
-      if (candidates.length === 0) return { result: { reason: "no-officer" } };
+      if (candidates.length === 0) return { reason: "no-officer" };
       if (canNameSeveral(text)) return { candidates };
       const sections = parts(text);
       for (const candidate of candidates) {
         const officer = prepare(candidate);
         const name = plainName(text, sections, officer);
-        if (name === undefined || !fits(name, officer)) continue;
-        return { result: among(name, name.shown, candidates) };
+        if (name === undefined || fit(name, officer) === undefined) continue;
+        return { candidates, names: [name] };
       }
       return { candidates };
     },
 
-    /** The result for one name that AI read from the text. */
-    matchName<T extends Officer>(
-      name: string,
-      candidates: readonly T[],
-    ): PersonMatch<T> {
+    /** A name that AI read from a text. */
+    readName(name: string): PersonName | { reason: "not-a-person" } {
       if (isUnnamed(name)) return { reason: "not-a-person" };
-      return among(
-        { words: nameWords(name), suffix: undefined },
-        name,
-        candidates,
-      );
+      return { words: nameWords(name), suffix: undefined, shown: name };
+    },
+
+    /**
+     * The candidates the name fits, the closest fit first (design decision
+     * 23.1). Officers who fit equally keep their order.
+     */
+    fitting<T extends Officer>(
+      name: PersonName,
+      candidates: readonly T[],
+    ): { officer: T; fit: Fit }[] {
+      return candidates
+        .flatMap((officer) => {
+          const found = fit(name, prepare(officer));
+          return found === undefined ? [] : [{ officer, fit: found }];
+        })
+        .sort((left, right) => compareFit(left.fit, right.fit));
     },
   };
-
-  function among<T extends Officer>(
-    name: ReadName,
-    shown: string,
-    candidates: readonly T[],
-  ): PersonMatch<T> {
-    const fitting = candidates.filter((officer) =>
-      fits(name, prepare(officer)),
-    );
-    if (fitting.length === 1) return { officer: fitting[0]!, name: shown };
-    return {
-      reason: fitting.length === 0 ? "no-officer" : "several-officers",
-      name: shown,
-    };
-  }
 }
 
 type PlainRead = {

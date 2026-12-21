@@ -40,16 +40,22 @@ export type SourceManifest = {
   artifacts: Array<{ kind: ImportArtifactKind; records: EmittedRecords }>;
   accounting: InputAccounting[];
 };
-/** A text that can name officers of one agency. */
+/** A text that can name officers of the agencies given. */
 export type PersonnelQuery = {
-  agencyId: string;
+  /** The source's key of the record the text is in (design decision 19). */
+  record: string;
+  /**
+   * The agencies to look in. The matcher tries them largest first and matches a
+   * person at the first where an officer fits (design decision 24).
+   */
+  agencyIds: readonly string[];
   /** Never blank. */
   text: string;
   /**
-   * The record's date as the source has it: a date, a year and month, or a
-   * year. Only an officer whose job had started by then can match.
+   * The record's date as the source has it, with whether it is the date a case
+   * was `filed` or the date of an `event`; null when the record has none.
    */
-  recordDate: string | null;
+  recordDate: { value: string; kind: "filed" | "event" } | null;
 };
 /**
  * What became of one person a text names: the officer's job, or why nobody is
@@ -58,12 +64,7 @@ export type PersonnelQuery = {
 export type PersonnelResult =
   | { agencyPersonnelId: string }
   | {
-      reason:
-        | "no-officer"
-        | "several-officers"
-        | "not-a-person"
-        | "name-unknown"
-        | "ai-not-reached";
+      reason: "no-officer" | "not-a-person" | "name-unknown" | "ai-not-reached";
       name?: string;
     };
 // An existing agency's own address, carried so a report with a too-vague incident
@@ -78,7 +79,7 @@ export type ResolvedAgencyLocation = {
   zipCode: string;
 };
 // A resolved agency is a namespace-local source id (ADR 0023), which
-// resolvePersonnel then takes as its agencyId to scope the officer match, plus
+// resolvePersonnel then takes among its agencyIds to scope the officer match, plus
 // the agency's location when it is fully populated (a geocode fallback).
 export type ResolvedAgency = {
   agencyId: string;

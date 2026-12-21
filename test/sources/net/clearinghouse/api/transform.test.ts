@@ -179,9 +179,24 @@ describe("net/clearinghouse/api run", () => {
     // The guard runs before resolution: case 500 (Dallas) is never resolved, so
     // "John Smith" is only asked for cases 100 and 600 (both name Austin).
     expect(data.calls).toEqual([
-      { agencyId: "a1", text: "City of Austin", recordDate: "2023-05-01" },
-      { agencyId: "a1", text: "John Smith", recordDate: "2023-05-01" },
-      { agencyId: "a1", text: "Mary Jones", recordDate: "2023-07-01" },
+      {
+        record: "100",
+        agencyIds: ["a1"],
+        text: "City of Austin",
+        recordDate: { value: "2023-05-01", kind: "filed" },
+      },
+      {
+        record: "100",
+        agencyIds: ["a1"],
+        text: "John Smith",
+        recordDate: { value: "2023-05-01", kind: "filed" },
+      },
+      {
+        record: "600",
+        agencyIds: ["a1"],
+        text: "Mary Jones",
+        recordDate: { value: "2023-07-01", kind: "filed" },
+      },
     ]);
   });
 
@@ -346,7 +361,11 @@ describe("net/clearinghouse/api run", () => {
       data.calls
         .filter(({ text }) => text === "John Smith")
         .map(({ recordDate }) => recordDate),
-    ).toEqual(["2019", "2023", null]);
+    ).toEqual([
+      { value: "2019", kind: "filed" },
+      { value: "2023", kind: "filed" },
+      null,
+    ]);
     expect(byKind.CivilCases["txwd:1:23-cv-1"].spec).toMatchObject({
       filed_date: "2019-01-01",
     });

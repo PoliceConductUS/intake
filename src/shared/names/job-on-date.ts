@@ -1,41 +1,103 @@
 export type Job = {
   id: string;
   title: string | null;
+  /** YYYY-MM-DD, or null when the job has no start that is a full date. */
   startDate: string | null;
+  /** YYYY-MM-DD, or null when the job has no end that is a full date. */
+  endDate: string | null;
 };
 
 /**
- * A record's date as YYYY-MM-DD. A year or a month is its last day, because an
- * officer is left out only when the job certainly started after the record.
- * `date` is null for a value that is not a real date; `skipped` is true when
- * that value is not blank.
+ * A record's date as the matcher compares it (design decision 19): its last
+ * day with a start, and its first day with an end. A full date is both.
+ */
+export type RecordDay = {
+  kind: "filed" | "event";
+  first: string;
+  last: string;
+};
+
+/**
+ * A record's date as YYYY-MM-DD. `date` is the last day of a year or a month,
+ * because an officer is left out only when the job certainly started after the
+ * record, and `first` is its first day, compared with an end. Both are null
+ * for a value that is not a real date; `skipped` is true when that value is not
+ * blank.
  */
 export function readRecordDate(value: string | null): {
   date: string | null;
+  first: string | null;
   skipped: boolean;
 } {
   const text = value?.trim() ?? "";
-  if (text === "") return { date: null, skipped: false };
+  if (text === "") return { date: null, first: null, skipped: false };
   const parts =
     /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:[T ]\d{2}:\d{2}.*)?)?)?$/.exec(text);
-  if (parts === null) return { date: null, skipped: true };
-  const [, year, month = "12", day] = parts;
-  const lastDay = new Date(Date.UTC(Number(year), Number(month), 0));
+  if (parts === null) return { date: null, first: null, skipped: true };
+  const [, year, month, day] = parts;
+  const lastDay = new Date(
+    Date.UTC(Number(year), Number(month ?? "12"), 0),
+  ).getUTCDate();
   const real =
-    Number(month) >= 1 &&
-    Number(month) <= 12 &&
-    (day === undefined ||
-      (Number(day) >= 1 && Number(day) <= lastDay.getUTCDate()));
-  if (!real) return { date: null, skipped: true };
+    (month === undefined || (Number(month) >= 1 && Number(month) <= 12)) &&
+    (day === undefined || (Number(day) >= 1 && Number(day) <= lastDay));
+  if (!real) return { date: null, first: null, skipped: true };
   return {
-    date: `${year}-${month}-${day ?? String(lastDay.getUTCDate()).padStart(2, "0")}`,
+    date: `${year}-${month ?? "12"}-${day ?? String(lastDay).padStart(2, "0")}`,
+    first: `${year}-${month ?? "01"}-${day ?? "01"}`,
     skipped: false,
   };
 }
 
-/** Whether a job can belong to a record of `date`, which is YYYY-MM-DD or null. */
-export function startedBy(job: Job, date: string | null): boolean {
-  return job.startDate === null || date === null || job.startDate <= date;
+/** Whether a job had started by the record's last day. */
+export function startedBy(job: Job, on: RecordDay | null): boolean {
+  return job.startDate === null || on === null || job.startDate <= on.last;
+}
+
+// The day `years` before `date`; 29 February becomes 28 February.
+function yearsBefore(date: string, years: number): string {
+  const [year, month, day] = date.split("-").map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  const last = new Date(Date.UTC(year - years, month, 0)).getUTCDate();
+  return [
+    String(year - years).padStart(4, "0"),
+    String(month).padStart(2, "0"),
+    String(Math.min(day, last)).padStart(2, "0"),
+  ].join("-");
+}
+
+/**
+ * Whether a job is in range on the record's date (design decision 2): it had
+ * started by then and, for a `filed` date, it ended no longer before the first
+ * day than the filing period of the agency's state. `filingYears` is asked only
+ * for a `filed` date and a job with an end; it throws when there is none.
+ */
+export function inRange(
+  job: Job,
+  on: RecordDay | null,
+  filingYears: () => number,
+): boolean {
+  if (!startedBy(job, on)) return false;
+  if (on === null || on.kind === "event" || job.endDate === null) return true;
+  return job.endDate >= yearsBefore(on.first, filingYears());
+}
+
+/**
+ * The earliest start among a person's jobs that had started by the record's
+ * date, in range or not (design decision 23.2). Undefined when none of them has
+ * a start date.
+ */
+export function serviceStart(
+  jobs: readonly Job[],
+  on: RecordDay | null,
+): string | undefined {
+  return jobs
+    .filter((job) => job.startDate !== null && startedBy(job, on))
+    .map((job) => job.startDate!)
+    .sort()[0];
 }
 
 const NOT_OFFICER_JOBS = new Set(["Jailer", "Telecommunications Operator"]);
@@ -43,17 +105,19 @@ const rank = ({ title }: Job) =>
   title === "Peace Officer" ? 0 : NOT_OFFICER_JOBS.has(title ?? "") ? 2 : 1;
 
 /**
- * The one job of a person that a record of `date` belongs to: the one that
- * started last by then. A job with a start date comes before one without. Of
- * several that started on the same day it is the Peace Officer job, then one
- * that is not Jailer or Telecommunications Operator, then the first by ID.
+ * The one job of a person that a record belongs to (design decision 16): of the
+ * jobs in range, the one that started last. A job with a start date comes
+ * before one without. Of several that started on the same day it is the Peace
+ * Officer job, then one that is not Jailer or Telecommunications Operator, then
+ * the first by ID.
  */
 export function jobOnDate<T extends Job>(
   jobs: readonly T[],
-  date: string | null,
+  on: RecordDay | null,
+  filingYears: () => number,
 ): T | undefined {
   return jobs
-    .filter((job) => startedBy(job, date))
+    .filter((job) => inRange(job, on, filingYears))
     .sort((left, right) => {
       if (left.startDate !== right.startDate) {
         if (left.startDate === null) return 1;

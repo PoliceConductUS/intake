@@ -67,10 +67,10 @@ export const transform: SourceTransform = async ({
     );
   }
   const envelopePaths = paths.filter((p) => p.endsWith(".dockets.json"));
-  const files =
-    envelopePaths.length > 0
-      ? envelopePaths
-      : await collectEnvelopePaths(paths);
+  // Sorted, so that the log is the same in each run.
+  const files = (
+    envelopePaths.length > 0 ? envelopePaths : await collectEnvelopePaths(paths)
+  ).sort();
 
   const civilCases: EmittedRecords = {};
   const personnel: EmittedRecords = {};
@@ -78,21 +78,20 @@ export const transform: SourceTransform = async ({
   const originOfCase = new Map<string, string>();
   const states = new Set<string>();
   const notBuildable = new Map<string, Map<string, Finding>>();
-  let read = 0;
   let emitted = 0;
   let reported = 0;
   let noOfficerLinked = 0;
-  const queries: PersonnelQuery[] = [];
-  const found: {
-    file: string;
-    agencyName: string;
-    state: string;
-    docketId: string;
-    url: string;
-    docket: Docket;
-    firstQuery: number;
-    queryCount: number;
-  }[] = [];
+  // A case in several agencies' files is one record: its parties are matched
+  // once, at every agency whose file has it (design decision 24).
+  const cases = new Map<
+    string,
+    {
+      file: string;
+      url: string;
+      docket: Docket;
+      agencies: { agencyId: string; agencyName: string; state: string }[];
+    }
+  >();
 
   for (const file of files) {
     let envelope: AgencyDockets;
@@ -113,7 +112,6 @@ export const transform: SourceTransform = async ({
     states.add(state);
 
     for (const [index, docket] of envelope.dockets.entries()) {
-      read += 1;
       const docketId = text(String(docket.id ?? ""));
       if (docketId === "") {
         throw new Error(`${SOURCE}: ${file} docket ${index + 1} has no ID.`);
@@ -127,35 +125,54 @@ export const transform: SourceTransform = async ({
       const url = address.startsWith("http")
         ? address
         : `${COURTLISTENER}${address}`;
-
-      const firstQuery = queries.length;
-      for (const party of docket.parties ?? []) {
-        const name = text(party);
-        if (name !== "")
-          queries.push({
-            agencyId,
-            text: name,
-            recordDate: docket.date_filed ?? null,
-          });
+      const agency = { agencyId, agencyName, state };
+      const earlier = cases.get(docketId);
+      if (earlier === undefined) {
+        cases.set(docketId, { file, url, docket, agencies: [agency] });
+        continue;
       }
-      found.push({
+      if (!isDeepStrictEqual(earlier.docket, docket))
+        log.info(
+          `${SOURCE}: docket ${docketId} in ${file} replaces a different record of the same docket in ${earlier.file}.`,
+        );
+      cases.set(docketId, {
         file,
-        agencyName,
-        state,
-        docketId,
         url,
         docket,
-        firstQuery,
-        queryCount: queries.length - firstQuery,
+        agencies: [...earlier.agencies, agency],
       });
     }
   }
 
+  const queries: PersonnelQuery[] = [];
+  const found = [...cases].map(([docketId, found]) => {
+    const firstQuery = queries.length;
+    const agencyIds = [
+      ...new Set(found.agencies.map(({ agencyId }) => agencyId)),
+    ];
+    const filed = text(found.docket.date_filed);
+    for (const party of found.docket.parties ?? []) {
+      const name = text(party);
+      if (name !== "")
+        queries.push({
+          record: docketId,
+          agencyIds,
+          text: name,
+          recordDate: filed === "" ? null : { value: filed, kind: "filed" },
+        });
+    }
+    return {
+      ...found,
+      docketId,
+      firstQuery,
+      queryCount: queries.length - firstQuery,
+    };
+  });
+
   const matched = await data.resolvePersonnel(queries);
   for (const {
     file,
-    agencyName,
-    state,
+    agencies,
     docketId,
     url,
     docket,
@@ -179,9 +196,12 @@ export const transform: SourceTransform = async ({
         ...(title === "" ? ["a title"] : []),
         ...(DATE.test(filed) ? [] : ["a filing date"]),
       ].join(" and ");
-      const ofState = notBuildable.get(state) ?? new Map<string, Finding>();
-      notBuildable.set(state, ofState);
-      if (!ofState.has(docketId)) {
+      // The finding goes on the licensing authority of each state whose
+      // agency's file has the case, naming the first such agency there.
+      for (const { agencyName, state } of agencies) {
+        const ofState = notBuildable.get(state) ?? new Map<string, Finding>();
+        notBuildable.set(state, ofState);
+        if (ofState.has(docketId)) continue;
         ofState.set(docketId, {
           code: "docket-not-buildable",
           type: "warning",
@@ -198,7 +218,7 @@ export const transform: SourceTransform = async ({
       }
       reported += 1;
       log.info(
-        `${SOURCE}: docket ${docketId} (${url}) left out: names an officer (${resolvedPersonnelIds.join(", ")}) but has no ${missing.replace(/\ba /g, "")}; reported on the licensing authority of ${state}.`,
+        `${SOURCE}: docket ${docketId} (${url}) left out: names an officer (${resolvedPersonnelIds.join(", ")}) but has no ${missing.replace(/\ba /g, "")}; reported on the licensing authority of ${[...new Set(agencies.map(({ state }) => state))].join(", ")}.`,
       );
       continue;
     }
@@ -231,7 +251,8 @@ export const transform: SourceTransform = async ({
       outcome: null,
       primary_source_url: url,
       date_terminated: terminated === "" ? null : terminated.slice(0, 10),
-      location_path_id: state.toLowerCase(),
+      // The state of the agency whose file gave the docket.
+      location_path_id: agencies.at(-1)!.state.toLowerCase(),
     };
     const origin = `docket ${docketId} in ${file}`;
     const earlier = civilCases[caseId];
@@ -287,7 +308,7 @@ export const transform: SourceTransform = async ({
     accounting: [
       {
         input: "dockets",
-        read,
+        read: cases.size,
         emitted,
         reported,
         notSelected: { [NO_OFFICER_LINKED]: noOfficerLinked },

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createCommandDirectory } from "../../../src/cli/command-directory.js";
 import { defaultDatabaseClientFactory } from "../../../src/cli/database/index.js";
 import { runIntake } from "../../../src/cli/index.js";
+import { createCallCache } from "../../../src/cli/state/call-cache/index.js";
 import { createSourceNameToCanonicalIdLedger } from "../../../src/cli/state/source-name-to-canonical-id/index.js";
 import { completeTransform } from "../../../src/cli/state/transform-completion.js";
 import { createTransformDataContext } from "../../../src/cli/transform/personnel-resolver.js";
@@ -109,13 +110,17 @@ describe("agency alternate names through the data CLI", () => {
     const client = defaultDatabaseClientFactory(db.connectionString);
     await client.connect();
     try {
-      const data = createTransformDataContext(
+      const data = createTransformDataContext({
         client,
-        createSourceNameToCanonicalIdLedger({ rootDir: workspace }),
-        source,
-        async () => [],
-        { info() {} },
-      );
+        ledger: createSourceNameToCanonicalIdLedger({ rootDir: workspace }),
+        namespace: source,
+        readNames: async () => [],
+        logger: { info() {} },
+        cache: createCallCache({ rootDir: workspace, namespace: source }),
+        commandId: "transform-1",
+        intakeVersion: () => "test",
+        now: () => new Date(),
+      });
       return await data.resolveAgency!({ agencyName, state: "TX" });
     } finally {
       await client.end();

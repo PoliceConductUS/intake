@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import {
   buildPersonNameReader,
+  buildSourceCallCache,
   buildServiceClients,
 } from "../../src/cli/service-clients.js";
 import { withParameterStoreSecrets } from "../../src/cli/parameter-store-env.js";
@@ -114,6 +115,7 @@ test("the person name reader asks the claude program, and says when it is not lo
   const names = await buildPersonNameReader({
     workspace,
     namespace: "test/source",
+    cache: buildSourceCallCache({ workspace, namespace: "test/source" }),
     commandId: "command-1",
     env: {},
     logger: { info: (line) => lines.push(line) },

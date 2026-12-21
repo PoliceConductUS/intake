@@ -175,8 +175,8 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
 - `transform.ts:resolveOfficers` links each person an officer entry names and
   gives one `warning` finding for each entry and reason why a person in it is
   not linked: `officer-name-or-agency-blank`, `officer-agency-not-found`,
-  `officer-not-on-agency-roster`, `several-officers-fit-name`,
-  `officer-name-not-a-person` or `officer-name-unclear`. The message says
+  `officer-not-on-agency-roster`, `officer-name-not-a-person` or
+  `officer-name-unclear`. The message says
   whether the entry is not linked or only partly linked. AI not reached gives no
   finding, because the next run asks again. The findings go on the emitted
   `Review`, with the field `officers[<position>]`, the value null, and evidence

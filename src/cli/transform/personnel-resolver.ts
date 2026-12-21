@@ -4,16 +4,26 @@ import {
 } from "../import/artifacts/case-normalization.js";
 import { rowsFromResult, type DatabaseClient } from "../database/index.js";
 import type { SourceNameToCanonicalIdLedger } from "../state/source-name-to-canonical-id/index.js";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import type { CallRequest } from "../../shared/io/CallResult.js";
+import type { CallCache } from "../../shared/services/client-base.js";
+import { nameWords } from "../../shared/names/name-variants.js";
 import {
+  compareFit,
   createOfficerMatcher,
   type Officer,
-  type PersonMatch,
+  type PersonName,
 } from "../../shared/names/officer-match.js";
 import {
+  inRange,
   jobOnDate,
   readRecordDate,
+  serviceStart,
   type Job,
+  type RecordDay,
 } from "../../shared/names/job-on-date.js";
+import { textKey } from "../../shared/names/text-marks.js";
 import type {
   PersonNameReader,
   PersonNames,
@@ -62,7 +72,16 @@ function agencyLocation(
 }
 
 type RosterOfficer = Officer & { jobs: Job[] };
-type Match = PersonMatch<RosterOfficer>;
+
+/** An agency of a query, with its officers and what orders it among others. */
+type Agency = {
+  id: string;
+  size: number;
+  officers: RosterOfficer[];
+  jobIds: Set<string>;
+  /** The filing period of the agency's state; throws when there is none. */
+  filingYears: () => number;
+};
 
 /** One officer for each person at the agency, with all their jobs there. */
 function groupByPerson(rows: Record<string, unknown>[]): RosterOfficer[] {
@@ -87,155 +106,358 @@ function groupByPerson(rows: Record<string, unknown>[]): RosterOfficer[] {
       id: String(row.agency_personnel_id),
       title: text(row.title),
       startDate: text(row.start_date),
+      endDate: text(row.end_date),
     });
   }
   return [...people.values()];
 }
 
+const byId = (left: string, right: string) =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+/** The cache a saved match is read from and written to (design decision 25). */
+export type SavedMatchCache = Pick<
+  CallCache,
+  "readCallResult" | "appendOutcome"
+>;
+
+const savedMatch = z.object({ agencyPersonnelId: z.string().min(1) }).strict();
+
+/**
+ * The request a match is saved under: the source is the cache's namespace,
+ * then the record, the text without the marks that make no difference, and
+ * the person's name without capitals, accents, punctuation or spaces.
+ */
+function matchRequest(record: string, text: string, name: string): CallRequest {
+  return {
+    service: "intake",
+    operation: "officer-match",
+    parameters: { record, name: nameWords(name).join("") },
+    inputs: [
+      {
+        name: "text",
+        sha256: createHash("sha256").update(textKey(text)).digest("hex"),
+      },
+    ],
+  };
+}
+
+export type TransformDataContextDeps = {
+  client: DatabaseClient;
+  ledger: SourceNameToCanonicalIdLedger;
+  namespace: string;
+  /** Asked about a text that is not a plain name. */
+  readNames: PersonNameReader;
+  logger: { info(message: string): void };
+  /** The source's call cache, which holds its saved matches. */
+  cache: SavedMatchCache;
+  commandId: string;
+  intakeVersion: () => string;
+  now: () => Date;
+};
+
 /**
  * The resolver given to a source's transform phase (ADR 0023). It finds the
  * officers and agencies a source names as text, and gives back only the
- * source's own IDs: a canonical ID never crosses to the source. `readNames` is
- * asked about a text that is not a plain name.
+ * source's own IDs: a canonical ID never crosses to the source. A match is
+ * saved in the source's call cache and used by later runs (design decision 25).
  */
-export function createTransformDataContext(
-  client: DatabaseClient,
-  ledger: SourceNameToCanonicalIdLedger,
-  namespace: string,
-  readNames: PersonNameReader,
-  logger: { info(message: string): void },
-): TransformDataContext {
+export function createTransformDataContext({
+  client,
+  ledger,
+  namespace,
+  readNames,
+  logger,
+  cache,
+  commandId,
+  intakeVersion,
+  now,
+}: TransformDataContextDeps): TransformDataContext {
   const matcher = createOfficerMatcher(loadShortNames());
 
-  async function roster(agencyId: string): Promise<RosterOfficer[]> {
+  async function loadAgency(agencyId: string): Promise<Agency> {
     // A source ID with no agency is a broken reference (ADR 0023).
-    const canonicalAgencyId = await ledger.read(namespace, "Agency", agencyId);
-    if (canonicalAgencyId === undefined) {
+    const id = await ledger.read(namespace, "Agency", agencyId);
+    if (id === undefined) {
       throw new Error(
         `Agency source id ${agencyId} resolves to no canonical agency in ${namespace} (ADR 0023).`,
       );
     }
-    return groupByPerson(
+    const [about] = rowsFromResult(
+      await client.query(
+        `select a.id::text as id, a.name, lp.path as location_path,
+                period.years as filing_years,
+                (select count(*) from agency_personnel as ap
+                  where ap.agency_id = a.id)::int as size
+           from agency as a
+           join location_path as lp on lp.location_path_id = a.location_path_id
+           left join site_location_ancestor as ancestor
+             on ancestor.location_path_id = a.location_path_id
+            and ancestor.ancestor_level = 'state'
+           left join state_filing_period as period
+             on period.location_path_id = ancestor.ancestor_location_path_id
+          where a.id = $1`,
+        [id],
+      ),
+    );
+    if (about === undefined)
+      throw new Error(
+        `Agency ${id} (source id ${agencyId} in ${namespace}) is not in the database.`,
+      );
+    const officers = groupByPerson(
       rowsFromResult(
         await client.query(
           `select ao.id as agency_personnel_id, ao.title,
-                  ao.start_date::text as start_date, o.id as personnel_id,
-                  o.first_name, o.middle_name, o.last_name, o.suffix
+                  coalesce(
+                    to_char(ao.start_date, 'YYYY-MM-DD'),
+                    case
+                      when ao.data_source_values -> 'start_date' ->> 'effective_value' ~ '^\\d{4}-\\d{2}-\\d{2}$'
+                       and pg_input_is_valid(ao.data_source_values -> 'start_date' ->> 'effective_value', 'date')
+                        then ao.data_source_values -> 'start_date' ->> 'effective_value'
+                    end
+                  ) as start_date,
+                  to_char(public.employment_end(ao), 'YYYY-MM-DD') as end_date,
+                  o.id as personnel_id, o.first_name, o.middle_name,
+                  o.last_name, o.suffix
              from agency_personnel ao
              join personnel o on o.id = ao.personnel_id
             where ao.agency_id = $1
             order by ao.id`,
-          [canonicalAgencyId],
+          [id],
         ),
       ),
     );
-  }
-
-  // Officers of the agency whose job had started by the date.
-  const rosters = new Map<string, Promise<RosterOfficer[]>>();
-  const startedOfficers = new Map<string, RosterOfficer[]>();
-  async function officersOn(
-    agencyId: string,
-    date: string | null,
-  ): Promise<RosterOfficer[]> {
-    const key = `${agencyId}\n${date ?? ""}`;
-    const known = startedOfficers.get(key);
-    if (known !== undefined) return known;
-    let all = rosters.get(agencyId);
-    if (all === undefined) {
-      all = roster(agencyId);
-      rosters.set(agencyId, all);
-    }
-    const started = (await all).filter(
-      ({ jobs }) => jobOnDate(jobs, date) !== undefined,
-    );
-    startedOfficers.set(key, started);
-    return started;
-  }
-
-  function matchAnswer(
-    answer: PersonNames,
-    candidates: readonly RosterOfficer[],
-  ): (Match | { reason: "name-unknown" | "ai-not-reached" })[] {
-    switch (answer.type) {
-      case "name":
-        return answer.names.map((name) => matcher.matchName(name, candidates));
-      case "not-name":
-        return [{ reason: "not-a-person" }];
-      case "unknown":
-        return [{ reason: "name-unknown" }];
-      case "ai-not-reached":
-        return [{ reason: "ai-not-reached" }];
-    }
-  }
-
-  async function toResult(
-    match: ReturnType<typeof matchAnswer>[number],
-    date: string | null,
-  ): Promise<PersonnelResult> {
-    if (!("officer" in match)) return match;
+    const years =
+      about.filing_years == null ? null : Number(about.filing_years);
     return {
-      agencyPersonnelId: await ledger.sourceIdFor(
+      id: String(about.id),
+      size: Number(about.size),
+      officers,
+      jobIds: new Set(
+        officers.flatMap(({ jobs }) => jobs.map((job) => job.id)),
+      ),
+      filingYears: () => {
+        if (years !== null) return years;
+        throw new Error(
+          `${namespace}: no filing period is found for ${String(about.name)} (${String(about.id)}) at ${String(about.location_path)}: the agency has no state, or its state has no row in state_filing_period.`,
+        );
+      },
+    };
+  }
+
+  const agencies = new Map<string, Promise<Agency>>();
+  function agency(agencyId: string): Promise<Agency> {
+    let known = agencies.get(agencyId);
+    if (known === undefined) {
+      known = loadAgency(agencyId);
+      agencies.set(agencyId, known);
+    }
+    return known;
+  }
+
+  // Officers of the agency with a job in range on the date (design decision 2).
+  const inRangeOfficers = new Map<string, RosterOfficer[]>();
+  function officersOn(at: Agency, on: RecordDay | null): RosterOfficer[] {
+    const key = `${at.id}\n${on?.kind ?? ""}\n${on?.first ?? ""}\n${on?.last ?? ""}`;
+    const known = inRangeOfficers.get(key);
+    if (known !== undefined) return known;
+    const found = at.officers.filter(({ jobs }) =>
+      jobs.some((job) => inRange(job, on, at.filingYears)),
+    );
+    inRangeOfficers.set(key, found);
+    return found;
+  }
+
+  const days = new Map<string, RecordDay | null>();
+  function dayOf({ record, recordDate }: PersonnelQuery): RecordDay | null {
+    if (recordDate === null) return null;
+    const key = `${recordDate.kind}\n${recordDate.value}`;
+    const known = days.get(key);
+    if (known !== undefined) return known;
+    const { date, first, skipped } = readRecordDate(recordDate.value);
+    const day =
+      date === null || first === null
+        ? null
+        : { kind: recordDate.kind, first, last: date };
+    days.set(key, day);
+    if (skipped) skippedDate(record, recordDate.value);
+    return day;
+  }
+
+  function skippedDate(record: string, value: string): void {
+    logger.info(
+      `${namespace}: the record date ${JSON.stringify(value)} of ${record} is not a date, so no officer is left out by date.`,
+    );
+  }
+
+  // The saved match of a name when it can be used: its job is at one of the
+  // query's agencies. A match to a job the database no longer has is logged.
+  async function usableSavedMatch(
+    request: CallRequest,
+    record: string,
+    of: readonly Agency[],
+  ): Promise<{ saved: string | undefined; usable: boolean }> {
+    const envelope = await cache.readCallResult(request);
+    const outcome = [...(envelope?.spec.outcomes ?? [])]
+      .reverse()
+      .find(({ status }) => status === "succeeded");
+    if (outcome === undefined) return { saved: undefined, usable: false };
+    const saved = savedMatch.parse(outcome.response).agencyPersonnelId;
+    const id = await ledger.read(namespace, "AgencyPersonnel", saved);
+    if (id !== undefined && of.some(({ jobIds }) => jobIds.has(id)))
+      return { saved, usable: true };
+    const exists =
+      id !== undefined &&
+      rowsFromResult(
+        await client.query(
+          `select agency_id from agency_personnel where id = $1`,
+          [id],
+        ),
+      ).length > 0;
+    if (!exists)
+      logger.info(
+        `${namespace}: the saved match of ${JSON.stringify(request.parameters!.name)} in record ${record} is to ${saved}, a job the database no longer has; matched again.`,
+      );
+    return { saved, usable: false };
+  }
+
+  // Links one person: the saved match, or the first officer that fits at the
+  // first agency where one fits (design decisions 23 to 25).
+  async function matchPerson(
+    query: PersonnelQuery,
+    name: PersonName,
+    of: readonly { agency: Agency; candidates: RosterOfficer[] }[],
+    on: RecordDay | null,
+  ): Promise<PersonnelResult> {
+    const startedAt = now().toISOString();
+    const request = matchRequest(query.record, query.text, name.shown);
+    const { saved, usable } = await usableSavedMatch(
+      request,
+      query.record,
+      of.map(({ agency: at }) => at),
+    );
+    if (usable) return { agencyPersonnelId: saved! };
+    for (const { agency: at, candidates } of of) {
+      const ranked = matcher
+        .fitting(name, candidates)
+        .map(({ officer, fit }) => ({
+          fit,
+          service: serviceStart(officer.jobs, on),
+          job: jobOnDate(officer.jobs, on, at.filingYears)!,
+        }))
+        .sort(
+          (left, right) =>
+            compareFit(left.fit, right.fit) ||
+            (left.service === right.service
+              ? 0
+              : left.service === undefined
+                ? 1
+                : right.service === undefined
+                  ? -1
+                  : byId(left.service, right.service)) ||
+            byId(left.job.id, right.job.id),
+        );
+      const first = ranked[0];
+      if (first === undefined) continue;
+      const agencyPersonnelId = await ledger.sourceIdFor(
         namespace,
         "AgencyPersonnel",
-        jobOnDate(match.officer.jobs, date)!.id,
-      ),
-    };
+        first.job.id,
+      );
+      if (agencyPersonnelId !== saved)
+        await cache.appendOutcome(request, {
+          status: "succeeded",
+          startedAt,
+          completedAt: now().toISOString(),
+          response: { agencyPersonnelId },
+          commandId,
+          intakeVersion: intakeVersion(),
+        });
+      return { agencyPersonnelId };
+    }
+    return { reason: "no-officer", name: name.shown };
   }
 
   return {
     async resolvePersonnel(queries) {
       const results: PersonnelResult[][] = new Array(queries.length);
-      const open: {
+      const read: {
         index: number;
-        text: string;
-        date: string | null;
-        candidates: RosterOfficer[];
+        on: RecordDay | null;
+        of: { agency: Agency; candidates: RosterOfficer[] }[];
+        names?: PersonName[];
       }[] = [];
-      const dates = new Map<string, string | null>();
-      const dateOf = ({ recordDate }: PersonnelQuery): string | null => {
-        if (recordDate === null) return null;
-        const known = dates.get(recordDate);
-        if (known !== undefined) return known;
-        const { date, skipped } = readRecordDate(recordDate);
-        dates.set(recordDate, date);
-        if (skipped)
-          logger.info(
-            `${namespace}: the record date ${JSON.stringify(recordDate)} is not a date, so no officer is left out for starting later.`,
-          );
-        return date;
-      };
       for (const [index, query] of queries.entries()) {
-        const date = dateOf(query);
-        const read = matcher.readText(
-          query.text,
-          await officersOn(query.agencyId, date),
-        );
-        if ("candidates" in read)
-          open.push({
-            index,
-            text: query.text,
-            date,
-            candidates: read.candidates,
-          });
-        else results[index] = [await toResult(read.result, date)];
+        const on = dayOf(query);
+        const ordered = (
+          await Promise.all([...new Set(query.agencyIds)].map(agency))
+        )
+          .filter(
+            (at, index, all) =>
+              all.findIndex(({ id }) => id === at.id) === index,
+          )
+          .sort(
+            (left, right) => right.size - left.size || byId(left.id, right.id),
+          );
+        const inRangeOf = ordered.map((at) => officersOn(at, on));
+        const found = matcher.readText(query.text, inRangeOf.flat());
+        if ("reason" in found) {
+          results[index] = [{ reason: found.reason }];
+          continue;
+        }
+        const candidates = new Set(found.candidates);
+        read.push({
+          index,
+          on,
+          of: ordered.map((at, position) => ({
+            agency: at,
+            candidates: inRangeOf[position]!.filter((officer) =>
+              candidates.has(officer),
+            ),
+          })),
+          ...("names" in found ? { names: found.names } : {}),
+        });
       }
 
-      const answers = await readNames(open.map(({ text }) => text));
+      const open = read.filter(({ names }) => names === undefined);
+      const answers = await readNames(
+        open.map(({ index }) => queries[index]!.text),
+      );
+      const answerOf = new Map(open.map((entry, at) => [entry, answers[at]!]));
       const linked = new Set<string>();
       const answered = new Map<string, PersonNames>();
       const notReached = new Set<string>();
-      for (const [at, { index, text, date, candidates }] of open.entries()) {
-        const answer = answers[at]!;
+      for (const entry of read) {
+        const query = queries[entry.index]!;
+        const answer = answerOf.get(entry);
+        const people: (PersonName | PersonnelResult)[] =
+          entry.names ??
+          (answer!.type === "name"
+            ? answer!.names.map((name) => matcher.readName(name))
+            : [
+                {
+                  reason:
+                    answer!.type === "not-name"
+                      ? "not-a-person"
+                      : answer!.type === "unknown"
+                        ? "name-unknown"
+                        : "ai-not-reached",
+                },
+              ]);
         const found: PersonnelResult[] = [];
-        for (const match of matchAnswer(answer, candidates))
-          found.push(await toResult(match, date));
-        results[index] = found;
+        for (const person of people)
+          found.push(
+            "words" in person
+              ? await matchPerson(query, person, entry.of, entry.on)
+              : person,
+          );
+        results[entry.index] = found;
+        if (answer === undefined) continue;
         if (found.some((result) => "agencyPersonnelId" in result))
-          linked.add(text);
+          linked.add(query.text);
         else if (answer.type === "name" || answer.type === "not-name")
-          answered.set(text, answer);
-        else if (answer.type === "ai-not-reached") notReached.add(text);
+          answered.set(query.text, answer);
+        else if (answer.type === "ai-not-reached") notReached.add(query.text);
       }
       for (const [text, answer] of answered)
         if (!linked.has(text))

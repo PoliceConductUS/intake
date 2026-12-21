@@ -36,8 +36,7 @@ writes to disk, or reaches the database.
 - `officer-results.ts:linkedPersonnel` - `(results) => string[]`. The
   `agencyPersonnelId`s among the results of `data.resolvePersonnel`, each once.
 - `officer-results.ts:whyNoLink` - `(results, notAsked?) => string`. For a log
-  line: how many times each reason occurs, with the names that several officers
-  fit, or `no name found`. `notAsked` has the reason of each name that did not
+  line: how many times each reason occurs, or `no name found`. `notAsked` has the reason of each name that did not
   go to the matcher.
 
 ### news.ts

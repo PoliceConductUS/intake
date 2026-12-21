@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createOfficerMatcher } from "../../../src/shared/names/officer-match.js";
+import {
+  compareFit,
+  createOfficerMatcher,
+  type PersonName,
+} from "../../../src/shared/names/officer-match.js";
 import { shortNamesFrom } from "../../../src/shared/names/short-names.js";
 
 const matcher = createOfficerMatcher(
@@ -23,14 +27,18 @@ const officer = (written: string) => {
 /** The officer, the reason or "ai", without and with the names AI returns. */
 function match(text: string, officers: string[], names?: string[]) {
   const read = matcher.readText(text, officers.map(officer));
-  if ("result" in read) return [shown(read.result)];
-  if (names === undefined) return ["ai"];
-  return names.map((name) => shown(matcher.matchName(name, read.candidates)));
+  if ("reason" in read) return [read.reason];
+  const people =
+    "names" in read ? read.names : names?.map((name) => matcher.readName(name));
+  if (people === undefined) return ["ai"];
+  return people.map((person) =>
+    "reason" in person ? person.reason : first(person, read.candidates),
+  );
 }
-const shown = (result: ReturnType<typeof matcher.matchName>) =>
-  "officer" in result
-    ? (result.officer as ReturnType<typeof officer>).written
-    : result.reason;
+const first = (
+  person: PersonName,
+  candidates: readonly ReturnType<typeof officer>[],
+) => matcher.fitting(person, candidates)[0]?.officer.written ?? "no-officer";
 
 describe("a text that is only a name", () => {
   it.each([
@@ -85,9 +93,7 @@ describe("a text that is only a name", () => {
   it("gives the name as the text spells it, first name first", () => {
     const name = (text: string, stored: string) => {
       const read = matcher.readText(text, [officer(stored)]);
-      return "result" in read && "name" in read.result
-        ? read.result.name
-        : undefined;
+      return "names" in read ? read.names[0]!.shown : undefined;
     };
     expect(name("Garcia-López, Sgt. J.E., Jr.", "Jose|E|Garcia Lopez")).toBe(
       "J.E. Garcia-López Jr.",
@@ -98,11 +104,24 @@ describe("a text that is only a name", () => {
     );
   });
 
-  it.each([
-    ["Bob Smith", ["Robert||Smith", "Bobby||Smith"]],
-    ["John Adam Smith", ["John||Smith", "J||Smith"]],
-  ])("links neither of two officers who fit %s", (text, stored) => {
-    expect(match(text, stored)).toEqual(["several-officers"]);
+  it("compares every candidate with a plain name, and puts the closest fit first", () => {
+    expect(match("John Adam Smith", ["J||Smith", "John||Smith"])).toEqual([
+      "John||Smith",
+    ]);
+  });
+
+  it("gives two officers who fit equally in the order they came", () => {
+    const read = matcher.readText("Bob Smith", [
+      officer("Robert||Smith"),
+      officer("Bobby||Smith"),
+    ]);
+    if (!("names" in read)) throw new Error("not a plain name");
+    const [one, two] = matcher.fitting(read.names[0]!, read.candidates);
+    expect([one!.officer.written, two!.officer.written]).toEqual([
+      "Robert||Smith",
+      "Bobby||Smith",
+    ]);
+    expect(compareFit(one!.fit, two!.fit)).toBe(0);
   });
 
   it("uses only pairs of short names that are in the list", () => {
@@ -159,6 +178,62 @@ describe("a text that is only a name", () => {
       "no-officer",
     ]);
     expect(match(text, ["John||Smith"])).toEqual(["John||Smith"]);
+  });
+});
+
+describe("the order of officers who fit (design decision 23.1)", () => {
+  it.each([
+    [
+      "first name as written before an initial",
+      "James Taylor",
+      ["J||Taylor", "James|I|Taylor"],
+      "James|I|Taylor",
+    ],
+    [
+      "first name as written before a short name",
+      "Bob Smith",
+      ["Robert||Smith", "Bob||Smith"],
+      "Bob||Smith",
+    ],
+    [
+      "a short name before an initial",
+      "Bob Smith",
+      ["B||Smith", "Robert||Smith"],
+      "Robert||Smith",
+    ],
+    [
+      "middle name as written before an initial",
+      "John Adam Smith",
+      ["John|A|Smith", "John|Adam|Smith"],
+      "John|Adam|Smith",
+    ],
+    [
+      "a middle initial before no middle name",
+      "John A Smith",
+      ["John||Smith", "John|Adam|Smith"],
+      "John|Adam|Smith",
+    ],
+    [
+      "the same suffix before none",
+      "John Smith Jr",
+      ["John||Smith", "John||Smith|Jr"],
+      "John||Smith|Jr",
+    ],
+    [
+      "no suffix before one on one side",
+      "John Smith",
+      ["John||Smith|Sr", "John||Smith"],
+      "John||Smith",
+    ],
+    [
+      "the first name before the middle name",
+      "John A Smith",
+      ["J|Adam|Smith", "John||Smith"],
+      "John||Smith",
+    ],
+  ])("%s", (_rule, text, stored, expected) => {
+    expect(match(text, stored)).toEqual([expected]);
+    expect(match(text, [...stored].reverse())).toEqual([expected]);
   });
 });
 
@@ -296,13 +371,13 @@ describe("a text that goes to AI", () => {
       "John Smith, Senior Corporal",
       ["John||Smith|Sr", "John||Smith|Jr"],
       ["John Smith"],
-      ["several-officers"],
+      ["John||Smith|Sr"],
     ],
     [
       "John Smith, 2nd Lieutenant",
       ["John||Smith|Sr", "John||Smith|Jr"],
       ["John Smith"],
-      ["several-officers"],
+      ["John||Smith|Sr"],
     ],
     [
       "John Smith, in his official capacity",

@@ -21,7 +21,8 @@ type VideoEnvelope = {
 
 // A named officer the publisher asserts, and the passage asserting it. Names are
 // only ever CANDIDATES — the intake-owned resolver matches them with the agency's
-// officers, and links nobody when several fit; we never guess (#52).
+// officers, and links the first that fits (design decision 23 of
+// shared-officer-matching).
 // The role prefix is case-insensitive (`(?i:…)`) so "Officer"/"OFFICER"/"officer"
 // all match; the name stays Title-case so only capitalized name words are
 // captured (it stops at the next lowercase word, e.g. "responds").
@@ -120,7 +121,12 @@ export const transform: SourceTransform = async ({
       // Every officer the video names is looked for AT THIS AGENCY (the agency
       // is fixed by acquire).
       const mentions = officerMentions(video).map(({ name, passage }) => {
-        queries.push({ agencyId, text: name, recordDate: publishedAt });
+        queries.push({
+          record: videoId,
+          agencyIds: [agencyId],
+          text: name,
+          recordDate: { value: publishedAt, kind: "event" },
+        });
         return { passage, query: queries.length - 1 };
       });
       const spec = {

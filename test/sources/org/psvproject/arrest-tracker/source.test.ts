@@ -22,6 +22,7 @@ import {
 import { facts, job, person as officer } from "./article-facts-fixture.js";
 import { unusedServiceClients } from "../../../../shared/services/harness.js";
 import { transform as mnPostTransform } from "../../../../../sources/com/site/my/mnitservices/post-license-search/transform.js";
+import { createCallCache } from "../../../../../src/cli/state/call-cache/index.js";
 import { createTransformDataContext } from "../../../../../src/cli/transform/personnel-resolver.js";
 import type { DatabaseClient } from "../../../../../src/cli/database/index.js";
 import { AgencyPersonnelSpec } from "../../../../../src/shared/io/index.js";
@@ -182,7 +183,7 @@ it("links only article-supported identities and reports unresolved officers", as
     data: {
       ...data,
       resolvePersonnel: personnelResolver(() => [
-        { reason: "several-officers", name: "John Smith" },
+        { reason: "no-officer", name: "John Smith" },
       ]),
     },
   });
@@ -193,7 +194,7 @@ it("links only article-supported identities and reports unresolved officers", as
   expect(entry).toMatchObject({
     name: "John Smith",
     status: "officer-unresolved",
-    reason: "several-officers",
+    reason: "no-officer",
     agencyPersonnelId: null,
   });
   expect(entry).not.toHaveProperty("recordDate");
@@ -729,6 +730,20 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
     } as unknown as SourceNameToCanonicalIdLedger;
     const client = {
       query: async (sql: string, values: unknown[]) => {
+        if (sql.includes("state_filing_period")) {
+          expect(values).toEqual(["agency-canonical"]);
+          return {
+            rows: [
+              {
+                id: "agency-canonical",
+                name: "Example Police Department",
+                location_path: "/mn/example/",
+                filing_years: 6,
+                size: 1,
+              },
+            ],
+          };
+        }
         if (sql.includes("from agency_personnel")) {
           expect(values).toEqual(["agency-canonical"]);
           return {
@@ -740,6 +755,7 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
                 title: null,
                 start_date: AgencyPersonnelSpec.parse(roster[rowKey].spec)
                   .start_date,
+                end_date: null,
                 personnel_id: "0031",
                 first_name: "John",
                 middle_name: null,
@@ -764,19 +780,28 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
         };
       },
     } as unknown as DatabaseClient;
-    const data = createTransformDataContext(
+    const data = createTransformDataContext({
       client,
       ledger,
       namespace,
-      async () => [],
-      { info() {} },
-    );
+      readNames: async () => [],
+      logger: { info() {} },
+      cache: createCallCache({ rootDir: dir, namespace }),
+      commandId: "transform-1",
+      intakeVersion: () => "test",
+      now: () => new Date(),
+    });
 
     const agency = await data.resolveAgency!({
       agencyName: "Example Police Department",
     });
     const [[person]] = (await data.resolvePersonnel([
-      { agencyId: agency!.agencyId, text: "John Smith", recordDate: null },
+      {
+        record: "https://example.com/mn-article",
+        agencyIds: [agency!.agencyId],
+        text: "John Smith",
+        recordDate: null,
+      },
     ])) as [[{ agencyPersonnelId: string }]];
     expect(
       await ledger.read(namespace, "AgencyPersonnel", person.agencyPersonnelId),

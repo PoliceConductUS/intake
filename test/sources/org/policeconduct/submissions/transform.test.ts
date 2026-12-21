@@ -68,8 +68,8 @@ const data: TransformDataContext = {
         }
       : null;
   },
-  resolvePersonnel: personnelResolver(({ agencyId, text }) =>
-    agencyId === "irving-pd" && text === "James Markham"
+  resolvePersonnel: personnelResolver(({ agencyIds, text }) =>
+    agencyIds.includes("irving-pd") && text === "James Markham"
       ? "ap-markham"
       : undefined,
   ),
@@ -608,7 +608,8 @@ describe("submissions findings", () => {
         { reason: "no-officer", name: "Ann Lee" },
         { reason: "no-officer", name: "Bo Diaz" },
       ],
-      [{ reason: "several-officers", name: "Bob Smith" }],
+      // Two officers fit Bob Smith: the resolver links one (design decision 23).
+      [{ agencyPersonnelId: "ap-smith" }],
       [{ reason: "name-unknown" }],
       [{ reason: "not-a-person" }],
       [{ reason: "ai-not-reached" }],
@@ -621,9 +622,10 @@ describe("submissions findings", () => {
       },
     });
     expect(asked[0]).toEqual({
-      agencyId: "irving-pd",
+      record: "reasons",
+      agencyIds: ["irving-pd"],
       text: "Markham and others",
-      recordDate: "2023-12-04",
+      recordDate: { value: "2023-12-04", kind: "event" },
     });
     const defects = records(manifest, "Reviews")["reasons"]!.metadata!
       .defects as { code: string; field: string; message: string }[];
@@ -636,11 +638,6 @@ describe("submissions findings", () => {
         "officer-not-on-agency-roster",
         "officers[0]",
         "An officer entry in this report is only partly linked, because for a name in the entry, no officer was found who had started at the agency given by the date of the incident.",
-      ],
-      [
-        "several-officers-fit-name",
-        "officers[1]",
-        `${whole}a name in the entry fits more than one officer on the roster.`,
       ],
       [
         "officer-name-unclear",

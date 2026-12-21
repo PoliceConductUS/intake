@@ -246,11 +246,13 @@ export const transform: SourceTransform = async ({
       const firstQuery = queries.length;
       for (const defendant of defendants) {
         const name = text(defendant.name);
+        const date = recordDate(civilCase);
         if (name !== "")
           queries.push({
-            agencyId,
+            record: sourceCaseId,
+            agencyIds: [agencyId],
             text: name,
-            recordDate: recordDate(civilCase),
+            recordDate: date === null ? null : { value: date, kind: "filed" },
           });
       }
       found.push({

@@ -27,7 +27,11 @@ import {
 import { defaultDatabaseClientFactory } from "../database/index.js";
 import { createSourceNameToCanonicalIdLedger } from "../state/source-name-to-canonical-id/index.js";
 import { createTransformDataContext } from "./personnel-resolver.js";
-import { buildPersonNameReader } from "../service-clients.js";
+import {
+  buildPersonNameReader,
+  buildSourceCallCache,
+} from "../service-clients.js";
+import { intakeVersion } from "../intake-version.js";
 import type { ImportArtifactKind } from "../../shared/io/index.js";
 import { importTypeMetadata } from "../../shared/io/import-type-metadata.js";
 import { readXlsx } from "./read-xlsx.js";
@@ -197,21 +201,32 @@ export async function transformSource(
     try {
       const data =
         dbClient !== undefined
-          ? createTransformDataContext(
-              dbClient,
-              createSourceNameToCanonicalIdLedger({
-                rootDir: intakeWorkspace(deps.env),
-              }),
-              sourceId,
-              buildPersonNameReader({
+          ? (() => {
+              const cache = buildSourceCallCache({
                 workspace: intakeWorkspace(deps.env),
                 namespace: sourceId,
-                commandId: command.commandId,
-                env: deps.env,
+              });
+              return createTransformDataContext({
+                client: dbClient,
+                ledger: createSourceNameToCanonicalIdLedger({
+                  rootDir: intakeWorkspace(deps.env),
+                }),
+                namespace: sourceId,
+                readNames: buildPersonNameReader({
+                  workspace: intakeWorkspace(deps.env),
+                  namespace: sourceId,
+                  cache,
+                  commandId: command.commandId,
+                  env: deps.env,
+                  logger,
+                }),
                 logger,
-              }),
-              logger,
-            )
+                cache,
+                commandId: command.commandId,
+                intakeVersion,
+                now: () => new Date(),
+              });
+            })()
           : undefined;
       manifest = await transform({
         validationDate: new Date(),

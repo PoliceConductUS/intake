@@ -171,9 +171,13 @@ export const transform: SourceTransform = async ({
       }
       named.push({ officer, query: queries.length });
       queries.push({
-        agencyId: agency.agencyId,
+        record: article.url,
+        agencyIds: [agency.agencyId],
         text: officer.name,
-        recordDate: officer.recordDate,
+        recordDate:
+          officer.recordDate === null
+            ? null
+            : { value: officer.recordDate, kind: "event" },
       });
     }
     if (officers.length === 0)
