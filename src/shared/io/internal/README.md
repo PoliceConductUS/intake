@@ -6,10 +6,12 @@ YAML document reading, parsing, writing, and digesting shared by every
 envelope IO. The envelope IO modules in [`../`](../README.md), both
 hand-written and generated, and the envelope IO
 under `src/cli/` (state and mutation envelopes) call these functions to read,
-parse, and write YAML files. Two modules in `../` also do file work of their
-own: `../excluded-records.ts` uses `yaml` and `node:fs/promises` directly for
-`excluded.yaml`, which is not an envelope, and `../RecordsRequest.ts` calls
-`rename` to replace the file it wrote. The functions return an untyped
+parse, and write YAML files. Five modules in `../` also use
+`node:fs/promises` directly: `../excluded-records.ts` uses it with `yaml` for
+`excluded.yaml`, which is not an envelope; `../RecordsRequest.ts` calls
+`rename` itself to replace the file it wrote; `../BinaryFile.ts` makes the
+folder, writes, renames and stats the file; `../CallResult.ts` stats before
+every write; and `../property-corrections.ts` reads folders and stats files. The functions return an untyped
 document; the calling IO validates it against that kind's schema.
 
 ## Interface

@@ -608,7 +608,8 @@ Other files:
   stores a `ref` with `sha256` to each. The record files go in the folder
   `<encodeURIComponent(metadata.name)>.Agencies.records/` (the artifact file
   name without `.yaml`) in the artifact file's directory, or in
-  `recordsDirectory`, which is resolved against that same directory.
+  `recordsDirectory`, which is joined (`path.join`) to that same directory, so
+  it must be relative.
 - `Agencies.ts:Agency` `read` and `write` read and write one singular
   envelope file.
 - `artifact-modules.ts`, `entity-specs.ts`: None.

@@ -291,6 +291,17 @@ describe("no AI and no match", () => {
   });
 });
 
+describe("Suffix before the last name (spec scenario)", () => {
+  it.each(["Smith, John, Jr.", "Smith Jr., John", "JOHN JR. SMITH"])(
+    "%s matches no John Smith Sr.",
+    (text) => {
+      expect(match(text, ["John||Smith|Sr"], ["John Jr Smith"])).toEqual([
+        "no-officer",
+      ]);
+    },
+  );
+});
+
 describe("a text that goes to AI", () => {
   it.each<[string, string[], string[], string[]]>([
     [

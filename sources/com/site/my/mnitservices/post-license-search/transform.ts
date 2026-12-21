@@ -625,7 +625,7 @@ export const transform: SourceTransform = async ({ paths }) => {
           );
         }
         addAgency({ id: agencyId, name: employment.agencyName });
-        // Reuse the roster title interpretation: POST license type, not a rank.
+        // Reuse the roster title interpretation: POST license type, not a job rank.
         // The history does not attribute a particular license holding to this
         // employment. Contact identity coalesces the same employment repeated
         // under multiple licenses.

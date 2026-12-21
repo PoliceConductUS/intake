@@ -106,7 +106,8 @@ phase that needs it:
   a text under a key of the source, the record and a SHA-256 of
   `textKey(text)`, as the list of source ids matched in it; a later
   `data transform` looks it up first, uses it as is with no roster read, name
-  reading or AI call, and never matches that text again. For each text it returns one result per person the text names:
+  reading or AI call, and never matches that text again. A text where nobody
+  matched saves nothing and is matched again on the next run. For each text it returns one result per person the text names:
   `{ agencyPersonnelId }`, `no-officer` (with the person's name) or
   `not-a-person`, so one text can
   return links and reasons together. A text with a saved match gets one

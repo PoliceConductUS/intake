@@ -27,7 +27,7 @@ rule that both sides count was only in a comment in
 Officers do sue their own agencies. Measured on 2026-12-19, in the database
 before its rebuild: 14 stored links with a complaint summary join a case to an
 officer who has the name of the person suing. In 13, the complaint is by that
-officer, about their own agency_personnel row. In one, _Walker v. FBI_ (6:23-cv-01049), nothing
+officer, about their own job. In one, _Walker v. FBI_ (6:23-cv-01049), nothing
 in the summary says the person suing worked for the FBI.
 
 ### How CourtListener was searched before `courtlistener-agency-search`

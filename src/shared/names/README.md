@@ -58,10 +58,10 @@ saved match of a text before it calls the matcher, and saves the match it makes
   time: `2023-12-04` and `2023-12-04T08:00:00Z`, not `2023`, `2023-12`,
   `2023-02-30` or `2023-13-01`. The CourtListener acquire and transform and
   the Clearinghouse, submissions and YouTube transforms use it.
-- `agency-personnel-on-date.ts:startedBy(agency_personnel row, on)` tells whether an agency_personnel row had started by the
+- `agency-personnel-on-date.ts:startedBy(agencyPersonnelRow, on)` tells whether an agency_personnel row had started by the
   record's last day; an agency_personnel row with no start date, or a record with no date, counts
   as started.
-- `agency-personnel-on-date.ts:inRange(agency_personnel row, on, filingYears)` tells whether an agency_personnel row is in range
+- `agency-personnel-on-date.ts:inRange(agencyPersonnelRow, on, filingYears)` tells whether an agency_personnel row is in range
   on a `RecordDay`: started by its last day and, for a `filed` date, ended no
   longer before its first day than the filing period.
 - `agency-personnel-on-date.ts:agencyPersonnelOnDate(agencyPersonnel, on, filingYears)` picks the agency_personnel row to link among

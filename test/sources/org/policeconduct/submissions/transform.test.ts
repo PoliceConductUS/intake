@@ -720,7 +720,21 @@ describe("submissions findings", () => {
     }
     await verifiedReport(submissions, "waiting", { title: "Waiting" });
     const logged: string[] = [];
-    await run(dir, state, data, logged);
+    const texts: string[] = [];
+    await run(
+      dir,
+      state,
+      {
+        ...data,
+        resolvePersonnel: async (queries) => {
+          texts.push(...queries.map(({ text }) => text));
+          return data.resolvePersonnel(queries);
+        },
+      },
+      logged,
+    );
+    // Spec "Blank text": a blank name never reaches the matcher.
+    expect(texts.filter((text) => text.trim() === "")).toEqual([]);
     const { heldOrRejected } = JSON.parse(
       await readFile(path.join(state, "review-report.json"), "utf8"),
     ) as { heldOrRejected: { submissionId: string }[] };
@@ -866,6 +880,33 @@ describe("submissions inputs that good data cannot have", () => {
         }
       ).incident_date,
     ).toBe("2023-12-04T00:00:00Z");
+  });
+
+  it("stores an incident date with a time as given, and passes it to the matcher as an event date", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "timed", {
+      title: "Timed",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04T08:30:00Z",
+      ...OFFICER_MARKHAM,
+    });
+    await approve(submissions, "timed");
+    const dates: unknown[] = [];
+    const manifest = await run(dir, state, {
+      resolveAgency: data.resolveAgency,
+      resolvePersonnel: async (queries) => {
+        dates.push(...queries.map(({ recordDate }) => recordDate));
+        return data.resolvePersonnel(queries);
+      },
+    });
+    expect(
+      (
+        records(manifest, "Reviews")["timed"]!.spec as {
+          incident_date: unknown;
+        }
+      ).incident_date,
+    ).toBe("2023-12-04T08:30:00Z");
+    expect(dates).toEqual([{ kind: "event", value: "2023-12-04T08:30:00Z" }]);
   });
 
   it.each(["2023-02-30", "2023-05", "unknown"])(

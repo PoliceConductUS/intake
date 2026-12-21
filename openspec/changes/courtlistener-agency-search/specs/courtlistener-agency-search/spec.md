@@ -168,7 +168,7 @@ Agencies with the same list of names and the same courts SHALL share one search,
 
 ### Requirement: One request for each case
 
-The complaints and the parties of a case SHALL be asked for once in an acquire, whatever agencies found it, plus at most one forced `docket-entries` request when a document the search returned is missing or blank in the saved answer, or the `docket-entries` result is a failure. The saved file SHALL list the names searched, and SHALL NOT have its county or city.
+The complaints and the parties of a case SHALL be asked for once in an acquire, whatever agencies found it, plus at most one forced `docket-entries` request when a document the search returned is missing or blank in the saved answer, or the `docket-entries` result is a failure, and at most one forced `parties` request when a saved `parties` answer cannot be read. The saved file SHALL list the names searched, and SHALL NOT have its county or city.
 
 #### Scenario: Returned document missing from the saved answer
 

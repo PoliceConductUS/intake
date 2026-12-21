@@ -1016,6 +1016,23 @@ describe("com/courtlistener/www/api acquire", () => {
     );
   });
 
+  test("searches skipped because CourtListener is down write no file and fail the acquire at its end with a time to try again", async () => {
+    const h = await harness();
+    let checks = 0;
+    const web = courtListener({
+      check: () => (++checks === 1 ? page([]) : { status: 503 }),
+      search: () => ({ status: 503 }),
+    });
+    const result = await run(h, web, [
+      agency("odd-1", "Odd Police Department"),
+      irving,
+    ]);
+    expect(result.files).toEqual([]);
+    expect(result.error).toBe(
+      "com/courtlistener/www/api: 2 search(es) gave no answer, and calls were skipped. Running the acquire again, after any time given below, makes these and the skipped calls:\nOdd Police Department (odd-1): skipped, because CourtListener is down; try again after 2026-11-17T13:00:00.000Z\nIrving Police Department (irving-1): skipped, because CourtListener is down; try again after 2026-11-17T13:00:00.000Z\ncourtlistener: went down at 2026-11-17T12:00:00.000Z; 2 call(s) skipped. Try again after 2026-11-17T13:00:00.000Z.",
+    );
+  });
+
   test("a fresh search answer of 200 that is not a page fails that search only, with no forced request and no time to try again (owner, 2026-12-21)", async () => {
     const h = await harness();
     const irvingSearch = searchFor({ "Irving Police Department": [] });
