@@ -49,7 +49,7 @@ Delayed (owner, 2026-12-19).
 
 ### 5. Agency matching
 
-`resolveAgency` matches the source's name, normalized as today, against stored names and alternate names in the same state. A name that fits more than one agency, through either table, gives no match, as two agencies sharing a stored name does today.
+`resolveAgency` matches the source's name, normalized as today, against stored names and alternate names in the caller's state, when the caller gives one. A name that fits more than one agency, through either table, gives no match, as two agencies sharing a stored name does today.
 
 ### 6. Never deleted
 

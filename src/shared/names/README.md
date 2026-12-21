@@ -46,7 +46,8 @@ match for each name before it ranks officers, and saves the match it makes
   it: its `kind` (`filed` or `event`), its `first` day and its `last` day.
 - `job-on-date.ts:readRecordDate(value)` reads a date, a year and month, or a
   year: `date` is its last day, compared with a start, and `first` its first
-  day, compared with an end.
+  day, compared with an end. Both are null for a value that is not a real
+  date, and `skipped` is true when that value is not blank.
 - `job-on-date.ts:startedBy(job, on)` tells whether a job had started by the
   record's last day; a job with no start date, or a record with no date, counts
   as started.
@@ -58,6 +59,21 @@ match for each name before it ranks officers, and saves the match it makes
   `serviceStart(jobs, on)` the earliest start among the jobs started by then.
 - `person-name-reader.ts:createPersonNameReader(deps)` returns a function that
   asks AI who each text names.
+- `person-name-reader.ts:PersonNameReader` - type; `(texts)` gives one
+  `PersonNames` answer for each text, in order.
+- `person-name-reader.ts:PersonNames` - type; `name` with `names`, `not-name`,
+  or `unknown` or `ai-not-reached` with a `reason`.
+- `person-name-reader.ts:PERSON_NAME_MODEL`,
+  `person-name-reader.ts:PERSON_NAME_PROMPT` - the model asked and the prompt
+  sent.
+- `person-name-reader.ts:personNameAnswers` - the schema of AI's answer.
+- `officer-match.ts:Officer`, `PersonName`, `Fit`, `TextRead` - types; an
+  officer's `NameParts`, a name read from a text with the text's spelling
+  (`shown`), how closely a name fits (first, middle, suffix; lower first), and
+  what `readText` gives.
+- `name-variants.ts:NameParts`, `ShortNames`, `NameVariants` - types; a name in
+  parts (`first` and `last` required), the lookup of other first names, and
+  the variants of each part.
 
 ## Invariants
 

@@ -63,8 +63,9 @@ the working rules for agents.
    keep it. The roster itself, location paths and annotations are the only
    records not attached to an officer. (ADR 0041)
 2. A name becomes an officer link when the state, agency and officer name match
-   an officer. When several fit, the first in a set order is linked. No person checks the link before it is made; the owner
-   can leave one out afterwards with `data exclude`. (ADR 0041)
+   an officer. When several fit, the first in a set order is linked. No person
+   checks the link before it is made; the owner can leave one out afterwards
+   with `data exclude`. (ADR 0041)
 3. Discipline is never a filter. Disciplined officers are the most important
    records intake holds.
 4. Every source row is accounted for: built, reported as an annotation, or left

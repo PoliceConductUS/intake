@@ -82,7 +82,8 @@ explicit injected capabilities. Sources that need existing agencies, personnel,
 or cases use the supplied data context rather than direct database access.
 `data.resolvePersonnel` asks AI who a text names when the text is not a plain
 name (`src/shared/names/person-name-reader.ts`), and saves each match in the
-source's call cache.
+source's call cache. A later transform uses the saved match before it ranks
+officers.
 
 ## Stable Identity And References
 

@@ -17,9 +17,10 @@ Accepted
 ## Context
 
 A source's acquire phase (ADR 0014 "extract") downloads or scrapes raw inputs
-for a later `intake run`. Some acquires must decide _what_ to download from data
-intake already owns: `courtlistener` and `clearinghouse-api` search an external
-API **once per agency**, so they need the agency roster — id, name, and location
+for a later transform. Some acquires must decide _what_ to download
+from data intake already owns: `courtlistener` searches an external API once per
+group of agencies that share names and courts, and `clearinghouse-api` searches
+once per agency, so they need the agency roster — id, name, and location
 context — to drive and scope their queries.
 
 That roster lives only in the database (ADR 0015: sources are isolated; they
@@ -27,7 +28,7 @@ meet other sources' entities only through intake-owned state and the database,
 never a shared in-memory context). An acquire must therefore read it. But a
 source module must not hold a database handle: it would couple the source to the
 schema, let it read across namespaces, and let it write. Acquire also runs
-before any import in a run, so it reads _committed_ rows only — there is no
+before any transform or import, so it reads _committed_ rows only — there is no
 in-progress mutation state to consult, unlike import planning (ADR 0011).
 
 We need a boundary that lets an acquire ask "which agencies, and where are they?"
@@ -51,7 +52,8 @@ constructs a database client, and it never issues SQL.
   current or former (`earliestStart`), ordered by officer count and
   keyset-paginated on `(officer_count desc, id desc)`; each is an
   `AcquireAgencyRecord`; and `agencyNamesInState(state, agencyId)`, the stored and
-  alternate names of the state's other agencies; and `search(kind, query)`, a
+  alternate names of every other agency in the state, selected or not, leaving
+  out the agency with ID `agencyId`; and `search(kind, query)`, a
   text search over one entity kind (`LocationPath`, `Agency`, `AgencyPersonnel`,
   `Review` or `CivilCase`) that returns namespace-local source ids, or the
   location `path` for `LocationPath`
@@ -60,14 +62,14 @@ constructs a database client, and it never issues SQL.
   and the import resolves it to canonical through the ordinary resolver path — an
   exact, ledger-backed id, not a name to be re-resolved at import, and not a
   canonical id leaked into a source's output (ADR 0015)
-- reading only **committed** database rows (acquire precedes import in a run;
+- reading only **committed** database rows (acquire precedes transform and import;
   there is no in-progress mutation state to merge, and none is exposed)
 
 The composition root (`intake acquire`) owns the lifecycle: it constructs the
 one `DatabaseClient` from `DATABASE_URL`, builds `AcquireDataContext` over it,
 injects it into every matched source's acquire, and closes the client. When
-`DATABASE_URL` is absent, the injected `agencies()` **fails loud** on first call
-rather than returning empty — an acquire that needs the roster must not silently
+`DATABASE_URL` is absent, the injected `agencies()` and `agencyNamesInState()`
+**fail loud** on first call, and `search` is not provided, rather than returning empty — an acquire that needs the roster must not silently
 download nothing.
 
 `AcquireDataContext` must not:
@@ -80,8 +82,8 @@ download nothing.
   source ids (ADR 0023)
 - expose in-progress or uncommitted planning state (that belongs to the import
   `DataContext`, ADR 0011)
-- silently return empty on a misconfiguration (missing `DATABASE_URL`); it fails
-  loud
+- silently return empty on a misconfiguration (missing `DATABASE_URL`); its
+  queries fail loud
 
 The interface is a deliberately small set of named queries, extended by adding a
 focused method for a concrete acquire need — never widened into a general query
@@ -89,8 +91,9 @@ runner or a service locator (mirroring ADR 0011's stance for the import context)
 
 ### The default API-source shape: search by agency in acquire, resolve in transform
 
-An API source's **default** shape is: **acquire searches the external API once
-per agency** — driving its queries from `agencies(query)` and stamping each raw
+An API source's **default** shape is: **acquire searches the external API by
+agency** (`clearinghouse-api` once per agency; `courtlistener` once per group of
+agencies that share names and courts, with the group's earliest date) — driving its queries from `agencies(query)` and stamping each raw
 record with that agency's namespace-local source id — and **`transform` then resolves
 one or more officers (and any other artifacts) at that known agency** through the
 intake-owned transform context (`resolvePersonnel`, ADR 0023) to decide which artifacts

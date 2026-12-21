@@ -10,7 +10,8 @@ cacheable property is resolved in the order source value, cache, resolver.
 specs (columns, foreign keys, primary key, resolved properties) and a per-kind
 `REGISTRY` of resolver overrides. The other files supply those overrides:
 slug, agency coordinates and `location_path_id`, the `CoverageLink` id, child
-paths, selector-to-id resolution, and a civil case's complaint summary.
+paths, selector-to-id resolution, a civil case's complaint summary, and an
+annotation's page and links (`annotation-page.ts`).
 
 Callers in the import are `../config.ts`, `../data-context.ts` and
 `../resolver-kit.ts`. Source code also imports from here:
@@ -75,6 +76,8 @@ effect goes through an adapter passed in.
   summary's `model` is the model the response named, from the call's outcome.
 - `complaint-summary-resolvers.ts:ComplaintSummaryBackend` -
   `serviceClients()`.
+- `complaint-summary-resolvers.ts:ComplaintSummaryResult` - type; what
+  `summarizeComplaint` returns.
 - `path-resolver.ts:childPathResolver` -
   `({ property, parent, label, establishedBy? })` returns a resolver for
   `${parent}${segment}/`. With `establishedBy`, the identity column, a record
@@ -86,6 +89,31 @@ effect goes through an adapter passed in.
   `(kind, selector, findRows)` returns the id of the one matching row.
 - `selector-resolver.ts:Selector`, `selector-resolver.ts:SelectorRowFinder` -
   types.
+- `path-resolver.ts:pathSegmentResolver` - `({ path, parent })` returns a
+  resolver for a location row's own URL segment, from its path and its
+  parent's path (`/` for a row with no parent). It throws when the path is not
+  the parent's path plus one segment of lowercase letters, digits and hyphens
+  plus `/`, and when a supplied segment differs from that one.
+- `resolver-registry.ts:AnnotationBackend` - `EntityFacadeBackend` plus
+  `findRowsByColumnsWithEmitted(kind, columnValues)`, the backend of an
+  annotation's resolvers.
+- `annotation-page.ts:annotationPage` - `(kind, id, read, readAll)` returns
+  the `AnnotationPage` of an annotation on that subject: the one attachment
+  column set (a linked person, else agency, else review, civil case, location,
+  federal agency, then licensing authority) and the ordered links of the
+  records it connects. It throws for a subject kind with no attachment rule,
+  for a subject that connects no page, and for a linked row missing a column
+  its link needs.
+- `annotation-page.ts:annotationDisplayValue` - `(field, value)` returns the
+  value the site shows: text as it is, other JSON as JSON text, the excluded
+  record's name for `excluded_records`, and `null` for JSON null, blank text,
+  `id` and a column ending in `_id` that does not start with `source_`.
+- `annotation-page.ts:ANNOTATION_ATTACHMENT_COLUMNS` - the seven attachment
+  columns, from `personnel_id` to `licensing_authority_id`.
+- `annotation-page.ts:AnnotationPage`, `AnnotationLink`,
+  `AnnotationAttachmentColumn`, `AnnotationRowReader`, `AnnotationRowsReader` -
+  types; `AnnotationRowReader` reads one row by kind and ID, and
+  `AnnotationRowsReader` reads every row of a kind whose column holds a value.
 
 ## Invariants
 

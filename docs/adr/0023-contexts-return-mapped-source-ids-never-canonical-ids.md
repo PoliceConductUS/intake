@@ -89,7 +89,7 @@ phase that needs it:
 - **Roster-driven, at acquire** (`agencies(...)`): the acquire context returns
   each agency with its namespace-local `agencyId`. The source stamps it; a
   re-acquire returns the same id (reverse record), so an agency can never map
-  differently between acquire, run, or successive runs. Agencies are pinned by
+  differently between acquire, transform, or successive runs. Agencies are pinned by
   id — **never resolved by name**.
 - **Match-driven, at transform** (`resolvePersonnel([{ record, agencyIds, text, recordDate }])`): the
   source's transform phase calls a resolver injected into it. `record` is the source's

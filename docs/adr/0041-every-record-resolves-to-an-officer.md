@@ -44,12 +44,11 @@ agency is never the subject of a record of its own.
 accounted for under ADR 0042 and is never stored at agency level instead.
 
 **3. One matching rule.** A name in a source becomes an officer link when the
-state, the agency and the officer's name match an officer by the rules below. Every
-source resolves officers through `resolvePersonnel`, and agencies through
-`resolveAgency` scoped by state. Only the daily
-news search has its own matcher, for now. No person checks a link before it is
-made. The owner can leave one out afterwards with `data exclude`.
-
+state, the agency and the officer's name match an officer by the rules below.
+Every source resolves officers through `resolvePersonnel`. A source that has
+only an agency's name resolves it through `resolveAgency`, scoped by state. Only
+the daily news search has its own matcher, for now. No person checks a link
+before it is made. The owner can leave one out afterwards with `data exclude`.
 The matcher is `src/shared/names`:
 
 - The first, middle and last names must each fit. Two names fit when one of them,
@@ -62,8 +61,8 @@ The matcher is `src/shared/names`:
   ended more than the state's filing period before it cannot match either. With
   several jobs, the link goes to the job in range that started last by that date.
 - When a record gives more than one agency, the agency with the most
-  `agency_personnel` rows is tried first, and the person is matched at the first agency where an officer
-  fits.
+  `agency_personnel` rows is tried first, and the person is matched at the first
+  agency where an officer fits.
 - AI is asked who a text names when the text is more than a plain name. It sees
   only the text. The names it returns are matched by the same rules. Its answer
   is saved, so each text is asked about once. When AI cannot be reached, nothing
@@ -75,9 +74,10 @@ The matcher is `src/shared/names`:
 
 **4. Several officers fit: the first in a set order is linked.** When the name
 matches more than one officer at the agency, the officer with the closest name
-fit is linked; among equal fits, the longest service at the agency by the record's
-date, then the first job by ID (owner, 2026-12-20). When the agency name matches more than one agency in the
-state, nothing is linked and the row is left out with that reason.
+fit is linked; among equal fits, the longest service at the agency by the
+record's date, then the first job by ID (owner, 2026-12-20). When the agency
+name matches more than one agency in the state, nothing is linked and the row is
+left out with that reason.
 
 **5. The officer link is the only fact.** Article, video and submitter text
 stays an attributed claim. The website shows the passage that names the

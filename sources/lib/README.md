@@ -44,8 +44,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 - `officer-results.ts:linkedPersonnel` - `(results) => string[]`. The
   `agencyPersonnelId`s among the results of `data.resolvePersonnel`, each once.
 - `officer-results.ts:whyNoLink` - `(results, notAsked?) => string`. For a log
-  line: how many times each reason occurs, or `no name found`. `notAsked` has the reason of each name that did not
-  go to the matcher.
+  line: how many times each reason occurs, or `no name found`. `notAsked` has
+  the reason of each name that did not go to the matcher.
 
 ### news.ts
 
@@ -150,6 +150,9 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   per-minute hint that includes the next `America/Los_Angeles` midnight.
 - `youtube.ts:videoUrl` - `(videoId) => string`.
   `https://www.youtube.com/watch?v=<videoId>`.
+- `youtube.ts:DATA_API_BASE` - `https://www.googleapis.com/youtube/v3`.
+- `youtube.ts:assertDataApiUrl` - `(url) => string`. Returns the URL when it
+  starts with `DATA_API_BASE/`.
 
 ## Invariants
 
@@ -255,6 +258,10 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   the API returns for a search with `channelId` and `type=video`.
 - `youtube.ts:createYoutubeApi` - the client does no quota detection; errors
   from the injected `fetchJson` are not caught.
+- `youtube.ts:assertDataApiUrl` - throws
+  `youtube: refusing to request <url>; this client may only call <DATA_API_BASE>.`
+  for any other URL. `createYoutubeApi` checks every URL with it before
+  calling `fetchJson`.
 
 ## Side Effects
 
@@ -271,7 +278,7 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 - `news.ts:mergeNewsOccurrence` - calls the injected `mint`.
 - `youtube.ts:createYoutubeApi` - network only through the injected
   `fetchJson`: `/channels` and `/search` under
-  `https://www.googleapis.com/youtube/v3`. It never requests captions. No API
+  `https://www.googleapis.com/youtube/v3` (`DATA_API_BASE`). It never requests captions. No API
   key is added in this file.
 - `news-ranks.ts` (module-level block) - when run as the entry script it reads
   `process.argv`, reads the gzipped snapshot file from disk, and prints the

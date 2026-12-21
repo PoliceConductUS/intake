@@ -25,9 +25,10 @@ stage (AGENTS.md, Command Pipelines).
   records the source's rules select, such as the CourtListener cases whose
   latest complaint with text names the agency. It saves one acquisition.
 - `data transform`: turn acquisitions into records (Artifacts). This includes
-  linking what the source names to rows the database already has: a person
-  named in the source text to an officer's job. It makes the outside calls this needs, such as asking AI which people
-  a text names. It saves the Artifacts, the AI answers and the officer matches.
+  linking what the source names to rows the database already has: a person named
+  in the source text to an officer's job. It makes the outside calls this needs,
+  such as asking AI which people a text names. It saves the Artifacts, the AI
+  answers and the officer matches.
 - `data generate`: turn the records into database changes. It works out the
   values of database fields the source does not give, such as slugs,
   coordinates and `location_path_id`, and caches them (ADR 0019); finds the
@@ -36,8 +37,11 @@ stage (AGENTS.md, Command Pipelines).
 - `data up`: apply the entries of the change chain, in order. It changes the
   database and its ledger.
 
-`data update` runs transform, generate and up; `data reset` empties the
-database and runs acquire (unless `--no-acquire`), transform, generate and up. `data exclude` records what `data transform` leaves out (`excluded.yaml`). `data restore-identity` appends an entry to the change chain, which `data up` applies.
+`data update` runs transform, generate and up; `data reset` empties the database
+and runs acquire (unless `--no-acquire`), transform, generate and up.
+`data exclude` records what `data transform` leaves out (`excluded.yaml`).
+`data restore-identity` appends an entry to the change chain, which `data up`
+applies.
 
 A command does not do another command's work. When a new kind of value fits
 none of these, an ADR places it before it is built.

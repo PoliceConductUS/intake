@@ -4,7 +4,7 @@
 
 Proposed, partly built
 
-> **Status corrected 2026-11-30:** `CallResult`, `BinaryFile` and the service clients exist; only CourtListener uses them. `cache-call-results-and-files` is 10/36 tasks.
+> **Status corrected 2026-11-30:** `CallResult`, `BinaryFile` and the service clients exist; only CourtListener uses them. Its progress is in `openspec/changes/cache-call-results-and-files/tasks.md`.
 
 > Proposed with the OpenSpec change `cache-call-results-and-files`. Extends
 > **ADR 0019**, which stays in force for resolved properties. Replaces the
@@ -76,6 +76,10 @@ its outcome, success or failure, like any other. The CourtListener acquire makes
 one such `docket-entries` call for a case when a document its search returned is
 missing or blank in the saved answer, or when the saved or new result failed or
 cannot be read.
+
+**3b. A second exception: keeping successes.** With `keepSucceeded`
+(`data reset --no-acquire`), the last succeeded outcome stands whatever its
+`retryAfter` and whatever outcomes come after it.
 
 **4. `BinaryFile`.** One envelope per distinct file content, at
 `.../BinaryFile/<sha256>.BinaryFile.yaml`, with the file beside it under the same

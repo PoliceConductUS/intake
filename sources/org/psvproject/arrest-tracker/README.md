@@ -54,11 +54,13 @@ spreadsheet is not corrected.
 
 Transformation uses the shared agency and personnel resolvers and asks only for
 an agency in the recorded state. It emits CoverageLinks and CoverageLinkAgencyPersonnel only for
-resolved existing records. It does not create officers. Missing, ambiguous,
-state-mismatched, and unavailable records, and the mapped officers, are written
-to the source's `mapping-report.json` under the intake workspace's source state
-directory. An unsupported passage is not reported there; it stops the
-transformation with an error. A workbook row with an empty link cell is
+resolved existing records. It does not create officers. Each article and
+officer is written to the source's `mapping-report.json` under the intake
+workspace's source state directory with its status: `article-unavailable`,
+`article-not-read`, `no-supported-officer-identity`, `agency-state-unknown`,
+`agency-unresolved`, `officer-unresolved` or `mapped`. An unsupported passage
+of an accused officer is not reported there; it stops the transformation with
+an error. A workbook row with an empty link cell is
 reported as a finding on the licensing authority of the row's state, and every
 workbook row is counted as emitted, reported or not selected under a reason.
 
@@ -162,8 +164,9 @@ workbook row is counted as emitted, reported or not selected under a reason.
   two entries share a URL.
 - `transform.ts:transform` throws `Article digest changed: <url>` unless the
   digest of the saved body, `article.sha256`, and `facts.sha256` are equal, and
-  `Unsupported article passage: <url>` unless every passage is found in
-  `acquire.ts:articleText` of the body.
+  `Unsupported article passage: <url>` unless every passage of each accused
+  officer (`read-articles.ts:accusedOfficers`: the person's own passages and
+  that job's) is found in `acquire.ts:articleText` of the body.
 - `transform.ts:transform` emits a record for an officer only when the agency
   resolves in the recorded state and the officer
   resolves at that agency. Every other case emits nothing.
@@ -242,7 +245,8 @@ workbook row is counted as emitted, reported or not selected under a reason.
 - `transform.ts:transform` - files: reads the acquired `spreadsheet.json`,
   `articles.json`, `article-facts.json`, and article bodies; creates `state` and
   writes `<state>/mapping-report.json`.
-- `transform.ts:transform` - calls `data.resolveAgency` for each officer and
+- `transform.ts:transform` - calls `data.resolveAgency` for each officer with a
+  state and
   `data.resolvePersonnel` once for all of them, with the latest date of the
   conduct, or the article's date when no conduct date can be read, as an
   `event` date. The log names

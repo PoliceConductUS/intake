@@ -38,10 +38,10 @@ transform access to personnel and agencies in the database.
   `source-transform.ts:AcquireDataContext`,
   `source-transform.ts:SourceManifest` - the types passed to and returned by
   a source.
-- `source-transform.ts:EmittedRecords`, `ResolvedPersonnel`,
+- `source-transform.ts:EmittedRecords`, `PersonnelQuery`, `PersonnelResult`,
   `ResolvedAgencyLocation`, `ResolvedAgency`, `AcquireAgencyRecord`,
-  `AcquireAgencyPage`, `AcquireSearchResult` - the types those types are
-  built from.
+  `AcquireAgencyNames`, `AcquireAgencyPage`, `AcquireSearchResult` - the types
+  those types are built from.
 - `source-transform.ts:buildArtifactsEnvelope` -
   `(sourceId, digest, manifest, refItems?)` returns an `ArtifactsEnvelope`
   named `<sourceId>-<digest>`.

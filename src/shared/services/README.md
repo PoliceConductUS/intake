@@ -5,9 +5,9 @@
 One client for each outside service intake calls through the cache of call
 results and files (ADR 0039): CourtListener, the Anthropic API, the `claude`
 program, file downloads, and the programs that read a PDF's text. A client
-builds the request, looks in the cache, calls the service only when no outcome stands, records the outcome, and returns a result, a
-failure of the one item asked for, or `skipped` when the service has gone
-down.
+builds the request, looks in the cache, calls the service only when no outcome
+stands, records the outcome, and returns a result, a failure of the one item
+asked for, or `skipped` when the service has gone down.
 
 The cache, time, the wait between retries and `fetch` are passed in. The
 clients of one command are built by `src/cli/service-clients.ts`.
@@ -159,7 +159,9 @@ The base:
 
 ## Invariants
 
-- `client-base.ts:cachedCall` - the order of work:
+- `client-base.ts:cachedCall` - the order of work. A call with `force: true`
+  skips steps 1 to 3: it is not fingerprinted here, does not share a call in
+  progress, and does not use a standing outcome.
   1. The request is fingerprinted, which rejects a request that holds a key
      (see `CallResult` in [io](../io/README.md)).
   2. A second caller of a request that is still in progress shares the first
@@ -241,13 +243,13 @@ The base:
   every such program:
   ``<programs> cannot be run; `mise install` provides the PDF tools (<program>: <error>; ...)``.
   `mise.toml` pins `conda:poppler` and `conda:tesseract`. A file has one call
-  result for its page count and one for each page, each keyed by the file's SHA-256, so no
-  result is too large for the cache to keep inline. A page is read from its
-  text layer with `pdftotext -layout`; a page `needsOcr` is rendered at 300
-  dpi with `pdftoppm` and read with `tesseract`. The image is written under
-  the real path of the temporary directory: on macOS tesseract cannot read a
-  path that starts with `/tmp/`, which is what `os.tmpdir()` gives when
-  `TMPDIR` is not set, as under `mise.toml`. A command that exits with a
+  result for its page count and one for each page, each keyed by the file's
+  SHA-256, so no result is too large for the cache to keep inline. A page is
+  read from its text layer with `pdftotext -layout`; a page `needsOcr` is
+  rendered at 300 dpi with `pdftoppm` and read with `tesseract`. The image is
+  written under the real path of the temporary directory: on macOS tesseract
+  cannot read a path that starts with `/tmp/`, which is what `os.tmpdir()` gives
+  when `TMPDIR` is not set, as under `mise.toml`. A command that exits with a
   status other than zero is an item failure of that file; any other error is
   thrown.
 - `pdf-text-client.ts:parsePageCount` - throws
