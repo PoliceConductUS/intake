@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { summarizeComplaint } from "../../../src/cli/import/artifacts/facades/complaint-summary-resolvers.js";
+import {
+  complaintSummaryResolvers,
+  summarizeComplaint,
+} from "../../../src/cli/import/artifacts/facades/complaint-summary-resolvers.js";
+import type { Finding } from "../../../src/shared/data-annotations.js";
 import {
   harness,
   START,
@@ -556,5 +560,79 @@ describe("the complaint picked for the summary", () => {
     });
     expect(result.findings).toEqual([]);
     expect(result.ai_complaint_summary?.source.documentId).toBe(123);
+  });
+});
+
+describe("the complaint-summary resolvers of a civil case", () => {
+  async function resolveBoth(primarySourceUrl: unknown, answers: Outside = {}) {
+    const h = await harness();
+    const world = outside(h.deps, answers);
+    const reported: Finding[] = [];
+    let kept = 0;
+    let urlReads = 0;
+    const raw: Record<string, unknown> = {
+      primary_source_url: primarySourceUrl,
+      ai_complaint_summary: "from the source",
+      complaint_summary_unavailability: "also from the source",
+    };
+    const context = {
+      facade: {
+        value: async (property: string) => {
+          if (property === "primary_source_url") urlReads += 1;
+          return raw[property];
+        },
+        raw: (property: string) => raw[property],
+      },
+      source: { namespace: NAMESPACE, name: "case-1" },
+      backend: { serviceClients: () => world.clients },
+      report: (finding: Finding) => reported.push(finding),
+      keepFindings: () => {
+        kept += 1;
+      },
+    };
+    const resolvers = complaintSummaryResolvers();
+    const locate = () => "case-1";
+    const [summary, unavailability] = await Promise.all([
+      resolvers.ai_complaint_summary.resolve(context, locate),
+      resolvers.complaint_summary_unavailability.resolve(context, locate),
+    ]);
+    return { summary, unavailability, reported, kept, urlReads, world };
+  }
+
+  test("keep the source's values of a case whose URL is not a CourtListener docket, and ask nothing", async () => {
+    const { summary, unavailability, reported, kept, world } =
+      await resolveBoth("https://example.com/docket/12/doe-v-city/");
+    expect(summary).toBe("from the source");
+    expect(unavailability).toBe("also from the source");
+    expect(reported).toEqual([]);
+    expect(kept).toBe(1);
+    expect(world.work()).toEqual({
+      entries: 0,
+      files: 0,
+      model: 0,
+      pdfTools: 0,
+    });
+  });
+
+  test("leave both fields unset and keep the earlier findings when the complaint is skipped", async () => {
+    const { summary, unavailability, reported, kept } = await resolveBoth(
+      DOCKET_URL,
+      { entries: { status: 503 } },
+    );
+    expect(summary).toBeUndefined();
+    expect(unavailability).toBeUndefined();
+    expect(reported).toEqual([]);
+    expect(kept).toBe(1);
+  });
+
+  test("fill both fields from one summary of the complaint", async () => {
+    const { summary, unavailability, kept, urlReads, world } =
+      await resolveBoth(DOCKET_URL);
+    // One resolution of the case, so one summarizeComplaint call.
+    expect(urlReads).toBe(1);
+    expect(summary).toMatchObject({ model: "claude-opus-5-5-20261001" });
+    expect(unavailability).toBeNull();
+    expect(kept).toBe(0);
+    expect(world.work()).toMatchObject({ entries: 1, files: 1, model: 1 });
   });
 });

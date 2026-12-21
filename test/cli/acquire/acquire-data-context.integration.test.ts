@@ -318,3 +318,89 @@ test.each([
     ).rejects.toThrow(/agency x in TX/);
   },
 );
+
+test("agencies reads the selected agencies once per date across pages and contexts' calls", async () => {
+  const selections: unknown[] = [];
+  const counted = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("selected_agency")) selections.push(params?.[0]);
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  const seen: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await counted.agencies({
+      selectedOn: "2026-12-03",
+      cursor,
+      limit: 2,
+    });
+    seen.push(...page.items.map((item) => item.agencyId));
+    cursor = page.nextCursor;
+  } while (cursor !== undefined);
+  expect(seen).toEqual(SELECTED_IN_ORDER);
+  await counted.agencies({ selectedOn: "2026-12-04" });
+  expect(selections).toEqual(["2026-12-03", "2026-12-04"]);
+});
+
+test("agencies reads the selected agencies again after a failed read", async () => {
+  let selections = 0;
+  const failsOnce = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("selected_agency")) {
+          selections += 1;
+          if (selections === 1)
+            return Promise.reject(new Error("connection lost"));
+        }
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  await expect(
+    failsOnce.agencies({ selectedOn: "2026-12-03" }),
+  ).rejects.toThrow("connection lost");
+  const page = await failsOnce.agencies({ selectedOn: "2026-12-03" });
+  expect(page.items.map((item) => item.agencyId)).toEqual(SELECTED_IN_ORDER);
+  expect(selections).toBe(2);
+});
+
+const agencyRow = {
+  id: "x",
+  name: "X PD",
+  state: "TX",
+  county: null,
+  place: null,
+  officer_count: 1,
+  earliest_current_start: null,
+  earliest_start: null,
+  alternate_names: [],
+};
+
+test.each([
+  [{ ...agencyRow, alternate_names: [null] }],
+  [{ ...agencyRow, alternate_names: null }],
+  [{ ...agencyRow, alternate_names: "X" }],
+  [{ ...agencyRow, name: null }],
+  [{ ...agencyRow, state: null }],
+  [{ ...agencyRow, officer_count: "1" }],
+])("agencies stops on an agency row it cannot read: %j", async (row) => {
+  const reads = createAcquireDataContext(
+    {
+      query: async (sql: string) => ({
+        rows: sql.includes("selected_agency") ? [{ id: "x" }] : [row],
+      }),
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  await expect(reads.agencies({ selectedOn: "2026-12-03" })).rejects.toThrow(
+    /Cannot read agency x: /,
+  );
+});

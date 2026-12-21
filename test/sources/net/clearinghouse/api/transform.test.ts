@@ -371,6 +371,27 @@ describe("net/clearinghouse/api run", () => {
     });
   });
 
+  it("logs a filing date that cannot be read when it passes the filing year", async () => {
+    const { logs } = await runFiles(
+      {
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(2, {
+              name: "B",
+              filing_date: "2023-02-30",
+              filing_year: 2023,
+            }),
+          ],
+        },
+      },
+      fakeData(),
+    );
+    expect(logs).toContain(
+      'net/clearinghouse/api: the filing date "2023-02-30" of case 2 is not a date, so its filing year 2023 is used.',
+    );
+  });
+
   it("logs why a case that names the agency has no link", async () => {
     const { logs } = await runFiles({ "a1.cases.json": envelope });
     expect(logs).toContain(

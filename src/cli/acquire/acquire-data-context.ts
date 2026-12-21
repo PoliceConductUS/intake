@@ -6,6 +6,7 @@ import type {
   AcquireSearchResult,
 } from "../transform/source-transform.js";
 import type { SourceNameToCanonicalIdLedger } from "../state/source-name-to-canonical-id/index.js";
+import { zodProblems } from "../../shared/zod-problems.js";
 
 const DEFAULT_LIMIT = 100;
 // A job's start: `start_date`, else the `start_date` value in
@@ -28,11 +29,24 @@ const agencyInState = z.object({
   alternate_names: alternateNames,
 });
 
+const selectedAgencyPage = z.object({
+  id: z.string(),
+  name: z.string(),
+  state: z.string(),
+  county: z.string().nullable(),
+  place: z.string().nullable(),
+  officer_count: z.number(),
+  earliest_current_start: z.string().nullable(),
+  earliest_start: z.string().nullable(),
+  alternate_names: alternateNames,
+});
+const selectedAgencyId = z.object({ id: z.string() });
+
 /** The row read by the schema; a row that does not fit stops the run. */
 function readRow<T>(schema: z.ZodType<T>, value: unknown, about: string): T {
   const read = schema.safeParse(value);
   if (!read.success)
-    throw new Error(`Cannot read ${about}: ${read.error.message}`, {
+    throw new Error(`Cannot read ${about}: ${zodProblems(read.error)}`, {
       cause: read.error,
     });
   return read.data;
@@ -66,6 +80,32 @@ export function createAcquireDataContext(
     string,
     Promise<{ id: string; name: string; alternateNames: string[] }[]>
   >();
+  // The ids of public.selected_agency for each date, read once per date, and
+  // again after a failed read.
+  const selectedByDate = new Map<string, Promise<string[]>>();
+  function selectedIds(selectedOn: string): Promise<string[]> {
+    let ids = selectedByDate.get(selectedOn);
+    if (ids === undefined) {
+      ids = client
+        .query(`select id from public.selected_agency($1::date)`, [selectedOn])
+        .then((result) =>
+          rowsFromResult(result).map(
+            (row) =>
+              readRow(
+                selectedAgencyId,
+                row,
+                `a selected agency on ${selectedOn}`,
+              ).id,
+          ),
+        )
+        .catch((error: unknown) => {
+          selectedByDate.delete(selectedOn);
+          throw error;
+        });
+      selectedByDate.set(selectedOn, ids);
+    }
+    return ids;
+  }
   return {
     async agencies({
       states,
@@ -77,13 +117,14 @@ export function createAcquireDataContext(
       const params: unknown[] = [
         states !== undefined && states.length > 0 ? states : null,
         selectedOn,
+        await selectedIds(selectedOn),
       ];
-      let having = "";
+      let afterCursor = "";
       if (cursor !== undefined && cursor !== "") {
         const { officerCount, id } = decodeCursor(cursor);
         params.push(officerCount, id);
-        having =
-          "and (coalesce(people.officer_count, 0), a.id) < ($3::int, $4::text)";
+        afterCursor =
+          "and (coalesce(people.officer_count, 0), a.id) < ($4::int, $5::text)";
       }
       params.push(pageSize + 1);
       const limitParam = `$${params.length}`;
@@ -98,8 +139,7 @@ export function createAcquireDataContext(
                   (select coalesce(array_agg(an.name order by an.name), '{}')
                      from agency_alternate_name an
                     where an.agency_id = a.id) as alternate_names
-           from public.selected_agency($2::date) sa
-           join agency a on a.id = sa.id
+           from agency a
            left join location_path lp on lp.location_path_id = a.location_path_id
            left join location_path parent
              on parent.location_path_id = lp.parent_location_path_id
@@ -114,10 +154,12 @@ export function createAcquireDataContext(
                     ) as earliest_current_start,
                     min(${JOB_START}) as earliest_start
                from agency_personnel ao
+              where ao.agency_id = any($3::text[])
               group by ao.agency_id
            ) people on people.agency_id = a.id
-           where ($1::text[] is null or a.state = any($1))
-           ${having}
+           where a.id = any($3::text[])
+             and ($1::text[] is null or a.state = any($1))
+           ${afterCursor}
            order by officer_count desc, a.id desc
            limit ${limitParam}`,
           params,
@@ -129,25 +171,23 @@ export function createAcquireDataContext(
       const last = page[page.length - 1];
       return {
         items: await Promise.all(
-          page.map(async (row) => ({
-            agencyId: await ledger.sourceIdFor(
-              namespace,
-              "Agency",
-              String(row.id),
-            ),
-            name: String(row.name ?? ""),
-            state: String(row.state ?? ""),
-            county: (row.county as string | null) ?? null,
-            place: (row.place as string | null) ?? null,
-            earliestCurrentStart:
-              (row.earliest_current_start as string | null) ?? null,
-            earliestStart: (row.earliest_start as string | null) ?? null,
-            alternateNames: readRow(
-              alternateNames,
-              row.alternate_names,
-              `the alternate names of agency ${String(row.id)}`,
-            ),
-          })),
+          page.map(async (row) => {
+            const read = readRow(
+              selectedAgencyPage,
+              row,
+              `agency ${String(row.id)}`,
+            );
+            return {
+              agencyId: await ledger.sourceIdFor(namespace, "Agency", read.id),
+              name: read.name,
+              state: read.state,
+              county: read.county,
+              place: read.place,
+              earliestCurrentStart: read.earliest_current_start,
+              earliestStart: read.earliest_start,
+              alternateNames: read.alternate_names,
+            };
+          }),
         ),
         nextCursor:
           hasMore && last !== undefined

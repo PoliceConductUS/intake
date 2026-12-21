@@ -32,3 +32,20 @@ export function whyNoLink(
   if (counts.size === 0) return "no name found";
   return [...counts].map(([reason, count]) => `${reason} ${count}`).join(", ");
 }
+
+/**
+ * The results of query `index`. `resolvePersonnel` answers every query, so a
+ * missing answer is a broken invariant and throws.
+ */
+export function resultsOf(
+  matched: readonly (readonly PersonnelResult[])[],
+  index: number,
+  source: string,
+): readonly PersonnelResult[] {
+  const results = matched[index];
+  if (results === undefined)
+    throw new Error(
+      `${source}: no officer results for query ${index} of ${matched.length} (invariant broken).`,
+    );
+  return results;
+}

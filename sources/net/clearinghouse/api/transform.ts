@@ -130,12 +130,23 @@ function filedDate(civilCase: Case): string | undefined {
 
 // An officer is left out only when the job certainly started after the case, so
 // a case with only a year counts as the whole year, not its 1 January.
-function recordDate(civilCase: Case): string | null {
+// A filing date that cannot be read is logged when the year replaces it.
+function recordDate(
+  civilCase: Case,
+  sourceCaseId: string,
+  log: { info(message: string): void },
+): string | null {
   const date = civilCase.filing_date ?? null;
-  return readRecordDate(date).date === null &&
-    typeof civilCase.filing_year === "number"
-    ? String(civilCase.filing_year)
-    : date;
+  const read = readRecordDate(date);
+  if (read.date !== null || typeof civilCase.filing_year !== "number") {
+    return date;
+  }
+  if (read.skipped) {
+    log.info(
+      `${SOURCE}: the filing date ${JSON.stringify(date)} of case ${sourceCaseId} is not a date, so its filing year ${civilCase.filing_year} is used.`,
+    );
+  }
+  return String(civilCase.filing_year);
 }
 
 function caseUrl(civilCase: Case): string {
@@ -244,7 +255,7 @@ export const transform: SourceTransform = async ({
       }
 
       const firstQuery = queries.length;
-      const date = recordDate(civilCase);
+      const date = recordDate(civilCase, sourceCaseId, log);
       for (const defendant of defendants) {
         const name = text(defendant.name);
         if (name !== "")

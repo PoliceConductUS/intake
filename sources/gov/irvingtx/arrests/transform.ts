@@ -1,5 +1,5 @@
 import { BeatBoundariesSchema } from "./beats.js";
-import { linkedPersonnel } from "../../../lib/officer-results.js";
+import { linkedPersonnel, resultsOf } from "../../../lib/officer-results.js";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -108,7 +108,10 @@ export const transform: SourceTransform = async ({
     })),
   );
   const officersByName = new Map(
-    names.map((name, index) => [name, linkedPersonnel(matched[index]!)]),
+    names.map((name, index) => [
+      name,
+      linkedPersonnel(resultsOf(matched, index, "gov/irvingtx/arrests")),
+    ]),
   );
 
   // Agency coverage includes every booking; officer coverage includes each booking

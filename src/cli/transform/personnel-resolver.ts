@@ -314,6 +314,11 @@ export function createTransformDataContext({
     | { saved: string; usable: true }
     | { saved: string | undefined; usable: false }
   > {
+    const name = request.parameters?.name;
+    if (name === undefined)
+      throw new Error(
+        `${namespace}: the officer-match request of record ${record} has no name (invariant broken).`,
+      );
     const envelope = await cache.readCallResult(request);
     const outcome = [...(envelope?.spec.outcomes ?? [])]
       .reverse()
@@ -322,7 +327,7 @@ export function createTransformDataContext({
     const parsed = savedMatch.safeParse(outcome.response);
     if (!parsed.success)
       throw new Error(
-        `${namespace}: the saved match of ${JSON.stringify(request.parameters!.name)} in record ${record} cannot be read: ${parsed.error.message}`,
+        `${namespace}: the saved match of ${JSON.stringify(name)} in record ${record} cannot be read: ${parsed.error.message}`,
         { cause: parsed.error },
       );
     const saved = parsed.data.agencyPersonnelId;
@@ -339,7 +344,7 @@ export function createTransformDataContext({
       ).length > 0;
     if (!exists)
       logger.info(
-        `${namespace}: the saved match of ${JSON.stringify(request.parameters!.name)} in record ${record} is to ${saved}, a job the database no longer has; matched again.`,
+        `${namespace}: the saved match of ${JSON.stringify(name)} in record ${record} is to ${saved}, a job the database no longer has; matched again.`,
       );
     return { saved, usable: false };
   }

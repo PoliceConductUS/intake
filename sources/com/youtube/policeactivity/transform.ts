@@ -9,6 +9,7 @@ import type {
 } from "../../../../src/cli/transform/source-transform.js";
 import {
   linkedPersonnel,
+  resultsOf,
   NO_OFFICER_LINKED,
   whyNoLink,
 } from "../../../lib/officer-results.js";
@@ -146,13 +147,15 @@ export const transform: SourceTransform = async ({
   for (const { file, videoId, url, spec, mentions } of found) {
     const resolved = new Map<string, string>();
     for (const { passage, query } of mentions)
-      for (const agencyPersonnelId of linkedPersonnel(matched[query]!))
+      for (const agencyPersonnelId of linkedPersonnel(
+        resultsOf(matched, query, "com/youtube/policeactivity"),
+      ))
         if (!resolved.has(agencyPersonnelId))
           resolved.set(agencyPersonnelId, passage);
     if (resolved.size === 0) {
       noOfficerLinked += 1;
       log.info(
-        `com/youtube/policeactivity: video ${videoId} (${url}) left out: ${NO_OFFICER_LINKED}: ${whyNoLink(mentions.flatMap(({ query }) => matched[query]!))}.`,
+        `com/youtube/policeactivity: video ${videoId} (${url}) left out: ${NO_OFFICER_LINKED}: ${whyNoLink(mentions.flatMap(({ query }) => resultsOf(matched, query, "com/youtube/policeactivity")))}.`,
       );
       continue;
     }

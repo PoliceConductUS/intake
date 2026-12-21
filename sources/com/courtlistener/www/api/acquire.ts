@@ -13,6 +13,7 @@ import {
   latestComplaint,
   type Complaint,
 } from "../../../../../src/shared/courtlistener-complaint.js";
+import { zodProblems } from "../../../../../src/shared/zod-problems.js";
 import { requireNoSkips } from "../../../../../src/shared/services/client-base.js";
 import {
   complaintSearchPhrases,
@@ -250,17 +251,6 @@ function agencySearch(
     courts: courts.filter((court) => !CIRCUIT_COURT.test(court)),
     filedAfter: record.earliestStart ?? FILED_AFTER_WITHOUT_START,
   };
-}
-
-/** Each problem of a ZodError on one line: the path, then the message. */
-function zodProblems(error: z.ZodError): string {
-  return error.issues
-    .map((issue) =>
-      issue.path.length === 0
-        ? issue.message
-        : `${issue.path.join(".")}: ${issue.message}`,
-    )
-    .join("; ");
 }
 
 /**
@@ -526,10 +516,14 @@ export const acquire: SourceAcquire = async ({
   let written = 0;
   for (const group of groups.values()) {
     if (group.cases === undefined) continue;
-    const found = [...group.cases].map(
-      ([docketId, documents]) =>
-        [docketId, documents, cases.get(docketId)!] as const,
-    );
+    const found = [...group.cases].map(([docketId, documents]) => {
+      const result = cases.get(docketId);
+      if (result === undefined)
+        throw new Error(
+          `${SOURCE}: docket ${docketId} was not asked for (invariant broken).`,
+        );
+      return [docketId, documents, result] as const;
+    });
     if (found.some(([, , result]) => result.kind === "skipped")) continue;
     for (const agency of group.agencies) {
       const agencyId = agency.record.agencyId;
@@ -544,7 +538,12 @@ export const acquire: SourceAcquire = async ({
         }
         if (result.docket.date_filed < agency.filedAfter) continue;
         if (agency.check !== undefined) {
-          const named = namesAgency(agency.check, result.complaint.text!);
+          const { text } = result.complaint;
+          if (text === undefined)
+            throw new Error(
+              `${SOURCE}: docket ${docketId}: the complaint's text was not kept for ${agency.name} (${agencyId}), whose search needs the name check (invariant broken).`,
+            );
+          const named = namesAgency(agency.check, text);
           if (named !== "named") {
             log.info(
               `${SOURCE}: docket ${docketId} left out of ${agency.name} (${agencyId}): ${

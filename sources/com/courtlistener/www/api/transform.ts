@@ -240,6 +240,12 @@ export const transform: SourceTransform = async ({
       );
     }
     const caseId = civilCaseNaturalId(courtToken, docketNumber);
+    // The state of the agency whose file gave the docket.
+    const lastAgency = agencies.at(-1);
+    if (lastAgency === undefined)
+      throw new Error(
+        `${SOURCE}: ${file} docket ${docketId} has no agency (invariant broken).`,
+      );
     const spec = {
       id: caseId,
       title,
@@ -251,8 +257,7 @@ export const transform: SourceTransform = async ({
       outcome: null,
       primary_source_url: url,
       date_terminated: terminated === "" ? null : terminated.slice(0, 10),
-      // The state of the agency whose file gave the docket.
-      location_path_id: agencies.at(-1)!.state.toLowerCase(),
+      location_path_id: lastAgency.state.toLowerCase(),
     };
     const origin = `docket ${docketId} in ${file}`;
     const earlier = civilCases[caseId];
