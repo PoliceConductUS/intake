@@ -21,8 +21,7 @@ saved match of a text before it calls the matcher, and saves the match it makes
   letters or digits is never a candidate and fits no name (owner, 2026-12-21).
 - `officer-match.ts:compareFit(left, right)` orders two fits: the first name as
   written, then as a short name, then as an initial; then the middle name as
-  written, then another form of it (an initial or a short name), then no
-  middle name on one side or both; then the
+  written, then as an initial, then no middle name on one side or both; then the
   same suffix, none on either side, then a suffix on one side only.
 - `officer-match.ts:hasWords(words, run)` tells whether `run` is in `words`, in
   order. It returns false for an empty `run`.

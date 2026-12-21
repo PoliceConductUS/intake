@@ -436,7 +436,7 @@ When there are candidates and the text is not a plain name that matches one of t
 - **WHEN** the text is `John Doe and Robert Smith` and the agency has officers of both names
 - **THEN** Robert Smith matches and John Doe does not
 
-#### Scenario: Last name first and an agency_personnel row
+#### Scenario: Last name first and a job title
 
 - **WHEN** the text is `Smith, Robert A., Regional Director` and the agency has Robert A Smith
 - **THEN** AI returns `Robert A. Smith`, and Robert A Smith matches

@@ -77,7 +77,7 @@ Articles SHALL count as copies at 30% or greater overlap of distinct normalized 
 - **WHEN** a result supports the officer association but lacks a source publication date
 - **THEN** retain its evidence and continue the search for a dated qualifying result
 
-#### Scenario: Recheck a personnel match from saved evidence
+#### Scenario: Rerun the news name check on saved evidence
 
 - **WHEN** identifying the target in an article body
 - **THEN** generate one distinct list of exact name variants from that personnel record, longest first, and compare case-insensitively within individual paragraphs

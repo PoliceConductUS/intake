@@ -24,6 +24,7 @@ import {
   isRecord,
   REFRESH_ENTRIES_MS,
   type CourtListenerClient,
+  type CourtListenerDocketResult,
   type CourtListenerEntriesResult,
   type CourtListenerPartiesResult,
   type CourtListenerSearchResult,
@@ -330,13 +331,17 @@ const docketSchema = z.object({
   date_terminated: z
     .string()
     .refine(
-      (value) => value.trim() === "" || isRealDay(value),
+      (value) => value.trim() === "" || isRealDay(value.trim()),
       "is not a real day",
     )
     .nullish(),
 });
 
-type Answer = CourtListenerPartiesResult | CourtListenerSearchResult;
+type Answer =
+  | CourtListenerPartiesResult
+  | CourtListenerSearchResult
+  | CourtListenerEntriesResult
+  | CourtListenerDocketResult;
 
 // An answer that came back but cannot be read: a saved one that does not fit,
 // or one that answered with a body that is not a page (HTTP 2xx). It fails
@@ -368,6 +373,11 @@ export async function findCase(
   ) {
     answer = await client.docketEntries(docketId, { ...CALL, force: true });
     if (answer.status === "skipped") return { kind: "skipped" };
+    if (answer.status === "failed" && unreadable(answer))
+      return {
+        kind: "unreadable",
+        reason: `its docket entries could not be read (${answer.error.message})`,
+      };
     if (answer.status === "failed")
       return {
         kind: "failed",
@@ -446,6 +456,13 @@ export async function findCase(
     };
   const docket = await client.docket(docketId, CALL);
   if (docket.status === "skipped") return { kind: "skipped" };
+  // A docket answer that cannot be read fails with no time to try again
+  // (ruling A); a saved one gets no forced request (pending owner ruling).
+  if (docket.status === "failed" && unreadable(docket))
+    return {
+      kind: "unreadable",
+      reason: `its docket could not be read (${docket.error.message})`,
+    };
   if (docket.status === "failed")
     return {
       kind: "failed",
@@ -589,8 +606,6 @@ export const acquire: SourceAcquire = async ({
       courts: group.courts,
       filedAfter: group.filedAfter,
     };
-    // A result with no docket or document ID fails the search, and its
-    // agencies get no file (owner, 2026-12-21).
     const read = (
       results: Record<string, unknown>[],
     ): { unread: string } | { cases: Map<string, Set<number>> } => {
@@ -598,21 +613,23 @@ export const acquire: SourceAcquire = async ({
       for (const hit of results) {
         const docketId = str(hit.docket_id).trim();
         const documentId = hit.id;
-        const fault = !/^\d+$/.test(docketId)
-          ? hit.docket_id == null || docketId === ""
-            ? "no docket ID"
-            : "a docket ID that is not a whole number"
-          : typeof documentId !== "number" || !Number.isInteger(documentId)
-            ? documentId == null
+        const unread = (fault: string) => ({
+          unread: `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: search result ${JSON.stringify({ docket_id: hit.docket_id ?? null, id: hit.id ?? null })} has ${fault}`,
+        });
+        if (!/^\d+$/.test(docketId))
+          return unread(
+            hit.docket_id == null || docketId === ""
+              ? "no docket ID"
+              : "a docket ID that is not a whole number",
+          );
+        if (typeof documentId !== "number" || !Number.isInteger(documentId))
+          return unread(
+            documentId == null
               ? "no document ID"
-              : "a document ID that is not a whole number"
-            : undefined;
-        if (fault !== undefined)
-          return {
-            unread: `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: search result ${JSON.stringify({ docket_id: hit.docket_id ?? null, id: hit.id ?? null })} has ${fault}`,
-          };
+              : "a document ID that is not a whole number",
+          );
         const documents = cases.get(docketId) ?? new Set<number>();
-        documents.add(Number(documentId));
+        documents.add(documentId);
         cases.set(docketId, documents);
       }
       return { cases };

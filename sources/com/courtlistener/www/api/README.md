@@ -99,12 +99,13 @@ Every docket row the transform reads ends in one of four outcomes:
   it asks once more with `force: true`, which skips the saved answer. A forced
   request that fails is a failed lookup with the reason
   `its docket entries could not be had (<error>)` and a time to try again. A
-  forced answer that is not JSON or not a page of results is such a failed
-  call: the client fails it with
-  `CourtListener's answer for <url> does not have the expected shape.` A forced
-  answer whose entries have the wrong shape is a failed lookup too, with the
-  reason `its docket entries could not be read (<problems>)` and no time to try
-  again (owner's ruling, 2026-12-20).
+  forced answer that is not JSON or not a page of results (a 2xx body) is a
+  failed lookup with the reason `its docket entries could not be read
+(CourtListener's answer for <url> does not have the expected shape.)` and no
+  time to try again (ruling A). A forced answer whose entries have the wrong
+  shape is a failed lookup too, with the reason
+  `its docket entries could not be read (<problems>)` and no time to try again
+  (owner's ruling, 2026-12-20).
 - `src/shared/services/courtlistener-client.ts` - a saved `docket-entries` or
   `parties` answer that does not fit (`results` must be a list of objects) is
   a failed call with the error
@@ -123,10 +124,10 @@ Every docket row the transform reads ends in one of four outcomes:
   out. A failed parties or docket call is a failed lookup, with the reason
   `its parties could not be had (<error>)` or
   `its docket could not be had (<error>)` and a time to try again (owner's
-  ruling, 2026-12-20). A 2xx docket answer that is not a JSON object is such a
-  failed call, with `<error>`
-  `CourtListener's answer for <url> does not have the expected shape.`; a 2xx
-  parties answer that is not JSON or not a page is `its parties could not be
+  ruling, 2026-12-20). A 2xx docket answer that is not a JSON object is
+  `its docket could not be read (CourtListener's answer for <url> does not have the expected shape.)`,
+  with no time to try again (ruling A), and gets no forced request (pending
+  owner ruling); a 2xx parties answer that is not JSON or not a page is `its parties could not be
 read (<that error>)`, with no time to try again (owner, 2026-12-21). A party
   whose name is not text is a failed lookup with the reason
   `its parties could not be read (party <n> has a name that is not text: <name as JSON>)`,

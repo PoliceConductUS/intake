@@ -109,7 +109,9 @@ phase that needs it:
   reading or AI call, and never matches that text again. For each text it returns one result per person the text names:
   `{ agencyPersonnelId }`, `no-officer` (with the person's name) or
   `not-a-person`, so one text can
-  return links and reasons together. A text it cannot read as people returns
+  return links and reasons together. A text with a saved match gets one
+  result for each saved agency_personnel row, each row once, and none for a
+  person who was not matched. A text it cannot read as people returns
   one reason for the whole text instead: `not-a-person`, `no-officer` (no
   officer of the agencies could fit), `name-unknown` or `ai-not-reached`. The mint
   happens inside this one call: a source-initiated "mint on accept" is

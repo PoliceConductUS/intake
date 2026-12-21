@@ -11,10 +11,12 @@ writer, exposed as a const object named after the kind (`Command`,
 `PropertyCorrection`, `RecordsRequest`, and the read-only source-scoped
 `ResolvedProperty`. The per-entity artifact kinds are generated into
 this folder (see [Generated Artifact IO](#generated-artifact-io) below). The envelope IO
-modules read, parse, and write files through [`./internal/`](./internal/README.md). Two
-modules do their own file work: `excluded-records.ts` uses `yaml` and
-`node:fs/promises` directly for `excluded.yaml`, which is not an envelope, and
-`RecordsRequest.ts` calls `rename` itself to replace the file it wrote.
+modules read, parse, and write files through [`./internal/`](./internal/README.md). Five
+modules also use `node:fs/promises` directly: `excluded-records.ts` uses it
+with `yaml` for `excluded.yaml`, which is not an envelope; `RecordsRequest.ts`
+calls `rename` itself to replace the file it wrote; `BinaryFile.ts` makes the
+folder, writes, renames and stats the file; `CallResult.ts` stats before every
+write; and `property-corrections.ts` reads folders and stats files.
 
 This directory also holds the import type registry (the importable artifact
 kinds, their dependency order, and the names of mutation kinds), the loaders
@@ -558,8 +560,11 @@ Other files:
   `metadata.name` and `metadata.namespace` are required non-empty strings.
 - `Agencies.ts:Agencies`: `new`, `read`, and `write` all validate, and throw
   `Agencies is malformed at <path>.` on failure. Unless `raw: true`, `read`
-  also throws `Agencies record <key> is malformed at <path>: <file>` when a
-  resolved record's spec fails validation.
+  also checks each resolved record's spec, with the error
+  `Agencies record <key> is malformed at <path>: <file>`; this is a backstop,
+  because the schema check runs first and callers see its error:
+  `<Kind> is malformed at spec.records.<key>.spec...` for an inline record, or
+  `<RecordKind> is malformed at <path>.` for a record read from a ref.
 - `Artifacts.ts:Artifacts`: `new`, `read`, and `write` all validate, and
   throw one line for each issue:
   `Artifacts is malformed at <path>. <message> Received: <json>.`
@@ -571,10 +576,15 @@ Other files:
   `expectedNamespace` is given. A record read through a `ref` must be in the
   artifact's namespace and its `metadata.name` must equal its record key.
 - `Agencies.ts:Agency` `read` throws when a ref's `kind` or `sha256` is set
-  and does not match the file (`Artifacts.read` takes only a string path). A plain
+  and does not match the file (`Agencies.read` takes only a string path). It
+  also throws
+  `<RecordKind> namespace <ns> does not match expected namespace <expected>: <file>`
+  and, when the file does not parse, `<RecordKind> is malformed at <path>.` A plain
   string path and an absolute ref path are used as given. A relative ref
   path:
-  - Needs `relativeTo`, else `Relative <kind> ref requires relativeTo.`
+  - Needs `relativeTo`, else `Relative <kind> ref requires relativeTo.`, where
+    `<kind>` is the ref's `kind`, else the plural kind (for example
+    `Relative LocationPaths ref requires relativeTo.`).
   - Must not leave the directory of the `relativeTo` file, else
     `<kind> ref.path escapes its directory: <path>`.
 - `ReviewLinks.ts:write` throws

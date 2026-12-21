@@ -268,6 +268,16 @@ export function createTransformDataContext({
     const key = `${at.id}\n${on?.kind ?? ""}\n${on?.first ?? ""}\n${on?.last ?? ""}`;
     const known = inRangeOfficers.get(key);
     if (known !== undefined) return known;
+    // For a `filed` date, an agency with no filing period stops the transform
+    // whenever any of its rows has an end, whatever the order or start of the
+    // rows (officer-matching spec, "No filing period stops the transform").
+    if (
+      on?.kind === "filed" &&
+      at.officers.some(({ agencyPersonnel }) =>
+        agencyPersonnel.some(({ endDate }) => endDate !== null),
+      )
+    )
+      at.filingYears();
     const found = at.officers.filter(({ agencyPersonnel }) =>
       agencyPersonnel.some((agencyPersonnelRow) =>
         inRange(agencyPersonnelRow, on, at.filingYears),
@@ -496,13 +506,21 @@ export function createTransformDataContext({
                         : "ai-not-reached",
                 },
               ]);
+        // Each agency_personnel row is linked once, as a later run returns
+        // it from the saved match.
         const found: PersonnelResult[] = [];
-        for (const person of people)
-          found.push(
+        const linkedRows = new Set<string>();
+        for (const person of people) {
+          const result =
             "words" in person
               ? await matchPerson(query, person, entry.of, entry.on)
-              : person,
-          );
+              : person;
+          if ("agencyPersonnelId" in result) {
+            if (linkedRows.has(result.agencyPersonnelId)) continue;
+            linkedRows.add(result.agencyPersonnelId);
+          }
+          found.push(result);
+        }
         results[entry.index] = found;
         const ids = found.flatMap((result) =>
           "agencyPersonnelId" in result ? [result.agencyPersonnelId] : [],

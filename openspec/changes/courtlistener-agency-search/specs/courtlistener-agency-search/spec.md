@@ -69,7 +69,7 @@ Only a readable answer that lacks data SHALL leave a case out; the acquire SHALL
 
 #### Scenario: Answer of the wrong type
 
-- **WHEN** a party's name is present but not text, a saved `parties` or `docket-entries` answer is not a list of objects, or a docket answer has a field of the wrong type or a termination date that is not a real day
+- **WHEN** a party's name is present but not text, a `parties` or `docket-entries` answer is not a list of objects, or a docket answer has a field of the wrong type or a termination date that is not a real day, in an answer made in this acquire or in the answer after the one forced request
 - **THEN** the lookup counts as failed: no file is written for the agencies whose search returned the case, and the acquire throws at its end naming the case (owner's ruling, 2026-12-20; the termination date, owner, 2026-12-21)
 
 ### Requirement: An answer that cannot be read is asked for again once

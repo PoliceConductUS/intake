@@ -691,7 +691,7 @@ describe("com/courtlistener/www/api transform", () => {
     );
   });
 
-  it("stops when a later docket gives a different record of the same case, naming both dockets and files (owner, 2026-12-21)", async () => {
+  it("stops when a later docket gives a different record of the same case, naming both dockets and files (accepted as built, pending owner ruling)", async () => {
     await expect(
       run({
         "a1.dockets.json": {

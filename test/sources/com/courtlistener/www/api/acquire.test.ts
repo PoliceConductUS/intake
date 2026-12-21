@@ -615,7 +615,7 @@ describe("com/courtlistener/www/api acquire", () => {
     [
       "a body that is not JSON",
       { status: 200, body: "not json" },
-      "docket 107 (Irving Police Department (irving-1)): its docket entries could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/docket-entries/?docket=107&order_by=entry_number does not have the expected shape.); try again after 2026-11-18T12:00:00.000Z",
+      "docket 107 (Irving Police Department (irving-1)): its docket entries could not be read (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/docket-entries/?docket=107&order_by=entry_number does not have the expected shape.)",
     ],
   ] as const)(
     "a docket-entries answer that cannot be read (%s) gets one forced request, then writes no file for the agencies that found the case, and the acquire throws naming it",
@@ -650,16 +650,6 @@ describe("com/courtlistener/www/api acquire", () => {
       "dockets",
       { dockets: { "108": { status: 404 } } },
       "its docket could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/dockets/108/)",
-    ],
-    [
-      "dockets",
-      { dockets: { "108": { status: 200, body: "not json" } } },
-      "its docket could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/dockets/108/ does not have the expected shape.)",
-    ],
-    [
-      "dockets",
-      { dockets: { "108": { status: 200, body: "[1]" } } },
-      "its docket could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/dockets/108/ does not have the expected shape.)",
     ],
   ] as const)(
     "a %s request that fails, or answers 200 with a body that cannot be read, for that case writes no file for the agencies that found it, and the acquire throws naming it",
@@ -713,6 +703,23 @@ describe("com/courtlistener/www/api acquire", () => {
       );
       expect(result.files).toEqual([]);
       expect(result.asked("parties")).toBe(1);
+    },
+  );
+
+  test.each([["not json"], ["[1]"]])(
+    "a fresh docket answer of 200 with the body %s cannot be read: the case fails with no time to try again (ruling A)",
+    async (body) => {
+      const h = await harness();
+      const web = courtListener({
+        search: searchFor({ "Irving Police Department": [hit(108, 1080)] }),
+        entries: { "108": complaintOnly(1080, "Irving Police Department") },
+        dockets: { "108": { status: 200, body } },
+      });
+      const result = await run(h, web, [irving]);
+      expect(result.error).toBe(
+        "com/courtlistener/www/api: 1 case lookup(s) failed. Running the acquire again, after any time given below, makes only these:\ndocket 108 (Irving Police Department (irving-1)): its docket could not be read (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/dockets/108/ does not have the expected shape.)",
+      );
+      expect(result.files).toEqual([]);
     },
   );
 
@@ -782,6 +789,22 @@ describe("com/courtlistener/www/api acquire", () => {
     expect(result.error).toBeUndefined();
     expect(await result.read("irving-1.dockets.json")).toMatchObject({
       dockets: [{ id: "108", date_terminated: null }],
+    });
+  });
+
+  test("a real-day termination date with spaces around it is that day", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(108, 1080)] }),
+      entries: { "108": complaintOnly(1080) },
+      dockets: {
+        "108": docketAnswer(108, { date_terminated: " 2023-01-01 " }),
+      },
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.error).toBeUndefined();
+    expect(await result.read("irving-1.dockets.json")).toMatchObject({
+      dockets: [{ id: "108", date_terminated: "2023-01-01" }],
     });
   });
 

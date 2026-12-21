@@ -456,6 +456,94 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       },
     );
 
+    describe("at an agency with no filing period, a `filed` text with no saved match stops whenever any row there has an end", () => {
+      const noPeriod = {
+        agencies: {
+          a1: { years: null, path: "/zz/x/", name: "Example Agency" },
+        },
+      };
+      const stop =
+        "no filing period is found for Example Agency (a1) at /zz/x/";
+
+      it("stops when an open row comes before the ended row", async () => {
+        const { resolve } = context(
+          {
+            a1: [
+              agencyPersonnelRow("a", "p1", "John Smith", "2000-01-01"),
+              agencyPersonnelRow("b", "p1", "John Smith", "1990-01-01", {
+                end: "1995-01-01",
+              }),
+            ],
+          },
+          {},
+          noPeriod,
+        );
+        await expect(
+          resolve(["John Smith", "2022-03-01", ["a1"], "filed"]),
+        ).rejects.toThrow(stop);
+      });
+
+      it("stops when the ended row started after the record's date", async () => {
+        const { resolve } = context(
+          {
+            a1: [
+              agencyPersonnelRow("a", "p1", "John Smith", "2023-01-01", {
+                end: "2024-01-01",
+              }),
+            ],
+          },
+          {},
+          noPeriod,
+        );
+        await expect(
+          resolve(["John Smith", "2022-03-01", ["a1"], "filed"]),
+        ).rejects.toThrow(stop);
+      });
+
+      it("stops before AI is asked about a text that needs it", async () => {
+        const { resolve, asked } = context(
+          {
+            a1: [
+              agencyPersonnelRow("a", "p1", "Robert Smith", "2000-01-01", {
+                end: "2001-01-01",
+              }),
+            ],
+          },
+          { "Robert (Bob) Smith": { type: "name", names: ["Robert Smith"] } },
+          noPeriod,
+        );
+        await expect(
+          resolve(["Robert (Bob) Smith", "2022-03-01", ["a1"], "filed"]),
+        ).rejects.toThrow(stop);
+        expect(asked).toEqual([]);
+      });
+
+      it("returns a saved match without the stop", async () => {
+        const saved = memoryCache();
+        const roster = {
+          a1: [
+            agencyPersonnelRow("a", "p1", "John Smith", "2000-01-01", {
+              end: "2021-01-01",
+            }),
+          ],
+        };
+        await context(roster, {}, { saved }).resolve([
+          "John Smith",
+          "2022-03-01",
+          ["a1"],
+          "filed",
+        ]);
+        expect(
+          await context(roster, {}, { ...noPeriod, saved }).resolve([
+            "John Smith",
+            "2022-03-01",
+            ["a1"],
+            "filed",
+          ]),
+        ).toEqual([link("a")]);
+      });
+    });
+
     it("needs no filing period for an agency_personnel row with no end", async () => {
       const { resolve } = context(
         { a1: [agencyPersonnelRow("j", "p1", "John Smith", "2000-01-01")] },
@@ -925,14 +1013,16 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       expect(saved.envelopes.size).toBe(0);
     });
 
-    it("saves an officer once when two names in one text match the same officer", async () => {
+    it("links and saves an officer once when two names in one text match the same officer", async () => {
       const saved = memoryCache();
       const text = "Robert Jones aka Bob Jones";
-      await context(
+      const first = await context(
         { a1: [agencyPersonnelRow("rob", "p1", "Robert Jones")] },
         { [text]: { type: "name", names: ["Robert Jones", "Bob Jones"] } },
         { saved },
       ).resolve([text, null, ["a1"]]);
+      // Each agency_personnel row once, as a later run returns it.
+      expect(first).toEqual([link("rob")]);
       const [envelope] = [...saved.envelopes.values()];
       expect(envelope!.spec.outcomes[0]!.response).toEqual({
         agencyPersonnelIds: [link("rob")[0]!.agencyPersonnelId],

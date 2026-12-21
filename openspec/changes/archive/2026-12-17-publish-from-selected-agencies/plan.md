@@ -479,7 +479,7 @@ In `test/sources/gov/texas/tcole/transform.test.ts`, add: every emitted AgencyPe
 - [ ] **Step 2: Run them.** `npx vitest run test/sources/com/site/my/mnitservices test/sources/org/psvproject`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Delete the `rosterIds` loop and the no-`rosterId` throw. Emit one row per license. No order change is needed: `consumesOf` in `src/cli/transform/source-order.ts` orders `org/psvproject/arrest-tracker` (produces `CoverageLinkAgencyPersonnel`, which references `AgencyPersonnel`) after every `AgencyPersonnel` producer, MN POST included.
 - [ ] **Step 4: Run them again.** Same command. Expected: PASS.
-- [ ] **Step 5: Commit** with `feat!: key MN POST roster job rows by agency and license`. Then run `git town sync`.
+- [ ] **Step 5: Commit** with `feat!: key MN POST roster job rows by agency and license` (the commit message as written; "job rows" there means agency_personnel rows). Then run `git town sync`.
 
 ### Task 14: Clearinghouse keeps pre-2022 cases
 

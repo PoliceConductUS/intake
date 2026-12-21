@@ -61,15 +61,17 @@ export type PersonNameReader = (
 
 type Entry = { key: string; text: string };
 
-function savedRequest(key: string): CallRequest {
+function textHash(key: string): string {
+  return createHash("sha256").update(key).digest("hex");
+}
+
+function savedRequest(hash: string): CallRequest {
   return {
     service: "claude-code",
     operation: "person-name",
     parameters: { effort: EFFORT },
     prompt: PERSON_NAME_PROMPT,
-    inputs: [
-      { name: "text", sha256: createHash("sha256").update(key).digest("hex") },
-    ],
+    inputs: [{ name: "text", sha256: hash }],
   };
 }
 
@@ -193,7 +195,7 @@ export function createPersonNameReader(deps: {
         answer.type === "name"
           ? { type: "name", names: answer.names }
           : { type: "not-name" };
-      await deps.cache.appendOutcome(savedRequest(entry.key), {
+      await deps.cache.appendOutcome(savedRequest(textHash(entry.key)), {
         status: "succeeded",
         startedAt,
         completedAt: deps.now().toISOString(),
@@ -212,15 +214,16 @@ export function createPersonNameReader(deps: {
     for (const text of texts) {
       const key = textKey(text);
       if (read.has(key) || missing.has(key)) continue;
+      const hash = textHash(key);
       const standing = deps.cache.standingOutcome(
-        await deps.cache.readCallResult(savedRequest(key)),
+        await deps.cache.readCallResult(savedRequest(hash)),
         deps.now(),
       );
       if (standing?.status === "succeeded") {
         const saved = savedAnswer.safeParse(standing.response);
         if (!saved.success)
           throw new Error(
-            `${deps.namespace}: the saved AI answer about the text with SHA-256 ${createHash("sha256").update(key).digest("hex")} cannot be read (${zodProblems(saved.error)}).`,
+            `${deps.namespace}: the saved AI answer about the text with SHA-256 ${hash} cannot be read (${zodProblems(saved.error)}).`,
             { cause: saved.error },
           );
         read.set(key, saved.data);

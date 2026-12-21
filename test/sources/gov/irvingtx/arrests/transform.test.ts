@@ -272,7 +272,7 @@ describe("arrests run", () => {
     });
   });
 
-  it("does not count a blank officer name as unresolved", async () => {
+  it("counts a blank officer name as unresolved, as it did before", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
     tempDirs.push(dir);
     const state = path.join(dir, "state");
@@ -310,12 +310,12 @@ describe("arrests run", () => {
     expect(
       records(manifest, "AgencyArrestProfiles").irving?.spec,
     ).toMatchObject({
-      coverage: { arrestsWithNoResolvedOfficer: 1, unresolvedNameCount: 1 },
+      coverage: { arrestsWithNoResolvedOfficer: 1, unresolvedNameCount: 2 },
     });
     const report = JSON.parse(
       await readFile(path.join(state, "arrest-report.json"), "utf8"),
     ) as { unresolvedNameCount: number };
-    expect(report.unresolvedNameCount).toBe(1);
+    expect(report.unresolvedNameCount).toBe(2);
   });
 
   it("round trips more than 100 officer profiles through canonical IO without shared aliases", async () => {

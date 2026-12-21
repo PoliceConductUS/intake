@@ -180,8 +180,8 @@ Shared code used: `slugify` from
   The filing period is the number of years in the `state_filing_period` row
   for the agency's state. The transform throws, naming the agency, for a case
   with no saved match when any officer of the agency has an agency_personnel
-  row that started by the date and has a known end, and the agency's state has
-  no such row.
+  row with a known end, whatever its start, and the agency's state has no such
+  row.
 - `transform.ts:caseIdentity` (not exported) - the case `id` is
   `civilCaseNaturalId(courtToken, docketNumber)` when the docket number is not
   empty, otherwise `<courtToken>:<slugify(title)>`:

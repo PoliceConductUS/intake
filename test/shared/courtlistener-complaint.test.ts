@@ -202,7 +202,7 @@ describe("the latest complaint", () => {
     ).toBe(99);
   });
 
-  test("a missing document number is a complaint all the same", () => {
+  test("a blank document number is a complaint all the same", () => {
     expect(
       latestComplaint([
         entry(1, "COMPLAINT", [{ document_number: "", plain_text: TEXT }]),

@@ -149,7 +149,7 @@ export const transform: SourceTransform = async ({
         source_name: "PoliceActivity",
         published_at: publishedAt,
         // The publisher's framing, kept as an attributed claim (#52).
-        notes: text(video.description) || null,
+        notes: description.trim() || null,
       };
       found.push({ file, videoId, url, spec, mentions });
     }
