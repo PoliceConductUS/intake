@@ -24,7 +24,8 @@ and reported as a finding on the `Review`. A submission that is verified and
 not emitted is written to `review-report.json` in state with a reason code,
 unless it is rejected. Every submission, verify record and status record is
 counted in the row accounting. Submitter PII never persists, and no finding,
-log line, error message or reason code holds submitter text.
+error message or reason code holds submitter text. The log can hold an
+officer's name from a report, which is public.
 
 ## Overview
 
@@ -217,7 +218,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   form folders without opening their files.
 - `transform.ts:transform` - calls `data.resolveAgency` for each officer entry
   of the approved submissions and `data.resolvePersonnel` once for all of them,
-  with the incident date.
+  with the incident date as an `event` date.
 - `transform.ts:writeReviewReport` - files: writes `<state>/review-report.json`.
   Its one top-level key is `heldOrRejected`, a list of entries that hold
   `submissionId`, `title`, and `reason`. Only held submissions are in the

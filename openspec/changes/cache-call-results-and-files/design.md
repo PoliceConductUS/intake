@@ -213,12 +213,12 @@ For downloads, each host is its own service (`download <host>`), with its own ch
 
 All in `src/shared/services/`, built on one base that does sections 3 and 4:
 
-| Client                | Operations                                                                       | Used by                                     |
-| --------------------- | -------------------------------------------------------------------------------- | ------------------------------------------- |
-| `CourtListenerClient` | `searchDockets` by party; `docketEntries` of a docket                            | CourtListener acquire; civil case resolvers |
-| `InferenceClient`     | `structuredAnswer`: ask a model for a structured answer about a text             | Civil case resolvers; discipline resolvers  |
-| `DownloadClient`      | `download` a file by URL, optionally with a caller-supplied fetch                | Any                                         |
-| `PdfTextClient`       | `extractText`: a PDF's text page by page, with OCR for a page with no text layer | Any                                         |
+| Client                | Operations                                                                                   | Used by                                     |
+| --------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `CourtListenerClient` | `searchComplaints` by agency name; `docketEntries`, `docketParties` and `docket` of a docket | CourtListener acquire; civil case resolvers |
+| `InferenceClient`     | `structuredAnswer`: ask a model for a structured answer about a text                         | Civil case resolvers; discipline resolvers  |
+| `DownloadClient`      | `download` a file by URL, optionally with a caller-supplied fetch                            | Any                                         |
+| `PdfTextClient`       | `extractText`: a PDF's text page by page, with OCR for a page with no text layer             | Any                                         |
 
 `PdfTextClient` is the Minnesota source's `document-text.ts` moved to shared code. It is a service because it runs outside programs (`pdfinfo`, `pdftotext`, `pdftoppm`, `tesseract`). A file has one call entry for its page count and one for each page, as built. Its check runs each of the four programs once and names every one that cannot be run. `mise.toml` pins `conda:poppler` and `conda:tesseract` (owner's decision, 2026-11-17). A program that fails for a file, or runs past its time, is a failure of that file. Until the Minnesota task, the Minnesota acquire calls `extractDocumentText` directly.
 

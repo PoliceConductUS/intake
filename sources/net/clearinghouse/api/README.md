@@ -130,7 +130,8 @@ Shared code used: `slugify` from
   with 3 or more characters that is not in `AGENCY_STOPWORDS`.
 - `transform.ts:transform` - every defendant with a name goes to
   `data.resolvePersonnel` with the case's `filing_date`, or its `filing_year`
-  when that date is absent or cannot be read.
+  when that date is absent or cannot be read, as a `filed` date, so an officer
+  whose job ended more than the state's filing period before it is not linked.
 - `transform.ts:caseIdentity` (not exported) - the case `id` is
   `civilCaseNaturalId(courtToken, docketNumber)` when the docket number is not
   empty, otherwise `<courtToken>:<slugify(title)>`:

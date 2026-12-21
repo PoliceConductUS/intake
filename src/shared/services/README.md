@@ -41,16 +41,33 @@ Clients:
 - `courtlistener-client.ts:createCourtListenerClient` - `(deps)` with
   `fetch`, `readToken` and optional `timeoutMs`; returns
   `courtlistener-client.ts:CourtListenerClient`:
-  - `searchDockets({ partyName, courts, filedAfter }, { refreshAfterMs }?)` -
-    succeeded: `{ results }`, the hits of every page as CourtListener gave
-    them.
-  - `docketEntries(docketId, { refreshAfterMs }?)` - succeeded:
-    `{ entries }`, the entries of every page.
+  - `searchComplaints({ names, courts, filedAfter }, { refreshAfterMs }?)` -
+    a search of documents (`type=rd`) whose `plain_text` has one of the
+    phrases of `complaintSearchPhrases(names)`, joined by `OR`, and whose
+    `description` or `short_description` has "complaint". Succeeded:
+    `{ results }`, the hits of every page as CourtListener gave them.
+  - `docketEntries(docketId, { refreshAfterMs, force }?)` - succeeded:
+    `{ entries }`, the entries of every page. `force: true` skips the saved
+    answer and any running call for the same request.
+  - `docketParties(docketId, { refreshAfterMs }?)` - succeeded: `{ parties }`,
+    every party of the docket, not only those in its caption.
+  - `docket(docketId, { refreshAfterMs }?)` - succeeded: `{ docket }`, the
+    one object of `dockets/<id>/`.
   - `skips()`.
-- `courtlistener-client.ts:searchDocketsRequest`,
-  `courtlistener-client.ts:docketEntriesRequest` - the `CallRequest` of each
-  operation: `service: "courtlistener"`, `operation: "search"` or
-  `"docket-entries"`, and the first page's `url`.
+- `courtlistener-client.ts:searchComplaintsRequest`,
+  `courtlistener-client.ts:docketEntriesRequest`,
+  `courtlistener-client.ts:docketPartiesRequest`,
+  `courtlistener-client.ts:docketRequest` - the `CallRequest` of each
+  operation: `service: "courtlistener"`, `operation: "search"`,
+  `"docket-entries"`, `"parties"` or `"docket"`, and the `url` of the first page (`"docket"` has one object, not pages).
+- `courtlistener-client.ts:nameSpellings` - `(name)` returns the spellings
+  CourtListener treats as different: a name with an apostrophe, or with the
+  word "Sheriffs", with a straight apostrophe, a curly one and none. A slash,
+  a backslash or a double quotation mark becomes a space.
+- `courtlistener-client.ts:complaintSearchPhrases` - `(names)` returns every
+  spelling of the names, each once, sorted.
+- `courtlistener-client.ts:REFRESH_ENTRIES_MS` - 120 days: how long a saved
+  CourtListener answer is used before it is asked for again.
 - `courtlistener-client.ts:docketIdFromUrl` - `(url)` returns the docket ID
   of `https://www.courtlistener.com/docket/<id>/...`, or `undefined`.
 - `inference-client.ts:createInferenceClient` - `(deps)` with `readApiKey`
@@ -113,8 +130,10 @@ The base:
 
 - `client-base.ts:createServiceClientBase` - `(deps)` with `service` and
   `check`; returns `{ service, cachedCall, jsonResponse, binaryFile, skips }`.
-  - `cachedCall(request, call, { refreshAfterMs }?)` returns
-    `client-base.ts:CachedCallResult`. `call` makes one attempt and returns a
+  - `cachedCall(request, call, { refreshAfterMs, force }?)` returns
+    `client-base.ts:CachedCallResult`. With `force: true` it skips the standing
+    outcome and any call already running for the same request, and appends
+    the new outcome like any other. `call` makes one attempt and returns a
     `client-base.ts:CallAttempt`: `response`, `file`, `item-failure` or
     `outage`.
   - `jsonResponse(outcome)` returns the response of a succeeded outcome.
@@ -181,8 +200,9 @@ The base:
   minute and 5,000 an hour. A page whose `next`
   is outside the API or repeats, or whose body is not `{ results: [...] }`,
   is an item failure. An attempt after an outage starts at the page that
-  failed and keeps the pages already read. `docketEntriesRequest` throws on an ID that is not all
-  digits.
+  failed and keeps the pages already read. `docketEntriesRequest`,
+  `docketPartiesRequest` and `docketRequest` throw on an ID that is not all
+  digits, and `searchComplaintsRequest` on a search with no name.
 - `inference-client.ts:createInferenceClient` - the check lists one model:
   no key, no answer, 401, 403 or any other API error reports the service
   down. The SDK's own retries are off. A stop reason other than `end_turn`,

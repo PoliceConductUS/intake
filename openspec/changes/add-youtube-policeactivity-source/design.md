@@ -29,7 +29,7 @@ Per acquired `{ agency, videos }` group, the agency source id is already known,
 so for each video over `title + description`:
 
 1. **Officer** — extract candidate officer names and resolve via
-   `data.resolvePersonnel([{ agencyId, text, recordDate }])` (the agency is fixed by
+   `data.resolvePersonnel([{ record, agencyIds, text, recordDate }])` (the agency is fixed by
    acquire). Each match emits a `CoverageLinkAgencyPersonnel`.
 2. A video with **≥1** verified officer link emits one `CoverageLink` (url, title,
    `published_at`, `source_name` = channel, description as attributed framing). A
@@ -49,7 +49,7 @@ Captions are never fetched: the timedtext track is served from
 `www.youtube.com/api/timedtext`, a path that host's robots.txt disallows. An officer name must appear as a
 contiguous full-name mention and resolve to one existing officer at the acquired
 agency; appearance, geography, title fragments, and comments are never evidence.
-Ambiguous (multiple candidates) → unmatched, not a guess.
+Several officers fit → the first in the matcher's order (ADR 0041).
 
 ## Identity / idempotency
 

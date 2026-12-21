@@ -12,8 +12,11 @@ SHA-256 of the file, with the file beside it as `<sha256>.<extension>`.
 
 `index.ts` is the read and write adapter. The canonical IO for the two kinds
 is `src/shared/io/CallResult.ts` and `src/shared/io/BinaryFile.ts`. The
-service clients in `src/shared/services/` are the only callers; they reach
-this store through `createCallCache`.
+service clients in `src/shared/services/` reach this store through
+`createCallCache`. In `data transform`, the name reader of `src/shared/names`
+and the officer matcher of `src/cli/transform/personnel-resolver.ts` also read
+and write it directly, through `src/cli/service-clients.ts:buildSourceCallCache`:
+the AI answers about names, and the saved matches (operation `officer-match`).
 
 ## Interface
 

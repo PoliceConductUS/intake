@@ -242,7 +242,8 @@ workbook row is counted as emitted, reported or not selected under a reason.
   writes `<state>/mapping-report.json`.
 - `transform.ts:transform` - calls `data.resolveAgency` for each officer and
   `data.resolvePersonnel` once for all of them, with the latest date of the
-  conduct, or the article's date when no conduct date can be read. The log names
+  conduct, or the article's date when no conduct date can be read, as an
+  `event` date. The log names
   each conduct date that is not a date.
 - `acquire.ts:acquireArticles`, `transform.ts:transform` - logging through the
   supplied logger.
