@@ -4,9 +4,9 @@
 -- of the person's lastmod and the courses' updated_at and created_at.
 -- site_topic_page gains the training topic, counting the person's
 -- personnel_education rows. personnel_education gains an index on
--- personnel_id for the per-person exists. A materialized view's query cannot
--- change in place, so this drops page_path and every view that reads it, by
--- name and without cascade, so an unnamed dependent fails the drop, and
+-- personnel_id for the per-person course lookups. A materialized view's query
+-- cannot change in place, so this drops page_path and every view that reads
+-- it, by name and without cascade, so an unnamed dependent fails the drop, and
 -- creates them again: page_path as in
 -- 20261209000000_federal_topic_page_path.sql and site_topic_page as in
 -- 20261214000000_license_action_details.sql with the training changes;
@@ -57,8 +57,7 @@ public.page_path;
 --   its state's path plus licensing-authority/; an authority whose location
 --   is not a state has no path, and the refresh raises naming it.
 --   status is published when the reached_record row is published and
---   aged_out otherwise. Exception: a personnel training/ row counts every
---   personnel_education row and takes the person's status.
+--   aged_out otherwise.
 -- - One per list route whose owner has a row here and whose list has a row:
 --   agency personnel/, reports/ and civil-cases/ and personnel reports/,
 --   civil-cases/ and training/ (topic; all related rows: the owner's
@@ -78,7 +77,8 @@ public.page_path;
 --   published page shows it: for an all-related list, any row; for the
 --   location and federal lists, a row whose own reached_record row is
 --   published (for location civil-cases/, the case and the agency both). It
---   is aged_out otherwise.
+--   is aged_out otherwise. Exception: a personnel training/ row counts every
+--   personnel_education row and takes the person's status.
 --
 -- state_path and state_code: the state of the agency's place, of the
 -- location, of the headline agency (site_personnel_headline_assignment) of a
@@ -508,6 +508,7 @@ personnel_topic as (
         personnel_page.entity_id,
         personnel_page.state_path,
         personnel_page.state_code,
+        -- training/ has its own lastmod; the other topics take the person's.
         coalesce(topic.lastmod, personnel_page.lastmod) as lastmod,
         personnel_page.published
     from personnel_page
@@ -540,11 +541,7 @@ personnel_topic as (
                 ),
                 (
                     'training',
-                    exists (
-                        select 1
-                        from public.personnel_education as pe
-                        where pe.personnel_id = personnel_page.entity_id
-                    ),
+                    personnel_course.lastmod is not null,
                     greatest(personnel_page.lastmod, personnel_course.lastmod)
                 )
         ) as topic (topic, has_rows, lastmod)

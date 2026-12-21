@@ -25,8 +25,8 @@
 
 ## 4. Verification
 
-- [ ] 4.1 `mise exec -- npx openspec validate publish-training-topic --strict`.
-- [ ] 4.2 The full intake validate chain from `package.json` on the final head. Its integration tests apply every migration in filename order to a fresh database (`startMigratedDatabase` in `test/cli/database/intake-postgres.ts`), which is the reset that applies every migration.
+- [x] 4.1 `mise exec -- npx openspec validate publish-training-topic --strict`.
+- [x] 4.2 The full intake validate chain from `package.json` on the final head. Its integration tests apply every migration in filename order to a fresh database (`startMigratedDatabase` in `test/cli/database/intake-postgres.ts`), which is the reset that applies every migration. Recorded 2026-12-20: `npm run validate` exit 0; 252 test files and 3,281 tests passed, none skipped; `openspec validate publish-training-topic --strict` valid.
 - [ ] 4.3 After the migration reaches the shared database through the normal path, run a refresh right away, before any site build: the views are created `with no data`, so a build before the refresh fails. Record in this change folder's `verify.md` (create it) how long `refresh_site_projections` took, against the last refresh before the migration. Then, read-only: every published person with `personnel_education` rows has a `training` row in `site_topic_page` whose `record_count` equals their course count. Record the counts.
 - [ ] 4.4 Right after the 4.3 refresh, with no course changes in between, the policeconduct.org `personnel-training-pages` build passes against that database.
 

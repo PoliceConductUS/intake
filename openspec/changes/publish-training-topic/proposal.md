@@ -8,6 +8,7 @@ With the data of 2026-12-20: 10,840 people have 1,803,731 courses; 10,767 of the
 
 - `page_path` gains a `topic` row at `/personnel/{slug}/training/` for each person in `reached_record` (the rows the refresh walk reached) who has at least one `personnel_education` row. Its `status` is the person's.
 - `site_topic_page` gains the `training` topic. Its `record_count` is the person's number of `personnel_education` rows.
+- The `training/` row's `lastmod` is the latest of the person's `lastmod` and the newest `updated_at` or `created_at` of their `personnel_education` rows. The person page's own `lastmod` is unchanged.
 - A person with no courses, or outside `reached_record`, has no `training/` row.
 - `personnel_education` gains an index on `personnel_id`.
 

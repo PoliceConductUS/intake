@@ -11,8 +11,8 @@
 
 #### Scenario: Course changed after the person
 
-- **WHEN** a person's newest `personnel_education` `updated_at` is later than the person row's `lastmod`
-- **THEN** the person's `training/` row has that `updated_at` as its `lastmod`, and the person row's `lastmod` is unchanged
+- **WHEN** the newest `updated_at` or `created_at` of a person's `personnel_education` rows is later than the person row's `lastmod`
+- **THEN** the person's `training/` row has the newest `updated_at` or `created_at` as its `lastmod`, and the person row's `lastmod` is unchanged
 
 #### Scenario: Person with courses and no published reports or cases
 
@@ -57,7 +57,7 @@
 
 ### Requirement: List routes have page_path rows
 
-`page_path` SHALL have one row per list route of the main design's §"Routes" whose owner has a `page_path` row and whose list has rows, reading "reached" as in `reached_record`. Its `status` SHALL be `published` only when the owner is `published` and the list as a published page shows it has a row. Exception: a personnel `training/` row counts every `personnel_education` row and takes the person's `status`.
+`page_path` SHALL have one row per list route of design §"Routes" whose owner has a `page_path` row and whose list has rows, reading "reached" as in `reached_record`. Its `status` SHALL be `published` only when the owner is `published` and the list as a published page shows it has a row. Exception: a personnel `training/` row counts every `personnel_education` row and takes the person's `status`.
 
 #### Scenario: List that a published page shows empty
 

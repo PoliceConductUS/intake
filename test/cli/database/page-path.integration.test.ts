@@ -723,6 +723,17 @@ describe("page_path rows", () => {
           "select lastmod from public.page_path where path = '/personnel/p-t/training/'",
         ),
       ).toEqual([{ lastmod: new Date("2026-09-01T00:00:00Z") }]);
+      await database.query(
+        "update public.personnel_education set created_at = '2026-10-01T00:00:00Z' where id = 'pe-t-1'",
+      );
+      await database.query(
+        "select public.refresh_site_projections('2026-12-03')",
+      );
+      expect(
+        await rows(
+          "select lastmod from public.page_path where path = '/personnel/p-t/training/'",
+        ),
+      ).toEqual([{ lastmod: new Date("2026-10-01T00:00:00Z") }]);
     });
   });
 
