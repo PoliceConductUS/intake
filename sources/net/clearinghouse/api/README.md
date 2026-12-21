@@ -109,8 +109,9 @@ Shared code used: `slugify` from
   `filing_date` when it starts with `YYYY-MM-DD` and is a real calendar day.
   A missing filing date, a year alone, or a date that is not a real calendar
   day gives the case no filed date; no date is made from `filing_year`
-  (owner's ruling, 2026-12-20). Such a case is left out at step 4 with
-  `no filing date`, and logged.
+  (owner's ruling, 2026-12-20). Such a case is left out at step 4 and logged,
+  with the reason `no filing date`, `only a filing year (<year>)` or
+  `a filing date that is not a real day ("<raw>")`.
 - `transform.ts:transform` - every case of every file is counted as read and
   ends in one outcome. The tests are made in this order, and the first that
   applies decides:
@@ -122,15 +123,17 @@ Shared code used: `slugify` from
   3. No defendant is linked to an officer: counted under `no officer linked`.
      The log names the case, its `clearinghouse_link` when it has one, and how
      many defendants have each reason.
-  4. The title is empty or the case has no filed date (`no title`,
-     `no filing date`, or both): no case is emitted,
+  4. The title is empty or the case has no filed date: no case is emitted,
      the case is counted as reported, and one finding with the code
      `civil-case-not-buildable` goes on the licensing authority of the
      agency's state. Its `source_record_id` is the Clearinghouse case ID, its
      `value` holds the case's `name`, `filing_date` and `filing_year`, and its
      `evidence` is the case's `clearinghouse_link`, or the file name and case
-     ID when the case has no link. The log names the case and the
-     `agencyPersonnelId` of each officer it names. A case left out of several
+     ID when the case has no link. Its message ends
+     `the case is not listed because the Clearinghouse gives it <what>.`, where
+     `<what>` is `no title`, one of the filing-date reasons above, or both
+     joined by `and`. The log line is
+     `net/clearinghouse/api: case <ID> (<clearinghouse_link>) left out: names an officer (<agencyPersonnelId>, ...) but has <what>; reported on the licensing authority of <STATE>.` A case left out of several
      files of one state has one finding; it throws
      `net/clearinghouse/api: case <case ID> in <file> differs from the same case in another file of the same state.`
      when the `value` differs.
@@ -201,7 +204,7 @@ Shared code used: `slugify` from
   line for each agency whose name has no distinctive token, one for each case
   left out at step 3 or 4, and one for each case whose filing date cannot be
   read:
-  `the filing date "<value>" of case <ID> is not a date, so its filing year <year> is used.`
+  `the filing date "<value>" of case <ID> is not a date, so its filing year <year> is used for officer matching only.`
 - `intake.source.ts`, `state-ids.ts` and `acquire.ts:isNoResults` have no side
   effects.
 

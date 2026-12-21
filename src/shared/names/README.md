@@ -50,8 +50,10 @@ match for each name before it ranks officers, and saves the match it makes
   it: its `kind` (`filed` or `event`), its `first` day and its `last` day.
 - `job-on-date.ts:readRecordDate(value)` reads a date, a year and month, or a
   year: `date` is its last day, compared with a start, and `first` its first
-  day, compared with an end. Both are null for a value that is not a real
-  date, and `skipped` is true when that value is not blank.
+  day, compared with an end. A date can carry a time (`T` or a space, then
+  `hh:mm`, optional seconds and fraction, optional `Z` or offset), and nothing
+  else may follow it. Both are null for a value that is not a real date, and
+  `skipped` is true when that value is not blank.
 - `job-on-date.ts:startedBy(job, on)` tells whether a job had started by the
   record's last day; a job with no start date, or a record with no date, counts
   as started.

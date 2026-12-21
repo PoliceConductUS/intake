@@ -108,7 +108,9 @@ Every docket row the transform reads ends in one of four outcomes:
   out. A failed parties or docket call, including a 2xx answer the client
   cannot read, is a failed lookup, with the reason
   `its parties could not be had (<error>)` or
-  `its docket could not be had (<error>)` (owner's ruling, 2026-12-20). A
+  `its docket could not be had (<error>)` (owner's ruling, 2026-12-20); for an
+  answer the client cannot read, `<error>` is
+  `CourtListener's answer for <url> does not have the expected shape.` A
   party with no name leaves the case out:
   `its parties could not be read (party <n> has no name)`, where `<n>` counts
   from 1. An unreadable `docket-entries` answer also leaves the case out.
@@ -146,10 +148,12 @@ Every docket row the transform reads ends in one of four outcomes:
   or `...: skipped, because CourtListener is down; try again after <time>`),
   each failed lookup
   (`docket <ID> (<agency name> (<agency ID>), ...): <reason>; try again after <time>`),
-  and the `formatServiceSkips` line of each skipped service. Otherwise, when a
-  call was skipped, `requireNoSkips` throws
-  `com/courtlistener/www/api: the acquire is not complete. ...`, naming each
-  skipped service. Either way the acquire is not recorded as completed. Files
+  each skipped case
+  (`docket <ID> (<agency name> (<agency ID>), ...): skipped, because CourtListener is down`),
+  and the `formatServiceSkips` line of each skipped service. Otherwise, when
+  calls were only skipped, it throws
+  `com/courtlistener/www/api: the acquire is not complete. Run it again to make the skipped calls.`
+  followed by the skipped-case lines and the `formatServiceSkips` lines. Either way the acquire is not recorded as completed. Files
   already written stay. The CourtListener client throws
   `ServiceUnavailableError` when the service is down, or
   `COURTLISTENER_API_TOKEN` is not set, before the first search.
@@ -160,6 +164,8 @@ Every docket row the transform reads ends in one of four outcomes:
 - `acquire.ts:acquire`, `transform.ts:transform` - throw
   `... (invariant broken).` when their own bookkeeping fails:
   `docket <ID>: a succeeded docket-entries answer was not read`,
+  `docket <ID>: a succeeded docket answer is not an object`,
+  `docket <ID>: a failed lookup has no time to try again`,
   `an entry's recap_documents is not a list after latestComplaint read it`,
   `docket <ID> was not asked for`,
   `docket <ID>: the complaint's text was not kept for <agency name> (<agency ID>), whose search needs the name check`,
