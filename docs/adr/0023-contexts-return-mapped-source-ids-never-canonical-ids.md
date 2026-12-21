@@ -104,9 +104,11 @@ phase that needs it:
   `nameWords(name).join("")` (the name as read, without capitals, accents,
   punctuation or spaces); a later `data transform` uses the saved match before it ranks
   officers, and a new outcome is added only when the match differs from the saved
-  one. For each text it returns one result per person the text names,
-  `{ agencyPersonnelId }`, or one reason there is no link (`not-a-person`,
-  `no-officer`, `name-unknown` or `ai-not-reached`). The mint
+  one. For each text it returns one result per person the text names:
+  `{ agencyPersonnelId }`, `no-officer` or `not-a-person`, so one text can
+  return links and reasons together. A text it cannot read as people returns
+  one reason for the whole text instead: `not-a-person`, `no-officer` (no
+  officer of the agencies could fit), `name-unknown` or `ai-not-reached`. The mint
   happens inside this one call: a source-initiated "mint on accept" is
   impossible, because the source has no canonical to identify the officer by. The
   source stamps the returned source ids and skips the case if no text links

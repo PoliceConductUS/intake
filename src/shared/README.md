@@ -7,7 +7,8 @@ and the import pipeline. The files directly in this directory are value
 rules that apply to every entity kind and source namespace: the source
 namespace pattern, timestamp and license-type normalization, agency address
 and location-path checks, data annotation schemas and the inspection that
-produces annotations, the AI complaint summary schema, and jsonb-aware value
+produces annotations, the AI complaint summary schema, source-set labels,
+CourtListener's complaint rule, the text of a zod error, and jsonb-aware value
 equality. Envelope IO lives in [`./io/`](./io/README.md), the command
 registration contract in [`./cli/`](./cli/README.md) and the clients for
 outside services in [`./services/`](./services/README.md).
@@ -99,6 +100,25 @@ sourceValues, validationDate)` returns keyed annotations for explicit
   `inspect-data-annotations.ts:reportedFieldValue(stored, evidence)` are the
   date-field test, the `YYYY-MM-DD` calendar-date test, and the choice of the
   effective source value when the stored value is null.
+
+Labels, complaints and zod errors:
+
+- `labels.ts:Label`, `labels.ts:Labels`, `labels.ts:Citation` and
+  `labels.ts:Citations` are the zod schemas of a source-set label (`text`,
+  `tone` `warning`, optional `explanation_id`) and of a citation with an
+  `https://` URL; `Citations` needs at least one.
+- `labels.ts:waitLabels(startDate, licenseGranted, explanationId)` returns
+  the label `Started <n> days before license granted` when an assignment
+  started more than `labels.ts:WAIT_LABEL_DAYS` (30) days before its entry
+  license was granted, and none otherwise or when a date is missing.
+- `courtlistener-complaint.ts:latestComplaint(entries)` picks the complaint
+  of a CourtListener case; `calendarDate(value)` returns a real `YYYY-MM-DD`
+  date or undefined, and `isComplaintText(value)` tells whether text is not
+  blank. `ComplaintDocument` and `Complaint` are its types. The full rule is
+  in [facades](../cli/import/artifacts/facades/README.md).
+- `zod-problems.ts:zodProblems(error)` returns the problems of a `ZodError`,
+  each as `<path>: <message>` (the message alone when the path is empty),
+  joined by `; `.
 
 Names:
 

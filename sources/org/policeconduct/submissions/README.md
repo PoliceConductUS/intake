@@ -97,8 +97,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   that does not parse. The message leaves out the parser's own text, which
   quotes the file content.
 - `submissions.ts:parse` throws
-  `org/policeconduct/submissions: <filePath> is not a valid <reportNew submission | verify record | status record>: <field>: <problem>`
-  for a file that does not fit its schema.
+  `org/policeconduct/submissions: <filePath> is not a valid <reportNew submission | verify record | status record>: <field>: <problem>; <field>: <problem>; ...`
+  for a file that does not fit its schema, one `<field>: <problem>` for each
+  problem.
 - `submissions.ts:jsonFileNames` reads a missing `verify` or `status` folder as
   no records. Every other error from listing a folder propagates, and so does
   a missing folder anywhere else. A bucket with no `verify` folder is

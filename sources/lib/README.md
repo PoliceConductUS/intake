@@ -46,6 +46,14 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 - `officer-results.ts:whyNoLink` - `(results, notAsked?) => string`. For a log
   line: how many times each reason occurs, or `no name found`. `notAsked` has
   the reason of each name that did not go to the matcher.
+- `officer-results.ts:resultsOf` - `(matched, index, source)` returns the
+  results of query `index` among the answers of `data.resolvePersonnel`.
+- `officer-results.ts:checkAnswerCount` - `(matched, queryCount, source)`
+  checks that `data.resolvePersonnel` gave one answer for each query.
+- Every source transform that calls `data.resolvePersonnel` (CourtListener,
+  Clearinghouse, YouTube, Irving, the arrest tracker and the submissions)
+  checks the answer count with `checkAnswerCount` and reads each query's
+  results with `resultsOf`.
 
 ### news.ts
 
@@ -266,6 +274,13 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   for any other URL. `createYoutubeApi` checks every URL with it before
   calling `fetchJson`.
 
+- `officer-results.ts:resultsOf` - throws
+  `<source>: no officer results for query <index> of <n> (invariant broken).`
+  when query `index` has no answer.
+- `officer-results.ts:checkAnswerCount` - throws
+  `<source>: <n> officer answer(s) for <queryCount> queries (invariant broken).`
+  when the number of answers is not the number of queries.
+
 ## Side Effects
 
 - `news-inference.ts:createNewsInference` - network: `fetch` POST to
@@ -287,8 +302,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `process.argv`, reads the gzipped snapshot file from disk, and prints the
   ranks as JSON with `console.log`. `news-ranks.ts:readDomainRanks` consumes
   the lines it is given and does no IO of its own.
-- `civil-case-id.ts`, `civil-defendants.ts`, `personnel-names.ts`,
-  `state-authority-findings.ts` and the
+- `civil-case-id.ts`, `civil-defendants.ts`, `officer-results.ts`,
+  `personnel-names.ts`, `state-authority-findings.ts` and the
   other exports of `news.ts`, `news-ranks.ts` and `youtube.ts` have no side
   effects.
 

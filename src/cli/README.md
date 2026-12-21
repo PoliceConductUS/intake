@@ -61,7 +61,8 @@ Parameter Store.
 - `source-glob.ts:globToRegExp` - `(glob)`; supports `*` and `?`.
 - `source-namespace.ts:sourceNamespace` - `(sourcesRoot, sourceDirectory)`
   returns the namespace: the directory path relative to the sources root.
-- `source-namespace.ts:moduleSourceNamespace` - `(moduleUrl)`.
+- `source-namespace.ts:moduleSourceNamespace` - `(moduleUrl)` returns the
+  namespace of the module's directory under `sources/`.
 - `describe-sources.ts:describeSources` - `(sourcesRoot)` returns
   `SourceDescription[]`.
 - `describe-sources.ts:SourceDescription` - `{ id, phases }` with optional

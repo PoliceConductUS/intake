@@ -64,7 +64,7 @@ Shared code used: `slugify` from
   ID for the run, so a case found under several agencies is fetched once.
 - `acquire.ts:acquire` - agencies come from
   `data.agencies({ selectedOn, cursor, limit: 50 })`, where `selectedOn` is
-  today's date as `YYYY-MM-DD`. An agency with an empty name throws
+  today's date as `YYYY-MM-DD`, worked out once for the acquire. The data context reads `public.selected_agency` once for each date, and again after a failed read; a row it cannot read throws `Cannot read <what>: <problems>`, where `<what>` is `agency <ID>`, `agency <ID> in <state>` or `a selected agency on <date>`. An agency with an empty name throws
   `net/clearinghouse/api: agency <agency ID> has a blank name.`, and an agency
   whose state has no entry in `CLEARINGHOUSE_STATE_ID` throws
   `net/clearinghouse/api: agency <agency ID> has a state the Clearinghouse has no ID for: <state>.`
@@ -80,7 +80,7 @@ Shared code used: `slugify` from
   is the agency's source ID. The agency's name and state are not part of the
   name, so two agencies with one name each have their own file.
 - `transform.ts:transform` - throws
-  `net/clearinghouse/api: run requires a data context (DATABASE_URL) to resolve officers.`
+  `net/clearinghouse/api: transform requires a data context (DATABASE_URL) to resolve officers.`
   when `data` is undefined.
 - `transform.ts:transform` - a case is kept whatever year it was filed; there
   is no minimum filing year.
@@ -165,7 +165,8 @@ Shared code used: `slugify` from
   `<sourceDir>/<encoded agency ID>.cases.json` for every searched agency,
   including one with zero cases.
 - `acquire.ts:acquire` - database, through the data context:
-  `data.agencies(...)`, paged until there is no `nextCursor`.
+  `data.agencies(...)`, paged until there is no `nextCursor`; `selected_agency`
+  is read once for the date.
 - `acquire.ts:acquire` - waits with `setTimeout` before each retry, reads the
   clock for each `.api-calls.jsonl` line, and logs progress through
   `logger.info`.
@@ -179,8 +180,10 @@ Shared code used: `slugify` from
   one call of `data.resolvePersonnel(...)` with the defendants of every case
   that passes the `namesAgency` test.
 - `transform.ts:transform` - logs through `logger.info` one summary line, one
-  line for each agency whose name has no distinctive token, and one for each
-  case left out at step 3 or 4.
+  line for each agency whose name has no distinctive token, one for each case
+  left out at step 3 or 4, and one for each case whose filing date cannot be
+  read:
+  `the filing date "<value>" of case <ID> is not a date, so its filing year <year> is used.`
 - `intake.source.ts`, `state-ids.ts` and `acquire.ts:isNoResults` have no side
   effects.
 

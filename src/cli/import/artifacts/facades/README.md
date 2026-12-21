@@ -141,10 +141,12 @@ effect goes through an adapter passed in.
 - `entity-facade.ts:EntityFacade.resolvedRow` - with
   `source.action === "PATCH"`, a column absent from the source is not
   resolved. A `DATE_PROPERTIES` value that `representableDate` rejects is
-  written as `null`.
+  written as `null` when the facade supports source evidence and the source
+  supplied that column; otherwise it throws
+  `<kind>.<column> for <namespace>/<name> is not a valid date and has no source evidence to report it under: <value>.`
 - `entity-facade.ts:EntityFacade.toMutation` - throws when an existing row is
-  found and no update mutation is configured, and when `source.commandName`
-  is absent. `data_source_values` is the current row's value with this
+  found and either no update mutation is configured or `source.commandName` is
+  absent. `data_source_values` is the current row's value with this
   source's contribution laid over it, and `source_exclusions` is merged with
   the current row's value through `replaceSourceExclusions`.
 - `agency-personnel-resolvers.ts:slugResolver` - throws on a blank or

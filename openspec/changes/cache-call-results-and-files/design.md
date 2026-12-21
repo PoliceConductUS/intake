@@ -205,7 +205,7 @@ A caller sets `retryAfter` on a success when the answer can go stale (a search r
 
 `retryAfter` for an outage is the service's `Retry-After` when it gives one, and otherwise one hour after the failure.
 
-The client tries a call up to 5 more times before it counts an outage, waiting the service's `Retry-After` or 1 second doubling each time, never more than 60 seconds per wait. A call times out after 60 seconds for CourtListener and downloads, 600 seconds for Anthropic, and a set time per PDF program run (tasks). Each client makes one call to its service at a time (the download client one per host); two callers that ask for the same request at once share one call. A retry of a paged CourtListener call starts again from its first page, and nothing is kept until every page has answered.
+The client tries a call up to 5 more times before it counts an outage, waiting the service's `Retry-After` or 1 second doubling each time, never more than 60 seconds per wait. A call times out after 60 seconds for CourtListener and downloads, 600 seconds for Anthropic, and a set time per PDF program run (tasks). Each client makes one call to its service at a time (the download client one per host); two callers that ask for the same request at once share one call. A retry of a paged CourtListener call after an outage starts at the page that failed, keeping the pages already read; nothing is cached until every page has answered.
 
 For downloads, each host is its own service (`download <host>`), with its own check (a `GET` of the host's root, which any HTTP answer passes) and its own down mark.
 

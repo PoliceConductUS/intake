@@ -33,7 +33,9 @@ transform access to personnel and agencies in the database.
 - `source-transform.ts:SourceTransform` - `(deps: TransformDeps)` returns a
   `SourceManifest`.
 - `source-transform.ts:SourceAcquire` - `(deps: AcquireDeps)`. `AcquireDeps`
-  has `clients`, the `ServiceClients` of the acquire command.
+  has `sourceDir`, `previousSourceDirs` (the inputs of the earlier
+  acquisitions, read-only), `state`, `env`, `data`, `logger` and `clients`,
+  the `ServiceClients` of the acquire command.
 - `source-transform.ts:TransformDeps`, `source-transform.ts:AcquireDeps`,
   `source-transform.ts:TransformDataContext`,
   `source-transform.ts:AcquireDataContext`,
@@ -78,7 +80,9 @@ transform access to personnel and agencies in the database.
   `reported` and `notSelected` counts (ADR 0042).
 - `accounting.ts:accountingTotals` - `(sourceId, accounting)` returns the log
   text of a source's row accounting; it throws when the accounting is not a
-  list or an entry names no input.
+  list, an entry names no input, a count is not a whole number of 0 or more,
+  or an entry's `emitted`, `reported` and `notSelected` do not add up to its
+  `read`.
 - `personnel-resolver.ts:TransformDataContextDeps` - type; the argument of
   `createTransformDataContext`.
 - `personnel-resolver.ts:SavedMatchCache` - type; the part of the call cache
@@ -127,7 +131,9 @@ transform access to personnel and agencies in the database.
   `Transform paths must exactly match the completed acquired snapshot.`
   `transformSource` calls it before the no-paths check.
 - `source-transform.ts:recordOrigin` - throws
-  `Source namespace and source ID must be supplied together.`
+  `Source namespace and source ID must be supplied together.`, and throws
+  `Invalid source id: <namespace>` for a namespace that
+  `assertValidSourceId` rejects.
 - `load-source-module.ts:loadSourceProduces` - throws
   `Source <id> must declare a produces array` when the source has no
   `produces`. `src/cli/source-discovery.ts:loadIntakeSource` checks the array
@@ -145,7 +151,11 @@ transform access to personnel and agencies in the database.
   mapped for the namespace or carries exclusions for it, it does not throw and
   returns the manifest unchanged: the exclusion is only in the log.
 - `personnel-resolver.ts:createTransformDataContext` - `resolvePersonnel`
-  throws when the agency source ID maps to no canonical agency.
+  throws when an agency source ID maps to no canonical agency, when the agency
+  is not in the database or has more than one row of location and filing
+  period, when a saved match cannot be read, and when AI gives a different
+  number of answers than the texts sent to it. A failed agency read is not
+  kept, so a later call reads the agency again.
   - `resolvePersonnel` takes a list of `{ record, agencyIds, text, recordDate }`
     and gives the results of each, in order: one for each person the text
     names, or one reason (`not-a-person`, `no-officer`, `name-unknown` or
@@ -190,8 +200,9 @@ transform access to personnel and agencies in the database.
 
 ## Side Effects
 
-- `index.ts:transformSource` - reads `DATABASE_URL` and the workspace (through
-  `intakeWorkspace`); connects to the database when `DATABASE_URL` is set;
+- `index.ts:transformSource` - reads `DATABASE_URL`; when it is set, connects
+  to the database and reads the workspace (through `intakeWorkspace`) for the
+  call cache, the ledger and the name reader;
   runs the source's `transform` function; writes log lines, including the
   exclusion and accounting totals, through the command log that
   `deps.makeWorkspace` opens, records a caught error as that log's last
