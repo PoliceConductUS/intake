@@ -274,7 +274,18 @@ export const transform: SourceTransform = async ({
 
     for (const [index, civilCase] of envelope.cases.entries()) {
       read += 1;
-      const sourceCaseId = text(String(civilCase.id ?? ""));
+      const rawId: unknown = civilCase.id;
+      if (
+        rawId !== undefined &&
+        rawId !== null &&
+        typeof rawId !== "string" &&
+        typeof rawId !== "number"
+      ) {
+        throw new Error(
+          `${SOURCE}: ${file} case ${index + 1} has an ID that is not text or a number: ${JSON.stringify(rawId)}.`,
+        );
+      }
+      const sourceCaseId = text(String(rawId ?? ""));
       if (sourceCaseId === "") {
         throw new Error(`${SOURCE}: ${file} case ${index + 1} has no ID.`);
       }

@@ -589,6 +589,21 @@ describe("net/clearinghouse/api run", () => {
     ).rejects.toThrow(/a1\.cases\.json case 2 has no ID\./);
   });
 
+  it("throws naming a case whose ID is not text or a number", async () => {
+    await expect(
+      runFiles({
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            { id: { n: 7 }, name: "Odd v. Austin", filing_date: "2023-05-01" },
+          ],
+        },
+      }),
+    ).rejects.toThrow(
+      /a1\.cases\.json case 1 has an ID that is not text or a number: \{"n":7\}\./,
+    );
+  });
+
   it.each([
     [
       "a filing year that is not a number",
