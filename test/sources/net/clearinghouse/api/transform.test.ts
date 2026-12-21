@@ -306,7 +306,7 @@ describe("net/clearinghouse/api run", () => {
           filing_year: null,
         },
         message:
-          "Civil case 800 (Roe v. Austin) in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it no filing date.",
+          'Civil case 800 (Roe v. Austin) in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it a filing date that is not a real day ("unknown").',
         evidence: [{ url: "https://clearinghouse.net/case/800" }],
         source_namespace: "net/clearinghouse/api",
         source_record_id: "800",
@@ -370,18 +370,39 @@ describe("net/clearinghouse/api run", () => {
     // date, is left out.
     expect(byKind.CivilCases).toEqual({});
     expect(logs).toContain(
-      "net/clearinghouse/api: case 1 (https://clearinghouse.net/case/1) left out: names an officer (ao-1) but has no filing date; reported on the licensing authority of TX.",
+      "net/clearinghouse/api: case 1 (https://clearinghouse.net/case/1) left out: names an officer (ao-1) but has only a filing year (2019); reported on the licensing authority of TX.",
     );
     expect(logs).toContain(
-      "net/clearinghouse/api: case 2 (https://clearinghouse.net/case/2) left out: names an officer (ao-1) but has no filing date; reported on the licensing authority of TX.",
+      `net/clearinghouse/api: case 2 (https://clearinghouse.net/case/2) left out: names an officer (ao-1) but has a filing date that is not a real day ("2023-13-01"); reported on the licensing authority of TX.`,
     );
     expect(logs).toContain(
       "net/clearinghouse/api: case 3 (https://clearinghouse.net/case/3) left out: names an officer (ao-1) but has no filing date; reported on the licensing authority of TX.",
     );
+    expect(
+      (
+        byKind.LicensingAuthorities.tx.metadata?.defects as {
+          code: string;
+          message: string;
+        }[]
+      ).map(({ code, message }) => [code, message]),
+    ).toEqual([
+      [
+        "civil-case-not-buildable",
+        "Civil case 1 (A) in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it only a filing year (2019).",
+      ],
+      [
+        "civil-case-not-buildable",
+        'Civil case 2 (B) in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it a filing date that is not a real day ("2023-13-01").',
+      ],
+      [
+        "civil-case-not-buildable",
+        "Civil case 3 (C) in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it no filing date.",
+      ],
+    ]);
   });
 
-  it("logs a filing date that cannot be read when it passes the filing year", async () => {
-    const { logs } = await runFiles(
+  it("logs a filing date that cannot be read when it passes the filing year to officer matching, and leaves the case out", async () => {
+    const { logs, byKind } = await runFiles(
       {
         "a1.cases.json": {
           agency: austin,
@@ -397,7 +418,12 @@ describe("net/clearinghouse/api run", () => {
       fakeData(),
     );
     expect(logs).toContain(
-      'net/clearinghouse/api: the filing date "2023-02-30" of case 2 is not a date, so its filing year 2023 is used.',
+      'net/clearinghouse/api: the filing date "2023-02-30" of case 2 is not a date, so its filing year 2023 is used for officer matching only.',
+    );
+    expect(byKind.CivilCases).toEqual({});
+    expect(byKind.CivilCasePersonnel).toEqual({});
+    expect(logs).toContain(
+      'net/clearinghouse/api: case 2 (https://clearinghouse.net/case/2) left out: names an officer (ao-1) but has a filing date that is not a real day ("2023-02-30"); reported on the licensing authority of TX.',
     );
   });
 

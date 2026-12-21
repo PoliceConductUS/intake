@@ -625,8 +625,23 @@ describe("com/courtlistener/www/api acquire", () => {
       { dockets: { "108": { status: 404 } } },
       "its docket could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/dockets/108/)",
     ],
+    [
+      "parties",
+      { parties: { "108": { status: 200, body: "not json" } } },
+      "its parties could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/parties/?docket=108 does not have the expected shape.)",
+    ],
+    [
+      "parties",
+      { parties: { "108": { status: 200, body: '{"results":"x"}' } } },
+      "its parties could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/parties/?docket=108 does not have the expected shape.)",
+    ],
+    [
+      "dockets",
+      { dockets: { "108": { status: 200, body: "[1]" } } },
+      "its docket could not be had (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/dockets/108/ does not have the expected shape.)",
+    ],
   ] as const)(
-    "a %s request that fails for that case writes no file for the agencies that found it, and the acquire throws naming it",
+    "a %s request that fails, or answers 200 with a body that cannot be read, for that case writes no file for the agencies that found it, and the acquire throws naming it",
     async (_kind, world, reason) => {
       const h = await harness();
       const web = courtListener({
@@ -681,7 +696,7 @@ describe("com/courtlistener/www/api acquire", () => {
     expect(await result.ids("irving-1.dockets.json")).toEqual([]);
     expect(await result.ids("dallas-1.dockets.json")).toEqual([]);
     expect(result.lines).toContain(
-      "com/courtlistener/www/api: docket 108 left out: its parties could not be read (party 0 has no name).",
+      "com/courtlistener/www/api: docket 108 left out: its parties could not be read (party 1 has no name).",
     );
   });
 
@@ -700,7 +715,7 @@ describe("com/courtlistener/www/api acquire", () => {
     expect(result.files).toEqual(["edina-1.dockets.json"]);
     expect(result.searches).toHaveLength(2);
     expect(result.error).toMatch(
-      /^com\/courtlistener\/www\/api: the acquire is not complete\. Run it again to make the skipped calls\.\ncourtlistener: went down at /,
+      /^com\/courtlistener\/www\/api: the acquire is not complete\. Run it again to make the skipped calls\.\ndocket 109 \(Irving Police Department \(irving-1\)\): skipped, because CourtListener is down\ncourtlistener: went down at \S+; 1 call\(s\) skipped\. Try again after \S+\.$/,
     );
   });
 
@@ -769,7 +784,7 @@ describe("com/courtlistener/www/api acquire", () => {
     ]);
     expect(result.files).toEqual([]);
     expect(result.error).toMatch(
-      /^com\/courtlistener\/www\/api: 1 search\(es\) gave no answer, and calls were skipped\. Running the acquire again after the time given makes these and the skipped calls:\nOdd Police Department \(odd-1\): failed \(HTTP 400 for .*\); try again after 2026-11-18T12:00:00\.000Z\ncourtlistener: went down at \S+; 1 call\(s\) skipped\. Try again after \S+\.$/,
+      /^com\/courtlistener\/www\/api: 1 search\(es\) gave no answer, and calls were skipped\. Running the acquire again after the time given makes these and the skipped calls:\nOdd Police Department \(odd-1\): failed \(HTTP 400 for .*\); try again after 2026-11-18T12:00:00\.000Z\ndocket 109 \(Irving Police Department \(irving-1\)\): skipped, because CourtListener is down\ncourtlistener: went down at \S+; 1 call\(s\) skipped\. Try again after \S+\.$/,
     );
   });
 

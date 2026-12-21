@@ -57,6 +57,11 @@ An officer SHALL be left out when the job certainly started after the record's d
 - **WHEN** a Clearinghouse case has a filing date that is not a date, and the filing year 2022
 - **THEN** the source passes `2022`
 
+#### Scenario: Clearinghouse case with no filing day
+
+- **WHEN** a Clearinghouse case that fits an officer has no filing date, only a filing year (`2022`), or a filing date that is not a real day (`2023-02-30`, `2023-13-01`)
+- **THEN** the source passes the year, if any, to the matcher, writes no case, logs the case as left out, and reports `civil-case-not-buildable` naming which of the three it is; no filing date is made up (owner's ruling, 2026-12-20)
+
 #### Scenario: Irving arrests
 
 - **WHEN** Irving's arrests are matched

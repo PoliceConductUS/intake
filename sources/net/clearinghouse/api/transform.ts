@@ -130,6 +130,16 @@ function filedDate(civilCase: Case): string | undefined {
   return readRecordDate(date).date === null ? undefined : date.slice(0, 10);
 }
 
+// Why a case has no filing day, as the finding and the log say it.
+function noFiledDate(civilCase: Case): string {
+  const date = text(civilCase.filing_date);
+  if (date !== "")
+    return `a filing date that is not a real day (${JSON.stringify(date)})`;
+  return typeof civilCase.filing_year === "number"
+    ? `only a filing year (${civilCase.filing_year})`
+    : "no filing date";
+}
+
 // An officer is left out only when the job certainly started after the case, so
 // a case with only a year counts as the whole year, not its 1 January.
 // A filing date that cannot be read is logged when the year replaces it.
@@ -145,7 +155,7 @@ function recordDate(
   }
   if (read.skipped) {
     log.info(
-      `${SOURCE}: the filing date ${JSON.stringify(date)} of case ${sourceCaseId} is not a date, so its filing year ${civilCase.filing_year} is used.`,
+      `${SOURCE}: the filing date ${JSON.stringify(date)} of case ${sourceCaseId} is not a date, so its filing year ${civilCase.filing_year} is used for officer matching only.`,
     );
   }
   return String(civilCase.filing_year);
@@ -308,7 +318,7 @@ export const transform: SourceTransform = async ({
     if (title === "" || filed === undefined) {
       const missing = [
         ...(title === "" ? ["no title"] : []),
-        ...(filed === undefined ? ["no filing date"] : []),
+        ...(filed === undefined ? [noFiledDate(civilCase)] : []),
       ].join(" and ");
       const finding: Finding = {
         code: "civil-case-not-buildable",

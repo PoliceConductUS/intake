@@ -11,22 +11,29 @@ describe("readRecordDate", () => {
   it.each([
     ["2023-12-04", "2023-12-04", "2023-12-04"],
     ["2023-12-04T08:00:00Z", "2023-12-04", "2023-12-04"],
+    ["2023-12-04 08:00", "2023-12-04", "2023-12-04"],
+    ["2023-12-04T08:00:00.123+02:00", "2023-12-04", "2023-12-04"],
     ["2023-12", "2023-12-31", "2023-12-01"],
     ["2024-02", "2024-02-29", "2024-02-01"],
     ["2022", "2022-12-31", "2022-01-01"],
   ])("reads %s as %s, starting %s", (value, date, first) => {
     expect(readRecordDate(value)).toEqual({ date, first, skipped: false });
   });
-  it.each(["2023-13", "2023-02-30", "2023-00", "12/04/2023", "2023-12-04 x"])(
-    "skips %s",
-    (value) => {
-      expect(readRecordDate(value)).toEqual({
-        date: null,
-        first: null,
-        skipped: true,
-      });
-    },
-  );
+  it.each([
+    "2023-13",
+    "2023-02-30",
+    "2023-00",
+    "12/04/2023",
+    "2023-12-04 x",
+    "2023-12-04T08:00junk",
+    "2023-12-04T08:00:00Z and more",
+  ])("skips %s", (value) => {
+    expect(readRecordDate(value)).toEqual({
+      date: null,
+      first: null,
+      skipped: true,
+    });
+  });
   it.each([null, "", " "])("has no date for %j", (value) => {
     expect(readRecordDate(value)).toEqual({
       date: null,

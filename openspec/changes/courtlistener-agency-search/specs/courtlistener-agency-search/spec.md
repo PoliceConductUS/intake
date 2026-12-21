@@ -26,7 +26,12 @@ The CourtListener acquire SHALL search the text of complaint documents for the a
 
 ### Requirement: A failed request
 
-A search that fails or is skipped SHALL write no file for the agencies that share it, and the acquire SHALL throw. A per-case request that is skipped, or a `parties` or `dockets/<id>/` request that fails, SHALL write no file for the agencies whose search returned the case, and the acquire SHALL throw at its end naming the case. A failed `docket-entries` result SHALL first fire one forced request.
+A search that fails or is skipped SHALL write no file for the agencies that share it, and the acquire SHALL throw. A per-case request that is skipped, or a `parties`, `dockets/<id>/` or forced `docket-entries` request that fails, SHALL write no file for the agencies whose search returned the case, and the acquire SHALL throw at its end naming the case. A 200 answer that cannot be read SHALL count as failed. A failed `docket-entries` result SHALL first fire one forced request.
+
+#### Scenario: Parties or docket answer that cannot be read
+
+- **WHEN** a case's `parties` or `dockets/<id>/` request answers 200 with a body that cannot be read (not JSON, not an object, or not a page of objects)
+- **THEN** no file is written for the agencies whose search returned the case, and the acquire throws at its end naming the case (owner's ruling, 2026-12-20)
 
 #### Scenario: Refused search
 
