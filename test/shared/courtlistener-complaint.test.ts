@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { describe, expect, test } from "vitest";
 import {
   calendarDate,
@@ -98,6 +99,25 @@ describe("which documents are complaints", () => {
 });
 
 describe("the latest complaint", () => {
+  test("a malformed complaint that is not chosen does not stop the chosen one", () => {
+    expect(
+      pickedId([
+        entry(14, "AMENDED COMPLAINT", [{ id: 2, plain_text: TEXT }]),
+        entry(1, "COMPLAINT", [{ id: 1, document_number: null }]),
+      ]),
+    ).toBe(2);
+  });
+
+  test("a malformed chosen complaint makes the answer unreadable", () => {
+    expect(() =>
+      latestComplaint([
+        entry(14, "AMENDED COMPLAINT", [
+          { id: 2, plain_text: TEXT, document_number: null },
+        ]),
+      ]),
+    ).toThrow(z.ZodError);
+  });
+
   test("the one in entry 14 is used over entry 12, compared as integers", () => {
     expect(
       pickedId([

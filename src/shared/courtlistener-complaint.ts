@@ -80,6 +80,11 @@ function entryNumber(value: unknown): number | null {
  * Undefined when the entries have no complaint. Throws a ZodError when the
  * entries do not have the expected shape.
  */
+const rankSchema = z.object({
+  id: z.number(),
+  plain_text: z.string().nullish(),
+});
+
 export function latestComplaint(
   entries: Record<string, unknown>[],
 ): Complaint | undefined {
@@ -122,12 +127,15 @@ export function latestComplaint(
               ),
         );
       if (isDuplicateStub) return [];
-      const doc = documentSchema.parse(raw);
+      // Only the chosen complaint is checked in full, so a malformed
+      // complaint that is not chosen does not make the answer unreadable.
+      const ranked = rankSchema.parse(raw);
       return [
         {
-          doc,
+          raw,
+          id: ranked.id,
           date: calendarDate(entry.date_filed) ?? null,
-          hasText: isComplaintText(doc.plain_text),
+          hasText: isComplaintText(ranked.plain_text),
           number: entryNumber(entry.entry_number),
           explicitAttachment,
         },
@@ -139,11 +147,15 @@ export function latestComplaint(
       Number(b.hasText) - Number(a.hasText) ||
       compareNumbers(a.number, b.number) ||
       Number(b.explicitAttachment) - Number(a.explicitAttachment) ||
-      b.doc.id - a.doc.id,
+      b.id - a.id,
   );
   return latest === undefined
     ? undefined
-    : { doc: latest.doc, date: latest.date, hasText: latest.hasText };
+    : {
+        doc: documentSchema.parse(latest.raw),
+        date: latest.date,
+        hasText: latest.hasText,
+      };
 }
 
 /** Higher numbers first; no number after every number. */
