@@ -358,7 +358,7 @@ describe("PdfTextClient", () => {
       response: { pages: "two" },
     });
     await expect(client.extractText(file)).rejects.toThrow(
-      /^pdf-text: the saved page count of [0-9a-f]{64} cannot be read \(pages: .*\)\.$/,
+      /^pdf-text: the page count of [0-9a-f]{64} cannot be read \(pages: .*\)\.$/,
     );
     expect(work(run).filter(([program]) => program === "pdfinfo")).toHaveLength(
       1,

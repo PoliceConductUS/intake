@@ -54,7 +54,7 @@ function readSaved<T>(
   if (!parsed.success)
     return {
       ok: false,
-      problem: `pdf-text: the saved ${what} cannot be read (${zodProblems(parsed.error)}).`,
+      problem: `pdf-text: the ${what} cannot be read (${zodProblems(parsed.error)}).`,
     };
   return { ok: true, value: parsed.data };
 }
@@ -329,7 +329,7 @@ export function createPdfTextClient(
             if (!saved.ok || saved.value.page === page) return saved;
             return {
               ok: false,
-              problem: `pdf-text: the saved text of page ${page} of ${sha256} is the text of page ${saved.value.page}.`,
+              problem: `pdf-text: the text of page ${page} of ${sha256} is the text of page ${saved.value.page}.`,
             };
           },
           what,

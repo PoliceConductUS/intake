@@ -652,7 +652,7 @@ describe("com/courtlistener/www/api acquire", () => {
       "its docket could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/dockets/108/)",
     ],
   ] as const)(
-    "a %s request that fails, or answers 200 with a body that cannot be read, for that case writes no file for the agencies that found it, and the acquire throws naming it",
+    "a %s request that fails for that case writes no file for the agencies that found it, and the acquire throws naming it",
     async (_kind, world, reason) => {
       const h = await harness();
       const web = courtListener({
@@ -1498,7 +1498,7 @@ describe("a broken saved CourtListener parties or search answer gets one forced 
     expect(later.error).toBe(unreadParties);
   });
 
-  test("parties: a saved file that is not JSON is asked for again once, and a good fresh answer is used (ruling d)", async () => {
+  test("parties: a saved file that is not JSON is asked for again once, and a good fresh answer is used (owner, 2026-12-21)", async () => {
     const h = await harness();
     const search = searchFor({ "Irving Police Department": [hit(122, 1220)] });
     await run(h, courtListener({ search }), [irving]);

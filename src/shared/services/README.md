@@ -59,8 +59,11 @@ Clients:
   - `docket(docketId, { refreshAfterMs }?)` - succeeded: `{ docket }`, the
     one object of `dockets/<id>/`.
   - `saved(outcome)` - true when the outcome was saved by an earlier command,
-    not made by this one; the acquire forces a request only for a saved
-    answer that cannot be read (owner, 2026-12-21).
+    not made by this one. The acquire forces one `parties` or search request
+    when a saved answer cannot be read (ruling d, owner, 2026-12-21). It
+    forces one `docket-entries` request when the answer failed or cannot be
+    read, or a document the search returned is missing or blank (ADR 0039,
+    3a).
   - `skips()`.
 - `courtlistener-client.ts:searchComplaintsRequest`,
   `courtlistener-client.ts:docketEntriesRequest`,
@@ -302,9 +305,9 @@ The base:
   which it uses (owner, 2026-12-21). A saved answer is one an earlier command
   saved. When the fresh answer, made in this command, cannot be used, it
   throws with no second read
-  `pdf-text: the saved page count of <sha256> cannot be read (<problems>).`,
-  `pdf-text: the saved text of page <n> of <sha256> cannot be read (<problems>).`,
-  `pdf-text: the saved text of page <n> of <sha256> is the text of page <saved page>.`,
+  `pdf-text: the page count of <sha256> cannot be read (<problems>).`,
+  `pdf-text: the text of page <n> of <sha256> cannot be read (<problems>).`,
+  `pdf-text: the text of page <n> of <sha256> is the text of page <saved page>.`,
   or, when the fresh answer's file is not JSON,
   `pdf-text: the <page count of <sha256> | text of page <n> of <sha256>> cannot be read (<SyntaxError message>).`
 - `courtlistener-client.ts` - a saved list answer (`search`,

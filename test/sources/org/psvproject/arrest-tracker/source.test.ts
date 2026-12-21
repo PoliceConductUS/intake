@@ -266,7 +266,7 @@ it("links only article-supported identities and reports unresolved officers", as
       job({
         agency: "Second Police Department",
         duringConduct: "yes",
-        passages: [body],
+        passages: ["Officer John Smith"],
       }),
     ],
   ) =>
@@ -309,7 +309,7 @@ it("links only article-supported identities and reports unresolved officers", as
     JSON.parse(
       await readFile(path.join(dir, "mapping-report.json"), "utf8"),
     ) as Record<string, unknown>[];
-  await twoJobs([{ agencyPersonnelId: "officer-1" }]);
+  const linked = await twoJobs([{ agencyPersonnelId: "officer-1" }]);
   expect(queries).toEqual([
     {
       record: "https://example.com/article",
@@ -325,9 +325,22 @@ it("links only article-supported identities and reports unresolved officers", as
   expect(mapped[0]).toMatchObject({
     status: "mapped",
     agencyPersonnelId: "officer-1",
-    agencies: ["Example Police Department", "Second Police Department"],
+    agencies: [
+      { agency: "Example Police Department", state: "TX" },
+      { agency: "Second Police Department", state: "TX" },
+    ],
   });
   expect(mapped[0]).not.toHaveProperty("agency");
+  expect(mapped[0]).not.toHaveProperty("state");
+  // The second job's passage is kept in the entry and the association notes.
+  expect(mapped[0]!.passages).toEqual([body, "Officer John Smith"]);
+  const notes = Object.values(
+    linked.artifacts.find(
+      (artifact) => artifact.kind === "CoverageLinkAgencyPersonnel",
+    )?.records ?? {},
+  ).map((record) => (record as { spec: { notes: string } }).spec.notes);
+  expect(notes).toHaveLength(1);
+  expect(notes[0]).toContain("Officer John Smith\n");
   const none: string[] = [];
   await transform({
     ...args,
@@ -355,6 +368,18 @@ it("links only article-supported identities and reports unresolved officers", as
   expect(logged.filter((line) => line.includes("publication date"))).toEqual([
     "org/psvproject/arrest-tracker: https://example.com/article gives no date of the conduct by John Smith that can be read, so the article's publication date 2024-06-01 is used for officer matching.",
   ]);
+  // Two jobs at the same agency list it once.
+  await withPublished("2024-06-01", [
+    job({ duringConduct: "yes", passages: [body] }),
+    job({ duringConduct: "yes", passages: ["Officer John Smith"] }),
+  ]);
+  await twoJobs([{ agencyPersonnelId: "officer-1" }]);
+  const [same] = (await entries()).filter(
+    (entry) => entry.name === "John Smith",
+  );
+  expect(same).toMatchObject({ agency: "Example Police Department" });
+  expect(same).not.toHaveProperty("agencies");
+  await withPublished("2024-06-01");
   // A publication date that is not a real day is logged and not used.
   await withPublished("2024-02-30");
   const unread: string[] = [];

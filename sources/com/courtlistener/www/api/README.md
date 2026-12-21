@@ -293,7 +293,7 @@ number`, `... has a document ID that is not a whole number`), or
   written different content (two CourtListener dockets with one court and docket
   number), the transform stops with
   `case <case ID> from docket <ID> in <file> is different from the same case from docket <ID> in <file>.`
-  (owner, 2026-12-21).
+  (accepted as built, pending owner ruling).
 - `transform.ts:transform` - `accounting` has one entry, `dockets`: every
   docket, counted once however many files have it, is emitted, reported, or not
   selected under `no officer linked`. The last log line of the transform counts

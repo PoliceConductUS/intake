@@ -264,6 +264,16 @@ describe("the officers to match", () => {
     ).toEqual(["Then"]);
   });
 
+  test("have every agency they worked for when the conduct happened", () => {
+    expect(
+      agencies(
+        job({ agency: "First", duringConduct: "yes" }),
+        job({ agency: "Possible" }),
+        job({ agency: "Second", duringConduct: "yes" }),
+      ),
+    ).toEqual(["First", "Second"]);
+  });
+
   test("never have an agency they did not work for when the conduct happened", () => {
     const later = job({ agency: "Later", duringConduct: "no" });
     expect(agencies(later, job({ agency: "Possible" }))).toEqual(["Possible"]);

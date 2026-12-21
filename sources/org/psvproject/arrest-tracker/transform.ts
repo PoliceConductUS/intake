@@ -111,9 +111,9 @@ export const transform: SourceTransform = async ({
   type Named = { officer: AccusedOfficer } & (
     | {
         query: number;
-        // The person's agencies, when the article gives more than one job
-        // held during the conduct.
-        agencies: string[];
+        // The person's agencies, each with its state, when the article gives
+        // more than one job held during the conduct.
+        agencies: { agency: string; state: string }[];
       }
     | { status: "agency-state-unknown" | "agency-unresolved" }
   );
@@ -217,13 +217,29 @@ export const transform: SourceTransform = async ({
             ...query,
             agencyIds: [...query.agencyIds, agency.agencyId],
           };
-        earlier.agencies.push(officer.agency);
+        if (
+          !earlier.agencies.some(
+            (listed) =>
+              listed.agency === officer.agency &&
+              listed.state === officer.state,
+          )
+        )
+          earlier.agencies.push({
+            agency: officer.agency,
+            state: officer.state,
+          });
+        earlier.officer = {
+          ...earlier.officer,
+          passages: [
+            ...new Set([...earlier.officer.passages, ...officer.passages]),
+          ],
+        };
         continue;
       }
-      const entry = {
+      const entry: Extract<Named, { query: number }> = {
         officer,
         query: queries.length,
-        agencies: [officer.agency],
+        agencies: [{ agency: officer.agency, state: officer.state }],
       };
       queryOf.set(officer.name, entry);
       named.push(entry);
@@ -261,10 +277,12 @@ export const transform: SourceTransform = async ({
       const reported = {
         url: article.url,
         spreadsheets: references,
-        ...officer,
         ...("agencies" in entry && entry.agencies.length > 1
-          ? { agency: undefined, agencies: entry.agencies }
-          : {}),
+          ? (({ agency: _agency, state: _state, ...rest }) => ({
+              ...rest,
+              agencies: entry.agencies,
+            }))(officer)
+          : officer),
       };
       if ("status" in entry) {
         report.push({

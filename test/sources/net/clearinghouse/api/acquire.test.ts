@@ -284,28 +284,28 @@ describe("net/clearinghouse/api acquire", () => {
 
   it.each([
     [
-      "search results",
+      "search results with a result that is not an object",
       () => ({ results: [5], next: null }),
       [],
       (requests: URL[]) =>
         `clearinghouse: ${requests[0]} has a result that is not an object: 5.`,
     ],
     [
-      "search results",
+      "search results with a case that has no ID",
       () => ({ results: [{ name: "No ID v. Austin" }], next: null }),
       [],
       (requests: URL[]) =>
         `clearinghouse: ${requests[0]} has a case with no ID: {"name":"No ID v. Austin"}.`,
     ],
     [
-      "a list of dockets",
+      "a list of dockets with a result that is not an object",
       () => ({ results: [{ id: 7 }], next: null }),
       [{ id: 1 }, "x"],
       (requests: URL[]) =>
         `clearinghouse: ${requests[1]} has a result that is not an object: "x".`,
     ],
   ])(
-    "stops at once on %s with a row that cannot be read, naming the URL",
+    "stops at once on %s, naming the URL",
     async (_kind, search, dockets, message) => {
       const requests = stubFetch(search, dockets);
       const { result } = await run([

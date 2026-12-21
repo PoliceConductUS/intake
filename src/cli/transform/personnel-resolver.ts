@@ -428,9 +428,11 @@ export function createTransformDataContext({
           firstOf.set(key, index);
           agenciesOf.set(index, [...query.agencyIds]);
         } else {
+          const date = query.recordDate;
+          const firstDate = queries[first]!.recordDate;
           if (
-            JSON.stringify(query.recordDate) !==
-            JSON.stringify(queries[first]!.recordDate)
+            date?.value !== firstDate?.value ||
+            date?.kind !== firstDate?.kind
           )
             throw new Error(
               `${namespace}: record ${query.record} has the same text with two record dates (invariant broken).`,

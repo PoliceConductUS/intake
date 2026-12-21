@@ -102,7 +102,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `providers.ts:searchConsole` - POST to `https://oauth2.googleapis.com/token` and to the Search Console `searchAnalytics/query` endpoint.
 - `providers.ts:newsResults` - GET `https://serpapi.com/account.json` and `https://serpapi.com/search.json` with the API key as a query parameter.
 - `article-http.ts:readArticle` - HTTP(S) GET of the publisher URL and its redirects, with a DNS lookup.
-- `storage.ts:aws` (not exported) - runs the `aws` CLI as a subprocess: `s3api get-object`, `put-object` and `head-object` on the private and site buckets, `lambda invoke`, and `cloudfront wait invalidation-completed`; `storage.ts:withFile` (not exported) uses a temporary directory.
+- `storage.ts:aws` (not exported) - runs the `aws` CLI as a subprocess: `s3api get-object` and `put-object` on the private and site buckets, `lambda invoke`, and `cloudfront wait invalidation-completed`; `storage.ts:createNewsStorage` also runs `aws s3 sync` from the site bucket through `run`; `storage.ts:withFile` (not exported) uses a temporary directory.
 - `storage.ts:createNewsStorage` - reads `NEWS_PRIVATE_BUCKET`, `NEWS_SITE_BUCKET`, `NEWS_RELEASE_FUNCTION` and `NEWS_DISTRIBUTION_ID` from the environment.
 - `publication.ts:publishPage` - through `NewsStorage`: writes the page data JSON and the page HTML, then calls `makeVisible`.
 - `publication.ts:publishDestinations` - through `NewsStorage`: creates and updates the checkpoint at the batch key, saves the release aliases, and reads the roster of the checkpoint's release when it differs from `initial.releaseId`.

@@ -241,20 +241,29 @@ describe("com/courtlistener/www/api transform", () => {
   });
 
   it("leaves out a docket with no officer linked, logs the docket, its URL and the reason, and counts it", async () => {
-    const { byKind, lines, manifest } = await run({
-      "a1.dockets.json": {
-        agency: irving,
-        dockets: [
-          docket(123),
-          // A party text repeated in one case is counted once.
-          docket(124, {
-            parties: ["City of Irving", "Jane Roe", "City of Irving"],
-          }),
-          docket(125, { parties: [] }),
-        ],
+    const data = fakeData();
+    const { byKind, lines, manifest } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            docket(123),
+            // A party text repeated in one case is counted once.
+            docket(124, {
+              parties: ["City of Irving", "Jane Roe", "City of Irving"],
+            }),
+            docket(125, { parties: [] }),
+          ],
+        },
       },
-    });
+      data,
+    );
 
+    expect(
+      data.calls
+        .filter(({ record }) => record === "124")
+        .map(({ text }) => text),
+    ).toEqual(["City of Irving", "Jane Roe"]);
     expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
     expect(lines).toContain(
       `${SOURCE}: docket 124 (https://www.courtlistener.com/docket/124/doe-v-city/) left out: no officer linked: no-officer 2.`,
@@ -360,6 +369,12 @@ describe("com/courtlistener/www/api transform", () => {
     );
     expect(lines).toContain(
       `${SOURCE}: docket 205 (https://www.courtlistener.com/docket/205/doe-v-city/) left out: names an officer (ao-1) but has no filing date that is a real day (it gives "2023-02-30"); reported on the licensing authority of TX.`,
+    );
+    expect(lines).toContain(
+      `${SOURCE}: docket 202 (https://www.courtlistener.com/docket/202/doe-v-city/) left out: names an officer (ao-1) but has no title; reported on the licensing authority of TX.`,
+    );
+    expect(lines).toContain(
+      `${SOURCE}: docket 203 (https://www.courtlistener.com/docket/203/doe-v-city/) left out: names an officer (ao-1) but has no title and filing date that is a real day (it gives "April 2023"); reported on the licensing authority of TX.`,
     );
     expect(manifest.accounting).toEqual([
       {
