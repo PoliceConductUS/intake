@@ -567,7 +567,7 @@ describe("com/courtlistener/www/api acquire", () => {
     ).toEqual(["succeeded", "succeeded"]);
   });
 
-  test("a failed docket-entries result gets one forced request; when that fails too the case is left out and logged", async () => {
+  test("a failed docket-entries result gets one forced request; when that fails too no file is written for the agencies that found the case, and the acquire throws naming it", async () => {
     const h = await harness();
     const web = courtListener({
       search: searchFor({
@@ -580,12 +580,15 @@ describe("com/courtlistener/www/api acquire", () => {
       irving,
       agency("dallas-1", "Dallas Police Department"),
     ]);
-    expect(result.error).toBeUndefined();
+    const failure =
+      "docket 106 (Irving Police Department (irving-1), Dallas Police Department (dallas-1)): its docket entries could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/docket-entries/?docket=106&order_by=entry_number); try again after 2026-11-18T12:00:00.000Z";
+    expect(result.error).toBe(
+      `com/courtlistener/www/api: 1 case lookup(s) failed. Running the acquire again after the time given makes only these:\n${failure}`,
+    );
     expect(result.asked("docket-entries")).toBe(2);
-    expect(await result.ids("irving-1.dockets.json")).toEqual([]);
-    expect(await result.ids("dallas-1.dockets.json")).toEqual([]);
+    expect(result.files).toEqual([]);
     expect(result.lines).toContain(
-      "com/courtlistener/www/api: docket 106 left out: its docket entries could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/docket-entries/?docket=106&order_by=entry_number).",
+      "com/courtlistener/www/api: docket 106: its docket entries could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/docket-entries/?docket=106&order_by=entry_number); try again after 2026-11-18T12:00:00.000Z.",
     );
 
     // The failure saved by that acquire also gets one forced request.
@@ -622,19 +625,15 @@ describe("com/courtlistener/www/api acquire", () => {
       { dockets: { "108": { status: 404 } } },
       "its docket could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/dockets/108/)",
     ],
-    [
-      "parties",
-      { parties: { "108": page([{ name: 5 }]) } },
-      "its parties could not be read (party 0 has no name)",
-    ],
   ] as const)(
-    "a %s request that fails for that case leaves it out of every file and logs it",
+    "a %s request that fails for that case writes no file for the agencies that found it, and the acquire throws naming it",
     async (_kind, world, reason) => {
       const h = await harness();
       const web = courtListener({
         search: searchFor({
           "Irving Police Department": [hit(108, 1080)],
           "Dallas Police Department": [hit(108, 1080)],
+          "Edina Police Department": [],
         }),
         entries: {
           "108": complaintOnly(
@@ -647,15 +646,44 @@ describe("com/courtlistener/www/api acquire", () => {
       const result = await run(h, web, [
         irving,
         agency("dallas-1", "Dallas Police Department"),
+        agency("edina-1", "Edina Police Department", "MN"),
       ]);
-      expect(result.error).toBeUndefined();
-      expect(await result.ids("irving-1.dockets.json")).toEqual([]);
-      expect(await result.ids("dallas-1.dockets.json")).toEqual([]);
+      expect(result.error).toBe(
+        `com/courtlistener/www/api: 1 case lookup(s) failed. Running the acquire again after the time given makes only these:\ndocket 108 (Irving Police Department (irving-1), Dallas Police Department (dallas-1)): ${reason}; try again after 2026-11-18T12:00:00.000Z`,
+      );
+      expect(result.files).toEqual(["edina-1.dockets.json"]);
       expect(result.lines).toContain(
-        `com/courtlistener/www/api: docket 108 left out: ${reason}.`,
+        `com/courtlistener/www/api: docket 108: ${reason}; try again after 2026-11-18T12:00:00.000Z.`,
       );
     },
   );
+
+  test("a parties answer that cannot be read leaves the case out of every file and logs it", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({
+        "Irving Police Department": [hit(108, 1080)],
+        "Dallas Police Department": [hit(108, 1080)],
+      }),
+      entries: {
+        "108": complaintOnly(
+          1080,
+          "Irving Police Department and Dallas Police Department",
+        ),
+      },
+      parties: { "108": page([{ name: 5 }]) },
+    });
+    const result = await run(h, web, [
+      irving,
+      agency("dallas-1", "Dallas Police Department"),
+    ]);
+    expect(result.error).toBeUndefined();
+    expect(await result.ids("irving-1.dockets.json")).toEqual([]);
+    expect(await result.ids("dallas-1.dockets.json")).toEqual([]);
+    expect(result.lines).toContain(
+      "com/courtlistener/www/api: docket 108 left out: its parties could not be read (party 0 has no name).",
+    );
+  });
 
   test("a per-case request skipped in an outage writes no file for the agencies whose search returned the case, and the acquire throws", async () => {
     const h = await harness();
@@ -670,6 +698,7 @@ describe("com/courtlistener/www/api acquire", () => {
       agency("edina-1", "Edina Police Department", "MN"),
     ]);
     expect(result.files).toEqual(["edina-1.dockets.json"]);
+    expect(result.searches).toHaveLength(2);
     expect(result.error).toMatch(
       /^com\/courtlistener\/www\/api: the acquire is not complete\. Run it again to make the skipped calls\.\ncourtlistener: went down at /,
     );
@@ -695,6 +724,52 @@ describe("com/courtlistener/www/api acquire", () => {
     expect(await result.ids("irving-1.dockets.json")).toEqual(["110"]);
     expect(result.error).toMatch(
       /^com\/courtlistener\/www\/api: 1 search\(es\) gave no answer\. Running the acquire again after the time given makes only these:\nOdd Police Department \(odd-1\), Odd Police Department \(odd-2\): failed \(HTTP 400 for .*\); try again after 2026-11-18T12:00:00\.000Z$/,
+    );
+  });
+
+  test("a blank party name is left out of the docket with a line naming its place", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(113, 1130)] }),
+      parties: {
+        "113": page([
+          { name: "Irving Police Department" },
+          { name: "  " },
+          { name: " John Smith " },
+        ]),
+      },
+    });
+    const result = await run(h, web, [irving]);
+    expect(result.error).toBeUndefined();
+    expect(
+      (await result.read("irving-1.dockets.json")).dockets[0].parties,
+    ).toEqual(["Irving Police Department", "John Smith"]);
+    expect(result.lines).toContain(
+      "com/courtlistener/www/api: docket 113: party 2 has a blank name and is left out.",
+    );
+  });
+
+  test("a search with no answer and a skipped per-case call are both named in one error", async () => {
+    const h = await harness();
+    let checks = 0;
+    const irvingSearch = searchFor({
+      "Irving Police Department": [hit(109, 1090)],
+    });
+    const web = courtListener({
+      check: () => (++checks === 1 ? page([]) : { status: 503 }),
+      search: (q) =>
+        q.includes('"Odd Police Department"')
+          ? { status: 400 }
+          : irvingSearch(q),
+      parties: { "109": { status: 503 } },
+    });
+    const result = await run(h, web, [
+      agency("odd-1", "Odd Police Department"),
+      irving,
+    ]);
+    expect(result.files).toEqual([]);
+    expect(result.error).toMatch(
+      /^com\/courtlistener\/www\/api: 1 search\(es\) gave no answer, and calls were skipped\. Running the acquire again after the time given makes these and the skipped calls:\nOdd Police Department \(odd-1\): failed \(HTTP 400 for .*\); try again after 2026-11-18T12:00:00\.000Z\ncourtlistener: went down at \S+; 1 call\(s\) skipped\. Try again after \S+\.$/,
     );
   });
 

@@ -359,8 +359,7 @@ describe("submissions row accounting", () => {
         change,
         (broken) => run(dir, state, { ...data, ...broken }),
       );
-      expect(message).not.toBe("");
-      expect(error?.message).toBe(message);
+      expect(error.message).toBe(message);
     },
   );
 

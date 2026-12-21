@@ -26,7 +26,7 @@ The CourtListener acquire SHALL search the text of complaint documents for the a
 
 ### Requirement: A failed request
 
-A search that fails or is skipped SHALL write no file for the agencies that share it, and the acquire SHALL throw. A per-case request skipped in an outage SHALL do the same for the agencies whose search returned the case. A `parties` or `dockets/<id>/` request that fails for that item SHALL leave the case out and log it. A failed `docket-entries` result SHALL fire one forced request first, and the case SHALL be left out and logged only when that fails too.
+A search that fails or is skipped SHALL write no file for the agencies that share it, and the acquire SHALL throw. A per-case request that is skipped, or a `parties` or `dockets/<id>/` request that fails, SHALL write no file for the agencies whose search returned the case, and the acquire SHALL throw at its end naming the case. A failed `docket-entries` result SHALL first fire one forced request.
 
 #### Scenario: Refused search
 
@@ -36,12 +36,12 @@ A search that fails or is skipped SHALL write no file for the agencies that shar
 #### Scenario: Forced request fails too
 
 - **WHEN** a case's `docket-entries` result is a failure and the forced request also fails
-- **THEN** the case is left out of every agency's file and the acquire log lists it
+- **THEN** no file is written for the agencies whose search returned the case, and the acquire throws naming the case
 
 #### Scenario: Failed parties request
 
 - **WHEN** the `parties` request of one case fails for that case
-- **THEN** the case is left out of every agency's file and the acquire log lists it
+- **THEN** no file is written for the agencies whose search returned the case, and the acquire throws naming the case
 
 ### Requirement: Which documents are complaints
 

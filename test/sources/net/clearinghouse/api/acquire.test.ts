@@ -233,4 +233,68 @@ describe("net/clearinghouse/api acquire", () => {
     );
     expect(logs.at(-1)).toContain("1 failed.");
   });
+
+  it("stops at once on a next page URL outside the API origin, and asks nothing for the next agency", async () => {
+    const requests = stubFetch(() => ({
+      results: [],
+      next: "https://untrusted.example/page/2",
+    }));
+    const { result } = await run([
+      agency("a-1", "Austin Police Department", "TX"),
+      agency("a-2", "Dallas Police Department", "TX"),
+    ]);
+    await expect(result).rejects.toThrow(
+      /^Refusing an authenticated request outside the API origin\.$/,
+    );
+    expect(requests.map((url) => url.searchParams.get("text"))).toEqual([
+      "Austin Police Department",
+    ]);
+  });
+
+  it("counts a search answer whose body cannot be read as a failed call, and goes on to the next agency", async () => {
+    const requests: URL[] = [];
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      requests.push(url);
+      if (url.searchParams.get("text") === "Austin Police Department")
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error("connection dropped"));
+            },
+          }),
+        );
+      return Response.json({ results: [], next: null });
+    });
+    const { sourceDir, result } = await run([
+      agency("a-1", "Austin Police Department", "TX"),
+      agency("a-2", "Dallas Police Department", "TX"),
+    ]);
+    const thrown = await result.then(
+      () => undefined,
+      (failure: Error) => failure,
+    );
+    expect(thrown?.message).toBe(
+      `net/clearinghouse/api: 1 agency search(es) failed, so those agencies have no cases file. Running the acquire again searches every agency:\nAustin Police Department (a-1): clearinghouse: no answer for ${requests[0]}: connection dropped`,
+    );
+    expect(
+      (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
+    ).toEqual(["a-2.cases.json"]);
+  });
+
+  it("stops at once on a 200 answer whose JSON is not an object, naming the URL", async () => {
+    const requests = stubFetch(() => "just text");
+    const { result } = await run([
+      agency("a-1", "Austin Police Department", "TX"),
+      agency("a-2", "Dallas Police Department", "TX"),
+    ]);
+    const thrown = await result.then(
+      () => undefined,
+      (failure: Error) => failure,
+    );
+    expect(thrown?.message).toBe(
+      `clearinghouse: 200 for ${requests[0]} is not a JSON object.`,
+    );
+    expect(requests).toHaveLength(1);
+  });
 });

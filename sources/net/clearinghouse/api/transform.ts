@@ -121,13 +121,13 @@ function namesAgency(
   return false;
 }
 
+// The case's filing day, when its filing date is a real calendar day. A year
+// alone, or an impossible date, gives none: no date is made up (owner's ruling,
+// 2026-12-20).
 function filedDate(civilCase: Case): string | undefined {
   const date = text(civilCase.filing_date);
-  if (/^\d{4}-\d{2}-\d{2}/.test(date)) return date.slice(0, 10);
-  if (typeof civilCase.filing_year === "number") {
-    return `${civilCase.filing_year}-01-01`;
-  }
-  return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}/.test(date)) return undefined;
+  return readRecordDate(date).date === null ? undefined : date.slice(0, 10);
 }
 
 // An officer is left out only when the job certainly started after the case, so

@@ -59,9 +59,17 @@ describe("an acquire that pages the selected agencies", () => {
           return new Response(JSON.stringify({ items: [{ id: "UCpa" }] }));
         throw new Error(`no request leaves this test: ${input}`);
       });
-      await Promise.allSettled([
+      const [settled] = await Promise.allSettled([
         acquire({
-          clients: unusedServiceClients(),
+          // CourtListener is asked only for its skipped calls: none.
+          clients: {
+            ...unusedServiceClients(),
+            courtListener: {
+              skips: () => [],
+            } as unknown as ReturnType<
+              typeof unusedServiceClients
+            >["courtListener"],
+          },
           sourceDir: path.join(root, "output"),
           state: path.join(root, "state"),
           env,
@@ -69,6 +77,8 @@ describe("an acquire that pages the selected agencies", () => {
           logger: { info() {} },
         }),
       ]);
+      // With no agencies there is nothing to search, so the acquire ends well.
+      expect(settled).toEqual({ status: "fulfilled", value: undefined });
       expect(dates).toEqual(["2026-12-20", "2026-12-20"]);
     },
   );

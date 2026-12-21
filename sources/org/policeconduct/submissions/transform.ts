@@ -268,6 +268,8 @@ function whyNotLinked(
     case "no-officer":
       return [
         "officer-not-on-agency-roster",
+        // The same read the officer match used: with no readable date it
+        // looked at the whole roster.
         readRecordDate(report.incidentDate).date === null
           ? "for a name in the entry, no officer was found on the roster of the agency given"
           : "for a name in the entry, no officer was found who had started at the agency given by the date of the incident",

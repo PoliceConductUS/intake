@@ -427,6 +427,10 @@ test.each([
     Buffer.from("five:tx-current").toString("base64"),
   ],
   ["has no id", Buffer.from("5:").toString("base64")],
+  [
+    "has a count past the largest int4",
+    Buffer.from("2147483648:tx-current").toString("base64"),
+  ],
 ])("agencies stops on a cursor that %s", async (_label, cursor) => {
   await expect(
     context().agencies({ selectedOn: "2026-12-03", cursor }),

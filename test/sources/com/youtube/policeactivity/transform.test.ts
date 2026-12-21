@@ -116,8 +116,7 @@ describe("com/youtube/policeactivity run", () => {
         change,
         (broken) => runWith({ ...data, ...broken }),
       );
-      expect(message).not.toBe("");
-      expect(error?.message).toBe(message);
+      expect(error.message).toBe(message);
     },
   );
 

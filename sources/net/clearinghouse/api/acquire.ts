@@ -5,6 +5,7 @@ import type {
   SourceAcquire,
 } from "../../../../src/cli/transform/source-transform.js";
 import { CLEARINGHOUSE_STATE_ID } from "./state-ids.js";
+import { bodyExcerpt } from "../../../lib/body-excerpt.js";
 
 const API = "https://clearinghouse.net/api/v2p1";
 const POLICING_CASE_TYPE = 5039;
@@ -20,12 +21,6 @@ function resultsList(url: string, value: unknown): Record<string, unknown>[] {
     throw new Error(`clearinghouse: ${url} has no list of results.`);
   }
   return value as Record<string, unknown>[];
-}
-
-// A response body for an error, cut to its first 200 characters.
-function bodyText(body: unknown): string {
-  const text = typeof body === "string" ? body : JSON.stringify(body);
-  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 
 /**
@@ -68,18 +63,21 @@ export const acquire: SourceAcquire = async ({
         "Refusing an authenticated request outside the API origin.",
       );
     for (let attempt = 0; ; attempt += 1) {
+      // A request with no answer, or an answer whose body cannot be read, is
+      // a failed call.
       let response: Response;
+      let text: string;
       try {
         response = await fetch(url, {
           headers: { Authorization: `Token ${token}` },
         });
+        text = await response.text();
       } catch (error) {
         throw new ClearinghouseCallError(
           `clearinghouse: no answer for ${url}: ${error instanceof Error ? error.message : String(error)}`,
           { cause: error },
         );
       }
-      const text = await response.text();
       let body: unknown;
       try {
         body = JSON.parse(text);
@@ -98,7 +96,13 @@ export const acquire: SourceAcquire = async ({
           ...(response.ok ? {} : { body }),
         })}\n`,
       );
-      if (response.ok) return body as Record<string, unknown>;
+      if (response.ok) {
+        if (typeof body !== "object" || body === null)
+          throw new Error(
+            `clearinghouse: ${response.status} for ${url} is not a JSON object.`,
+          );
+        return body as Record<string, unknown>;
+      }
       // A zero-match search is a 400 here (see isNoResults) — return an empty
       // page instead of throwing, so an agency with no cases is not a failure.
       if (isNoResults(response.status, body)) {
@@ -107,7 +111,7 @@ export const acquire: SourceAcquire = async ({
       const retryable = response.status === 429 || response.status >= 500;
       if (!retryable || attempt >= MAX_RETRIES) {
         throw new ClearinghouseCallError(
-          `clearinghouse: ${response.status} for ${url}: ${bodyText(body)}`,
+          `clearinghouse: ${response.status} for ${url}: ${bodyExcerpt(body)}`,
         );
       }
       const retryAfter = Number(response.headers.get("retry-after"));

@@ -960,8 +960,7 @@ it.each(brokenAnswerCounts)(
             data: { resolveAgency, ...broken },
           }),
       );
-      expect(message).not.toBe("");
-      expect(error?.message).toBe(message);
+      expect(error.message).toBe(message);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

@@ -19,6 +19,7 @@ import {
   type AcquiredVideo,
   type AgencyVideoCacheEntry,
 } from "./video-cache.js";
+import { bodyExcerpt } from "../../../lib/body-excerpt.js";
 
 const CHANNEL_HANDLE = "@PoliceActivity";
 const MAX_RETRIES = 5;
@@ -79,16 +80,19 @@ export const acquire: SourceAcquire = async ({
   const fetchJson = async (url: string): Promise<Record<string, unknown>> => {
     const keyed = `${url}${url.includes("?") ? "&" : "?"}key=${apiKey}`;
     for (let attempt = 0; ; attempt += 1) {
+      // A request with no answer, or an answer whose body cannot be read, is
+      // a failed call.
       let response: Response;
+      let text: string;
       try {
         response = await fetch(keyed);
+        text = await response.text();
       } catch (error) {
         throw new YoutubeCallError(
           `com/youtube/policeactivity: no answer for ${url}: ${errorMessage(error)}`,
           { cause: error },
         );
       }
-      const text = await response.text();
       let body: unknown;
       try {
         body = JSON.parse(text);
@@ -116,7 +120,7 @@ export const acquire: SourceAcquire = async ({
       const retryable = response.status === 429 || response.status >= 500;
       if (!retryable || attempt >= MAX_RETRIES) {
         throw new YoutubeCallError(
-          `com/youtube/policeactivity: ${response.status} for ${url}`,
+          `com/youtube/policeactivity: ${response.status} for ${url}: ${bodyExcerpt(body)}`,
         );
       }
       const waitMs = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** attempt);
@@ -142,12 +146,12 @@ export const acquire: SourceAcquire = async ({
   const nowIso = new Date().toISOString();
   let searched = 0;
   let upToDate = 0;
-  let failed = 0;
   // Each agency-year whose search call failed, with the error.
   const failures: string[] = [];
-  // Each agency-year not searched because the quota ran out.
-  const quotaSkipped: string[] = [];
-  let notSearched = 0;
+  // The agency-year whose search hit the quota, and each one after it that was
+  // not searched.
+  let quotaStopped: string | undefined;
+  const notSearched: string[] = [];
   let quotaHit = false;
 
   const agencies: AcquireAgencyRecord[] = [];
@@ -200,8 +204,7 @@ export const acquire: SourceAcquire = async ({
     if (year === null) {
       upToDate += 1;
     } else if (quotaHit) {
-      notSearched += 1;
-      quotaSkipped.push(`${agencyName} (${agency.agencyId}) ${year}`);
+      notSearched.push(`${agencyName} (${agency.agencyId}) ${year}`);
     } else {
       let videos: AcquiredVideo[] | undefined;
       try {
@@ -225,10 +228,9 @@ export const acquire: SourceAcquire = async ({
         searchFailure = { year, error: errorMessage(error) };
         if (error instanceof YoutubeQuotaError) {
           quotaHit = true;
-          quotaSkipped.push(`${agencyName} (${agency.agencyId}) ${year}`);
+          quotaStopped = `${agencyName} (${agency.agencyId}) ${year}`;
           log.info(error.message);
         } else {
-          failed += 1;
           failures.push(
             `${agencyName} (${agency.agencyId}) ${year}: ${searchFailure.error}`,
           );
@@ -275,8 +277,10 @@ export const acquire: SourceAcquire = async ({
   }
 
   log.info(
-    `com/youtube/policeactivity: ${searched} agency-years searched, ${upToDate} with no year to search from ${floorYear}, ${failed} failed, ${notSearched} not searched after the quota stop${quotaHit ? ", stopped on quota" : ""}. state=${state}`,
+    `com/youtube/policeactivity: ${searched} agency-years searched, ${upToDate} with no year to search from ${floorYear}, ${failures.length} failed, ${notSearched.length} not searched after the quota stop${quotaHit ? ", stopped on quota" : ""}. state=${state}`,
   );
+  const quotaSkipped =
+    quotaStopped === undefined ? [] : [quotaStopped, ...notSearched];
   const problems = [
     ...(failures.length === 0
       ? []

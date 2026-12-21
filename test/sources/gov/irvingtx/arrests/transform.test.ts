@@ -504,8 +504,7 @@ describe("arrests run", () => {
             data: { ...data, ...broken },
           }),
       );
-      expect(message).not.toBe("");
-      expect(error?.message).toBe(message);
+      expect(error.message).toBe(message);
     },
   );
 });

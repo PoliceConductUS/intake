@@ -240,12 +240,11 @@ export async function summarizeComplaint(input: {
   if (selected === undefined)
     return unavailable("complaint-not-found", null, entries.outcome);
   // The summary gives the complaint's filing date: an entry without a calendar
-  // date is entries CourtListener gave in a shape we cannot use.
+  // date means CourtListener gave the entries in a shape we cannot use.
   if (selected.date === null)
     return unavailable("complaint-entries", null, entries.outcome);
 
-  const { doc } = selected;
-  const date = selected.date;
+  const { doc, date } = selected;
   address.complaint = complaintPage(doc, docketUrl);
   evidence.push({
     what: "complaint document",

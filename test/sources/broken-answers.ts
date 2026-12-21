@@ -30,7 +30,13 @@ export async function brokenAnswers(
     },
   }).then(
     () => undefined,
-    (thrown: Error) => thrown,
+    (thrown: unknown) => thrown,
   );
+  if (message === "")
+    throw new Error("The transform did not ask the officer matcher.");
+  if (!(error instanceof Error))
+    throw new Error(
+      `The transform did not stop with an Error: ${String(error)}.`,
+    );
   return { message, error };
 }

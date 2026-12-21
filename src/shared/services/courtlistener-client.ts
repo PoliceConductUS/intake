@@ -159,11 +159,10 @@ export function docketPartiesRequest(docketId: string): UrlRequest {
 }
 
 export function docketEntriesRequest(docketId: string): UrlRequest {
-  docketIdOf(docketId);
   return {
     service: "courtlistener",
     operation: "docket-entries",
-    url: `${API}/docket-entries/?docket=${docketId}&order_by=entry_number`,
+    url: `${API}/docket-entries/?docket=${docketIdOf(docketId)}&order_by=entry_number`,
   };
 }
 

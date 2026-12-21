@@ -14,7 +14,10 @@ import {
   type Complaint,
 } from "../../../../../src/shared/courtlistener-complaint.js";
 import { zodProblems } from "../../../../../src/shared/zod-problems.js";
-import { requireNoSkips } from "../../../../../src/shared/services/client-base.js";
+import {
+  formatServiceSkips,
+  requireNoSkips,
+} from "../../../../../src/shared/services/client-base.js";
 import {
   complaintSearchPhrases,
   REFRESH_ENTRIES_MS,
@@ -225,10 +228,15 @@ type CaseResult =
   | {
       kind: "found";
       docket: Docket;
+      // The 1-based places of the parties whose name is blank, left out.
+      blankParties: number[];
       // The complaint's text is kept only when an agency needs the name check.
       complaint: { id: number; text?: string };
     }
   | { kind: "left-out"; reason: string }
+  // A lookup of the case that failed: the agencies that found it get no file,
+  // and the acquire throws at its end.
+  | { kind: "failed"; reason: string; retryAfter: string | undefined }
   | { kind: "skipped" };
 
 function agencySearch(
@@ -308,8 +316,9 @@ export async function findCase(
     if (answer.status === "skipped") return { kind: "skipped" };
     if (answer.status === "failed")
       return {
-        kind: "left-out",
+        kind: "failed",
         reason: `its docket entries could not be had (${answer.error.message})`,
+        retryAfter: answer.outcome.retryAfter,
       };
     read = readEntries(answer);
     if (read === undefined)
@@ -340,8 +349,9 @@ export async function findCase(
   if (parties.status === "skipped") return { kind: "skipped" };
   if (parties.status === "failed")
     return {
-      kind: "left-out",
+      kind: "failed",
       reason: `its parties could not be had (${parties.error.message})`,
+      retryAfter: parties.outcome.retryAfter,
     };
   const unnamed = parties.parties.findIndex(
     (party) => typeof party.name !== "string",
@@ -355,8 +365,9 @@ export async function findCase(
   if (docket.status === "skipped") return { kind: "skipped" };
   if (docket.status === "failed")
     return {
-      kind: "left-out",
+      kind: "failed",
       reason: `its docket could not be had (${docket.error.message})`,
+      retryAfter: docket.outcome.retryAfter,
     };
   if (!isRecord(docket.docket))
     return {
@@ -374,8 +385,12 @@ export async function findCase(
       .sort()[0];
   if (date === undefined) return { kind: "left-out", reason: "no-date" };
 
+  const names = parties.parties.map((party) => str(party.name).trim());
   return {
     kind: "found",
+    blankParties: names.flatMap((name, index) =>
+      name === "" ? [index + 1] : [],
+    ),
     complaint: {
       id: complaint.doc.id,
       ...(keepText ? { text: complaint.doc.plain_text ?? "" } : {}),
@@ -389,9 +404,7 @@ export async function findCase(
       date_terminated: str(about.date_terminated) || null,
       cause: str(about.cause),
       absolute_url: str(about.absolute_url),
-      parties: parties.parties
-        .map((party) => str(party.name).trim())
-        .filter((party) => party !== ""),
+      parties: names.filter((name) => name !== ""),
       complaint: {
         document_number: complaint.doc.document_number,
         absolute_url: complaint.doc.absolute_url,
@@ -521,6 +534,15 @@ export const acquire: SourceAcquire = async ({
     cases.set(docketId, result);
     if (result.kind === "left-out")
       log.info(`${SOURCE}: docket ${docketId} left out: ${result.reason}.`);
+    if (result.kind === "failed")
+      log.info(
+        `${SOURCE}: docket ${docketId}: ${result.reason}; try again after ${result.retryAfter}.`,
+      );
+    if (result.kind === "found")
+      for (const place of result.blankParties)
+        log.info(
+          `${SOURCE}: docket ${docketId}: party ${place} has a blank name and is left out.`,
+        );
   }
 
   let written = 0;
@@ -534,7 +556,12 @@ export const acquire: SourceAcquire = async ({
         );
       return [docketId, documents, result] as const;
     });
-    if (found.some(([, , result]) => result.kind === "skipped")) continue;
+    if (
+      found.some(
+        ([, , result]) => result.kind === "skipped" || result.kind === "failed",
+      )
+    )
+      continue;
     for (const agency of group.agencies) {
       const agencyId = agency.record.agencyId;
       const dockets: Docket[] = [];
@@ -591,10 +618,36 @@ export const acquire: SourceAcquire = async ({
   }
 
   log.info(`${SOURCE}: ${written} of ${agencies.length} agencies written.`);
-  if (missing.length > 0) {
-    throw new Error(
-      `${SOURCE}: ${missing.length} search(es) gave no answer. Running the acquire again after the time given makes only these:\n${missing.join("\n")}`,
+  // Each failed case lookup, with the agencies whose search found the case.
+  const failedLookups: string[] = [];
+  for (const [docketId, result] of cases) {
+    if (result.kind !== "failed") continue;
+    const finders = [...groups.values()]
+      .filter((group) => group.cases?.has(docketId) === true)
+      .flatMap((group) => group.agencies)
+      .map(({ name, record }) => `${name} (${record.agencyId})`);
+    failedLookups.push(
+      `docket ${docketId} (${finders.join(", ")}): ${result.reason}; try again after ${result.retryAfter}`,
     );
   }
-  requireNoSkips(SOURCE, client.skips());
+  const skips = client.skips();
+  const parts = [
+    ...(missing.length > 0
+      ? [`${missing.length} search(es) gave no answer`]
+      : []),
+    ...(failedLookups.length > 0
+      ? [`${failedLookups.length} case lookup(s) failed`]
+      : []),
+  ];
+  if (parts.length > 0) {
+    const what = skips.length > 0 ? [...parts, "calls were skipped"] : parts;
+    const said =
+      what.length === 1
+        ? what[0]
+        : `${what.slice(0, -1).join(", ")}, and ${what.at(-1)}`;
+    throw new Error(
+      `${SOURCE}: ${said}. Running the acquire again after the time given makes ${skips.length > 0 ? "these and the skipped calls" : "only these"}:\n${[...missing, ...failedLookups, ...formatServiceSkips(skips)].join("\n")}`,
+    );
+  }
+  requireNoSkips(SOURCE, skips);
 };

@@ -199,17 +199,23 @@ export function createPdfTextClient(
     },
   });
 
+  // Runs the work with a runner that remembers the program it ran last, so a
+  // failure names the program that failed.
   async function attempt(
-    command: string,
-    work: () => Promise<unknown>,
+    work: (run: CommandRunner) => Promise<unknown>,
   ): Promise<CallAttempt> {
+    let program = "";
+    const tracked: CommandRunner = (command, args) => {
+      program = command;
+      return run(command, args);
+    };
     try {
-      return { kind: "response", response: await work() };
+      return { kind: "response", response: await work(tracked) };
     } catch (error) {
       if (!exitedWithStatus(error)) throw error;
       return {
         kind: "item-failure",
-        message: `${command} could not read the file: ${error.message}`,
+        message: `${program} could not read the file: ${error.message}`,
       };
     }
   }
@@ -218,8 +224,8 @@ export function createPdfTextClient(
     async extractText(file) {
       const sha256 = file.envelope.spec.sha256;
       const counted = await base.cachedCall(pdfPageCountRequest(sha256), () =>
-        attempt("pdfinfo", async () => ({
-          pages: parsePageCount(await run("pdfinfo", [file.filePath])),
+        attempt(async (tracked) => ({
+          pages: parsePageCount(await tracked("pdfinfo", [file.filePath])),
         })),
       );
       if (counted.status !== "succeeded") return counted;
@@ -232,10 +238,10 @@ export function createPdfTextClient(
         const read = await base.cachedCall(
           pdfPageTextRequest(sha256, page),
           () =>
-            attempt("pdftotext", async () => {
+            attempt(async (tracked) => {
               const workDir = await imageDirectory();
               try {
-                return await extractPage(file.filePath, page, workDir, run);
+                return await extractPage(file.filePath, page, workDir, tracked);
               } finally {
                 await rm(workDir, { recursive: true, force: true });
               }

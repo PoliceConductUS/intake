@@ -61,7 +61,12 @@ function decodeCursor(cursor: string): { officerCount: number; id: string } {
   const parts = /^(\d+):(.+)$/s.exec(decoded);
   const officerCount = parts?.[1];
   const id = parts?.[2];
-  if (officerCount === undefined || id === undefined)
+  // The count is compared as a Postgres int4.
+  if (
+    officerCount === undefined ||
+    id === undefined ||
+    Number(officerCount) > 2_147_483_647
+  )
     throw new Error(
       `Cannot read the cursor ${JSON.stringify(cursor)}: it is not an officer count and an agency id.`,
     );
@@ -101,10 +106,7 @@ export function createAcquireDataContext(
         ),
       )
       .catch((error: unknown) => {
-        // Defensive: only this read's own entry, though no later read can
-        // replace it while this one is pending.
-        if (selectedByDate.get(selectedOn) === ids)
-          selectedByDate.delete(selectedOn);
+        selectedByDate.delete(selectedOn);
         throw error;
       });
     selectedByDate.set(selectedOn, ids);
