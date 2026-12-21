@@ -243,3 +243,78 @@ test("agencyNamesInState reads the state again after a failed read", async () =>
   expect(reads).toBe(2);
   expect(names).toHaveLength(6);
 });
+
+test("agencyNamesInState shares one read between two calls at the same time", async () => {
+  let reads = 0;
+  const counted = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("where a.state = $1")) reads += 1;
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  const [forTwin, forCurrent] = await Promise.all([
+    counted.agencyNamesInState("TX", "src:tx-twin"),
+    counted.agencyNamesInState("TX", "src:tx-current"),
+  ]);
+  expect(reads).toBe(1);
+  expect(forTwin).toHaveLength(6);
+  expect(forCurrent).toHaveLength(6);
+});
+
+test("agencyNamesInState fails both calls that wait on one failed read, and reads the state again after", async () => {
+  let reads = 0;
+  const failsOnce = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("where a.state = $1")) {
+          reads += 1;
+          if (reads === 1) return Promise.reject(new Error("connection lost"));
+        }
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  const [first, second] = await Promise.allSettled([
+    failsOnce.agencyNamesInState("TX", "src:tx-current"),
+    failsOnce.agencyNamesInState("TX", "src:tx-twin"),
+  ]);
+  expect(reads).toBe(1);
+  expect(first).toMatchObject({
+    status: "rejected",
+    reason: { message: "connection lost" },
+  });
+  expect(second).toMatchObject({
+    status: "rejected",
+    reason: { message: "connection lost" },
+  });
+  expect(
+    await failsOnce.agencyNamesInState("TX", "src:tx-current"),
+  ).toHaveLength(6);
+  expect(reads).toBe(2);
+});
+
+test.each([
+  [{ id: "x", name: null, alternate_names: [] }],
+  [{ id: "x", name: "X PD", alternate_names: [null] }],
+  [{ id: "x", name: "X PD", alternate_names: null }],
+])(
+  "agencyNamesInState stops on an agency row it cannot read: %j",
+  async (row) => {
+    const reads = createAcquireDataContext(
+      {
+        query: async () => ({ rows: [row] }),
+      } as unknown as DatabaseClient,
+      ledger,
+      "test/namespace",
+    );
+    await expect(
+      reads.agencyNamesInState("TX", "src:tx-current"),
+    ).rejects.toThrow(/agency x in TX/);
+  },
+);

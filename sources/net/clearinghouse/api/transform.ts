@@ -244,9 +244,9 @@ export const transform: SourceTransform = async ({
       }
 
       const firstQuery = queries.length;
+      const date = recordDate(civilCase);
       for (const defendant of defendants) {
         const name = text(defendant.name);
-        const date = recordDate(civilCase);
         if (name !== "")
           queries.push({
             record: sourceCaseId,

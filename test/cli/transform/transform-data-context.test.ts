@@ -738,13 +738,41 @@ describe("createTransformDataContext.resolvePersonnel", () => {
         null,
         ["a"],
       ]);
-      expect(
-        await context(rosters, {}, { saved }).resolve([
-          "John Smith",
-          null,
-          ["b"],
-        ]),
-      ).toEqual([link("of-b")]);
+      const later = context(rosters, {}, { saved });
+      expect(await later.resolve(["John Smith", null, ["b"]])).toEqual([
+        link("of-b"),
+      ]);
+      expect(later.lines).toEqual([
+        "org.subs: 0 text(s) not asked because AI was not reached.",
+      ]);
+    });
+
+    it("stops on a saved match it cannot read, naming the record, the name and the source", async () => {
+      const saved = memoryCache();
+      const first = context(
+        rosterOf(job("j", "p1", "John Smith")),
+        {},
+        {
+          saved,
+        },
+      );
+      await first.resolve(["John Smith"]);
+      const [envelope] = [...saved.envelopes.values()];
+      await saved.cache.appendOutcome(envelope!.spec.request, {
+        ...envelope!.spec.outcomes[0]!,
+        response: { agencyPersonnelId: "" },
+      });
+      await expect(
+        context(
+          rosterOf(job("j", "p1", "John Smith")),
+          {},
+          {
+            saved,
+          },
+        ).resolve(["John Smith"]),
+      ).rejects.toThrow(
+        /^org\.subs: the saved match of "johnsmith" in record r1 cannot be read: /,
+      );
     });
 
     it("matches again, and logs it, when the job of a saved match is gone", async () => {
@@ -964,6 +992,18 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     await expect(resolve(["John Smith"])).rejects.toThrow(
       "Agency a1 (source id a1 in org.subs) has 2 rows of its location and filing period; expected one.",
     );
+  });
+
+  it("loads an agency again after a failed load", async () => {
+    const agencies = { a1: { rows: 2 } };
+    const { resolve } = context(
+      { a1: [job("j", "p1", "John Smith")] },
+      {},
+      { agencies },
+    );
+    await expect(resolve(["John Smith"])).rejects.toThrow(/expected one/);
+    agencies.a1.rows = 1;
+    expect(await resolve(["John Smith"])).toEqual([link("j")]);
   });
 
   it("fails on an agency the database does not have", async () => {

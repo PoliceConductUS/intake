@@ -146,8 +146,8 @@ type Prepared = {
   middle: string[];
   suffix: string | undefined;
   initialOnly: boolean;
-  /** The stored first name without punctuation. */
-  firstSpellings: string[];
+  /** The stored first name without punctuation; never empty. */
+  firstSpellings: [string, ...string[]];
   /** A word of the first or last name is also a rank or standard wording. */
   hasTitleWord: boolean;
   variants: NameVariants;
@@ -206,14 +206,21 @@ export function createOfficerMatcher(shortNames: ShortNames) {
     const stored = nameWords(officer.name.suffix ?? "");
     const first = nameWords(officer.name.first);
     const middle = nameWords(officer.name.middle ?? "");
-    const prepared = {
+    const [firstSpelling, ...otherFirstSpellings] = spellings(
+      officer.name.first,
+    );
+    if (firstSpelling === undefined)
+      throw new Error(
+        `The officer ${JSON.stringify([officer.name.first, officer.name.middle, officer.name.last, officer.name.suffix].filter((part) => part != null && part !== "").join(" "))} has a first name with no letters or digits.`,
+      );
+    const prepared: Prepared = {
       first,
       last,
       middle,
       suffix:
         stored.length === 1 && SUFFIXES.has(stored[0]!) ? stored[0] : inLast,
       initialOnly: first.length === 1 && first[0]!.length === 1,
-      firstSpellings: spellings(officer.name.first),
+      firstSpellings: [firstSpelling, ...otherFirstSpellings],
       hasTitleWord: [...first, ...last].some((word) => BESIDE_A_NAME.has(word)),
       variants: variantsOf({ ...officer.name, last: last.join(" ") }),
     };
@@ -316,7 +323,7 @@ export function createOfficerMatcher(shortNames: ShortNames) {
     )
       ? 0
       : person.first.replace(/ /g, "").length === 1 ||
-          officer.firstSpellings[0]!.replace(/ /g, "").length === 1
+          officer.firstSpellings[0].replace(/ /g, "").length === 1
         ? 2
         : 1;
     const middleFit =

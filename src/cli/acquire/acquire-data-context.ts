@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { rowsFromResult, type DatabaseClient } from "../database/index.js";
 import type {
   AcquireAgencyPage,
@@ -19,6 +20,23 @@ const JOB_START = `coalesce(
   end
 )`;
 const SEARCH_LIMIT = 20;
+
+const alternateNames = z.array(z.string());
+const agencyInState = z.object({
+  id: z.string(),
+  name: z.string(),
+  alternate_names: alternateNames,
+});
+
+/** The row read by the schema; a row that does not fit stops the run. */
+function readRow<T>(schema: z.ZodType<T>, value: unknown, about: string): T {
+  const read = schema.safeParse(value);
+  if (!read.success)
+    throw new Error(`Cannot read ${about}: ${read.error.message}`, {
+      cause: read.error,
+    });
+  return read.data;
+}
 
 function encodeCursor(officerCount: number, id: string): string {
   return Buffer.from(`${officerCount}:${id}`, "utf8").toString("base64");
@@ -114,7 +132,11 @@ export function createAcquireDataContext(
             earliestCurrentStart:
               (row.earliest_current_start as string | null) ?? null,
             earliestStart: (row.earliest_start as string | null) ?? null,
-            alternateNames: (row.alternate_names as string[]).map(String),
+            alternateNames: readRow(
+              alternateNames,
+              row.alternate_names,
+              `the alternate names of agency ${String(row.id)}`,
+            ),
           })),
         ),
         nextCursor:
@@ -147,11 +169,18 @@ export function createAcquireDataContext(
             [state],
           )
           .then((result) =>
-            rowsFromResult(result).map((row) => ({
-              id: String(row.id),
-              name: String(row.name),
-              alternateNames: (row.alternate_names as string[]).map(String),
-            })),
+            rowsFromResult(result).map((row) => {
+              const read = readRow(
+                agencyInState,
+                row,
+                `agency ${String(row.id)} in ${state}`,
+              );
+              return {
+                id: read.id,
+                name: read.name,
+                alternateNames: read.alternate_names,
+              };
+            }),
           )
           .catch((error: unknown) => {
             namesByState.delete(state);

@@ -120,6 +120,7 @@ export const transform: SourceTransform = async ({
     let linked = false;
     const assignments = new Set<string>();
     for (const name of arrest.officerNames) {
+      if (name.trim() === "") continue;
       const officerIds = officersByName.get(name) ?? [];
       if (officerIds.length === 0) unresolvedNames.add(name);
       for (const officerId of officerIds) {

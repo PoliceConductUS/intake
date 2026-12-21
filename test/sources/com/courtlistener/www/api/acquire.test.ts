@@ -570,13 +570,20 @@ describe("com/courtlistener/www/api acquire", () => {
   test("a failed docket-entries result gets one forced request; when that fails too the case is left out and logged", async () => {
     const h = await harness();
     const web = courtListener({
-      search: searchFor({ "Irving Police Department": [hit(106, 1060)] }),
+      search: searchFor({
+        "Irving Police Department": [hit(106, 1060)],
+        "Dallas Police Department": [hit(106, 1060)],
+      }),
       entries: { "106": { status: 404 } },
     });
-    const result = await run(h, web, [irving]);
+    const result = await run(h, web, [
+      irving,
+      agency("dallas-1", "Dallas Police Department"),
+    ]);
     expect(result.error).toBeUndefined();
     expect(result.asked("docket-entries")).toBe(2);
     expect(await result.ids("irving-1.dockets.json")).toEqual([]);
+    expect(await result.ids("dallas-1.dockets.json")).toEqual([]);
     expect(result.lines).toContain(
       "com/courtlistener/www/api: docket 106 left out: its docket entries could not be had (HTTP 404 for https://www.courtlistener.com/api/rest/v4/docket-entries/?docket=106&order_by=entry_number).",
     );
@@ -600,7 +607,7 @@ describe("com/courtlistener/www/api acquire", () => {
     const result = await run(h, web, [irving]);
     expect(result.asked("docket-entries")).toBe(2);
     expect(result.lines).toContain(
-      "com/courtlistener/www/api: docket 107 left out: its docket entries could not be read.",
+      "com/courtlistener/www/api: docket 107 left out: its docket entries could not be read (Invalid input: expected array, received undefined).",
     );
   });
 
@@ -618,7 +625,7 @@ describe("com/courtlistener/www/api acquire", () => {
     [
       "parties",
       { parties: { "108": page([{ name: 5 }]) } },
-      "its parties could not be read",
+      "its parties could not be read (party 0 has no name)",
     ],
   ] as const)(
     "a %s request that fails for that case leaves it out of every file and logs it",
@@ -691,6 +698,21 @@ describe("com/courtlistener/www/api acquire", () => {
     );
   });
 
+  test("a search result with no document ID for a shared search names every agency of the search", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: () => page([{ ...hit(112, 1120), id: null }]),
+    });
+    const result = await run(h, web, [
+      agency("polk-1", "Polk County Sheriff's Office"),
+      agency("polk-2", "Polk County Sheriff's Office"),
+    ]);
+    expect(result.error).toBe(
+      "com/courtlistener/www/api: a search result for agencies Polk County Sheriff's Office (polk-1), Polk County Sheriff's Office (polk-2) has no document ID.",
+    );
+    expect(result.files).toEqual([]);
+  });
+
   test("a search result with no docket ID stops the acquire, naming the agency", async () => {
     const h = await harness();
     const web = courtListener({
@@ -698,7 +720,7 @@ describe("com/courtlistener/www/api acquire", () => {
     });
     const result = await run(h, web, [irving]);
     expect(result.error).toBe(
-      "com/courtlistener/www/api: a search result for agency irving-1 has no docket ID.",
+      "com/courtlistener/www/api: a search result for agency Irving Police Department (irving-1) has no docket ID.",
     );
     expect(result.files).toEqual([]);
   });

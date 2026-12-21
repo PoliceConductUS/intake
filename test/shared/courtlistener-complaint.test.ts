@@ -97,6 +97,38 @@ describe("which documents are complaints", () => {
       ]),
     ).toBe(202);
   });
+
+  test('a "Plaintiffs\' First Amended Complaint" attachment is picked', () => {
+    expect(
+      pickedId([
+        entry(7, "AMENDED COMPLAINT filed by Plaintiffs", [
+          { id: 200, description: "Amended Document", plain_text: TEXT },
+          {
+            id: 202,
+            attachment_number: 1,
+            description: "Plaintiffs' First Amended Complaint",
+            plain_text: TEXT,
+          },
+        ]),
+      ]),
+    ).toBe(202);
+  });
+
+  test('a "Plaintiffs Amended Complaint" attachment is not picked', () => {
+    expect(
+      pickedId([
+        entry(7, "AMENDED COMPLAINT filed by Plaintiffs", [
+          { id: 200, description: "Amended Document", plain_text: TEXT },
+          {
+            id: 202,
+            attachment_number: 1,
+            description: "Plaintiffs Amended Complaint",
+            plain_text: TEXT,
+          },
+        ]),
+      ]),
+    ).toBe(200);
+  });
 });
 
 describe("the latest complaint", () => {

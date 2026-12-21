@@ -254,7 +254,11 @@ export function createTransformDataContext({
   function agency(agencyId: string): Promise<Agency> {
     let known = agencies.get(agencyId);
     if (known === undefined) {
-      known = loadAgency(agencyId);
+      // A failed load is not kept, so a later call reads the agency again.
+      known = loadAgency(agencyId).catch((error: unknown) => {
+        agencies.delete(agencyId);
+        throw error;
+      });
       agencies.set(agencyId, known);
     }
     return known;
@@ -306,13 +310,22 @@ export function createTransformDataContext({
     request: CallRequest,
     record: string,
     of: readonly Agency[],
-  ): Promise<{ saved: string | undefined; usable: boolean }> {
+  ): Promise<
+    | { saved: string; usable: true }
+    | { saved: string | undefined; usable: false }
+  > {
     const envelope = await cache.readCallResult(request);
     const outcome = [...(envelope?.spec.outcomes ?? [])]
       .reverse()
       .find(({ status }) => status === "succeeded");
     if (outcome === undefined) return { saved: undefined, usable: false };
-    const saved = savedMatch.parse(outcome.response).agencyPersonnelId;
+    const parsed = savedMatch.safeParse(outcome.response);
+    if (!parsed.success)
+      throw new Error(
+        `${namespace}: the saved match of ${JSON.stringify(request.parameters!.name)} in record ${record} cannot be read: ${parsed.error.message}`,
+        { cause: parsed.error },
+      );
+    const saved = parsed.data.agencyPersonnelId;
     const id = await ledger.read(namespace, "AgencyPersonnel", saved);
     if (id !== undefined && of.some(({ jobIds }) => jobIds.has(id)))
       return { saved, usable: true };
@@ -341,20 +354,25 @@ export function createTransformDataContext({
   ): Promise<PersonnelResult> {
     const startedAt = now().toISOString();
     const request = matchRequest(query.record, query.text, name.shown);
-    const { saved, usable } = await usableSavedMatch(
+    const match = await usableSavedMatch(
       request,
       query.record,
       of.map(({ agency: at }) => at),
     );
-    if (usable) return { agencyPersonnelId: saved! };
+    if (match.usable) return { agencyPersonnelId: match.saved };
+    const { saved } = match;
     for (const { agency: at, candidates } of of) {
       const ranked = matcher
         .fitting(name, candidates)
-        .map(({ officer, fit }) => ({
-          fit,
-          service: serviceStart(officer.jobs, on),
-          job: jobOnDate(officer.jobs, on, at.filingYears)!,
-        }))
+        .map(({ officer, fit }) => {
+          // Candidates come from officersOn, so each has a job on the date.
+          const job = jobOnDate(officer.jobs, on, at.filingYears);
+          if (job === undefined)
+            throw new Error(
+              `${namespace}: an officer fit for record ${query.record} has no job on its date (invariant broken).`,
+            );
+          return { fit, service: serviceStart(officer.jobs, on), job };
+        })
         .sort(
           (left, right) =>
             compareFit(left.fit, right.fit) ||
@@ -444,16 +462,20 @@ export function createTransformDataContext({
       for (const entry of read) {
         const query = queries[entry.index]!;
         const answer = answerOf.get(entry);
+        if (entry.names === undefined && answer === undefined)
+          throw new Error(
+            `${namespace}: record ${query.record} has no AI answer for a text sent to AI (invariant broken).`,
+          );
         const people: (PersonName | PersonnelResult)[] =
           entry.names ??
-          (answer!.type === "name"
-            ? answer!.names.map((name) => matcher.readName(name))
+          (answer?.type === "name"
+            ? answer.names.map((name) => matcher.readName(name))
             : [
                 {
                   reason:
-                    answer!.type === "not-name"
+                    answer?.type === "not-name"
                       ? "not-a-person"
-                      : answer!.type === "unknown"
+                      : answer?.type === "unknown"
                         ? "name-unknown"
                         : "ai-not-reached",
                 },

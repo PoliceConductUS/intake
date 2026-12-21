@@ -176,6 +176,29 @@ describe("com/courtlistener/www/api transform", () => {
     ]);
   });
 
+  it("does not link an officer the case only mentions and who is not a party", async () => {
+    const data = fakeData();
+    const { byKind } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            docket(127, {
+              case_name: "Doe v. City of Irving (Officer John Smith)",
+              cause: "42:1983 Civil Rights Act (John Smith)",
+              parties: ["City of Irving"],
+            }),
+          ],
+        },
+      },
+      data,
+    );
+
+    expect(data.calls.map(({ text }) => text)).toEqual(["City of Irving"]);
+    expect(byKind.CivilCasePersonnel ?? {}).toEqual({});
+    expect(byKind.CivilCases ?? {}).toEqual({});
+  });
+
   it("leaves out a docket whose parties are only blank, with no name found", async () => {
     const { byKind, lines } = await run({
       "a1.dockets.json": {

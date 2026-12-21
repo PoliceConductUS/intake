@@ -158,10 +158,11 @@ describe("com/youtube/policeactivity run", () => {
       data,
     );
     expect(data.calls).toEqual([]);
-    expect(manifest.artifacts.map((a) => Object.keys(a.records))).toEqual([
-      [],
-      [],
-    ]);
+    expect(
+      Object.fromEntries(
+        manifest.artifacts.map((a) => [a.kind, Object.keys(a.records)]),
+      ),
+    ).toEqual({ CoverageLinks: [], CoverageLinkAgencyPersonnel: [] });
   });
 
   it("emits no coverage link for an unresolvable or unnamed video", async () => {

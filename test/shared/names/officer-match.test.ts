@@ -420,3 +420,11 @@ describe("a text that goes to AI", () => {
     expect(match(text, stored, names)).toEqual(expected);
   });
 });
+
+describe("an officer whose first name has no letters or digits", () => {
+  it("stops with an error that names the officer", () => {
+    expect(() => match("John Smith", [".||Smith"])).toThrow(
+      'The officer ". Smith" has a first name with no letters or digits.',
+    );
+  });
+});

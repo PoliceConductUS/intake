@@ -252,13 +252,28 @@ function agencySearch(
   };
 }
 
-/** The documents of a `docket-entries` answer, or undefined when unreadable. */
+/** Each problem of a ZodError on one line: the path, then the message. */
+function zodProblems(error: z.ZodError): string {
+  return error.issues
+    .map((issue) =>
+      issue.path.length === 0
+        ? issue.message
+        : `${issue.path.join(".")}: ${issue.message}`,
+    )
+    .join("; ");
+}
+
+/**
+ * The documents of a `docket-entries` answer; undefined when it did not
+ * succeed; the problems when it is unreadable.
+ */
 function readEntries(result: CourtListenerEntriesResult):
   | {
       complaint: Complaint | undefined;
       texts: Map<number, unknown>;
       entries: Record<string, unknown>[];
     }
+  | { unreadable: string }
   | undefined {
   if (result.status !== "succeeded") return undefined;
   let complaint: Complaint | undefined;
@@ -266,7 +281,7 @@ function readEntries(result: CourtListenerEntriesResult):
     complaint = latestComplaint(result.entries);
   } catch (error) {
     if (!(error instanceof z.ZodError)) throw error;
-    return undefined;
+    return { unreadable: zodProblems(error) };
   }
   const texts = new Map<number, unknown>();
   for (const entry of result.entries)
@@ -287,7 +302,11 @@ export async function findCase(
   let read = readEntries(answer);
   const blank = (texts: Map<number, unknown>) =>
     [...returned].filter((id) => !isComplaintText(texts.get(id)));
-  if (read === undefined || blank(read.texts).length > 0) {
+  if (
+    read === undefined ||
+    "unreadable" in read ||
+    blank(read.texts).length > 0
+  ) {
     answer = await client.docketEntries(docketId, { ...CALL, force: true });
     if (answer.status === "skipped") return { kind: "skipped" };
     if (answer.status === "failed")
@@ -297,9 +316,13 @@ export async function findCase(
       };
     read = readEntries(answer);
     if (read === undefined)
+      throw new Error(
+        `${SOURCE}: docket ${docketId}: a succeeded docket-entries answer was not read (invariant broken).`,
+      );
+    if ("unreadable" in read)
       return {
         kind: "left-out",
-        reason: "its docket entries could not be read",
+        reason: `its docket entries could not be read (${read.unreadable})`,
       };
   }
   const missing = blank(read.texts);
@@ -323,8 +346,14 @@ export async function findCase(
       kind: "left-out",
       reason: `its parties could not be had (${parties.error.message})`,
     };
-  if (!parties.parties.every((party) => typeof party.name === "string"))
-    return { kind: "left-out", reason: "its parties could not be read" };
+  const unnamed = parties.parties.findIndex(
+    (party) => typeof party.name !== "string",
+  );
+  if (unnamed !== -1)
+    return {
+      kind: "left-out",
+      reason: `its parties could not be read (party ${unnamed} has no name)`,
+    };
   const docket = await client.docket(docketId, CALL);
   if (docket.status === "skipped") return { kind: "skipped" };
   if (docket.status === "failed")
@@ -333,7 +362,10 @@ export async function findCase(
       reason: `its docket could not be had (${docket.error.message})`,
     };
   if (!isRecord(docket.docket))
-    return { kind: "left-out", reason: "its docket could not be read" };
+    return {
+      kind: "left-out",
+      reason: "its docket could not be read (the answer is not an object)",
+    };
   const about = docket.docket;
 
   // Decision 6: the docket's date, else the earliest dated docket entry.
@@ -458,7 +490,7 @@ export const acquire: SourceAcquire = async ({
         !Number.isInteger(documentId)
       )
         throw new Error(
-          `${SOURCE}: a search result for agency ${group.agencies[0]!.record.agencyId} has no ${/^\d+$/.test(docketId) ? "document ID" : "docket ID"}.`,
+          `${SOURCE}: a search result for ${group.agencies.length === 1 ? "agency" : "agencies"} ${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")} has no ${/^\d+$/.test(docketId) ? "document ID" : "docket ID"}.`,
         );
       const documents = group.cases.get(docketId) ?? new Set<number>();
       documents.add(documentId);

@@ -63,6 +63,7 @@ describe("inRange", () => {
     ["2023-06-01", "2022-01-15", true],
     ["2023-06-01", "2021-03-01", false],
     ["2024-02-29", "2022-02-28", true],
+    ["2024-02-29", "2022-02-27", false],
   ])(
     "a Texas case filed on %s and a job that ended on %s: %s",
     (date, end, expected) => {
