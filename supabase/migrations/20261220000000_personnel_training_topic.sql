@@ -4,7 +4,8 @@
 -- of the person's lastmod and the courses' updated_at and created_at.
 -- site_topic_page gains the training topic, counting the person's
 -- personnel_education rows. personnel_education gains an index on
--- personnel_id for the per-person course lookups. A materialized view's query
+-- personnel_id for the site's per-person course reads and the foreign-key
+-- check when a personnel row is deleted. A materialized view's query
 -- cannot change in place, so this drops page_path and every view that reads
 -- it, by name and without cascade, so an unnamed dependent fails the drop, and
 -- creates them again: page_path as in
@@ -77,8 +78,7 @@ public.page_path;
 --   published page shows it: for an all-related list, any row; for the
 --   location and federal lists, a row whose own reached_record row is
 --   published (for location civil-cases/, the case and the agency both). It
---   is aged_out otherwise. Exception: a personnel training/ row counts every
---   personnel_education row and takes the person's status.
+--   is aged_out otherwise.
 --
 -- state_path and state_code: the state of the agency's place, of the
 -- location, of the headline agency (site_personnel_headline_assignment) of a

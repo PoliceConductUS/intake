@@ -1,6 +1,6 @@
 ## 1. Owner decision
 
-- [x] 1.1 The owner decides (2026-12-20: option (b)) OPEN 1 of `design.md` (`lastmod` of the training page). Record the decision and date in `design.md` decision 6, and replace the `lastmod` sentence of the requirement "Personnel training routes have page_path rows" with the decided rule.
+- [x] 1.1 The owner decides (2026-12-20) the `lastmod` of the training page, the former OPEN 1 of `design.md`, now decision 6. Record the decision and date in `design.md` decision 6, and replace the `lastmod` sentence of the requirement "Personnel training routes have page_path rows" with the decided rule.
 
 ## 2. Migration
 

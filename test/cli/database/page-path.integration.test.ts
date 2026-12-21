@@ -589,7 +589,8 @@ describe("page_path rows", () => {
         select path, state_path, state_code
         from public.page_path
         where path in (
-          '/personnel/p-sx/', '/federal/federal-one/',
+          '/personnel/p-sx/', '/personnel/p-sx/training/',
+          '/federal/federal-one/',
           '/tx/licensing-authority/', '/civil-cases/doe-v-s-and-u/',
           '/mn/m-county/m-place/agencies/'
         )
@@ -609,6 +610,11 @@ describe("page_path rows", () => {
       },
       // The headline agency is agency-m, the latest-started Current row.
       { path: "/personnel/p-sx/", state_path: "/mn/", state_code: "MN" },
+      {
+        path: "/personnel/p-sx/training/",
+        state_path: "/mn/",
+        state_code: "MN",
+      },
       {
         path: "/tx/licensing-authority/",
         state_path: "/tx/",
