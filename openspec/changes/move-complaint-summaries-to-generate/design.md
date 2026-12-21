@@ -81,7 +81,7 @@ Every arrow to a client goes through the cache. A second `data generate` with no
 
 The acquire still stops, naming the agency, for an agency with no name, for an agency in a state with no list of federal courts (which cannot happen today, because the acquire asks only for agencies in those states), and for a search result with no docket ID or no list of parties. The search that returned such a result is already a successful call entry that stands for 120 days, so every acquire in that time stops at the same place until the entry is retired with the `intake cache` operation that retires a bad stored result, with its required `--message` (`cache-call-results-and-files`, section 3). `COURTLISTENER_MIN_YEAR` (default 2022) sets the earliest filing year searched; a value that is not a whole year stops the acquire.
 
-A `dockets.json` holds `agency` (`id`, `name`, `state`, `county`, `place`) and `dockets`, each with `id`, `case_name`, `docket_number`, `court`, `date_filed`, `date_terminated`, `cause`, `absolute_url` and `parties`.
+A `dockets.json` holds `agency` (`id`, `name`, `state` and `names`, the phrases searched) and `dockets`, each with `id`, `case_name`, `docket_number`, `court`, `date_filed`, `date_terminated`, `cause`, `absolute_url`, `parties` and `complaint` (`document_number` and `absolute_url`) (`courtlistener-agency-search`).
 
 Removed from the acquire: the entries requests, the PDF downloads, the model calls, `docket-cache.json`, `.api-calls.jsonl`, the `complaints/` folder, and the catch that skipped an agency on any error.
 

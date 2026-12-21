@@ -4,7 +4,7 @@
 2. **Where the date comes from.** `AcquireDataContext.agencies` returns `earliestCurrentStart` for each agency, from the query that already reads its officers. The acquire never reads the database.
 3. **No active officer.** The owner's rule gives no date for an agency with none. It keeps the 2022-01-01 start it had.
 4. **Setting removed.** `COURTLISTENER_MIN_YEAR` is gone; the rule leaves nothing for it to set.
-5. **One search per name.** Agencies of one city or county search the same party name. It is searched once, from the earliest of their dates, and each agency keeps only the dockets filed since its own date. With a search per agency, half the requests were repeats.
+5. **One search per name.** Agencies of one city or county search the same party name. It is searched once, from the earliest of their dates, and each agency keeps only the dockets filed since its own date. With a search per agency, half the requests were repeats. (Replaced by `courtlistener-agency-search` decision 2: no party name is searched; agencies with the same names and the same courts share one search of complaint text, from the earliest of their dates, and each agency keeps only the cases since its own date.)
 6. **Pace.** Requests are spaced to 70 a minute, under the account's limits of 75 a minute and 5,000 an hour, and a refused page is asked for again without starting its search over.
 7. **Start date.** Moved to `officer-matching` in `shared-officer-matching`, which has the rule for every source.
 

@@ -108,14 +108,27 @@ async function completedTransform(
 ): Promise<Extract<Completion, { status: "complete" }>> {
   assertValidSourceId(sourceId);
   const state = sourceStatePath(workspace, sourceId);
+  const file = statePath(state);
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+      throw new Error(
+        `No recorded successful transform for ${sourceId}; run intake data transform ${sourceId}.`,
+      );
+    throw new Error(
+      `Cannot read the transform completion of ${sourceId} at ${file}.`,
+      { cause: error },
+    );
+  }
   let record: Completion;
   try {
-    record = Completion.parse(
-      JSON.parse(await readFile(statePath(state), "utf8")),
-    );
-  } catch {
+    record = Completion.parse(JSON.parse(text));
+  } catch (error) {
     throw new Error(
-      `No recorded successful transform for ${sourceId}; run intake data transform ${sourceId}.`,
+      `Cannot read the transform completion of ${sourceId} at ${file}.`,
+      { cause: error },
     );
   }
   if (record.status !== "complete")

@@ -26,7 +26,8 @@
 `run` MUST be deterministic for its inputs: the same input bytes MUST produce the same
 returned manifest, with no dependence on network access, wall-clock time, or randomness.
 The one exception is the shared officer matcher, which can ask AI for the names in a
-text. A saved answer MUST give the same result each time.
+text, and saves each answer and each match. A saved answer and a saved match MUST give
+the same result each time.
 
 #### Scenario: run is deterministic
 
@@ -37,6 +38,11 @@ text. A saved answer MUST give the same result each time.
 
 - **WHEN** the same input is processed twice and every text that needs AI has a saved answer
 - **THEN** AI is not asked and `run` returns the identical manifest both times
+
+#### Scenario: Officers changed after a match
+
+- **WHEN** the same input is processed twice, a person was matched in the first run, and before the second run another officer who fits better is added to the database
+- **THEN** the second run links the saved officer and returns the identical manifest
 
 #### Scenario: Name not read yet
 

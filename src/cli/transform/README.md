@@ -72,7 +72,9 @@ transform access to personnel and agencies in the database.
   `(manifest, excluded, namespace)` returns the manifest with
   `source_exclusions` set on the licensing authority record.
 - `personnel-resolver.ts:createTransformDataContext` -
-  `(client, ledger, namespace)` returns a `TransformDataContext`.
+  `({ client, ledger, namespace, readNames, logger, cache, commandId, intakeVersion, now })`
+  returns a `TransformDataContext`. `readNames` is the name reader, and `cache`
+  the source's call cache, which holds its saved matches.
 - `source-order.ts:planSourceOrder` - `(sources)` returns
   `{ order, edges, skipped }`.
 - `source-order.ts:topologicalOrder`, `source-order.ts:consumesOf` - ordering
@@ -132,10 +134,22 @@ transform access to personnel and agencies in the database.
   returns the manifest unchanged: the exclusion is only in the log.
 - `personnel-resolver.ts:createTransformDataContext` - `resolvePersonnel`
   throws when the agency source ID maps to no canonical agency.
-  - `resolvePersonnel` takes a list of texts and gives the results of each, in
-    order: one for each person the text names. It matches names with
+  - `resolvePersonnel` takes a list of `{ record, agencyIds, text, recordDate }`
+    and gives the results of each, in order: one for each person the text
+    names. It matches names with
     [`src/shared/names`](../../shared/names/README.md), and only with officers
-    of the given agency whose job had started by the record date.
+    of the given agencies whose job is in range on the record date: started by
+    it, and for a `filed` date not ended more than the state's filing period
+    before it. It tries the agencies with the most `agency_personnel` rows
+    first. When several officers of one agency fit, it links the closest name
+    fit, then the longest service, then the lowest job ID.
+  - It throws, naming the agency and its location path, when a `filed` text
+    reaches a job with a known end at an agency with no filing period.
+  - It saves each match in the source's call cache (operation `officer-match`),
+    under the record, the text and the name as read, and uses a saved match
+    before it ranks officers. A saved match is not used when its job is not at
+    one of the text's agencies, or the database no longer has the job; the log
+    names the second.
   - It asks AI who a text names when the text is not a plain name, once for all
     such texts. When AI is not reached, the result is `ai-not-reached` and
     nothing is saved, so the next run asks again.
@@ -185,9 +199,12 @@ District` as `ISD`, and a county constable's precinct as `Co Const PCT <n>`,
   there, and writes nothing when no record is kept; `records` reads each
   record file back. A record file that `keep` drops stays on disk.
 - `personnel-resolver.ts:createTransformDataContext` - `select` on
-  `agency_personnel`, `personnel` and `agency`; reads the
+  `agency_personnel`, `personnel`, `agency`, `agency_alternate_name`,
+  `location_path`, `site_location_ancestor` and `state_filing_period`; reads the
   `SourceNameToCanonicalId` ledger and, through `ledger.sourceIdFor`, writes
-  a new source ID to it when a resolved record has none.
+  a new source ID to it when a resolved record has none; reads and appends the
+  `officer-match` call results in
+  `<workspace>/state/intake/namespaces/<namespace>/CallResult`.
 - `load-source-module.ts:loadSourceModule` - imports the source's
   `intake.source.ts` module.
 - `read-xlsx.ts:readXlsx` - reads one `.xlsx` file.

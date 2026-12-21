@@ -204,6 +204,10 @@ signal the kit is missing a capability, to be added generically — never bypass
 
 - One cache mechanism for every resolved property; `agency-coordinate-cache` and
   the coordinate-only `agency-field-resolution` path are removed.
+- A saved officer match is not a resolved property. The officer matcher saves it
+  in `data transform` as a call result of the transform (ADR 0039, section 7a;
+  ADR 0048), because the link is written into the Artifacts, which are source data
+  for this cache.
 - Adding a new resolved field is uniform: add it to the entity's
   `createRequired` (generator), attach a `.cached()` resolver on the facade, and
   — if it can be manually supplied — use `cache set`.

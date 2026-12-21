@@ -55,7 +55,8 @@ at …", "must export a transform function").
 (produce)", read "the transform phase"; the **acquire/run split** of ADR 0022 is the
 **acquire/transform split**. The meaning is unchanged: non-determinism and network live
 in `acquire`; `transform` is deterministic. One exception came later: intake's officer
-matcher can ask AI in the transform who a text names, and saves the answer (ADR 0041).
+matcher can ask AI in the transform who a text names, and saves the answer and each
+match it makes (ADR 0041).
 
 ## Consequences
 

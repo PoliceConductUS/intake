@@ -652,6 +652,35 @@ describe("submissions findings", () => {
     ]);
   });
 
+  it("says an entry with one person linked and one with no name is only partly linked", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "doe-and-smith", {
+      title: "Doe and Smith",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "John Doe and Robert Smith",
+      "officers[0][department]": "Irving Police Department",
+    });
+    await approve(submissions, "doe-and-smith");
+    const manifest = await run(dir, state, {
+      resolveAgency: data.resolveAgency,
+      resolvePersonnel: async () => [
+        [{ reason: "not-a-person" }, { agencyPersonnelId: "ap-smith" }],
+      ],
+    });
+    const defects = records(manifest, "Reviews")["doe-and-smith"]!.metadata!
+      .defects as { code: string; field: string; message: string }[];
+    expect(
+      defects.map(({ code, field, message }) => [code, field, message]),
+    ).toEqual([
+      [
+        "officer-name-not-a-person",
+        "officers[0]",
+        "An officer entry in this report is only partly linked, because the entry, or a part of it, does not name a particular person.",
+      ],
+    ]);
+  });
+
   it("logs why an approved report has no link", async () => {
     const { dir, submissions, state } = await bucket();
     for (const [id, name, department] of [

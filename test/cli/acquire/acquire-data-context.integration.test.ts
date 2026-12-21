@@ -151,6 +151,10 @@ test("alternate names do not change the count of officers or the order of a page
     limit: 1,
   });
   expect(first.items.map((item) => item.agencyId)).toEqual(["src:tx-current"]);
+  // The cursor carries the count of officers: five, not one per alternate name.
+  expect(Buffer.from(first.nextCursor!, "base64").toString("utf8")).toBe(
+    "5:tx-current",
+  );
   const rest = await context().agencies({
     selectedOn: "2026-12-03",
     cursor: first.nextCursor,

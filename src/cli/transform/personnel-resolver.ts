@@ -183,7 +183,7 @@ export function createTransformDataContext({
         `Agency source id ${agencyId} resolves to no canonical agency in ${namespace} (ADR 0023).`,
       );
     }
-    const [about] = rowsFromResult(
+    const rows = rowsFromResult(
       await client.query(
         `select a.id::text as id, a.name, lp.path as location_path,
                 period.years as filing_years,
@@ -200,6 +200,11 @@ export function createTransformDataContext({
         [id],
       ),
     );
+    if (rows.length > 1)
+      throw new Error(
+        `Agency ${id} (source id ${agencyId} in ${namespace}) has ${rows.length} rows of its location and filing period; expected one.`,
+      );
+    const [about] = rows;
     if (about === undefined)
       throw new Error(
         `Agency ${id} (source id ${agencyId} in ${namespace}) is not in the database.`,
@@ -268,20 +273,25 @@ export function createTransformDataContext({
     return found;
   }
 
-  const days = new Map<string, RecordDay | null>();
+  const days = new Map<string, ReturnType<typeof readRecordDate>>();
+  const loggedDates = new Set<string>();
   function dayOf({ record, recordDate }: PersonnelQuery): RecordDay | null {
     if (recordDate === null) return null;
-    const key = `${recordDate.kind}\n${recordDate.value}`;
-    const known = days.get(key);
-    if (known !== undefined) return known;
-    const { date, first, skipped } = readRecordDate(recordDate.value);
-    const day =
-      date === null || first === null
-        ? null
-        : { kind: recordDate.kind, first, last: date };
-    days.set(key, day);
-    if (skipped) skippedDate(record, recordDate.value);
-    return day;
+    const { value } = recordDate;
+    let read = days.get(value);
+    if (read === undefined) {
+      read = readRecordDate(value);
+      days.set(value, read);
+    }
+    const logged = `${record}\n${value}`;
+    if (read.skipped && !loggedDates.has(logged)) {
+      loggedDates.add(logged);
+      skippedDate(record, value);
+    }
+    const { date, first } = read;
+    return date === null || first === null
+      ? null
+      : { kind: recordDate.kind, first, last: date };
   }
 
   function skippedDate(record: string, value: string): void {
@@ -423,6 +433,10 @@ export function createTransformDataContext({
       const answers = await readNames(
         open.map(({ index }) => queries[index]!.text),
       );
+      if (answers.length !== open.length)
+        throw new Error(
+          `AI gave ${answers.length} answer(s) for ${open.length} text(s).`,
+        );
       const answerOf = new Map(open.map((entry, at) => [entry, answers[at]!]));
       const linked = new Set<string>();
       const answered = new Map<string, PersonNames>();

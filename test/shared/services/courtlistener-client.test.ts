@@ -90,6 +90,16 @@ describe("CourtListenerClient", () => {
       );
   });
 
+  test("stops on a complaint search with no court, so it never searches every court", () => {
+    expect(() =>
+      searchComplaintsRequest({
+        names: ["Irving Police Department"],
+        courts: [],
+        filedAfter: "2015-01-01",
+      }),
+    ).toThrow("A CourtListener complaint search needs a court.");
+  });
+
   test("searches the text of complaints for each spelling of a stored name without an apostrophe", () => {
     const url = new URL(
       searchComplaintsRequest({

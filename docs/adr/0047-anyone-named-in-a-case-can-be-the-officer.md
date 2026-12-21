@@ -11,8 +11,10 @@ officers today. Owner's rulings it rests on:
 - 2026-12-19: an officer is never looked up by name without the agency.
 - 2026-12-19: cases of every type are included.
 - 2026-12-19: cases are found by the agency's name in their text, not by its city
-  or county, and only officers listed as parties are linked. Proposed in
-  `openspec/changes/courtlistener-agency-search`; not built yet.
+  or county, and only officers listed as parties are linked. Built in
+  `openspec/changes/courtlistener-agency-search` (decision 5).
+- 2026-12-20: a case is kept for an agency only when its complaint names the
+  agency.
 
 ## Context
 
@@ -28,7 +30,7 @@ officer who has the name of the person suing. In 13, the complaint is by that
 officer, about their own job. In one, _Walker v. FBI_ (6:23-cv-01049), nothing
 in the summary says the person suing worked for the FBI.
 
-### How CourtListener is searched until that change is built
+### How CourtListener was searched before `courtlistener-agency-search`
 
 No search uses an officer's name. Each agency with officers is searched by the
 names of the agency and its city or county (`acquire.ts:partyNames`):
@@ -66,13 +68,21 @@ searched name.
    with the officers of the agency the case was found for, whether they are
    suing or being sued.
 2. **A link needs three things:** the agency, the officer's name under the
-   matching rules of `resolvePersonnel`, and a job that did not start after the
-   case was filed. An officer with no recorded start date can match.
-   `openspec/changes/shared-officer-matching` proposes new matching rules.
+   matching rules of `resolvePersonnel`, and a job whose range holds the filing
+   date: from the job's start to its end plus the state filing period. An
+   officer with no recorded start date can match.
 3. **A link says only that the names match.** It does not say the officer was
    sued or did anything wrong.
 4. **Clearinghouse compares defendants only.** Its records say who is being
    sued.
+5. **A case is found by its complaint.** Each agency is searched by its stored
+   name, its alternate names and the short forms of its stored name, in the text
+   of complaint documents in the federal district courts of its state. Circuit
+   courts are not searched. A case is kept for the agency only when its latest
+   complaint with text is among the documents that search returned, and a name
+   found only inside another agency's name in the same state does not count. The
+   city and county are not searched. The parties of a kept case are every party
+   of the docket, not only those in the caption.
 
 ## Consequences
 

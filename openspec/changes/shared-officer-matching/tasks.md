@@ -60,7 +60,7 @@ These two changes come before the open tasks of `cache-call-results-and-files`, 
   5. If an approved link is missing because its text is `ai-not-reached`, run the reset again. Other such texts wait for the next run.
   6. In the real workspace, turn each database `agency_personnel` ID of `refused.csv` into the source's own ID through the real workspace's ledger, read only, then put every link of `refused.csv` that the reset made, and those the owner refuses in step 4, in the source's `excluded.yaml` with `data exclude`: the record when the owner wants none of its links, else only the link (design decision 21). When Clearinghouse makes a refused CourtListener link too (same case and job), exclude it there as well. Then `data reset --no-acquire` again, and check, by database `agency_personnel` ID, that no excluded link is in the database and that every approved link is.
   7. Read the reset's log for a service that stopped answering in `data generate`, which then leaves complaint summaries out and still succeeds. For each such source run `data generate` and `data up` again after the time the log gives, until nothing is skipped. If summaries are still missing, the owner decides before a release.
-- [ ] 2.3 Documents:
+- [x] 2.3 Documents:
   1. ADRs 0002, 0022, 0023, 0030, 0032, 0036, 0037, 0039, 0040, 0041, 0044 and 0045: what changes in each is in the proposal's Impact and design decision 17.
   2. `AGENTS.md`: `backup/command/` in the workspace layout, moved by hand and read by no command.
   3. READMEs of the six sources. The one for `gov/irvingtx/arrests` names the later arrest records. The one for `org/policeconduct/submissions`, and the comment in its `transform.ts`, say that the log can hold an officer's name.

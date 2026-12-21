@@ -118,6 +118,8 @@ export function searchComplaintsRequest(input: ComplaintSearch): CallRequest {
   const phrases = complaintSearchPhrases(input.names);
   if (phrases.length === 0)
     throw new Error("A CourtListener complaint search needs a name.");
+  if (input.courts.length === 0)
+    throw new Error("A CourtListener complaint search needs a court.");
   const params = new URLSearchParams({
     type: "rd",
     q: `plain_text:(${phrases.map((phrase) => `"${phrase}"`).join(" OR ")}) AND (description:complaint OR short_description:complaint)`,

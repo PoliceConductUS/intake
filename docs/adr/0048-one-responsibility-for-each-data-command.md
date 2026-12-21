@@ -21,8 +21,9 @@ stage (AGENTS.md, Command Pipelines).
 
 - `data acquire`: download a source's data and choose what of it to keep. It
   reads the database only to choose what to download and which downloaded
-  records to keep for each agency (ADR 0022), such as the CourtListener cases
-  whose complaint names the agency. It saves one acquisition.
+  records to keep for each agency (ADR 0022). It keeps, for each agency, the
+  records the source's rules select, such as the CourtListener cases whose
+  latest complaint with text names the agency. It saves one acquisition.
 - `data transform`: turn acquisitions into records (Artifacts). This includes
   linking what the source names to rows the database already has: a person
   named in the source text to an officer's job. It makes the outside calls this needs, such as asking AI which people

@@ -300,19 +300,20 @@ export type AccusedOfficer = {
   skippedDates: string[];
 };
 
-// The latest date of the conduct, a year or month counted as its last day.
+// The latest date of the conduct as written, a year or month compared by its
+// last day.
 function conductDate(
   person: Person,
 ): Pick<AccusedOfficer, "recordDate" | "skippedDates"> {
   const skippedDates: string[] = [];
-  let recordDate: string | null = null;
+  let latest: { value: string; last: string } | null = null;
   for (const { conductDate } of person.accusations) {
     const { date, skipped } = readRecordDate(conductDate);
     if (skipped) skippedDates.push(conductDate!);
-    if (date !== null && (recordDate === null || date > recordDate))
-      recordDate = date;
+    if (date !== null && (latest === null || date > latest.last))
+      latest = { value: conductDate!, last: date };
   }
-  return { recordDate, skippedDates };
+  return { recordDate: latest?.value ?? null, skippedDates };
 }
 
 /**

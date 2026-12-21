@@ -237,6 +237,30 @@ describe("the order of officers who fit (design decision 23.1)", () => {
   });
 });
 
+describe("words left out (the closed list)", () => {
+  it.each(
+    (
+      "officer officers ofc ofcr off sgt sergeant lt lieutenant capt captain cpt " +
+      "chief deputy deputies dep det detective cpl corporal sheriff constable " +
+      "trooper agent special investigator inspector commander patrol police " +
+      "reserve senior assistant asst dr mr mrs ms jailer the individual " +
+      "individually badge fnu official capacity honorable judge defendant interim " +
+      "former warden"
+    ).split(" "),
+  )("leaves out %s before a name", (word) => {
+    expect(match(`${word} John Smith`, ["John||Smith"])).toEqual([
+      "John||Smith",
+    ]);
+  });
+
+  it.each(["major", "marshal", "ranger", "an", "in", "hon"])(
+    "keeps %s, so the text goes to AI",
+    (word) => {
+      expect(match(`${word} John Smith`, ["John||Smith"])).toEqual(["ai"]);
+    },
+  );
+});
+
 describe("no AI and no match", () => {
   it.each([
     ["Rob Smithson", "Robert||Smith"],

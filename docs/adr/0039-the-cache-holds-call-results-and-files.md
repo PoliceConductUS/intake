@@ -70,6 +70,13 @@ it, the call is made again and a new outcome is appended. An outcome with no
 changed document or a changed prompt is a different envelope: nothing is expired
 by hand.
 
+**3a. One exception: a forced call.** A client call with `force: true` skips the
+standing outcome and any call already running for the same request, and appends
+its outcome, success or failure, like any other. The CourtListener acquire makes
+one such `docket-entries` call for a case when a document its search returned is
+missing or blank in the saved answer, or when the saved or new result failed or
+cannot be read.
+
 **4. `BinaryFile`.** One envelope per distinct file content, at
 `.../BinaryFile/<sha256>.BinaryFile.yaml`, with the file beside it under the same
 name and its own extension, for example `<sha256>.pdf`. The envelope
@@ -135,12 +142,15 @@ passed. `data acquire` keeps the calls that list a source's own records.
 
 **7a. One exception: who a text names.** The officer matcher (ADR 0041) asks AI in
 `data transform`, because the answer decides which records the transform writes.
-It differs from this decision in three ways. The name reader uses the saved
+It differs from this decision in four ways. The name reader uses the saved
 answers directly (section 6), because one call answers for up to 50 texts and each
 answer is saved on its own. A failed check of the service does not stop the
-command (section 5): the plain names are still matched. And a finding from an
+command (section 5): the plain names are still matched. A finding from an
 earlier run is marked resolved when AI was not reached; a later run reports it
-again.
+again. And the matcher saves each match it makes as a `CallResult` of its own
+(operation `officer-match`, with no `retryAfter`), read and written directly in
+the source's call cache (section 6). The AI answers and the saved matches are the
+only call results a transform saves.
 
 **8. A property derived only from cached call results is not cached again.** ADR
 0019's rule that an absent result is never cached stands. A resolver that finds a

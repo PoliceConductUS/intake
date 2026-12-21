@@ -272,14 +272,16 @@ describe("the officers to match", () => {
       });
       return [officer!.recordDate, officer!.skippedDates];
     };
-    expect(dated(["2020-03-01", "2021", "2021-04-05"])).toEqual([
-      "2021-12-31",
-      [],
-    ]);
+    expect(dated(["2020-03-01", "2021", "2021-04-05"])).toEqual(["2021", []]);
     expect(dated(["2023-02-30", "2019-05"])).toEqual([
-      "2019-05-31",
+      "2019-05",
       ["2023-02-30"],
     ]);
+    expect(dated(["2021-05", "2021", "2023-13"])).toEqual([
+      "2021",
+      ["2023-13"],
+    ]);
+    expect(dated(["2023-13"])).toEqual(["2024-06-01", ["2023-13"]]);
     expect(dated(["2023-02-30", null])).toEqual(["2024-06-01", ["2023-02-30"]]);
     expect(dated([], null)).toEqual([null, []]);
   });
