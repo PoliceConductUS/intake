@@ -14,7 +14,8 @@ A source declares any of four phases: `acquire` (save raw source files),
 `transform` (return artifacts of the kinds listed in `produces`), `request` (a
 public-records request definition) and `daily`. `IntakeSource` also has the
 optional fields `description`, `standalone` and `portalForm` (a portal form for
-the request). The folders between `sources/` and a source hold no code; each has a README that only links to its children.
+the request). The folders between `sources/` and a source hold no code; each has
+a README that only links to its children.
 `lib/` is not a source: it holds code that sources share.
 
 ## Subdirectories & System Boundaries

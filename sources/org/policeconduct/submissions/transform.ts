@@ -359,7 +359,7 @@ export const transform: SourceTransform = async ({
   const resolveAgency = data?.resolveAgency?.bind(data);
   if (data === undefined || resolveAgency === undefined) {
     throw new Error(
-      `${SOURCE}: run data context (resolveAgency/resolvePersonnel) is required.`,
+      `${SOURCE}: transform data context (resolveAgency/resolvePersonnel) is required.`,
     );
   }
   const submissions = await readSubmissions(

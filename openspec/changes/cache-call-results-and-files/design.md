@@ -37,7 +37,7 @@ Intake already has one cache, the resolved-property cache of ADR 0019. There is 
 - A failed call is recorded with what is needed to reproduce it and when to try again.
 - A file is a record like any other: one kind, one spec, the standard envelope IO, source-name mapping and folders.
 - A source or stage that needs a service is handed a client for it. The client is written once.
-- A failure of one item never stops a command; it is recorded and, in an acquire, named when the acquire fails at its end (section 4). A service that fails its check stops the command (section 4).
+- A failure of one item never stops a command; it is recorded. In the CourtListener acquire, only a failed or skipped search, or a skip that `requireNoSkips` reports, fails the acquire at its end (section 4); a failed case lookup leaves the case out and is logged. A service that fails its check stops the command (section 4).
 
 ## Non-goals
 
@@ -112,8 +112,8 @@ There is one cache mechanism: `ResolvedProperty` (`src/cli/state/resolved-proper
 
 | Field        | Meaning                                                                                                                                                                                           |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `service`    | The outside service, for example `courtlistener`, `anthropic`, `download`, `pdf-text`                                                                                                             |
-| `operation`  | What was asked, for example `search`, `docket-entries`, `messages`, `get`, `page-count`, `page-text`                                                                                              |
+| `service`    | The outside service, for example `courtlistener`, `anthropic`, `claude-code`, `download`, `pdf-text`                                                                                              |
+| `operation`  | What was asked, for example `search`, `docket-entries`, `parties`, `docket`, `messages`, `print`, `get`, `page-count`, `page-text`                                                                |
 | `url`        | The full URL, for an HTTP call                                                                                                                                                                    |
 | `parameters` | Everything else that decides the answer: max tokens, reasoning level (`effort`), output schema, and the PDF text client's `page`, `ocrDpi` and `minTextLayerChars`. Query parameters are in `url` |
 | `prompt`     | The prompt text, for a model call                                                                                                                                                                 |
@@ -199,7 +199,7 @@ A caller sets `retryAfter` on a success when the answer can go stale (a search r
 
 **After the retries the client runs the check again** before it calls the service down. If the service answers, the failure belongs to the one item. A service marked down stays down for the rest of the command; the next run checks it again.
 
-**An acquire fails at its end for every call that failed or was skipped** (owner's ruling, 2026-11-19). It makes every other call, so their answers are kept, then exits non-zero naming each failed or skipped call, and is not recorded as completed. Running it again calls only what the cache does not answer. For the CourtListener acquire, an agency whose search failed or was skipped gets no dockets file in that run.
+**An acquire fails at its end for every search that failed or was skipped** (owner's ruling, 2026-11-19). It makes every other call, so their answers are kept, then exits non-zero naming each failed or skipped search, and is not recorded as completed. Running it again calls only what the cache does not answer. In the CourtListener acquire, only a failed or skipped search, or a skip that `requireNoSkips` reports, fails the acquire; a failed case lookup leaves the case out and is logged. An agency whose search failed or was skipped gets no dockets file in that run, and neither does any agency of a group whose case lookup was skipped.
 
 **In `data generate`, `data update` and `data reset`, an outage is a skip.** The resolver leaves alone whatever that call would have filled, reports no finding, and states that the findings its record's resolvers reported on earlier runs are kept (ADR 0040, decision 3), so no annotation is resolved. Its last lines name the service, the time it went down when this command found it, how many calls were skipped and the time to try again, and the command exits 0 (owner's ruling, 2026-11-19: only `data acquire` fails at its end on skipped or failed calls).
 
@@ -213,16 +213,17 @@ For downloads, each host is its own service (`download <host>`), with its own ch
 
 All in `src/shared/services/`, built on one base that does sections 3 and 4:
 
-| Client                | Operations                                                                                                                                                                             | Used by                                     |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `CourtListenerClient` | `searchComplaints` with `{ names, courts, filedAfter }`, one search for a group of agencies (`courtlistener-agency-search`); `docketEntries`, `docketParties` and `docket` of a docket | CourtListener acquire; civil case resolvers |
-| `InferenceClient`     | `structuredAnswer`: ask a model for a structured answer about a text                                                                                                                   | Civil case resolvers; discipline resolvers  |
-| `DownloadClient`      | `download` a file by URL, optionally with a caller-supplied fetch                                                                                                                      | Any                                         |
-| `PdfTextClient`       | `extractText`: a PDF's text page by page, with OCR for a page with no text layer                                                                                                       | Any                                         |
+| Client                                                       | Operations                                                                                                                                                                             | Used by                                     |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `CourtListenerClient`                                        | `searchComplaints` with `{ names, courts, filedAfter }`, one search for a group of agencies (`courtlistener-agency-search`); `docketEntries`, `docketParties` and `docket` of a docket | CourtListener acquire; civil case resolvers |
+| `InferenceClient`                                            | `structuredAnswer`: ask a model for a structured answer about a text                                                                                                                   | Civil case resolvers; discipline resolvers  |
+| `claude-code-client.ts` (`claudeCode`, an `InferenceClient`) | `print`: ask the `claude` program for a structured answer about a text                                                                                                                 | PSV acquire; the name reader                |
+| `DownloadClient`                                             | `download` a file by URL, optionally with a caller-supplied fetch                                                                                                                      | Any                                         |
+| `PdfTextClient`                                              | `extractText`: a PDF's text page by page, with OCR for a page with no text layer                                                                                                       | Any                                         |
 
 `PdfTextClient` is the Minnesota source's `document-text.ts` moved to shared code. It is a service because it runs outside programs (`pdfinfo`, `pdftotext`, `pdftoppm`, `tesseract`). A file has one call entry for its page count and one for each page, as built. Its check runs each of the four programs once and names every one that cannot be run. `mise.toml` pins `conda:poppler` and `conda:tesseract` (owner's decision, 2026-11-17). A program that fails for a file, or runs past its time, is a failure of that file. Until the Minnesota task, the Minnesota acquire calls `extractDocumentText` directly.
 
-Code outside the clients that still calls a service itself, and stays so after this change: the Clearinghouse, PSV, YouTube and SerpApi fetches (Non-goals); the Census geocoder of `src/cli/import/artifacts/agency-coordinate-resolver.ts`, whose results are already `ResolvedProperty` values; the four acquires `cache-every-acquire` moves; the Minnesota acquire's order downloads, text extraction and analysis, until the Minnesota task; `requests sync` (`src/cli/requests/responses.ts`); and the news inference (`sources/lib/news-inference.ts`).
+Code outside the clients that still calls a service itself, and stays so after this change: the Clearinghouse, YouTube and SerpApi fetches and PSV's article fetches (Non-goals); the Census geocoder of `src/cli/import/artifacts/agency-coordinate-resolver.ts`, whose results are already `ResolvedProperty` values; the four acquires `cache-every-acquire` moves; the Minnesota acquire's order downloads, text extraction and analysis, until the Minnesota task; `requests sync` (`src/cli/requests/responses.ts`); and the news inference (`sources/lib/news-inference.ts`).
 
 Clients are built by `buildServiceClients` in `src/cli/service-clients.ts`, once per command, and passed down: to a source's acquire through the acquire dependencies, and to resolvers through the resolver backend.
 

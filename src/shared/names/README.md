@@ -14,15 +14,16 @@ match for each name before it ranks officers, and saves the match it makes
   `readText(text, officers)`, which gives a reason (`not-a-person` or
   `no-officer`), or the candidates with the plain name the text is, or the
   candidates alone when AI must read the names; `readName(name)` for a name AI
-  returned; and `fitting(name, candidates)`, the candidates the name fits with
-  how closely (`Fit`), the closest first. Reading and ranking are two calls,
-  so that the caller looks up saved matches between them.
+  returned, or `not-a-person` when that name is not a person's; and
+  `fitting(name, candidates)`, the candidates the name fits with how closely
+  (`Fit`), the closest first. Reading and ranking are two calls, so that the
+  caller looks up saved matches between them.
 - `officer-match.ts:compareFit(left, right)` orders two fits: the first name as
   written, then as a short name, then as an initial; then the middle name as
-  written, as an initial, then none on one side; then the same suffix, none on
+  written, as an initial, then no middle name on one side or both; then the same suffix, none on
   either side, then a suffix on one side only.
 - `officer-match.ts:hasWords(words, run)` tells whether `run` is in `words`, in
-  order.
+  order. It returns false for an empty `run`.
 - `name-variants.ts:nameVariants(name, shortNames)` returns the forms of a
   name's first, middle and last part. It matches nothing.
 - `name-variants.ts:nameWords(value)` returns the words of a name or text,

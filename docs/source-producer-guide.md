@@ -43,25 +43,35 @@ The old `run` and `import artifacts` command surfaces are retired. See
 ## Source Module Interfaces
 
 An optional `acquire.ts` exports `acquire`, implementing `SourceAcquire`. Intake
-passes `sourceDir`, `state`, `env`, a read-only `data` context, and an optional
-logger. Preserve downloaded or scraped raw inputs under the supplied
-`sourceDir`. Reusable source-owned download state belongs under the supplied
-`state` path.
+passes:
 
-`transform.ts` exports `transform`, implementing `SourceTransform`, and declares
-the artifact kinds it `produces`. Intake passes the saved input `paths`, shared
-readers such as `readXlsx`, source-owned `state`, an `emit` adapter, and the
-available environment, data context, and logger.
+- `sourceDir`, `state` and `env`;
+- a read-only `data` context;
+- `clients`, the command's clients for outside services (ADR 0039), which an
+  acquire uses for every call;
+- an optional `previousSourceDirs`, the read-only inputs of earlier
+  acquisitions;
+- an optional logger.
+
+Preserve downloaded or scraped raw inputs under the supplied `sourceDir`.
+Reusable source-owned download state belongs under the supplied `state` path.
+
+`transform.ts` exports `transform`, implementing `SourceTransform`. The source's
+`intake.source.ts` declares the artifact kinds it `produces`. Intake passes the
+saved input `paths`, shared readers such as `readXlsx`, source-owned `state`, an
+`emit` adapter, and, when given, the environment, the data context, a logger
+and `validationDate`, the UTC clock for date-sensitive sources.
 
 The transform returns a `SourceManifest`: an `artifacts` array of entries with
-`kind` and `records`. Each record is keyed by its stable source-local name and
-has a `spec`. For streamed output, use the supplied `emit(kind, key, spec)`
-adapter. Root intake assembles, validates, and writes the resulting envelopes.
+`kind` and `records`, and an `accounting` array that accounts for every input
+row (ADR 0042). Each record is keyed by its stable source-local name and
+has a `spec`. To stream `LocationPathGeometries` records, use the supplied
+`emit(kind, key, spec)` adapter. It rejects every other kind. Root intake assembles, validates, and writes the resulting envelopes.
 
 Root intake creates the command directory and `Command` envelope. Source modules
 receive typed dependencies; they do not need to construct or parse a `Command`
 envelope themselves. Use the paths passed to the module rather than reconstructing
-workspace paths from the working directory or finding another run's output.
+workspace paths from the working directory or finding another command's output.
 
 ## Workspace And Source Evidence
 
@@ -124,7 +134,7 @@ The Clearinghouse and CourtListener transforms retain a case only
 when at least one named officer resolves through
 `data.resolvePersonnel([{ record, agencyIds, text, recordDate }])`. They emit `CivilCases`,
 `CivilCasePersonnel`, and `CivilCaseLinks` using the shared schemas. Cases with
-no resolved officer are skipped by those transforms; their acquired source
+no resolved officer are left out with a reason by those transforms; their acquired source
 records remain available for inspection.
 
 An unidentified-officer placeholder does not satisfy this requirement. A

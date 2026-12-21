@@ -25,7 +25,7 @@ state. Every case read ends as emitted, reported or counted under a reason.
 - `acquire.ts:isNoResults` - `(status, body) => boolean`. True only for a 400
   response whose body is an array whose first entry starts with `No results`.
 - `transform.ts:transform` - `SourceTransform`,
-  `({ paths, data, env, logger }) => { artifacts, accounting }`. Returns four
+  `({ paths, data, logger }) => Promise<{ artifacts, accounting }>`. Returns four
   artifacts: `CivilCases`, `CivilCasePersonnel` and `CivilCaseLinks`, each a
   map of record key to `{ spec }`, and `LicensingAuthorities`, built by
   `stateAuthorityRecords`. `accounting` has one entry, for the input `cases`.
@@ -112,8 +112,8 @@ Shared code used: `slugify` from
      `value` holds the case's `name`, `filing_date` and `filing_year`, and its
      `evidence` is the case's `clearinghouse_link`, or the file name and case
      ID when the case has no link. The log names the case and the
-     `agencyPersonnelId` of each officer it names. A case left out of several files of one
-     state has one finding; it throws
+     `agencyPersonnelId` of each officer it names. A case left out of several
+     files of one state has one finding; it throws
      `net/clearinghouse/api: case <case ID> in <file> differs from the same case in another file of the same state.`
      when the `value` differs.
   5. Otherwise the case is emitted and counted as emitted.

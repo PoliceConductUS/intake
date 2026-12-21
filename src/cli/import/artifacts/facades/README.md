@@ -26,9 +26,12 @@ effect goes through an adapter passed in.
 
 - `entity-facade.ts:EntityFacade` - class; constructor
   `(kind, columns, resolvers, mutations, options)`; methods `merge`, `value`,
-  `raw`, `correction`, `recordSourceContribution`, `contribution`,
-  `resolvedRow`, `toMutation`; getters `inspectionValues`,
-  `supportsSourceEvidence`, `sourceIdentity`.
+  `raw`, `correction`, `recordSourceContribution`, `recordSourceFindings`,
+  `contribution`, `resolvedRow`, `toMutation`; getters `inspectionValues`,
+  `supportsSourceEvidence`, `sourceIdentity`, `sourceFindings` (the source
+  record's `metadata.defects`), `resolverFindings`,
+  `keepsEarlierResolverFindings` and `correctedPropertyNames` (the properties
+  a source-property correction set).
 - `entity-facade.ts:EntityFacadeBackend` - the backend adapter type: canonical
   id, foreign key, business key and selector lookups, plus `existingRow(id)`
   and `getLocationPathByPath(path)`.
@@ -102,8 +105,11 @@ effect goes through an adapter passed in.
   column set (a linked person, else agency, else review, civil case, location,
   federal agency, then licensing authority) and the ordered links of the
   records it connects. It throws for a subject kind with no attachment rule,
-  for a subject that connects no page, and for a linked row missing a column
-  its link needs.
+  for a subject that connects no page, when a linked row is missing a slug,
+  path, ID, name or title column its link reads, and when a report's
+  `incident_date` is not a date. A report with no `incident_date` and a
+  licensing authority whose location is not a state get a link with no URL; a
+  person with no name parts gets an empty label.
 - `annotation-page.ts:annotationDisplayValue` - `(field, value)` returns the
   value the site shows: text as it is, other JSON as JSON text, the excluded
   record's name for `excluded_records`, and `null` for JSON null, blank text,

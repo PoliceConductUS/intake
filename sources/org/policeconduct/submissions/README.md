@@ -177,13 +177,13 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   gives one `warning` finding for each entry and reason why a person in it is
   not linked: `officer-name-or-agency-blank`, `officer-agency-not-found`,
   `officer-not-on-agency-roster`, `officer-name-not-a-person` or
-  `officer-name-unclear`. The message says
-  whether the entry is not linked or only partly linked. When AI could not be reached, there is no
-  finding, because the next run asks again. The findings go on the emitted
-  `Review`, with the field `officers[<position>]`, the value null, and evidence
-  `{ file, officer }` giving the submission file and the officer's position
-  counted from 1. A finding does not hold the name or agency the submitter
-  typed; the log can hold the name.
+  `officer-name-unclear`. The message says whether the entry is not linked or
+  only partly linked. When AI could not be reached, there is no finding, because
+  the next run asks again. The findings go on the emitted `Review`, with the
+  field `officers[<position>]`, the value null, and evidence `{ file, officer }`
+  giving the submission file and the officer's position counted from 1. A
+  finding does not hold the name or agency the submitter typed; the log can hold
+  the name.
 - The log names each approved submission held because no officer is linked, with
   the reasons, and each held for its location, with the `agencyPersonnelId` of
   each officer it names.
@@ -217,7 +217,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   and `status` JSON files under the submissions folder, and lists the other
   form folders without opening their files.
 - `transform.ts:transform` - calls `data.resolveAgency` for each officer entry
-  of the approved submissions and `data.resolvePersonnel` once for all of them,
+  of the approved submissions that gives both a name and an agency, and `data.resolvePersonnel` once for all of them,
   with the incident date as an `event` date.
 - `transform.ts:writeReviewReport` - files: writes `<state>/review-report.json`.
   Its one top-level key is `heldOrRejected`, a list of entries that hold

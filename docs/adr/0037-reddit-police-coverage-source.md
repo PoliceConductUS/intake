@@ -68,10 +68,12 @@ the item is dropped:
 **3. Resolve the name through the existing resolver, unchanged.** Within the scoped
 agency, extract officer mentions with the shared role-prefix extractor
 (`sources/lib`, the one the YouTube source uses — "Officer Smith", "Sgt. Jones") and
-resolve them all in one call of `data.resolvePersonnel([{ record, agencyIds, text, recordDate }])`,
-which has the matching rule of ADR 0041 (several officers fit: the first in the order of decision 23 of
-`openspec/changes/shared-officer-matching/design.md` is linked). We do **not** add a new or looser matcher. An unresolved name
-yields no link — the item may then produce zero links and is not added.
+resolve them all in one call of
+`data.resolvePersonnel([{ record, agencyIds, text, recordDate }])`, which has the
+matching rule of ADR 0041 (several officers fit: the first in the order of ADR
+0041 decision 4 is linked). We do **not** add a new or looser matcher. An
+unresolved name yields no link — the item may then produce zero links and is not
+added.
 
 **4. acquire is the only non-deterministic step (ADR 0022).** acquire authenticates to
 the Reddit API (OAuth script app, `REDDIT_*` env), pulls posts/comments from the

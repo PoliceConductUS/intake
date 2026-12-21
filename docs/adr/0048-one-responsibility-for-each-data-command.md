@@ -39,7 +39,8 @@ stage (AGENTS.md, Command Pipelines).
 
 `data update` runs transform, generate and up; `data reset` empties the database
 and runs acquire (unless `--no-acquire`), transform, generate and up.
-`data exclude` records what `data transform` leaves out (`excluded.yaml`).
+`data exclude` records a source record for the next `data transform` to leave
+out (`excluded.yaml`).
 `data restore-identity` appends an entry to the change chain, which `data up`
 applies.
 

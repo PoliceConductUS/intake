@@ -4,14 +4,14 @@
 
 The parties in the newest CourtListener acquisition, all cases, with a name reader that only counts. The links are not comparable with those in the design, which counts only cases in which one party has the whole searched name.
 
-| Result                      | Party lines |
-| --------------------------- | ----------- |
-| No candidate (`no-officer`) | 4,423,344   |
-| `not-a-person`              | 14,777      |
-| Matched without AI          | 6,303       |
-| Goes to AI                  | 3,726       |
-| `several-officers`, no AI   | 219         |
-| All                         | 4,448,369   |
+| Result                          | Party lines |
+| ------------------------------- | ----------- |
+| No candidate (`no-officer`)     | 4,423,344   |
+| `not-a-person`                  | 14,777      |
+| Matched without AI              | 6,303       |
+| Goes to AI                      | 3,726       |
+| (old `several-officers`), no AI | 219         |
+| All                             | 4,448,369   |
 
 The `several-officers` result no longer exists: decision 23 links the first officer in its order instead.
 

@@ -7,8 +7,8 @@ An agency has one stored name, but sources, courts and people call it by others:
 - **New table `public.agency_alternate_name`.** Any number of alternate names per agency, one row each, with the source record that gave it in `data_source_values`. `agency.name` stays the name readers see.
 - **Intake records a source's own spelling** as an alternate name when it differs from the stored name in more than letter case, spacing and punctuation.
 - Names a person enters by hand are delayed (owner, 2026-12-19). Every alternate name comes from a source.
-- (Replaced by `courtlistener-agency-search`: the acquire searches the stored name, the alternate names and the short forms of the stored name in complaint text, and `partyNames` is removed.) **The CourtListener acquire does not search alternate names.** On 2026-12-19 the CourtListener search was measured on the 50 agencies with the most staff and a random 40 that changed name: searching the original spelling found 0 dockets, and the short form (Dept., Co. and so on) added 3 dockets that name an agency's personnel to the 186 the stored name finds.
-- **Agency matching also matches alternate names** (`resolveAgency` in `src/cli/transform/personnel-resolver.ts`), within the state, with no match when the name fits more than one agency.
+- (Replaced by `courtlistener-agency-search`: the acquire searches the stored name, the alternate names and the short forms of the stored name in complaint text, and `partyNames` is removed.) History: **the CourtListener acquire did not search alternate names.** On 2026-12-19 the CourtListener search was measured on the 50 agencies with the most staff and a random 40 that changed name: searching the original spelling found 0 dockets, and the short form (Dept., Co. and so on) added 3 dockets that name an agency's personnel to the 186 the stored name finds.
+- **Agency matching also matches alternate names** (`resolveAgency` in `src/cli/transform/personnel-resolver.ts`), in the caller's state, when the caller gives one, with no match when the name fits more than one agency.
 - Intake never deletes an alternate name.
 
 ## Capabilities

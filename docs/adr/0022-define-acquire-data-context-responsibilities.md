@@ -46,17 +46,18 @@ constructs a database client, and it never issues SQL.
 - exposing typed, purpose-built read queries an acquire needs to decide what to
   download — today `agencies(query)`, returning the agencies in
   `public.selected_agency(selectedOn)`, limited to `states` when the query gives
-  them, with their location
-  context (state, county, place), their alternate names, the earliest start of
-  their current officers (`earliestCurrentStart`) and of all their officers,
-  current or former (`earliestStart`), ordered by officer count and
-  keyset-paginated on `(officer_count desc, id desc)`; each is an
-  `AcquireAgencyRecord`; and `agencyNamesInState(state, agencyId)`, the stored and
-  alternate names of every other agency in the state, selected or not, leaving
-  out the agency with ID `agencyId`; and `search(kind, query)`, a
-  text search over one entity kind (`LocationPath`, `Agency`, `AgencyPersonnel`,
-  `Review` or `CivilCase`) that returns namespace-local source ids, or the
-  location `path` for `LocationPath`
+  them, with their location context (state, county, place), their alternate
+  names, the earliest start of their current officers (`earliestCurrentStart`)
+  and of all their officers, current or former (`earliestStart`, the only one
+  CourtListener reads), ordered by officer count and keyset-paginated on
+  `(officer_count desc, id desc)`; each is an `AcquireAgencyRecord`; and
+  `agencyNamesInState(state, agencyId)`, the stored and alternate names of every
+  other agency in the state, selected or not, leaving out the agency with ID
+  `agencyId`; and `search(kind, query)`, a text search over one entity kind
+  (`LocationPath`, `Agency`, `AgencyPersonnel`, `Review` or `CivilCase`) that
+  returns a namespace-local source ID for `Agency` and `AgencyPersonnel`, the
+  location `path` for `LocationPath`, and the record's own ID (its natural key)
+  for `Review` and `CivilCase`
 - returning entities with a **namespace-local source id, never a canonical id**
   (ADR 0023): an acquire stamps that source id onto the raw records it writes,
   and the import resolves it to canonical through the ordinary resolver path — an
@@ -69,8 +70,8 @@ The composition root (`intake acquire`) owns the lifecycle: it constructs the
 one `DatabaseClient` from `DATABASE_URL`, builds `AcquireDataContext` over it,
 injects it into every matched source's acquire, and closes the client. When
 `DATABASE_URL` is absent, the injected `agencies()` and `agencyNamesInState()`
-**fail loud** on first call, and `search` is not provided, rather than returning empty — an acquire that needs the roster must not silently
-download nothing.
+**fail loud** on first call, and `search` is not provided, rather than returning
+empty — an acquire that needs the roster must not silently download nothing.
 
 `AcquireDataContext` must not:
 
@@ -93,12 +94,13 @@ runner or a service locator (mirroring ADR 0011's stance for the import context)
 
 An API source's **default** shape is: **acquire searches the external API by
 agency** (`clearinghouse-api` once per agency; `courtlistener` once per group of
-agencies that share names and courts, with the group's earliest date) — driving its queries from `agencies(query)` and stamping each raw
-record with that agency's namespace-local source id — and **`transform` then resolves
-one or more officers (and any other artifacts) at that known agency** through the
-intake-owned transform context (`resolvePersonnel`, ADR 0023) to decide which artifacts
-are created. `courtlistener`, `clearinghouse-api`, and `youtube.policeactivity`
-all follow it.
+agencies that share names and courts, with the group's earliest date) — driving
+its queries from `agencies(query)` and stamping each raw record with that
+agency's namespace-local source id — and **`transform` then resolves one or more
+officers (and any other artifacts) at that known agency** through the
+intake-owned transform context (`resolvePersonnel`, ADR 0023) to decide which
+artifacts are created. `courtlistener`, `clearinghouse-api`, and
+`youtube.policeactivity` all follow it.
 
 This is the default because it puts agency identity where it is exact and cheap —
 the acquire fixes it as a ledger-backed source id, so `transform` never resolves an

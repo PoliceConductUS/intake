@@ -2,9 +2,11 @@
 
 US officer sex-crime reporting spreadsheet.
 
-The [Police Sexual Violence Project arrest tracker](https://www.psvproject.org/2026-arrest-tracker) publishes a separate Google Sheet for each year.
-Acquisition saves both workbooks and their row references by year. A shared
-article URL is fetched once and retains references to each workbook that cites it.
+The [Police Sexual Violence Project arrest
+tracker](https://www.psvproject.org/2026-arrest-tracker) publishes a separate
+Google Sheet for each year. Acquisition saves both workbooks and their row
+references by year. A shared article URL is fetched once and retains references
+to each workbook that cites it.
 
 - [Police Sexual Violence (2025)](https://docs.google.com/spreadsheets/d/1tX4F7XP5_5jZEebNQ8ibHR476CsrpLifCWc9nee8uIU/edit)
 - [Police Sexual Violence (2026)](https://docs.google.com/spreadsheets/d/1Z8LXhEe-_DDeOW_qC8cqnmOicFBzDxx8NzsOdUVfQOU/edit)
@@ -14,11 +16,12 @@ https://docs.google.com/spreadsheets/d/1Z8LXhEe-_DDeOW_qC8cqnmOicFBzDxx8NzsOdUVf
 
 SHA-256: `ff41883bf63770fb10142ca7a66dde25bfaf12084050fe2df8d50e380e06aa04`
 
-In that 2026 snapshot, the `GENERAL` worksheet has headers in row 3, 345 named entries, and nine
-additional links under “Investigation Without Outcome.” Preserve the original
-cell values and embedded hyperlink targets. The sheet identifies names, titles,
-states, attributed categories, arrest/sentence labels, and article links; it
-does not contain an agency column. Its labels are source assertions.
+In that 2026 snapshot, the `GENERAL` worksheet has headers in row 3, 345 named
+entries, and nine additional links under “Investigation Without Outcome.”
+Preserve the original cell values and embedded hyperlink targets. The sheet
+identifies names, titles, states, attributed categories, arrest/sentence labels,
+and article links; it does not contain an agency column. Its labels are source
+assertions.
 
 ## Acquisition and mapping
 
@@ -32,8 +35,9 @@ npm run cli -- data up
 ```
 
 Acquisition preserves the workbook, parsed row references, response bodies,
-response statuses, retrieval times, and SHA-256 digests under its command output.
-The October 15 snapshot of the 2026 workbook contains 354 linked rows and 350 distinct URLs.
+response statuses, retrieval times, and SHA-256 digests under its command
+output. The October 15 snapshot of the 2026 workbook contains 354 linked rows
+and 350 distinct URLs.
 
 Acquisition then reads each article once with Claude, through the `claude`
 program and the Claude subscription it is logged in to (`claude auth login`),
@@ -53,16 +57,17 @@ Changing the instructions or the shape of the record does. The original
 spreadsheet is not corrected.
 
 Transformation uses the shared agency and personnel resolvers and asks only for
-an agency in the recorded state. It emits CoverageLinks and CoverageLinkAgencyPersonnel only for
-resolved existing records. It does not create officers. Each article and
-officer is written to the source's `mapping-report.json` under the intake
-workspace's source state directory with its status: `article-unavailable`,
-`article-not-read`, `no-supported-officer-identity`, `agency-state-unknown`,
-`agency-unresolved`, `officer-unresolved` or `mapped`. An unsupported passage
-of an accused officer is not reported there; it stops the transformation with
-an error. A workbook row with an empty link cell is
-reported as a finding on the licensing authority of the row's state, and every
-workbook row is counted as emitted, reported or not selected under a reason.
+an agency in the recorded state. It emits CoverageLinks and
+CoverageLinkAgencyPersonnel only for resolved existing records. It does not
+create officers. Each article and officer is written to the source's
+`mapping-report.json` under the intake workspace's source state directory with
+its status: `article-unavailable`, `article-not-read`,
+`no-supported-officer-identity`, `agency-state-unknown`, `agency-unresolved`,
+`officer-unresolved` or `mapped`. An unsupported passage of an accused officer
+is not reported there; it stops the transformation with an error. A workbook row
+with an empty link cell is reported as a finding on the licensing authority of
+the row's state, and every workbook row is counted as emitted, reported or not
+selected under a reason.
 
 ## Interface
 
@@ -109,10 +114,11 @@ workbook row is counted as emitted, reported or not selected under a reason.
   `{ url, sha256, reader, publishedOn, people, agencies }`. `reader` is the
   SHA-256 of the instructions and the answer's schema.
 - `read-articles.ts:accusedOfficers` - `(facts) => AccusedOfficer[]`, the
-  `{ name, agency, state, passages, recordDate, skippedDates }` that `transform.ts:transform` matches:
-  each person whose `involvement` is `accused`, at each agency where
-  `duringConduct` is `yes` or, when there is none, at the most recent one where
-  it is `unknown`. `recordDate` is the latest `conductDate` that can be read,
+  `{ name, agency, state, passages, recordDate, skippedDates }` that
+  `transform.ts:transform` matches: each person whose `involvement` is
+  `accused`, at each agency where `duringConduct` is `yes` or, when there is
+  none, at the most recent one where it is `unknown`. `recordDate` is the latest
+  `conductDate` that can be read, comparing a year or month by its last day,
   else `publishedOn`; `skippedDates` are those that cannot.
 - `2026-10-15.xlsx` - not read by the code in this folder.
 
@@ -121,7 +127,7 @@ workbook row is counted as emitted, reported or not selected under a reason.
 - `spreadsheet.ts:readSpreadsheet` throws `Missing GENERAL worksheet` when the
   worksheet is absent, `Unexpected spreadsheet header in column <n>` when row 3
   is not `Name:`, `Title:`, `State:`, `Form of Violence:`, `Arrest or Sentence`,
-  `Link:`, and `Invalid article URL at row <row>` when a link is not an
+  `Link:`, and `Invalid article URL at row <row>: <url>` when a link is not an
   `http` or `https` URL.
 - `spreadsheet.ts:readSpreadsheet` passes over a row whose columns 1 to 6 are
   all empty; such a row is not a workbook row. Every other row is returned. A
@@ -206,7 +212,8 @@ workbook row is counted as emitted, reported or not selected under a reason.
   - Any other row: counted as not selected under the reason of its article:
     `article could not be retrieved`, `article not read` (no
     `article-facts.json` entry), `article supports no officer identity` (no
-    accused person with an employer) or `no officer linked`. The log
+    accused person with a job held, or possibly held, at the time of the
+    conduct) or `no officer linked`. The log
     names each article with no officer linked and the reasons.
 - `transform.ts:transform` returns one `LicensingAuthorities` record for each
   state named by a workbook row, on every run, with an empty `defects` list

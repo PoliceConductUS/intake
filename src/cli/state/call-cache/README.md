@@ -49,7 +49,9 @@ the AI answers about names, and the saved matches (operation `officer-match`).
   outcome follows the ordinary rule.
 - `index.ts:readCallResult`, `index.ts:readBinaryFile` - throw when the
   envelope's `metadata.namespace` is not the location's namespace. The
-  namespace must pass `assertValidSourceId`.
+  namespace must pass `assertValidSourceId`, which
+  `src/shared/workspace-layout.ts:intakeStatePath` runs when it builds the
+  path.
 - `index.ts:readBinaryFile` - throws `Not a SHA-256: <value>`; throws
   `BinaryFile file has no envelope: <path>` when a file named `<sha256>.*` is
   there without its envelope; and throws what `BinaryFile.read` throws for an

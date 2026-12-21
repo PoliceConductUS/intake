@@ -16,7 +16,7 @@
 - Personnel alternate names (owner, 2026-12-19).
 - Showing alternate names on policeconduct.org: a separate site change.
 - Changing which name is the stored `agency.name`.
-- Searching alternate names in the CourtListener acquire (decision 4). (Replaced by `courtlistener-agency-search`: the acquire searches the stored name, the alternate names and the short forms of the stored name in complaint text, and `partyNames` is removed.)
+- (Replaced by `courtlistener-agency-search`: the acquire searches the stored name, the alternate names and the short forms of the stored name in complaint text, and `partyNames` is removed.) History: searching alternate names in the CourtListener acquire was out of scope (decision 4).
 - Deriving alternate names from rules (acronyms, word swaps). An alternate name is a name a source gave.
 
 ## Decisions
@@ -45,7 +45,7 @@ Delayed (owner, 2026-12-19).
 
 ### 4. CourtListener acquire
 
-(Replaced by `courtlistener-agency-search`: the acquire searches the stored name, the alternate names and the short forms of the stored name in complaint text, and `partyNames` is removed.) The acquire does not search alternate names; `partyNames` is unchanged. On 2026-12-19 the CourtListener search was measured on the 50 agencies with the most staff and a random 40 that changed name: searching the original spelling found 0 dockets, and the short form (Dept., Co. and so on) added 3 dockets that name an agency's personnel to the 186 the stored name finds. A later change can add searches when a measurement shows they find cases.
+(Replaced by `courtlistener-agency-search`: the acquire searches the stored name, the alternate names and the short forms of the stored name in complaint text, and `partyNames` is removed.) History: the acquire did not search alternate names; `partyNames` was unchanged. On 2026-12-19 the CourtListener search was measured on the 50 agencies with the most staff and a random 40 that changed name: searching the original spelling found 0 dockets, and the short form (Dept., Co. and so on) added 3 dockets that name an agency's personnel to the 186 the stored name finds. A later change can add searches when a measurement shows they find cases.
 
 ### 5. Agency matching
 

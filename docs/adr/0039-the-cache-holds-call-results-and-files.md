@@ -4,7 +4,7 @@
 
 Proposed, partly built
 
-> **Status corrected 2026-11-30:** `CallResult`, `BinaryFile` and the service clients exist; only CourtListener uses them. Its progress is in `openspec/changes/cache-call-results-and-files/tasks.md`.
+> **Status corrected 2026-11-30:** `CallResult`, `BinaryFile` and the service clients exist. The CourtListener and PSV acquires use them. In `data transform`, the name reader and the officer matcher read and write call results directly (section 7a). Its progress is in `openspec/changes/cache-call-results-and-files/tasks.md`.
 
 > Proposed with the OpenSpec change `cache-call-results-and-files`. Extends
 > **ADR 0019**, which stays in force for resolved properties. Replaces the
@@ -15,7 +15,7 @@ Proposed, partly built
 ADR 0019 gave intake one cache for resolved properties: a `ResolvedProperty`
 envelope per record and property, holding one entry per fingerprint of the input
 that produced the value. It is stored at
-`<workspace>/state/intake/ResolvedProperty/`.
+`<workspace>/state/intake/namespaces/intake/ResolvedProperty/`.
 
 Three sources then grew caches of their own, each with its own files, keys and
 rules:
@@ -92,31 +92,31 @@ binary file; what failed is recorded by whoever checked it.
 **4a. Entries are kept under the namespace that asked.** `<namespace>` in both
 locations is the namespace of the source whose record or acquire asked, so an
 entry's path is `<namespace>/<Kind>/<name>`. ADR 0019's resolved properties stay
-under `intake`.
+under the `intake` namespace.
 
 **4b. A binary file is a record that other records point at.** `BinaryFile` is
 also a record kind with a table. Its ID is resolved from its SHA-256 through the
 source-name mapping (ADR 0008). A record that has a file points at it with a
 foreign key, as records point at each other everywhere else, and stores nothing
-else about the file. No path is stored. The file's place in the workspace follows from the file's
-record. Where a file is published is the website build's decision, made in one place:
-a renderer asks the build's file service for a reference to a file and is handed
-the address to use. Being asked is how the service knows the build references the
-file, every renderer gets the same address for the same file, and the service
-writes the referenced files itself. The address is root-relative today
-(`/binary-file/<sha256>.<extension>`); serving the files from their own subdomain
-and bucket later changes the file service and the upload step only. `PersonnelPhoto`,
-which repeated the file's facts, is retired; a person points at their photo's
-file.
-
-**4d. Different files never share a name.** A file is named by the full SHA-256 of
-its bytes. A write that finds the name taken compares the bytes and fails if they
-differ; a read hashes the file again and fails if the hash is not its name.
+else about the file. No path is stored. The file's place in the workspace
+follows from the file's record. Where a file is published is the website build's
+decision, made in one place: a renderer asks the build's file service for a
+reference to a file and is handed the address to use. Being asked is how the
+service knows the build references the file, every renderer gets the same
+address for the same file, and the service writes the referenced files itself.
+The address is root-relative today (`/binary-file/<sha256>.<extension>`);
+serving the files from their own subdomain and bucket later changes the file
+service and the upload step only. `PersonnelPhoto`, which repeated the file's
+facts, is retired; a person points at their photo's file.
 
 **4c. The resolver backend manages files.** Storing bytes, downloading a URL, and
 giving the envelope, the bytes or the path for a reference are operations of the
 backend every resolver is handed. No source reads or writes a file in the cache
 itself.
+
+**4d. Different files never share a name.** A file is named by the full SHA-256 of
+its bytes. A write that finds the name taken compares the bytes and fails if they
+differ; a read hashes the file again and fails if the hash is not its name.
 
 **5. A failure of one item, an outage at the start, and an outage during the run
 are three different things.** A failure of one item (a 403 or 404 for one
@@ -133,7 +133,8 @@ for an outage.
 
 **6. One client per service, used by every source.** Each outside service has
 one client in shared code: a CourtListener client, an inference client for model
-calls, a file download client. A client builds the request, reads and writes the
+calls, a Claude Code client (the `claude` program), a file download client and a
+PDF text client. A client builds the request, reads and writes the
 cache, checks the service before its first call, retries, and classifies a
 failure. A pipeline stage that needs a service is passed its client. No source or
 stage calls a service or the cache store directly, and none keeps its own copy of
@@ -192,5 +193,6 @@ into these two kinds, and their existing contents are moved once.
 ## Revisit Trigger
 
 Revisit when the cost of syncing the workspace to remote storage is known (the
-sync is a policeconduct.org command run after `data generate`), since large files
-change what a sync costs, or when a call's response is too large to keep inline in YAML.
+sync is a policeconduct.org command run after `data generate`), since large
+files change what a sync costs, or when a call's response is too large to keep
+inline in YAML.

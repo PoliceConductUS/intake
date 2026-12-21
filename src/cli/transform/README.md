@@ -22,8 +22,9 @@ transform access to personnel and agencies in the database.
 - `index.ts:buildTransformSourceDeps` - `(sourceId, paths, env, options)`
   returns the `TransformSourceDeps` for `transformSource`. `sourcesRoot` is
   `<process.cwd()>/sources`.
-- `index.ts:sourceInputDir` - `(workspace, sourceId)` returns the directory
-  of the latest acquisition.
+- `index.ts:sourceInputDir` - `(workspace, sourceId, acquisition?)` returns
+  the directory of the named acquisition, or of the latest one when none is
+  named.
 - `index.ts:sourceInputPaths` - `(inputDir)` returns the sorted input files
   at every depth. An entry whose name starts with `.` is skipped. It throws
   `Unsupported source input entry: <path>` on an entry that is neither a file
@@ -70,7 +71,18 @@ transform access to personnel and agencies in the database.
   manifest, including the records that refer to them.
 - `exclusion-annotations.ts:attachExclusionEvidence` -
   `(manifest, excluded, namespace)` returns the manifest with
-  `source_exclusions` set on the licensing authority record.
+  `source_exclusions` replaced by `{ <namespace>: <the exclusions it owns> }`
+  on every licensing authority that is mapped to the namespace or already has
+  exclusions for it. Entries for other namespaces are removed.
+- `accounting.ts:InputAccounting` - type; one input's `read`, `emitted`,
+  `reported` and `notSelected` counts (ADR 0042).
+- `accounting.ts:accountingTotals` - `(sourceId, accounting)` returns the log
+  text of a source's row accounting; it throws when the accounting is not a
+  list or an entry names no input.
+- `personnel-resolver.ts:TransformDataContextDeps` - type; the argument of
+  `createTransformDataContext`.
+- `personnel-resolver.ts:SavedMatchCache` - type; the part of the call cache
+  that holds saved matches (`readCallResult`, `appendOutcome`).
 - `personnel-resolver.ts:createTransformDataContext` -
   `({ client, ledger, namespace, readNames, logger, cache, commandId, intakeVersion, now })`
   returns a `TransformDataContext`. `readNames` is the name reader, and `cache`
@@ -156,12 +168,13 @@ transform access to personnel and agencies in the database.
     names the second.
   - It asks AI who a text names when the text is not a plain name, once for all
     such texts. When AI is not reached, the result is `ai-not-reached` and
-    nothing is saved, so the next run asks again.
+    nothing is saved, so the next `data transform` asks again.
   - The log has each record date that is not a date, each AI answer whose text
     linked nobody, and the number of texts AI was not asked about.
-  - `resolveAgency` returns `null` unless exactly one agency's stored name or
-    alternate name matches the normalized name, in `state` when it is given,
-    and for a normalized name shorter than 3 characters. The normalized name
+  - `resolveAgency` returns `null` for a normalized name shorter than 3
+    characters. Otherwise it returns `null` unless exactly one agency's stored
+    name or alternate name matches the normalized name, in `state` when it is
+    given. The normalized name
     writes `Independent School District` as `ISD`, and a county constable's
     precinct as `Co Const PCT <n>`, as the Texas licensing records do.
 - `source-order.ts:topologicalOrder` - throws

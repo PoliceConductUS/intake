@@ -22,10 +22,10 @@ Officer links are made two ways today:
 
 - `resolvePersonnel`, a method of the transform data context
   (`src/cli/transform/personnel-resolver.ts`), scopes by the agency's source ID
-  and matches the name by decision 3. CourtListener, Clearinghouse, submissions, PSV,
-  YouTube and Irving arrests use it. `resolveAgency`, in the same file, matches
-  the agency name, and the state when the caller gives one, and returns null
-  when more than one agency matches.
+  and matches the name by decision 3. CourtListener, Clearinghouse, submissions,
+  PSV, YouTube and Irving arrests use it. `resolveAgency`, in the same file,
+  matches the agency name, and the state when the caller gives one, and returns
+  null when more than one agency matches.
 - `com/serpapi/landing-page-search` matches names in article text with its own
   matcher: `bodyNameMatcher` in `sources/lib/news.ts`, used through
   `sources/lib/personnel-names.ts`.
@@ -45,9 +45,10 @@ accounted for under ADR 0042 and is never stored at agency level instead.
 
 **3. One matching rule.** A name in a source becomes an officer link when the
 state, the agency and the officer's name match an officer by the rules below.
-Every source resolves officers through `resolvePersonnel`. A source that has
-only an agency's name resolves it through `resolveAgency`, scoped by state. Only
-the daily news search has its own matcher, for now. No person checks a link
+Every source except the daily news search resolves officers through
+`resolvePersonnel`. A source that has only an agency's name resolves it through
+`resolveAgency`, scoped by state. The daily news search has its own matcher, for
+now. No person checks a link
 before it is made. The owner can leave one out afterwards with `data exclude`.
 The matcher is `src/shared/names`:
 
@@ -66,18 +67,19 @@ The matcher is `src/shared/names`:
 - AI is asked who a text names when the text is more than a plain name. It sees
   only the text. The names it returns are matched by the same rules. Its answer
   is saved, so each text is asked about once. When AI cannot be reached, nothing
-  is linked and the next run asks again.
-- Each match is saved. A later run, a reset too, links the same officer, even when
-  the officers in the database have changed. A saved match is not used when its
-  job's agency is not among the record's agencies, or the database no longer has
-  the job; the name is then matched again.
+  is linked and the next `data transform` asks again.
+- Each match is saved. A later `data transform`, a reset too, links the same
+  officer, even when the officers in the database have changed. A saved match is
+  not used when its job's agency is not among the record's agencies, or the
+  database no longer has the job; the name is then matched again.
 
 **4. Several officers fit: the first in a set order is linked.** When the name
 matches more than one officer at the agency, the officer with the closest name
 fit is linked; among equal fits, the longest service at the agency by the
 record's date, then the first job by ID (owner, 2026-12-20). When the agency
-name matches more than one agency in the state, nothing is linked and the row is
-left out with that reason.
+name matches no agency, or more than one in the state, nothing is linked and the
+row is left out as an agency that does not resolve; the Irving arrests transform
+throws instead.
 
 **5. The officer link is the only fact.** Article, video and submitter text
 stays an attributed claim. The website shows the passage that names the

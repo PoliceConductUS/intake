@@ -193,7 +193,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   of the smaller hash set.
 - `news.ts:mergeNewsOccurrence` - when more than one article matches, nothing
   is merged and the matches are returned in `ambiguous`. When no article
-  matches and the occurrence has no `support`, no article is created.
+  matches and the occurrence's `support` list is missing or empty, no article
+  is created.
 - `news.ts:mergeNewsOccurrence` - an existing article keeps its identity
   fields. A new article takes `occurrence.sourceId ?? mint()`, and a new
   relationship takes `mint()`. `current` is not changed.
@@ -226,7 +227,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `assignmentId` and a non-empty list of non-negative integer
   `paragraphIndexes`. Content that is not JSON throws the `JSON.parse` error
   and content that fails the schema throws the zod error; a response with no
-  `choices[0].message.content` is parsed as `null` and fails the schema.
+  `choices` list, or an empty one, is parsed as `null` and fails the schema,
+  and a first choice with no `message` throws a `TypeError`.
 - `news-ranks.ts:readDomainRanks` - throws
   `Expected a Common Crawl domain ranking snapshot` unless the first line has
   `#harmonicc_pos` in field 0 and `#host_rev` in field 4, and
@@ -278,8 +280,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 - `news.ts:mergeNewsOccurrence` - calls the injected `mint`.
 - `youtube.ts:createYoutubeApi` - network only through the injected
   `fetchJson`: `/channels` and `/search` under
-  `https://www.googleapis.com/youtube/v3` (`DATA_API_BASE`). It never requests captions. No API
-  key is added in this file.
+  `https://www.googleapis.com/youtube/v3` (`DATA_API_BASE`). It never requests
+  captions. No API key is added in this file.
 - `news-ranks.ts` (module-level block) - when run as the entry script it reads
   `process.argv`, reads the gzipped snapshot file from disk, and prints the
   ranks as JSON with `console.log`. `news-ranks.ts:readDomainRanks` consumes

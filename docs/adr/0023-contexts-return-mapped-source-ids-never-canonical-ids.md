@@ -91,8 +91,9 @@ phase that needs it:
   re-acquire returns the same id (reverse record), so an agency can never map
   differently between acquire, transform, or successive runs. Agencies are pinned by
   id — **never resolved by name**.
-- **Match-driven, at transform** (`resolvePersonnel([{ record, agencyIds, text, recordDate }])`): the
-  source's transform phase calls a resolver injected into it. `record` is the source's
+- **Match-driven, at transform**
+  (`resolvePersonnel([{ record, agencyIds, text, recordDate }])`): the source's
+  transform phase calls a resolver injected into it. `record` is the source's
   key of the record the text is in. Scoped by the agency **source ids**, the
   resolver resolves them to canonical agencies, tries them with the most
   `agency_personnel` rows first, finds the people each text names among those
@@ -101,7 +102,7 @@ phase that needs it:
   mints (or reuses) the source id for that person-at-agency. It saves each match
   under a key of the source, the record, a SHA-256 of `textKey(text)` and
   `nameWords(name).join("")` (the name as read, without capitals, accents,
-  punctuation or spaces); a later run uses the saved match before it ranks
+  punctuation or spaces); a later `data transform` uses the saved match before it ranks
   officers, and a new outcome is added only when the match differs from the saved
   one. For each text it returns one result per person the text names,
   `{ agencyPersonnelId }`, or one reason there is no link (`not-a-person`,
@@ -113,10 +114,10 @@ phase that needs it:
 
 This keeps the deterministic-run boundary honest (ADR 0014): the source performs
 no database matching in code it owns; the intake-owned resolver does, behind an
-abstraction whose entire surface is source ids. One part is not deterministic: the
-resolver can ask AI who a text names, and saves the answer and each match (ADR 0041). At import each stamped source id
-resolves to canonical through the ordinary
-ledger path; the import performs no database matching.
+abstraction whose entire surface is source ids. One part is not deterministic:
+the resolver can ask AI who a text names, and saves the answer and each match
+(ADR 0041). At import each stamped source id resolves to canonical through the
+ordinary ledger path; the import performs no database matching.
 
 ## Consequences
 

@@ -14,7 +14,7 @@ Top-level commands and the subdirectory each comes from:
 
 | Command     | Subdirectory | Subcommands                                                                                                    |
 | ----------- | ------------ | -------------------------------------------------------------------------------------------------------------- |
-| `cache`     | `cache`      | `alias`, `get`, `set`, `unset`                                                                                 |
+| `cache`     | `cache`      | `alias`, `canonical-id`, `get`, `set`, `unset`                                                                 |
 | `data`      | `data`       | `acquire`, `transform`, `generate`, `up`, `status`, `verify`, `update`, `reset`, `exclude`, `restore-identity` |
 | `graph`     | `graph`      | `approve`                                                                                                      |
 | `photo`     | `photo`      | `import`                                                                                                       |
@@ -83,7 +83,8 @@ Parameter Store.
   type of the `read` argument.
 - `parameter-store-env.ts:PARAMETER_STORE_SECRETS` - the API key names:
   `ANTHROPIC_API_KEY`, `CLEARING_HOUSE_API_TOKEN`, `COURTLISTENER_API_TOKEN`,
-  `RESEND_API_KEY`, `RESEND_API_KEY_FULL_ACCESS`, `YOUTUBE_API_KEY`.
+  `NEWS_INFERENCE_API_KEY`, `RESEND_API_KEY`, `RESEND_API_KEY_FULL_ACCESS`,
+  `SEARCH_CONSOLE_CREDENTIALS`, `SERPAPI_KEY`, `YOUTUBE_API_KEY`.
 - `parameter-store-env.ts:parameterName` - `(secretName)` returns
   `/policeconduct/secrets/<secretName>`.
 - `service-clients.ts:buildServiceClients` -
@@ -104,7 +105,8 @@ Parameter Store.
 - [acquire](./acquire/README.md) - `data acquire`: runs a source's `acquire`
   function, or copies local files, into a new command's output.
 - [cache](./cache/README.md) - `cache`: inspects or corrects a record
-  property by source identity.
+  property by source identity, and maps a source name to a canonical ID for a
+  record another source created.
 - [data](./data/README.md) - `data`: the command group and the chain of data
   mutations.
 - [database](./database/README.md) - the database client and queries.

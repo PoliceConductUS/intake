@@ -33,13 +33,14 @@ Clients:
   `index.ts:ServiceClients`:
   `{ courtListener, inference, claudeCode, download, pdfText, skips() }`.
   `deps` is `client-base.ts:ClientDeps` plus `fetch`, `env` and the optional
-  `runCommand` of the PDF text client and `runClaude` of the Claude
-  subscription client; the
+  `runCommand` of the PDF text client, `runClaude` of the Claude
+  subscription client and `requestIntervalMs` of the CourtListener client; the
   CourtListener client reads `env.COURTLISTENER_API_TOKEN` and the inference
   client `env.ANTHROPIC_API_KEY`. `skips()` returns the
   `client-base.ts:ServiceSkips` of every client.
 - `courtlistener-client.ts:createCourtListenerClient` - `(deps)` with
-  `fetch`, `readToken` and optional `timeoutMs`; returns
+  `fetch`, `readToken`, optional `timeoutMs` and optional `requestIntervalMs`
+  (the wait between requests, by default `Math.ceil(60_000 / 70)` ms); returns
   `courtlistener-client.ts:CourtListenerClient`:
   - `searchComplaints({ names, courts, filedAfter }, { refreshAfterMs }?)` -
     a search of documents (`type=rd`) whose `plain_text` has one of the
@@ -74,14 +75,14 @@ Clients:
 - `inference-client.ts:createInferenceClient` - `(deps)` with `readApiKey`
   and optional `fetch` and `timeoutMs`; returns
   `inference-client.ts:InferenceClient`:
-  - `structuredAnswer({ model, prompt, text, inputName, schema, maxTokens, effort? })` -
-    succeeded: `{ value, model }`, the model's answer parsed by `schema` and
+  - `structuredAnswer({ model, prompt, text, inputName, schema, maxTokens, effort?, runId? })` -
+    a call with a new `runId` is never answered from the cache. Succeeded: `{ value, model }`, the model's answer parsed by `schema` and
     the model the response names. `prompt` is sent as the system prompt and
     `text` as the user message.
   - `skips()`.
 - `inference-client.ts:structuredAnswerRequest` - the `CallRequest`:
   `service: "anthropic"`, `operation: "messages"`,
-  `parameters: { maxTokens, effort?, outputSchema }`, `prompt`, and
+  `parameters: { maxTokens, effort?, runId?, outputSchema }`, `prompt`, and
   `inputs: [{ name: inputName, sha256 }]` with the SHA-256 of `text`. It does
   not hold `model`.
 - `inference-client.ts:inferenceClient` - `(base, requestOf, ask)` returns the
@@ -92,7 +93,7 @@ Clients:
   used: the program has no such option.
 - `claude-code-client.ts:claudeCodeRequest` - the `CallRequest`:
   `service: "claude-code"`, `operation: "print"`,
-  `parameters: { effort?, outputSchema }`, `prompt`, and `inputs` as in
+  `parameters: { effort?, runId?, outputSchema }`, `prompt`, and `inputs` as in
   `structuredAnswerRequest`.
 - `claude-code-client.ts:ClaudeRunner` - type; `(args, input)` returns what
   the command printed.
@@ -121,7 +122,8 @@ Clients:
 - `pdf-text-client.ts:needsOcr` - `(textLayer)`; true for a page with fewer
   than 40 characters that are not white space in its text layer, not counting
   the court's header stamp line ("Case … Page N of N"); a scanned filing's
-  text layer holds only that stamp. `[pdf-text-client.ts:COURT_HEADER_STAMP]`
+  text layer holds only that stamp (`pdf-text-client.ts:COURT_HEADER_STAMP`, not
+  exported).
 - `pdf-text-client.ts:parsePageCount` - `(pdfinfoOutput)` returns the page
   count.
 - `pdf-text-client.ts:CommandRunner` - type; `(command, args)` returns the
@@ -156,6 +158,17 @@ The base:
 - `client-base.ts:formatServiceSkips` - `(skips)` returns one line for each
   service: the service, when it went down, the calls skipped and the time to
   try again.
+- `client-base.ts:requireNoSkips` - `(sourceId, skips)`; throws when `skips`
+  is not empty, so an acquire that skipped calls is not complete.
+- Types: `client-base.ts:CallAttempt`, `CachedCallResult`, `ServiceCheck`,
+  `ItemFailure`, `ServiceClientBase`, `HttpAnswer`;
+  `courtlistener-client.ts:CourtListenerSearchResult`,
+  `CourtListenerEntriesResult`, `CourtListenerPartiesResult`,
+  `CourtListenerDocketResult`, `ComplaintSearch`;
+  `download-client.ts:DownloadResult`; `inference-client.ts:InferenceEffort`,
+  `StructuredAnswerInput`, `InferenceResult`; `pdf-text-client.ts:DocumentPage`,
+  `DocumentText`, `PdfTextResult` - the shapes of the clients' inputs and
+  results.
 
 ## Invariants
 
@@ -195,6 +208,9 @@ The base:
   answer, is stored as a `BinaryFile` with a download origin and named in the
   outcome's `file`. That needs the request's `url` and the attempt's
   `httpStatus`; without them it throws.
+- `client-base.ts:requireNoSkips` - throws
+  `<sourceId>: the acquire is not complete. Run it again to make the skipped calls.`
+  followed by the `formatServiceSkips` lines.
 - `courtlistener-client.ts:createCourtListenerClient` - the check is
   `GET /api/rest/v4/courts/?page_size=1` with the token: no token, no answer,
   401, 403 or any other status that is not 2xx reports the service down. The
@@ -211,8 +227,11 @@ The base:
   down. The SDK's own retries are off. A stop reason other than `end_turn`,
   an answer that is not JSON, an answer that does not fit `schema`, and an
   API error with a 4xx status other than 429 are item failures. A connection
-  error, 429 and 5xx are outage attempts. Each outcome records the HTTP
-  status, the request ID, the stop reason and the token counts the API gave.
+  error, 429 and 5xx are outage attempts. An outcome for a response that
+  names a model records the HTTP status, the request ID, the stop reason and
+  the token counts; a response that names no model records the HTTP status and
+  the request ID only; an outage attempt records neither the request ID nor the
+  token counts.
 - `inference-client.ts:createInferenceClient` - the model is not part of the
   request, so two calls that differ only in `model` share one cache entry and
   the second makes no call. Every outcome records `requestedModel`, the
@@ -226,9 +245,10 @@ The base:
   not a Claude subscription reports the service down. `ANTHROPIC_API_KEY` and
   `ANTHROPIC_AUTH_TOKEN` are taken out of the program's environment, so a key
   is never charged. Claude gets the prompt and the text with no tools, settings
-  files, MCP servers or saved session. An answer that does not fit `schema`, or
-  a text the API refuses with a 400, is an item failure. Every other error,
-  such as a usage limit, is an outage attempt. The model is not part of the
+  files, MCP servers or saved session. An answer that does not fit `schema`, an
+  answer that names no model, or a text the API refuses with a 400 is an item
+  failure. Output that cannot be read, and every other error such as a usage
+  limit, is an outage attempt. The model is not part of the
   request, as for the inference client.
 - `download-client.ts:createDownloadClient` - each host is its own service,
   named `download <host>`, with its own check and its own down mark. The
