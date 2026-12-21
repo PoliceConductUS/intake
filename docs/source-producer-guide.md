@@ -94,10 +94,9 @@ Source acquisition owns network downloads. Transforms use saved inputs and
 explicit injected capabilities. Sources that need existing agencies, personnel,
 or cases use the supplied data context rather than direct database access.
 `data.resolvePersonnel` asks AI who a text names when the text is not a plain
-name (`src/shared/names/person-name-reader.ts`), and saves each new or changed
-match in the
-source's call cache. A later transform uses the saved match before it ranks
-officers, when its job is still at one of the query's agencies.
+name (`src/shared/names/person-name-reader.ts`), and saves each new match in
+the source's call cache. A later transform uses the saved match as is, before
+it ranks officers, and does not match that person again.
 
 ## Stable Identity And References
 

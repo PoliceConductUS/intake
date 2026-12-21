@@ -533,12 +533,17 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 
 ### Requirement: A match is saved
 
-`data transform` SHALL save each match under the source, the record, the text (with capitals, accents and spaces ignored, but the marks that can separate people or add a nickname kept) and the person's name as read (with capitals, accents, punctuation and spaces ignored), with the source's own ID of the job. A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing.
+`data transform` SHALL save each match under the source, the record, the text (with capitals, accents and spaces ignored, but the marks that can separate people or add a nickname kept) and the person's name as read (with capitals, accents, punctuation and spaces ignored), with the source's own ID of the job. A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing. A later run SHALL use a saved match as is and SHALL NOT match that person again.
 
-#### Scenario: Agency no longer has the case
+#### Scenario: Saved match in another agency's file
 
 - **WHEN** a party was matched to an officer of agency A, and in a later run the case is in agency B's file only
-- **THEN** the saved match is not used, and the party is matched at agency B
+- **THEN** the later run returns the saved match as is, with no new outcome (owner, 2026-12-20)
+
+#### Scenario: Saved match whose agency_personnel row is gone
+
+- **WHEN** a party was matched, and the database no longer has the saved agency_personnel row
+- **THEN** the later run returns the saved match as is and logs nothing
 
 #### Scenario: New officer after a match
 

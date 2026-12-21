@@ -72,12 +72,11 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   unsure, or cannot be reached, nothing is linked and the next `data transform`
   asks again.
 - Each match is saved. A later `data transform`, a reset too, links the same
-  officer, even when the officers in the database have changed. A saved match is
-  not used when its job's agency is not among the record's agencies, or the
-  database no longer has the job; the name is then matched again. A saved match
-  is used only when the text still has a candidate officer in range at one of
-  the record's agencies on its date; the saved job itself is not checked
-  against the date.
+  officer, even when the officers in the database have changed: once a person
+  is matched, the saved match is used as is and never checked again (owner,
+  2026-12-20). Only a name with no saved match is matched and saved. A saved
+  match is reached only when the text still has a candidate officer in range at
+  one of the record's agencies on its date.
 
 **4. Several officers fit: the first in a set order is linked.** When the name
 matches more than one officer at the agency, the officer with the closest name

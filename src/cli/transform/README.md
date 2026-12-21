@@ -176,11 +176,9 @@ transform access to personnel and agencies in the database.
   - It saves each match in the source's call cache (operation `officer-match`),
     under a key of the record, a SHA-256 of `textKey(text)` and the name as
     read without capitals, accents, punctuation or spaces
-    (`nameWords(name).join("")`), and uses a saved match before it ranks
-    officers. It adds an outcome to the saved match only when its match differs
-    from the saved one. A saved match is not used when its job is not at
-    one of the text's agencies, or the database no longer has the job; the log
-    names the second.
+    (`nameWords(name).join("")`), and uses a saved match as is before it
+    ranks officers: no check of its agency or of the database, no log, and no
+    new outcome. Only a name with no saved match is matched and saved.
   - It asks AI who a text names when the text is not a plain name, once for all
     such texts. When AI is not reached, the result is `ai-not-reached` and
     nothing is saved, so the next `data transform` asks again.

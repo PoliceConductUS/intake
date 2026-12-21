@@ -304,16 +304,13 @@ export function createTransformDataContext({
     );
   }
 
-  // The saved match of a name when it can be used: its job is at one of the
-  // query's agencies. A match to a job the database no longer has is logged.
-  async function usableSavedMatch(
+  // The saved match of a name: the newest succeeded outcome of its request.
+  // Once a person is matched, the match is used as is and never checked again
+  // (owner, 2026-12-20).
+  async function savedMatchOf(
     request: CallRequest,
     record: string,
-    of: readonly Agency[],
-  ): Promise<
-    | { saved: string; usable: true }
-    | { saved: string | undefined; usable: false }
-  > {
+  ): Promise<string | undefined> {
     const name = request.parameters?.name;
     if (name === undefined)
       throw new Error(
@@ -323,30 +320,14 @@ export function createTransformDataContext({
     const outcome = [...(envelope?.spec.outcomes ?? [])]
       .reverse()
       .find(({ status }) => status === "succeeded");
-    if (outcome === undefined) return { saved: undefined, usable: false };
+    if (outcome === undefined) return undefined;
     const parsed = savedMatch.safeParse(outcome.response);
     if (!parsed.success)
       throw new Error(
         `${namespace}: the saved match of ${JSON.stringify(name)} in record ${record} cannot be read: ${parsed.error.message}`,
         { cause: parsed.error },
       );
-    const saved = parsed.data.agencyPersonnelId;
-    const id = await ledger.read(namespace, "AgencyPersonnel", saved);
-    if (id !== undefined && of.some(({ jobIds }) => jobIds.has(id)))
-      return { saved, usable: true };
-    const exists =
-      id !== undefined &&
-      rowsFromResult(
-        await client.query(
-          `select agency_id from agency_personnel where id = $1`,
-          [id],
-        ),
-      ).length > 0;
-    if (!exists)
-      logger.info(
-        `${namespace}: the saved match of ${JSON.stringify(name)} in record ${record} is to ${saved}, a job the database no longer has; matched again.`,
-      );
-    return { saved, usable: false };
+    return parsed.data.agencyPersonnelId;
   }
 
   // Links one person: the saved match, or the first officer that fits at the
@@ -359,13 +340,8 @@ export function createTransformDataContext({
   ): Promise<PersonnelResult> {
     const startedAt = now().toISOString();
     const request = matchRequest(query.record, query.text, name.shown);
-    const match = await usableSavedMatch(
-      request,
-      query.record,
-      of.map(({ agency: at }) => at),
-    );
-    if (match.usable) return { agencyPersonnelId: match.saved };
-    const { saved } = match;
+    const saved = await savedMatchOf(request, query.record);
+    if (saved !== undefined) return { agencyPersonnelId: saved };
     for (const { agency: at, candidates } of of) {
       const ranked = matcher
         .fitting(name, candidates)
@@ -397,15 +373,14 @@ export function createTransformDataContext({
         "AgencyPersonnel",
         first.job.id,
       );
-      if (agencyPersonnelId !== saved)
-        await cache.appendOutcome(request, {
-          status: "succeeded",
-          startedAt,
-          completedAt: now().toISOString(),
-          response: { agencyPersonnelId },
-          commandId,
-          intakeVersion: intakeVersion(),
-        });
+      await cache.appendOutcome(request, {
+        status: "succeeded",
+        startedAt,
+        completedAt: now().toISOString(),
+        response: { agencyPersonnelId },
+        commandId,
+        intakeVersion: intakeVersion(),
+      });
       return { agencyPersonnelId };
     }
     return { reason: "no-officer", name: name.shown };

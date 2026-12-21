@@ -727,7 +727,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       ).toEqual([link("bob")]);
     });
 
-    it("does not use a match whose agency is not among the agencies of this run", async () => {
+    it("returns the saved match as is for a file of another agency, without a new outcome", async () => {
       const saved = memoryCache();
       const rosters = {
         a: [job("of-a", "p1", "John Smith")],
@@ -740,8 +740,10 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       ]);
       const later = context(rosters, {}, { saved });
       expect(await later.resolve(["John Smith", null, ["b"]])).toEqual([
-        link("of-b"),
+        link("of-a"),
       ]);
+      const [envelope] = [...saved.envelopes.values()];
+      expect(envelope!.spec.outcomes).toHaveLength(1);
       expect(later.lines).toEqual([
         "org.subs: 0 text(s) not asked because AI was not reached.",
       ]);
@@ -775,7 +777,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       );
     });
 
-    it("matches again, and logs it, when the job of a saved match is gone", async () => {
+    it("returns the saved match as is when the database no longer has its agency_personnel row, and logs nothing", async () => {
       const saved = memoryCache();
       await context(
         rosterOf(job("old", "p1", "John Smith")),
@@ -787,10 +789,12 @@ describe("createTransformDataContext.resolvePersonnel", () => {
         {},
         { saved },
       );
-      expect(await later.resolve(["John Smith"])).toEqual([link("new")]);
-      expect(later.lines).toContain(
-        'org.subs: the saved match of "johnsmith" in record r1 is to src:old, a job the database no longer has; matched again.',
-      );
+      expect(await later.resolve(["John Smith"])).toEqual([link("old")]);
+      const [envelope] = [...saved.envelopes.values()];
+      expect(envelope!.spec.outcomes).toHaveLength(1);
+      expect(later.lines).toEqual([
+        "org.subs: 0 text(s) not asked because AI was not reached.",
+      ]);
     });
 
     it("does not append the same match twice", async () => {
@@ -803,36 +807,6 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       await context(jobs, {}, { saved }).resolve(["John Smith"]);
       const [envelope] = [...saved.envelopes.values()];
       expect(envelope!.spec.outcomes).toHaveLength(1);
-    });
-
-    it("appends a match made again to another job, and uses it", async () => {
-      const saved = memoryCache();
-      const rosters = {
-        a: [job("of-a", "p1", "John Smith")],
-        b: [job("of-b", "p2", "John Smith")],
-      };
-      await context(rosters, {}, { saved }).resolve([
-        "John Smith",
-        null,
-        ["a"],
-      ]);
-      await context(rosters, {}, { saved }).resolve([
-        "John Smith",
-        null,
-        ["b"],
-      ]);
-      const [envelope] = [...saved.envelopes.values()];
-      expect(envelope!.spec.outcomes.map(({ response }) => response)).toEqual([
-        { agencyPersonnelId: "src:of-a" },
-        { agencyPersonnelId: "src:of-b" },
-      ]);
-      expect(
-        await context(rosters, {}, { saved }).resolve([
-          "John Smith",
-          null,
-          ["a", "b"],
-        ]),
-      ).toEqual([link("of-b")]);
     });
 
     it("saves nothing for a person with no match", async () => {
@@ -904,8 +878,8 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     );
     expect(
       await resolve(
-        ["Robert Smith Sr.", null, ["a1"]],
-        ["Robert Smith Sr.", null, ["a2"]],
+        ["Robert Smith Sr.", null, ["a1"], "event", "r1"],
+        ["Robert Smith Sr.", null, ["a2"], "event", "r2"],
       ),
     ).toEqual([
       link("smith"),
@@ -969,7 +943,8 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     expect(lines).toEqual([
       "org.subs: 0 text(s) not asked because AI was not reached.",
     ]);
-    await resolve(["Bob Smith (K-9)", null, ["a2"]]);
+    // Another record, so it has no saved match.
+    await resolve(["Bob Smith (K-9)", null, ["a2"], "event", "r2"]);
     expect(lines[1]).toBe(
       'org.subs: AI read "Bob Smith (K-9)" as "Bob Smith"; no officer linked.',
     );
