@@ -4,17 +4,17 @@
 
 The daily Action (`sources/com/serpapi/landing-page-search`, run by `.github/workflows/discover-news.yml`) finds news about officers and writes it into the pages of the current website release. The website's OpenSpec change `publish-release-news` defines the release files, the release API and the page hooks.
 
-## Officers, jobs and news from the pages
+## Officers, agency_personnel rows and news from the pages
 
-The website build writes no data file for Daily. On its first run on a release, Daily downloads every officer page, reads the officer, the jobs and the shown news, and saves them in `builds/<release-id>/data/roster.json`. Later runs on that release read the saved file.
+The website build writes no data file for Daily. On its first run on a release, Daily downloads every officer page, reads the officer, the agency_personnel rows and the shown news, and saves them in `builds/<release-id>/data/roster.json`. Later runs on that release read the saved file.
 
-Each officer in a news item carries the ID of the job the article concerns (`data-agency-assignment-id`) and the link's own source ID when it has one. Every page of a release shows the same copy of an article, so agency news follows from the officers' jobs and no agency page is read.
+Each officer in a news item carries the ID of the agency_personnel row the article concerns (`data-agency-assignment-id`) and the link's own source ID when it has one. Every page of a release shows the same copy of an article, so agency news follows from the officers' agency_personnel rows and no agency page is read.
 
-The pages lack one value: the state of an agency that has no page. 304 jobs in the build of 2026-12-10 are at such an agency. A search for one of those officers names the agency without a state.
+The pages lack one value: the state of an agency that has no page. 304 agency_personnel rows in the build of 2026-12-10 are at such an agency. A search for one of those officers names the agency without a state.
 
 An article that names only officers without a page is on no officer page. Daily stops before updating a page that shows one, because the update would drop it. No such article existed on 2026-12-11.
 
-Reading the 163,338 pages of the build of 2026-12-10 from disk took 75 seconds. Officer names, paths, jobs and agencies equalled the roster file that build still wrote (162,242 officers, 216,695 jobs), except for the 304 missing states.
+Reading the 163,338 pages of the build of 2026-12-10 from disk took 75 seconds. Officer names, paths, agency_personnel rows and agencies equalled the roster file that build still wrote (162,242 officers, 216,695 agency_personnel rows), except for the 304 missing states.
 
 A rebuild of the same commit does not refresh the saved file. This is the limit the website design already accepts for Daily's saved news on a rebuilt commit.
 

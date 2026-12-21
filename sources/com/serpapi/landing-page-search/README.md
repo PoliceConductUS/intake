@@ -6,7 +6,7 @@ The scheduled workflow in this repository reads finalized Search Console query a
 
 ## Activation
 
-After the website release and its public/private access checks have been verified, configure the repository variables and secrets listed in `.github/workflows/discover-news.yml`. Set the release function variable last to enable the scheduled job. The workflow runs at 7 a.m. Chicago time. A manual dispatch uses the same production publication path.
+After the website release and its public/private access checks have been verified, configure the repository variables and secrets listed in `.github/workflows/discover-news.yml`. Set the release function variable last to enable the scheduled agency_personnel row. The workflow runs at 7 a.m. Chicago time. A manual dispatch uses the same production publication path.
 
 Use a Search Console service account with read access to the configured property, a free SerpApi key, and an inference endpoint that accepts OpenAI-compatible chat completions. The website infrastructure provides the private artifact bucket, site bucket, publisher role and release function. Keep query matches, saved bodies, selectors and paragraph records in private storage.
 
@@ -44,8 +44,8 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `storage.ts:createNewsStorage` - `() => NewsStorage`; backed by the `aws` CLI.
 - `storage.ts:pageKey` - `(id, folder, path) => string`; the object key of a release page.
 - `storage.ts:Stored` - type; a value with its ETag.
-- `release-pages.ts:releaseRoster` - `(store, releaseId) => Promise<Roster>`; the officers, agencies, jobs and shown news of a release, read from its pages on the first call and from `builds/<release>/data/roster.json` after that.
-- `release-pages.ts:parseProfile` - `(html, path) => { person, jobs, news } | null`; `null` when the page is not an officer profile.
+- `release-pages.ts:releaseRoster` - `(store, releaseId) => Promise<Roster>`; the officers, agencies, agency_personnel rows and shown news of a release, read from its pages on the first call and from `builds/<release>/data/roster.json` after that.
+- `release-pages.ts:parseProfile` - `(html, path) => { person, agencyPersonnel, news } | null`; `null` when the page is not an officer profile.
 - `release-pages.ts:parseNews` - `(html) => NewsItem[]`; the news items a page shows.
 - `publication.ts:addReleaseArticle` - `(articles, incoming, aliases) => ReleaseArticle`; merges `incoming` into `articles` in place.
 - `publication.ts:renderPage` - `(html, page, path, roster, aliases = {}) => string`; replaces each saved part of the page's latest HTML.
@@ -76,7 +76,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `discovery.ts:collectTraffic` - keeps a row only when its page URL has the site origin, no query string or hash, and a known path.
 - `aliases.ts:resolveNewsAliases` - throws "Expected a CoverageLink alias map" when the input is not an object; every key and value must be a normalized `https://` publisher URL; a cycle throws.
 - `aliases.ts:readNewsAliases` - returns no aliases when the release has no alias file; `saveNewsAliases` creates it.
-- `release-pages.ts:releaseRoster` - throws "No officer pages in release <release>" when no officer page exists, "Missing officer name on <path>" or "Officer name parts do not match the name on <path>" when a profile's name cannot be read, "News officer without a job ID: <url>" when a news item lacks one, and "News on <path> names a job the page does not list: <id>". It saves nothing when it throws.
+- `release-pages.ts:releaseRoster` - throws "No officer pages in release <release>" when no officer page exists, "Missing officer name on <path>" or "Officer name parts do not match the name on <path>" when a profile's name cannot be read, "News officer without an agency_personnel row ID: <url>" when a news item lacks one, and "News on <path> names an agency_personnel row the page does not list: <id>". It saves nothing when it throws.
 - `aliases.ts:recordKey` - throws when the reference has neither a namespace and source id nor a canonical id.
 - `storage.ts:pageKey` - throws on an invalid release id or a page path that is not a canonical `/…/` path.
 - `storage.ts:createNewsStorage` - every write is conditional (`--if-none-match *` or `--if-match <etag>`); a path with no page, or with a redirect, throws; `makeVisible` throws when the release function fails or its result has no `invalidationId`.

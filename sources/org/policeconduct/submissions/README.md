@@ -164,7 +164,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   - a status not in `transform.ts:APPROVED` (`approved` or `published`): held,
     with the status string as the reason;
   - an approved submission whose incident date is given but is not a real day
-    (`src/shared/names/job-on-date.ts:isRealDay`; owner's ruling, 2026-12-20):
+    (`src/shared/names/agency-personnel-on-date.ts:isRealDay`; owner's ruling, 2026-12-20):
     the transform throws
     `org/policeconduct/submissions: submission <ID> has an incident date that is not a real day: <incidentDate as JSON>.`;
   - no officer resolves: held, `approved but no officer resolved`;

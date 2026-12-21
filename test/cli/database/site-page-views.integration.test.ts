@@ -16,7 +16,7 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 //   /yy/odd-place/             a place with no area parent and no agency
 // Civil case cc2 links two agency-c rows of p3, so it counts once. Civil case
 // cc1 links only agency-d's row, so it is aged out and has no page; it is a
-// case from p1's other job for agency-a.
+// case from p1's other agency_personnel row for agency-a.
 let database: IntakeDatabase;
 
 beforeAll(async () => {
@@ -356,7 +356,7 @@ describe("agency pages", () => {
     ]);
   });
 
-  test("a case from a person's other job is not listed under the agency", async () => {
+  test("a case from a person's other agency_personnel row is not listed under the agency", async () => {
     expect(
       await rows(`
         select scope_path, scope_level, civil_case_id
@@ -501,7 +501,7 @@ describe("personnel pages", () => {
       },
       { path: "/zz/civil-cases/", scope_kind: "state", record_count: 1 },
       { path: "/zz/reports/", scope_kind: "state", record_count: 1 },
-      // Only cc1, a case from p1's other job at agency-d; the agency's own
+      // Only cc1, a case from p1's other agency_personnel row at agency-d; the agency's own
       // count does not include it.
       {
         path: "/zz/test-county/alpha/agency-a/civil-cases/",

@@ -102,11 +102,11 @@ phase that needs it:
   `agency_personnel` rows first, finds the people each text names among those
   rosters, **decides each match itself** (by the rule of ADR 0041, because the
   accept decision is where the canonical is known), and — **only on a match** —
-  mints (or reuses) the source id for that person-at-agency. It saves each match
-  under a key of the source, the record, a SHA-256 of `textKey(text)` and
-  `nameWords(name).join("")` (the name as read, without capitals, accents,
-  punctuation or spaces); a later `data transform` uses the saved match as is, before it
-  ranks officers, and never matches that person again. For each text it returns one result per person the text names:
+  mints (or reuses) the source id for that person-at-agency. It saves the match of
+  a text under a key of the source, the record and a SHA-256 of
+  `textKey(text)`, as the list of source ids matched in it; a later
+  `data transform` looks it up first, uses it as is with no roster read, name
+  reading or AI call, and never matches that text again. For each text it returns one result per person the text names:
   `{ agencyPersonnelId }`, `no-officer` (with the person's name) or
   `not-a-person`, so one text can
   return links and reasons together. A text it cannot read as people returns

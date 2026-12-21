@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   inRange,
   isRealDay,
-  jobOnDate,
+  agencyPersonnelOnDate,
   readRecordDate,
   serviceStart,
   type RecordDay,
-} from "../../../src/shared/names/job-on-date.js";
+} from "../../../src/shared/names/agency-personnel-on-date.js";
 
 describe("isRealDay", () => {
   it.each([
@@ -59,7 +59,7 @@ describe("readRecordDate", () => {
   });
 });
 
-const job = (
+const agencyPersonnelRow = (
   id: string,
   startDate: string | null,
   title = "Peace Officer",
@@ -88,11 +88,11 @@ describe("inRange", () => {
     ["2024-02-29", "2022-02-28", true],
     ["2024-02-29", "2022-02-27", false],
   ])(
-    "a Texas case filed on %s and a job that ended on %s: %s",
+    "a Texas case filed on %s and an agency_personnel row that ended on %s: %s",
     (date, end, expected) => {
       expect(
         inRange(
-          job("a", "2000-01-01", "Peace Officer", end),
+          agencyPersonnelRow("a", "2000-01-01", "Peace Officer", end),
           filed(date),
           twoYears,
         ),
@@ -100,51 +100,85 @@ describe("inRange", () => {
     },
   );
   it("compares an end with the first day of a filing year", () => {
-    const ended = job("a", "2000-01-01", "Peace Officer", "2020-01-01");
+    const ended = agencyPersonnelRow(
+      "a",
+      "2000-01-01",
+      "Peace Officer",
+      "2020-01-01",
+    );
     expect(inRange(ended, filed("2022"), twoYears)).toBe(true);
     expect(inRange(ended, filed("2022-02"), twoYears)).toBe(false);
   });
   // Spec scenario "Date with only a month".
   it("matches an officer who started in the month of a record dated by its month", () => {
-    expect(inRange(job("a", "2023-12-31"), event("2023-12"), noPeriod)).toBe(
-      true,
-    );
+    expect(
+      inRange(
+        agencyPersonnelRow("a", "2023-12-31"),
+        event("2023-12"),
+        noPeriod,
+      ),
+    ).toBe(true);
   });
   it("does not match an officer who started after the month of a record dated by its month", () => {
-    expect(inRange(job("a", "2024-01-01"), event("2023-12"), noPeriod)).toBe(
-      false,
-    );
+    expect(
+      inRange(
+        agencyPersonnelRow("a", "2024-01-01"),
+        event("2023-12"),
+        noPeriod,
+      ),
+    ).toBe(false);
   });
   it("compares a start with the last day of a filing year", () => {
-    expect(inRange(job("a", "2022-05-01"), filed("2022"), noPeriod)).toBe(true);
+    expect(
+      inRange(agencyPersonnelRow("a", "2022-05-01"), filed("2022"), noPeriod),
+    ).toBe(true);
   });
-  it("gives no upper limit to a job with no end, and asks for no period", () => {
-    expect(inRange(job("a", "1990-01-01"), filed("2022-03-01"), noPeriod)).toBe(
-      true,
-    );
+  it("gives no upper limit to an agency_personnel row with no end, and asks for no period", () => {
+    expect(
+      inRange(
+        agencyPersonnelRow("a", "1990-01-01"),
+        filed("2022-03-01"),
+        noPeriod,
+      ),
+    ).toBe(true);
   });
   it("counts only the start for an event", () => {
-    const ended = job("a", "2000-01-01", "Peace Officer", "2001-01-01");
+    const ended = agencyPersonnelRow(
+      "a",
+      "2000-01-01",
+      "Peace Officer",
+      "2001-01-01",
+    );
     expect(inRange(ended, event("2022-03-01"), noPeriod)).toBe(true);
   });
-  it("lets every job match with no date", () => {
-    const ended = job("a", "2030-01-01", "Peace Officer", "2031-01-01");
+  it("lets every agency_personnel row match with no date", () => {
+    const ended = agencyPersonnelRow(
+      "a",
+      "2030-01-01",
+      "Peace Officer",
+      "2031-01-01",
+    );
     expect(inRange(ended, null, noPeriod)).toBe(true);
   });
-  it("stops when a filed date reaches a job with an end and no period is found", () => {
-    const ended = job("a", "2000-01-01", "Peace Officer", "2001-01-01");
+  it("stops when a filed date reaches an agency_personnel row with an end and no period is found", () => {
+    const ended = agencyPersonnelRow(
+      "a",
+      "2000-01-01",
+      "Peace Officer",
+      "2001-01-01",
+    );
     expect(() => inRange(ended, filed("2022-03-01"), noPeriod)).toThrow(
       "no filing period",
     );
   });
 });
 
-describe("jobOnDate", () => {
-  const jobs = [
-    job("none", null),
-    job("2001", "2001-09-17"),
-    job("2015", "2015-02-02"),
-    job("2010", "2010-07-01"),
+describe("agencyPersonnelOnDate", () => {
+  const agencyPersonnel = [
+    agencyPersonnelRow("none", null),
+    agencyPersonnelRow("2001", "2001-09-17"),
+    agencyPersonnelRow("2015", "2015-02-02"),
+    agencyPersonnelRow("2010", "2010-07-01"),
   ];
   it.each([
     ["2012-03-01", "2010"],
@@ -152,50 +186,67 @@ describe("jobOnDate", () => {
     ["2005-01-01", "2001"],
     ["1999-01-01", "none"],
     [null, "2015"],
-  ])("on %s is the job %s", (date, id) => {
+  ])("on %s is the agency_personnel row %s", (date, id) => {
     expect(
-      jobOnDate(jobs, date === null ? null : event(date), noPeriod)?.id,
+      agencyPersonnelOnDate(
+        agencyPersonnel,
+        date === null ? null : event(date),
+        noPeriod,
+      )?.id,
     ).toBe(id);
   });
-  it("is none when every job started later", () => {
+  it("is none when every agency_personnel row started later", () => {
     expect(
-      jobOnDate([job("a", "2022-10-14")], event("2021-05-06"), noPeriod),
+      agencyPersonnelOnDate(
+        [agencyPersonnelRow("a", "2022-10-14")],
+        event("2021-05-06"),
+        noPeriod,
+      ),
     ).toBeUndefined();
   });
-  it("links a job in range, not a later one that ended long before", () => {
+  it("links an agency_personnel row in range, not a later one that ended long before", () => {
     const both = [
-      job("A", "2000-01-01"),
-      job("B", "2010-01-01", "Peace Officer", "2012-01-01"),
+      agencyPersonnelRow("A", "2000-01-01"),
+      agencyPersonnelRow("B", "2010-01-01", "Peace Officer", "2012-01-01"),
     ];
-    expect(jobOnDate(both, filed("2020"), twoYears)?.id).toBe("A");
+    expect(agencyPersonnelOnDate(both, filed("2020"), twoYears)?.id).toBe("A");
   });
   it.each([
     ["Peace Officer before Jailer", ["Jailer", "Peace Officer"], "1"],
     ["Sheriff before Jailer", ["Jailer", "Sheriff"], "1"],
-    ["the first ID of two Jailer jobs", ["Jailer", "Jailer"], "0"],
     [
-      "the first ID of two Peace Officer jobs",
+      "the first ID of two Jailer agency_personnel rows",
+      ["Jailer", "Jailer"],
+      "0",
+    ],
+    [
+      "the first ID of two Peace Officer agency_personnel rows",
       ["Peace Officer", "Peace Officer"],
       "0",
     ],
   ])("on one start day is %s", (_name, titles, id) => {
     for (const startDate of ["1994-10-04", null]) {
       const same = titles.map((title, index) =>
-        job(String(index), startDate, title),
+        agencyPersonnelRow(String(index), startDate, title),
       );
-      expect(jobOnDate(same, event("2000-01-01"), noPeriod)?.id).toBe(id);
-      expect(jobOnDate(same.reverse(), event("2000-01-01"), noPeriod)?.id).toBe(
-        id,
-      );
+      expect(
+        agencyPersonnelOnDate(same, event("2000-01-01"), noPeriod)?.id,
+      ).toBe(id);
+      expect(
+        agencyPersonnelOnDate(same.reverse(), event("2000-01-01"), noPeriod)
+          ?.id,
+      ).toBe(id);
     }
   });
-  it("leaves out a later job before it compares titles", () => {
+  it("leaves out a later agency_personnel row before it compares titles", () => {
     const left = [
-      job("a", null, "Jailer"),
-      job("b", null),
-      job("c", "2020-01-01"),
+      agencyPersonnelRow("a", null, "Jailer"),
+      agencyPersonnelRow("b", null),
+      agencyPersonnelRow("c", "2020-01-01"),
     ];
-    expect(jobOnDate(left, event("2010-01-01"), noPeriod)?.id).toBe("b");
+    expect(agencyPersonnelOnDate(left, event("2010-01-01"), noPeriod)?.id).toBe(
+      "b",
+    );
   });
 });
 
@@ -203,24 +254,31 @@ describe("serviceStart", () => {
   it("is the first hiring of a person hired again", () => {
     expect(
       serviceStart(
-        [job("a", "2018-01-01"), job("b", "2000-01-01")],
+        [
+          agencyPersonnelRow("a", "2018-01-01"),
+          agencyPersonnelRow("b", "2000-01-01"),
+        ],
         filed("2020"),
       ),
     ).toBe("2000-01-01");
   });
-  it("counts a job out of range, but not one that started later", () => {
+  it("counts an agency_personnel row out of range, but not one that started later", () => {
     expect(
       serviceStart(
         [
-          job("a", "2010-01-01", "Peace Officer", "2011-01-01"),
-          job("b", "2025-01-01"),
+          agencyPersonnelRow("a", "2010-01-01", "Peace Officer", "2011-01-01"),
+          agencyPersonnelRow("b", "2025-01-01"),
         ],
         filed("2020"),
       ),
     ).toBe("2010-01-01");
   });
-  it("counts every job with no date, and is undefined with no start date", () => {
-    expect(serviceStart([job("a", "2025-01-01")], null)).toBe("2025-01-01");
-    expect(serviceStart([job("a", null)], filed("2020"))).toBeUndefined();
+  it("counts every agency_personnel row with no date, and is undefined with no start date", () => {
+    expect(serviceStart([agencyPersonnelRow("a", "2025-01-01")], null)).toBe(
+      "2025-01-01",
+    );
+    expect(
+      serviceStart([agencyPersonnelRow("a", null)], filed("2020")),
+    ).toBeUndefined();
   });
 });

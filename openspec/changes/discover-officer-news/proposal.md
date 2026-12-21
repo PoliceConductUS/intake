@@ -5,7 +5,7 @@ The daily news Action belongs to Intake, but its requirements were in the websit
 ## What Changes
 
 - Hold the requirements for news discovery, evidence, search position and homepage ranking here. The website change keeps the release files, the release API and the page hooks.
-- Read officers, jobs and shown news from the pages of the release. Save them once per release in the Action's own `roster.json`.
+- Read officers, agency_personnel rows and shown news from the pages of the release. Save them once per release in the Action's own `roster.json`.
 - Start `alias.json` and the saved page data on first use, because the build writes neither.
 - Read `release-snapshot` as `{releaseId, artifacts}`.
 

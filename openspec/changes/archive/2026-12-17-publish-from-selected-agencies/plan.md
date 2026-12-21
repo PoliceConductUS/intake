@@ -360,7 +360,7 @@ In `test/sources/gov/texas/tcole/transform.test.ts`, add: every emitted AgencyPe
   - A person with `Current` rows at selected agencies in `/tx/` and `/mn/` counts once in each state's `site_personnel_state_count` row.
   - The place list routes: `{place}agencies/` exists for S's place and is `published`.
   - The design's case X/A/B/Q fixture gives `Q/civil-cases/` status `aged_out`.
-  - An agency with only other-job cases has a `civil-cases/` row.
+  - An agency with only cases from other agency_personnel rows has a `civil-cases/` row.
   - A place whose reached-only `reports/` list is empty (no review within) has no `{place}reports/` row.
   - Two rows with one `path`, one `aged_out`, make the refresh raise naming the path.
   - Every row in the page views has exactly one `page_path` row.
@@ -461,7 +461,7 @@ In `test/sources/gov/texas/tcole/transform.test.ts`, add: every emitted AgencyPe
 - [ ] **Step 4: Run them again.** Same command. Expected: PASS.
 - [ ] **Step 5: Commit** with `feat: Oregon keeps open-ended assignments with reported employment and every agency`. Then run `git town sync`.
 
-### Task 13: MN POST roster job rows keyed by agency and license
+### Task 13: MN POST roster agency_personnel rows keyed by agency and license
 
 **Files:**
 

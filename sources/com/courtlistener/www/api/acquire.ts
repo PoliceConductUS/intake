@@ -13,7 +13,7 @@ import {
   latestComplaint,
   type Complaint,
 } from "../../../../../src/shared/courtlistener-complaint.js";
-import { isRealDay } from "../../../../../src/shared/names/job-on-date.js";
+import { isRealDay } from "../../../../../src/shared/names/agency-personnel-on-date.js";
 import { zodProblems } from "../../../../../src/shared/zod-problems.js";
 import {
   formatServiceSkips,

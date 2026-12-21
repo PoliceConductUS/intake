@@ -18,9 +18,12 @@ function news(officers: string | null) {
       : `<li><a data-news-title href="${story.replaceAll("&", "&amp;")}">Story &amp; more</a><p data-news-publisher>Publisher</p><p data-news-date><time datetime="2026-11-10T00:00:00.000Z">Nov 10, 2026</time></p><p data-news-notes>Public note</p><p data-news-officers>${officers}</p></li>`
   }</ul><template data-template="coverage-item"><li><a data-news-title></a></li></template></section>`;
 }
-const officerLink = (job: string) =>
-  `<a data-agency-assignment-id="${job}" data-source-namespace="com/example" data-source-id="link-${job}" href="${profilePath}">Example Person</a>`;
-function profile(jobs: [id: string, heading: string][], section: string) {
+const officerLink = (agencyPersonnelRow: string) =>
+  `<a data-agency-assignment-id="${agencyPersonnelRow}" data-source-namespace="com/example" data-source-id="link-${agencyPersonnelRow}" href="${profilePath}">Example Person</a>`;
+function profile(
+  agencyPersonnel: [id: string, heading: string][],
+  section: string,
+) {
   const payload = JSON.stringify({
     firstName: "Example",
     lastName: "Person",
@@ -39,7 +42,7 @@ function profile(jobs: [id: string, heading: string][], section: string) {
       { "@type": "Person", name: "Example Allan Person Jr." },
     ],
   };
-  return `<!doctype html><script type="application/ld+json">${JSON.stringify(data)}</script><button data-prefill-to="/personnel/new/" data-prefill-payload="${payload}">Add</button><table>${jobs
+  return `<!doctype html><script type="application/ld+json">${JSON.stringify(data)}</script><button data-prefill-to="/personnel/new/" data-prefill-payload="${payload}">Add</button><table>${agencyPersonnel
     .map(
       ([id, heading]) =>
         `<tr data-agency-assignment-id="${id}"><th scope="row">${heading}</th></tr>`,
@@ -82,7 +85,7 @@ function store(pages: Record<string, string>) {
   return { storage, calls };
 }
 
-it("reads officers, jobs and news from the pages once per release", async () => {
+it("reads officers, agency_personnel rows and news from the pages once per release", async () => {
   const { storage, calls } = store({
     "/": news(null).replace(
       "<ul data-news-list></ul>",
@@ -91,10 +94,10 @@ it("reads officers, jobs and news from the pages once per release", async () => 
     "/personnel/": "<h1>Personnel</h1>",
     [profilePath]: profile(
       [
-        ["job-1", agencyLink],
-        ["job-2", "Agency Without Page"],
+        ["agency-personnel-1", agencyLink],
+        ["agency-personnel-2", "Agency Without Page"],
       ],
-      news(officerLink("job-1")),
+      news(officerLink("agency-personnel-1")),
     ),
   });
   const roster = await releaseRoster(storage, release);
@@ -124,7 +127,10 @@ it("reads officers, jobs and news from the pages once per release", async () => 
       state: null,
     },
   ]);
-  expect(roster.assignments.map((a) => a.id)).toEqual(["job-1", "job-2"]);
+  expect(roster.assignments.map((a) => a.id)).toEqual([
+    "agency-personnel-1",
+    "agency-personnel-2",
+  ]);
   expect(Object.keys(roster.news).sort()).toEqual([
     "/",
     profilePath,
@@ -143,9 +149,9 @@ it("reads officers, jobs and news from the pages once per release", async () => 
       },
       relationships: [
         {
-          agencyPersonnelId: "job-1",
+          agencyPersonnelId: "agency-personnel-1",
           namespace: "com/example",
-          sourceId: "link-job-1",
+          sourceId: "link-agency-personnel-1",
           occurrenceUrl: story,
         },
       ],
@@ -162,28 +168,33 @@ it("reads officers, jobs and news from the pages once per release", async () => 
   expect(calls).toEqual(["read builds/prod-test/data/roster.json"]);
 });
 
-it("keeps every job an article names, including one at an agency without a page", async () => {
+it("keeps every agency_personnel row an article names, including one at an agency without a page", async () => {
   const { storage } = store({
     "/": news(null),
     [profilePath]: profile(
       [
-        ["job-1", agencyLink],
-        ["job-2", agencyLink],
-        ["job-3", "Agency Without Page"],
+        ["agency-personnel-1", agencyLink],
+        ["agency-personnel-2", agencyLink],
+        ["agency-personnel-3", "Agency Without Page"],
       ],
-      news([officerLink("job-2"), officerLink("job-3")].join(", ")),
+      news(
+        [
+          officerLink("agency-personnel-2"),
+          officerLink("agency-personnel-3"),
+        ].join(", "),
+      ),
     ),
   });
   const roster = await releaseRoster(storage, release);
   expect(
     roster.news[profilePath]![0]!.relationships.map((r) => r.agencyPersonnelId),
-  ).toEqual(["job-2", "job-3"]);
+  ).toEqual(["agency-personnel-2", "agency-personnel-3"]);
   expect(roster.news[agencyPath]).toHaveLength(1);
 });
 
 it("keeps the source record of an article and of each copy shown", () => {
   const [item] = parseNews(
-    news(officerLink("job-1")).replace(
+    news(officerLink("agency-personnel-1")).replace(
       "<li>",
       '<li data-source-namespace="com/example" data-source-id="article-1">',
     ),
@@ -197,7 +208,10 @@ it("keeps the source record of an article and of each copy shown", () => {
 it("shares one article between pages whose links differ only by tracking parameters", async () => {
   const { storage } = store({
     "/": news("").replace("?utm_source=feed", "?utm_source=home"),
-    [profilePath]: profile([["job-1", agencyLink]], news(officerLink("job-1"))),
+    [profilePath]: profile(
+      [["agency-personnel-1", agencyLink]],
+      news(officerLink("agency-personnel-1")),
+    ),
   });
   const roster = await releaseRoster(storage, release);
   expect(Object.keys(roster.news["/"]![0]!.occurrences)).toEqual([
@@ -206,16 +220,19 @@ it("shares one article between pages whose links differ only by tracking paramet
   ]);
 });
 
-it("stops when a news item has no job ID or names a job the page does not list", async () => {
+it("stops when a news item has no agency_personnel row ID or names an agency_personnel row the page does not list", async () => {
   expect(() =>
     parseNews(news(`<a href="${profilePath}">Example Person</a>`)),
-  ).toThrow("News officer without a job ID: " + story);
+  ).toThrow("News officer without an agency_personnel row ID: " + story);
   const { storage, calls } = store({
     "/": news(null),
-    [profilePath]: profile([["job-1", agencyLink]], news(officerLink("job-9"))),
+    [profilePath]: profile(
+      [["agency-personnel-1", agencyLink]],
+      news(officerLink("agency-personnel-9")),
+    ),
   });
   await expect(releaseRoster(storage, release)).rejects.toThrow(
-    `News on ${profilePath} names a job the page does not list: job-9`,
+    `News on ${profilePath} names an agency_personnel row the page does not list: agency-personnel-9`,
   );
   expect(calls.some((call) => call.startsWith("write"))).toBe(false);
 });

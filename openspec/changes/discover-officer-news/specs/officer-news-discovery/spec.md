@@ -1,8 +1,8 @@
 ## ADDED Requirements
 
-### Requirement: Read officers, jobs and news from the pages
+### Requirement: Read officers, agency_personnel rows and news from the pages
 
-Daily SHALL read officer names, profile paths, agencies, states, jobs and shown news from the release's own pages. It SHALL save the result in `builds/<release-id>/data/roster.json` and read that file in later runs of the release. It SHALL read no file the website build wrote for this purpose.
+Daily SHALL read officer names, profile paths, agencies, states, agency_personnel rows and shown news from the release's own pages. It SHALL save the result in `builds/<release-id>/data/roster.json` and read that file in later runs of the release. It SHALL read no file the website build wrote for this purpose.
 
 #### Scenario: The first run on a release
 
@@ -14,19 +14,19 @@ Daily SHALL read officer names, profile paths, agencies, states, jobs and shown 
 - **WHEN** the file exists
 - **THEN** Daily reads it and no officer page
 
-#### Scenario: An officer has several jobs
+#### Scenario: An officer has several agency_personnel rows
 
-- **WHEN** an officer page with several jobs shows an article
-- **THEN** Daily links the article to each job whose ID the news item carries
+- **WHEN** an officer page with several agency_personnel rows shows an article
+- **THEN** Daily links the article to each agency_personnel row whose ID the news item carries
 
-#### Scenario: A news item has no usable job ID
+#### Scenario: A news item has no usable agency_personnel row ID
 
-- **WHEN** a news item names an officer without a job ID, or a job the officer page does not list
+- **WHEN** a news item names an officer without an agency_personnel row ID, or an agency_personnel row the officer page does not list
 - **THEN** the run stops and saves no roster
 
 #### Scenario: An agency has no page
 
-- **WHEN** an officer has a job at an agency without a page
+- **WHEN** an officer has an agency_personnel row at an agency without a page
 - **THEN** the search names that agency without a state
 
 #### Scenario: A page shows news only about an officer without a page

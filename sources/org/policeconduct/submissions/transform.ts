@@ -14,7 +14,7 @@ import type { InputAccounting } from "../../../../src/cli/transform/accounting.j
 import {
   isRealDay,
   readRecordDate,
-} from "../../../../src/shared/names/job-on-date.js";
+} from "../../../../src/shared/names/agency-personnel-on-date.js";
 import {
   checkAnswerCount,
   linkedPersonnel,

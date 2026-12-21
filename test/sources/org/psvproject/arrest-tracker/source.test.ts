@@ -733,7 +733,7 @@ it("throws on a row whose article is not in articles.json and on an article no r
   }
 });
 
-it("links an officer at a Minnesota agency to the MN POST roster job row keyed by agency and license", async () => {
+it("links an officer at a Minnesota agency to the MN POST roster agency_personnel row keyed by agency and license", async () => {
   const mnNamespace = "com/site/my/mnitservices/post-license-search";
   const namespace = "org/psvproject/arrest-tracker";
   const mnDir = await mkdtemp(path.join(tmpdir(), "mn-post-roster-"));
@@ -766,7 +766,7 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
     const rowKey = "a2jEXAMPLE|a2jLIC31";
     expect(Object.keys(roster)).toEqual([rowKey]);
 
-    // The ledger after import: the MN POST agency and roster job row each have
+    // The ledger after import: the MN POST agency and roster agency_personnel row each have
     // a canonical id under their MN POST source names.
     const canonical = new Map<string, string>([
       [`${mnNamespace}|Agency|a2jEXAMPLE`, "agency-canonical"],

@@ -4,8 +4,8 @@
 
 Reads the persons a text names and finds the officers of one agency each name
 fits. The rule is in ADR 0041. `src/cli/transform/personnel-resolver.ts` uses
-it for every source that gives an officer's name as text: it looks up a saved
-match for each name before it ranks officers, and saves the match it makes
+it for every source that gives an officer's name as text: it looks up the
+saved match of a text before it calls the matcher, and saves the match it makes
 (design decision 25 of `shared-officer-matching`).
 
 ## Interface
@@ -17,8 +17,7 @@ match for each name before it ranks officers, and saves the match it makes
   returned, or `not-a-person` when that name is a placeholder such as John Doe,
   Jane Roe 2 or Does 1-10 (the same test gives `readText` its `not-a-person`); and
   `fitting(name, candidates)`, the candidates the name fits with how closely
-  (`Fit`), the closest first. Reading and ranking are two calls, so that the
-  caller looks up saved matches between them. `readText` and `fitting` throw
+  (`Fit`), the closest first. `readText` and `fitting` throw
   `The officer "<full name>" has a first name with no letters or digits.` for
   an officer whose stored first name has none.
 - `officer-match.ts:compareFit(left, right)` orders two fits: the first name as
@@ -46,30 +45,30 @@ match for each name before it ranks officers, and saves the match it makes
   question: capitals, accents, spaces and punctuation make no difference, except
   the marks that can separate people or add a nickname.
   `src/cli/transform/personnel-resolver.ts` builds the saved match's key with it.
-- `job-on-date.ts:Job` - type; a job's `id`, `title`, `startDate` and `endDate`.
-- `job-on-date.ts:RecordDay` - type; a record's date as the matcher compares
+- `agency-personnel-on-date.ts:AgencyPersonnel` - type; an agency_personnel row's `id`, `title`, `startDate` and `endDate`.
+- `agency-personnel-on-date.ts:RecordDay` - type; a record's date as the matcher compares
   it: its `kind` (`filed` or `event`), its `first` day and its `last` day.
-- `job-on-date.ts:readRecordDate(value)` reads a date, a year and month, or a
+- `agency-personnel-on-date.ts:readRecordDate(value)` reads a date, a year and month, or a
   year: `date` is its last day, compared with a start, and `first` its first
   day, compared with an end. A date can carry a time (`T` or a space, then
   `hh:mm`, optional seconds and fraction, optional `Z` or offset), and nothing
   else may follow it. The calendar day is read as written: the time and any
   offset are ignored, not converted. Both are null for a value that is not a real date, and
   `skipped` is true when that value is not blank.
-- `job-on-date.ts:isRealDay(value)` is true when the value starts with a
+- `agency-personnel-on-date.ts:isRealDay(value)` is true when the value starts with a
   `YYYY-MM-DD` day that exists and `readRecordDate` reads it, with or without a
   time: `2023-12-04` and `2023-12-04T08:00:00Z`, not `2023`, `2023-12`,
   `2023-02-30` or `2023-13-01`. The CourtListener acquire and transform and
   the Clearinghouse, submissions and YouTube transforms use it.
-- `job-on-date.ts:startedBy(job, on)` tells whether a job had started by the
-  record's last day; a job with no start date, or a record with no date, counts
+- `agency-personnel-on-date.ts:startedBy(agency_personnel row, on)` tells whether an agency_personnel row had started by the
+  record's last day; an agency_personnel row with no start date, or a record with no date, counts
   as started.
-- `job-on-date.ts:inRange(job, on, filingYears)` tells whether a job is in range
+- `agency-personnel-on-date.ts:inRange(agency_personnel row, on, filingYears)` tells whether an agency_personnel row is in range
   on a `RecordDay`: started by its last day and, for a `filed` date, ended no
   longer before its first day than the filing period.
-- `job-on-date.ts:jobOnDate(jobs, on, filingYears)` picks the job to link among
+- `agency-personnel-on-date.ts:agencyPersonnelOnDate(agencyPersonnel, on, filingYears)` picks the agency_personnel row to link among
   those in range, and
-  `serviceStart(jobs, on)` the earliest start among the jobs started by then.
+  `serviceStart(agencyPersonnel, on)` the earliest start among the agency_personnel rows started by then.
 - `person-name-reader.ts:createPersonNameReader(deps)` returns a function that
   asks AI who each text names.
 - `person-name-reader.ts:PersonNameReader` - type; `(texts)` gives one
@@ -92,7 +91,7 @@ match for each name before it ranks officers, and saves the match it makes
 
 - `officer-match.ts` gives every officer a name fits, closest first; officers
   who fit equally keep their order. It links nobody itself.
-- `job-on-date.ts:inRange` asks `filingYears` only for a `filed` date and a job
+- `agency-personnel-on-date.ts:inRange` asks `filingYears` only for a `filed` date and an agency_personnel row
   with an end; the resolver's `filingYears` throws, naming the agency and its
   location path, when the agency's state has no filing period.
 - `person-name-reader.ts` saves only the answers `name` and `not-name`
@@ -109,7 +108,7 @@ match for each name before it ranks officers, and saves the match it makes
 - `person-name-reader.ts` calls the inference client it is given, and reads and
   writes the cache of call results it is given. `short-names.ts` reads
   `short-names.yaml`. The other files, `officer-match.ts`, `name-variants.ts`,
-  `job-on-date.ts` and `text-marks.ts`, have none.
+  `agency-personnel-on-date.ts` and `text-marks.ts`, have none.
 
 ## Verification
 

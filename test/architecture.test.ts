@@ -25,12 +25,12 @@ async function existingFiles(directory: string): Promise<string[]> {
   return files.flat();
 }
 
-/** Each shared-names module a file imports, other than job-on-date.js. */
+/** Each shared-names module a file imports, other than agency-personnel-on-date.js. */
 function sharedNamesViolations(contents: string): string[] {
   return [
     ...contents.matchAll(/["'][^"']*(shared\/names(?:\.js|\/([^"']+))?)["']/g),
   ].flatMap(([, imported, module]) =>
-    module === "job-on-date.js" ? [] : [module ?? imported!],
+    module === "agency-personnel-on-date.js" ? [] : [module ?? imported!],
   );
 }
 
@@ -507,7 +507,7 @@ describe("architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  test("gives no source matching rules of its own: a source imports only job-on-date from the shared names", async () => {
+  test("gives no source matching rules of its own: a source imports only agency-personnel-on-date from the shared names", async () => {
     const files = (await existingFiles(path.join(repoRoot, "sources"))).filter(
       (file) => /\.[cm]?tsx?$/.test(file),
     );
@@ -520,14 +520,14 @@ describe("architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  test("the shared-names guard flags every import of the shared names but job-on-date", () => {
+  test("the shared-names guard flags every import of the shared names but agency-personnel-on-date", () => {
     expect(
       sharedNamesViolations(
         [
           'import { a } from "../../src/shared/names";',
           'import { b } from "../../src/shared/names.js";',
           'import { c } from "../../src/shared/names/officer-match.js";',
-          'import { d } from "../../src/shared/names/job-on-date.js";',
+          'import { d } from "../../src/shared/names/agency-personnel-on-date.js";',
         ].join("\n"),
       ),
     ).toEqual(["shared/names", "shared/names.js", "officer-match.js"]);

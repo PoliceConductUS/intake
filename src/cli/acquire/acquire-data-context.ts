@@ -9,10 +9,10 @@ import type { SourceNameToCanonicalIdLedger } from "../state/source-name-to-cano
 import { zodProblems } from "../../shared/zod-problems.js";
 
 const DEFAULT_LIMIT = 100;
-// A job's start: `start_date`, else the `start_date` value in
+// An agency_personnel row's start: `start_date`, else the `start_date` value in
 // `data_source_values` when it is a full valid date (shared-officer-matching
 // decision 2).
-const JOB_START = `coalesce(
+const AGENCY_PERSONNEL_START = `coalesce(
   ao.start_date,
   case
     when ao.data_source_values -> 'start_date' ->> 'effective_value' ~ '^\\d{4}-\\d{2}-\\d{2}$'
@@ -155,10 +155,10 @@ export function createAcquireDataContext(
              -- sorted.
              select ao.agency_id,
                     count(ao.id)::int as officer_count,
-                    min(${JOB_START}) filter (
+                    min(${AGENCY_PERSONNEL_START}) filter (
                       where public.employment_status(ao, $2::date) = 'Current'
                     ) as earliest_current_start,
-                    min(${JOB_START}) as earliest_start
+                    min(${AGENCY_PERSONNEL_START}) as earliest_start
                from agency_personnel ao
               where ao.agency_id = any($3::text[])
               group by ao.agency_id

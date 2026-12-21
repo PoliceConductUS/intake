@@ -1,9 +1,9 @@
-export type Job = {
+export type AgencyPersonnel = {
   id: string;
   title: string | null;
-  /** YYYY-MM-DD, or null when the job has no start that is a full date. */
+  /** YYYY-MM-DD, or null when the agency_personnel row has no start that is a full date. */
   startDate: string | null;
-  /** YYYY-MM-DD, or null when the job has no end that is a full date. */
+  /** YYYY-MM-DD, or null when the agency_personnel row has no end that is a full date. */
   endDate: string | null;
 };
 
@@ -30,7 +30,7 @@ export function isRealDay(value: string): boolean {
 
 /**
  * A record's date as YYYY-MM-DD. `date` is the last day of a year or a month,
- * because an officer is left out only when the job certainly started after the
+ * because an officer is left out only when the agency_personnel row certainly started after the
  * record, and `first` is its first day, compared with an end. Both are null
  * for a value that is not a real date; `skipped` is true when that value is not
  * blank. A value with a time gives the calendar day as written: its time and
@@ -63,9 +63,16 @@ export function readRecordDate(value: string | null): {
   };
 }
 
-/** Whether a job had started by the record's last day. */
-export function startedBy(job: Job, on: RecordDay | null): boolean {
-  return job.startDate === null || on === null || job.startDate <= on.last;
+/** Whether an agency_personnel row had started by the record's last day. */
+export function startedBy(
+  agencyPersonnelRow: AgencyPersonnel,
+  on: RecordDay | null,
+): boolean {
+  return (
+    agencyPersonnelRow.startDate === null ||
+    on === null ||
+    agencyPersonnelRow.startDate <= on.last
+  );
 }
 
 // The day `years` before `date`; 29 February becomes 28 February.
@@ -84,55 +91,67 @@ function yearsBefore(date: string, years: number): string {
 }
 
 /**
- * Whether a job is in range on the record's date (design decision 2): it had
+ * Whether an agency_personnel row is in range on the record's date (design decision 2): it had
  * started by then and, for a `filed` date, it ended no longer before the first
  * day than the filing period of the agency's state. `filingYears` is asked only
- * for a `filed` date and a job with an end; it throws when there is none.
+ * for a `filed` date and an agency_personnel row with an end; it throws when there is none.
  */
 export function inRange(
-  job: Job,
+  agencyPersonnelRow: AgencyPersonnel,
   on: RecordDay | null,
   filingYears: () => number,
 ): boolean {
-  if (!startedBy(job, on)) return false;
-  if (on === null || on.kind === "event" || job.endDate === null) return true;
-  return job.endDate >= yearsBefore(on.first, filingYears());
+  if (!startedBy(agencyPersonnelRow, on)) return false;
+  if (on === null || on.kind === "event" || agencyPersonnelRow.endDate === null)
+    return true;
+  return agencyPersonnelRow.endDate >= yearsBefore(on.first, filingYears());
 }
 
 /**
- * The earliest start among a person's jobs that had started by the record's
+ * The earliest start among a person's agency_personnel rows that had started by the record's
  * date, in range or not (design decision 23.2). Undefined when none of them has
  * a start date.
  */
 export function serviceStart(
-  jobs: readonly Job[],
+  agencyPersonnel: readonly AgencyPersonnel[],
   on: RecordDay | null,
 ): string | undefined {
-  return jobs
-    .flatMap((job) =>
-      job.startDate !== null && startedBy(job, on) ? [job.startDate] : [],
+  return agencyPersonnel
+    .flatMap((agencyPersonnelRow) =>
+      agencyPersonnelRow.startDate !== null && startedBy(agencyPersonnelRow, on)
+        ? [agencyPersonnelRow.startDate]
+        : [],
     )
     .sort()[0];
 }
 
-const NOT_OFFICER_JOBS = new Set(["Jailer", "Telecommunications Operator"]);
-const rank = ({ title }: Job) =>
-  title === "Peace Officer" ? 0 : NOT_OFFICER_JOBS.has(title ?? "") ? 2 : 1;
+const NOT_OFFICER_AGENCY_PERSONNEL = new Set([
+  "Jailer",
+  "Telecommunications Operator",
+]);
+const rank = ({ title }: AgencyPersonnel) =>
+  title === "Peace Officer"
+    ? 0
+    : NOT_OFFICER_AGENCY_PERSONNEL.has(title ?? "")
+      ? 2
+      : 1;
 
 /**
- * The one job of a person that a record belongs to (design decision 16): of the
- * jobs in range, the one that started last. A job with a start date comes
+ * The one agency_personnel row of a person that a record belongs to (design decision 16): of the
+ * agency_personnel rows in range, the one that started last. An agency_personnel row with a start date comes
  * before one without. Of several that started on the same day it is the Peace
- * Officer job, then one that is not Jailer or Telecommunications Operator, then
+ * Officer agency_personnel row, then one that is not Jailer or Telecommunications Operator, then
  * the first by ID.
  */
-export function jobOnDate<T extends Job>(
-  jobs: readonly T[],
+export function agencyPersonnelOnDate<T extends AgencyPersonnel>(
+  agencyPersonnel: readonly T[],
   on: RecordDay | null,
   filingYears: () => number,
 ): T | undefined {
-  return jobs
-    .filter((job) => inRange(job, on, filingYears))
+  return agencyPersonnel
+    .filter((agencyPersonnelRow) =>
+      inRange(agencyPersonnelRow, on, filingYears),
+    )
     .sort((left, right) => {
       if (left.startDate !== right.startDate) {
         if (left.startDate === null) return 1;

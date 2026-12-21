@@ -58,7 +58,7 @@ export type PersonnelQuery = {
   recordDate: { value: string; kind: "filed" | "event" } | null;
 };
 /**
- * What became of one person a text names: the officer's job, or why nobody is
+ * What became of one person a text names: the officer's agency_personnel row, or why nobody is
  * linked. `name` is the person's name when it is known.
  */
 export type PersonnelResult =

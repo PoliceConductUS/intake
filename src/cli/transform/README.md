@@ -166,19 +166,20 @@ transform access to personnel and agencies in the database.
     as people, one reason for the whole text (`not-a-person`, `no-officer`,
     `name-unknown` or `ai-not-reached`). It matches names with
     [`src/shared/names`](../../shared/names/README.md), and only with officers
-    of the given agencies whose job is in range on the record date: started by
+    of the given agencies whose agency_personnel row is in range on the record date: started by
     it, and for a `filed` date not ended more than the state's filing period
     before it. It tries the agencies with the most `agency_personnel` rows
     first. When several officers of one agency fit, it links the closest name
-    fit, then the longest service, then the first job by ID.
+    fit, then the longest service, then the first agency_personnel row by ID.
   - It throws, naming the agency and its location path, when a `filed` text
-    reaches a job with a known end at an agency with no filing period.
-  - It saves each match in the source's call cache (operation `officer-match`),
-    under a key of the record, a SHA-256 of `textKey(text)` and the name as
-    read without capitals, accents, punctuation or spaces
-    (`nameWords(name).join("")`), and uses a saved match as is before it
-    ranks officers: no check of its agency or of the database, no log, and no
-    new outcome. Only a name with no saved match is matched and saved.
+    reaches an agency_personnel row with a known end at an agency with no filing period.
+  - It saves each text's match in the source's call cache (operation
+    `officer-match`), under a key of the record and a SHA-256 of
+    `textKey(text)`, as the list of agency_personnel source IDs matched in the
+    text (`agencyPersonnelIds`), once, and only when at least one person
+    matched. It looks up the saved match first and returns it as is: no
+    officer lookup, no reading of names, no AI call, no check of the database,
+    no log, and no new outcome. Only a text with no saved match is matched.
   - It asks AI who a text names when the text is not a plain name, once for all
     such texts. When AI is not reached, the result is `ai-not-reached` and
     nothing is saved, so the next `data transform` asks again.

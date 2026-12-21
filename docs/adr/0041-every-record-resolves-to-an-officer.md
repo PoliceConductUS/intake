@@ -57,11 +57,11 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   initial, or a middle name left out. Spaces in a last name do not count
   ("McCann" fits "Mc Cann"). Two different suffixes (Jr, Sr, I to V) do
   not fit.
-- An officer whose job at the agency started after the record's date cannot
-  match. A job with no start date can. For the date a case was filed, a job that
+- An officer whose agency_personnel row at the agency started after the record's date cannot
+  match. An agency_personnel row with no start date can. For the date a case was filed, an agency_personnel row that
   ended more than the state's filing period before it cannot match either. With
-  several jobs, the link goes to the job in range that started last by that date;
-  among jobs that started the same day, the Peace Officer job, then a title other
+  several agency_personnel rows, the link goes to the agency_personnel row in range that started last by that date;
+  among agency_personnel rows that started the same day, the Peace Officer agency_personnel row, then a title other
   than Jailer or Telecommunications Operator, then the first by ID.
 - When a record gives more than one agency, the agency with the most
   `agency_personnel` rows is tried first, and the person is matched at the first
@@ -71,18 +71,19 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   no-person answer is saved, so the text is not asked about again. When AI is
   unsure, or cannot be reached, nothing is linked and the next `data transform`
   asks again.
-- Each match is saved. A later `data transform`, a reset too, links the same
-  officer, even when the officers in the database have changed: once a person
-  is matched, the saved match is used as is and never checked again (owner,
-  2026-12-20). Only a name with no saved match is matched and saved. A saved
-  match is reached only when the text still has a candidate officer in range at
-  one of the record's agencies on its date.
+- Each match is saved, under the record and the text, as the list of
+  officers matched in the text. A later `data transform`, a reset too, looks
+  it up first and links the same officers, even when the officers in the
+  database have changed: once a text is matched, the saved match is used as is
+  and never checked again, with no officer lookup and no AI call (owner,
+  2026-12-20). Only a text with no saved match is read and matched; a text
+  with no match saves nothing.
 
 **4. Several officers fit: the first in a set order is linked.** When the name
 matches more than one officer at the agency, the officer with the closest name
 fit is linked; among equal fits, the longest service at the agency by the
 record's date (the earliest start at the agency; no start date sorts last), then
-the first job by ID (owner, 2026-12-20). When the agency name matches no agency,
+the first agency_personnel row by ID (owner, 2026-12-20). When the agency name matches no agency,
 or more than one in the state, nothing is linked and the row is left out as an
 agency that does not resolve; the Irving arrests transform throws instead.
 

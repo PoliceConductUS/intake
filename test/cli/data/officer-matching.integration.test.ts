@@ -96,9 +96,9 @@ describe("officer matching through the data CLI", () => {
            from public.coverage_links as link
            left join public.coverage_link_agency_personnel as named
              on named.coverage_link_id = link.id
-           left join public.agency_personnel as job
-             on job.id = named.agency_personnel_id
-           left join public.personnel as person on person.id = job.personnel_id
+           left join public.agency_personnel as agency_personnel_row
+             on agency_personnel_row.id = named.agency_personnel_id
+           left join public.personnel as person on person.id = agency_personnel_row.personnel_id
           order by link.url`,
       )
     ).rows;
@@ -169,8 +169,8 @@ describe("officer matching through the data CLI", () => {
       {
         kind: "AgencyPersonnel",
         records: {
-          "job-smith": employment("smith"),
-          "job-jones": employment("jones"),
+          "agency-personnel-smith": employment("smith"),
+          "agency-personnel-jones": employment("jones"),
         },
       },
     ]);

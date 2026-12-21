@@ -26,7 +26,7 @@ stage (AGENTS.md, Command Pipelines).
   latest complaint with text names the agency. It saves one acquisition.
 - `data transform`: turn acquisitions into records (Artifacts). This includes
   linking what the source names to rows the database already has: a person named
-  in the source text to an officer's job. It makes the outside calls this needs,
+  in the source text to an officer's agency_personnel row. It makes the outside calls this needs,
   such as asking AI which people a text names. It saves the Artifacts, the AI
   answers and the officer matches.
 - `data generate`: turn the records into database changes. It works out the

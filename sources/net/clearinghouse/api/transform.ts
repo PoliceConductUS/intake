@@ -18,7 +18,7 @@ import {
 import {
   isRealDay,
   readRecordDate,
-} from "../../../../src/shared/names/job-on-date.js";
+} from "../../../../src/shared/names/agency-personnel-on-date.js";
 import { stateAuthorityRecords } from "../../../lib/state-authority-findings.js";
 import type { Finding } from "../../../../src/shared/data-annotations.js";
 import {
@@ -161,7 +161,7 @@ function noFiledDate(civilCase: Case): string {
     : `a filing date with no day (${quoted})`;
 }
 
-// An officer is left out only when the job certainly started after the case, so
+// An officer is left out only when the agency_personnel row certainly started after the case, so
 // a case with only a year counts as the whole year, not its 1 January.
 // A filing date that cannot be read is logged here, once, and the matcher gets
 // the filing year or no date in its place.

@@ -5,7 +5,7 @@ import type {
 } from "../../src/cli/transform/source-transform.js";
 
 /**
- * A `resolvePersonnel` for tests: `find` gives an officer's job, or the whole
+ * A `resolvePersonnel` for tests: `find` gives an officer's agency_personnel row, or the whole
  * list of results, for a query; undefined is `no-officer`.
  */
 export function personnelResolver(

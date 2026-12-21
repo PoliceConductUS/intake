@@ -98,7 +98,7 @@ export const transform: SourceTransform = async ({
   }
 
   // The officers each distinct text names. An officer has one arrest profile for
-  // all arrests, on the job that started last, so no arrest date is given.
+  // all arrests, on the agency_personnel row that started last, so no arrest date is given.
   const { agencyId } = agency;
   const names = [
     ...new Set(arrests.flatMap((arrest) => arrest.officerNames)),

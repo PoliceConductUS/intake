@@ -25,7 +25,7 @@ Results SHALL come back in the order of the texts, with one for each person a te
 
 ### Requirement: An officer hired after the record does not match
 
-An officer SHALL be left out when the job certainly started after the record's date. The date SHALL be read as a full date, also with a time after it, a year and month, or a year; a year or a month counts as its last day when compared with a start, and as its first day when compared with an end. Any other value SHALL count as no date, and SHALL be logged when it is not blank.
+An officer SHALL be left out when the agency_personnel row certainly started after the record's date. The date SHALL be read as a full date, also with a time after it, a year and month, or a year; a year or a month counts as its last day when compared with a start, and as its first day when compared with an end. Any other value SHALL count as no date, and SHALL be logged when it is not blank.
 
 #### Scenario: Date with a time
 
@@ -72,49 +72,49 @@ An officer SHALL be left out when the job certainly started after the record's d
 - **WHEN** a source's record has no date
 - **THEN** the source passes `null` and no officer is left out for a later start date
 
-#### Scenario: Job without a start date
+#### Scenario: Agency_personnel row without a start date
 
-- **WHEN** the officer's job has no start date
+- **WHEN** the officer's agency_personnel row has no start date
 - **THEN** that officer can match a record of any date
 
 #### Scenario: Date with only a year
 
-- **WHEN** the record's date is 2022 and the officer's job started on 2022-05-01
+- **WHEN** the record's date is 2022 and the officer's agency_personnel row started on 2022-05-01
 - **THEN** that officer can match
 
-#### Scenario: Job started later
+#### Scenario: Agency_personnel row started later
 
-- **WHEN** the record's date is 2021-05-06 and the officer's job started on 2022-10-14
+- **WHEN** the record's date is 2021-05-06 and the officer's agency_personnel row started on 2022-10-14
 - **THEN** that officer does not match
 
-### Requirement: A case filed long after the job ended does not match
+### Requirement: A case filed long after the agency_personnel row ended does not match
 
-For a `filed` date, an officer SHALL be left out when the job certainly ended more than the filing period of the agency's state before the date. A job with no end SHALL have no upper limit. A job that ended exactly one filing period before the date SHALL be in range. When a `filed` text reaches a job with a known end at an agency for which no filing period is found, the transform SHALL stop and name the agency and its location path. For an `event` date, the end SHALL NOT count.
+For a `filed` date, an officer SHALL be left out when the agency_personnel row certainly ended more than the filing period of the agency's state before the date. A row with no end SHALL have no upper limit. A row that ended exactly one filing period before the date SHALL be in range. When a `filed` text reaches a row with a known end at an agency for which no filing period is found, the transform SHALL stop and name the agency and its location path. For an `event` date, the end SHALL NOT count.
 
 #### Scenario: Ended exactly one period before
 
-- **WHEN** a Texas case is filed on 2022-03-01 and the officer's job ended on 2020-03-01
+- **WHEN** a Texas case is filed on 2022-03-01 and the officer's agency_personnel row ended on 2020-03-01
 - **THEN** that officer can match
 
 #### Scenario: Agency with no state
 
-- **WHEN** a case is filed for an agency with no state ancestor, and one of its officers' jobs has an end date
+- **WHEN** a case is filed for an agency with no state ancestor, and one of its officers' agency_personnel rows has an end date
 - **THEN** the transform stops and names the agency and its location path
 
 #### Scenario: Within the filing period
 
-- **WHEN** a Texas case was filed on 2023-06-01, Texas has a filing period of 2 years, and the officer's job ended on 2022-01-15
+- **WHEN** a Texas case was filed on 2023-06-01, Texas has a filing period of 2 years, and the officer's agency_personnel row ended on 2022-01-15
 - **THEN** the officer can match
 
 #### Scenario: After the filing period
 
-- **WHEN** a Texas case was filed on 2023-06-01 and the officer's job ended on 2021-03-01
+- **WHEN** a Texas case was filed on 2023-06-01 and the officer's agency_personnel row ended on 2021-03-01
 - **THEN** the officer does not match
 
 #### Scenario: State with no filing period
 
 - **WHEN** a case is filed for an agency in a state that has no row in `state_filing_period`
-- **THEN** the transform stops when a job with a known end is checked, and names the agency and its location path
+- **THEN** the transform stops when an agency_personnel row with a known end is checked, and names the agency and its location path
 
 ### Requirement: The person's name is split with the officer's stored name
 
@@ -427,7 +427,7 @@ When there are candidates and the text is not a plain name that matches one of t
 - **WHEN** the text is `John Doe and Robert Smith` and the agency has officers of both names
 - **THEN** Robert Smith matches and John Doe does not
 
-#### Scenario: Last name first and a job
+#### Scenario: Last name first and an agency_personnel row
 
 - **WHEN** the text is `Smith, Robert A., Regional Director` and the agency has Robert A Smith
 - **THEN** AI returns `Robert A. Smith`, and Robert A Smith matches
@@ -486,7 +486,7 @@ The matcher SHALL save each `name` and `not-name` answer under the text, prompt 
 
 ### Requirement: The first officer that fits is linked
 
-When two or more officers of one agency match one person named in a text, the matcher SHALL link the first in the order of design decision 23: the closest name fit (first name, then middle name, then suffix), then the longest service at the agency, counted from the person's earliest start there by the record's date, then the lowest ID of the linked job.
+When two or more officers of one agency match one person named in a text, the matcher SHALL link the first in the order of design decision 23: the closest name fit (first name, then middle name, then suffix), then the longest service at the agency, counted from the person's earliest start there by the record's date, then the lowest ID of the linked agency_personnel row.
 
 #### Scenario: Two officers share the name
 
@@ -533,7 +533,7 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 
 ### Requirement: A match is saved
 
-`data transform` SHALL save each match under the source, the record, the text (with capitals, accents and spaces ignored, but the marks that can separate people or add a nickname kept) and the person's name as read (with capitals, accents, punctuation and spaces ignored), with the source's own ID of the job. A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing. A later run SHALL use a saved match as is and SHALL NOT match that person again.
+`data transform` SHALL save the match of a text under the source, the record and the text (with capitals, accents and spaces ignored, but the marks that can separate people or add a nickname kept), with the source's own IDs of the agency_personnel rows matched in it. A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing. A later run SHALL look up the saved match before it reads names or asks AI, SHALL use it as is, and SHALL NOT match that text again.
 
 #### Scenario: Saved match in another agency's file
 
@@ -552,47 +552,52 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 
 #### Scenario: Name read differently
 
-- **WHEN** a party was matched under the name AI read, and after a change of prompt AI reads another name from the same text
-- **THEN** the new name is matched again
+- **WHEN** a party was matched under the name AI read, and after a change of prompt AI would read another name from the same text
+- **THEN** the later run returns the saved match and does not ask AI (owner, 2026-12-20)
+
+#### Scenario: No candidate today
+
+- **WHEN** a party was matched, and a later run has no officer at the record's agencies who could fit
+- **THEN** the later run returns the saved match
 
 #### Scenario: No match yet
 
 - **WHEN** a party matched nobody, and a later run has an officer who fits
 - **THEN** the later run links that officer
 
-### Requirement: A person with several jobs is linked to one
+### Requirement: A person with several agency_personnel rows is linked to one
 
-When the matched person has more than one job at the agency, the matcher SHALL link, among the person's jobs in range, the job that started most recently on or before the record's date, or the job that started last when the record has no date. When several of those started on the same day, it SHALL link the Peace Officer job, else one that is not Jailer or Telecommunications Operator, else the first by ID (design decision 16). A job with a start date comes before one without.
+When the matched person has more than one agency_personnel row at the agency, the matcher SHALL link, among those rows in range, the one that started most recently on or before the record's date, or the one that started last when the record has no date. When several of those started on the same day, it SHALL link the Peace Officer row, else one that is not Jailer or Telecommunications Operator, else the first by ID (design decision 16). A row with a start date comes before one without.
 
-#### Scenario: Latest job out of range
+#### Scenario: Latest agency_personnel row out of range
 
-- **WHEN** a Texas case is filed in 2020, and the person has job A, started 2000 with no end, and job B, from 2010 to 2012
-- **THEN** job A is linked, because job B ended more than two years before the filing
+- **WHEN** a Texas case is filed in 2020, and the person has agency_personnel row A, started 2000 with no end, and agency_personnel row B, from 2010 to 2012
+- **THEN** agency_personnel row A is linked, because agency_personnel row B ended more than two years before the filing
 
-#### Scenario: Two jobs of the same kind on one day
+#### Scenario: Two agency_personnel rows of the same kind on one day
 
-- **WHEN** a person's two latest jobs at the agency started on the same day, and both are Peace Officer jobs or both are Jailer jobs
+- **WHEN** a person's two latest agency_personnel rows at the agency started on the same day, and both are Peace Officer agency_personnel rows or both are Jailer agency_personnel rows
 - **THEN** the one whose `agency_personnel` ID is first in order is linked
 
-#### Scenario: No start date on the jobs left
+#### Scenario: No start date on the agency_personnel rows left
 
-- **WHEN** the person has a job that started after the record's date and two jobs with no start date, one of them Peace Officer
-- **THEN** the Peace Officer job is linked: the order for jobs that started on the same day holds here too
+- **WHEN** the person has an agency_personnel row that started after the record's date and two agency_personnel rows with no start date, one of them Peace Officer
+- **THEN** the Peace Officer agency_personnel row is linked: the order for agency_personnel rows that started on the same day holds here too
 
-#### Scenario: Two jobs
+#### Scenario: Two agency_personnel rows
 
-- **WHEN** the record's date is 2012-03-01 and the person's jobs at the agency started on 2001-09-17 and 2010-07-01
-- **THEN** the job that started on 2010-07-01 is linked
+- **WHEN** the record's date is 2012-03-01 and the person's agency_personnel rows at the agency started on 2001-09-17 and 2010-07-01
+- **THEN** the agency_personnel row that started on 2010-07-01 is linked
 
 #### Scenario: Same start day
 
-- **WHEN** the person's latest jobs at the agency, Jailer and Peace Officer, both started on 1994-10-04
-- **THEN** the Peace Officer job is linked
+- **WHEN** the person's latest agency_personnel rows at the agency, Jailer and Peace Officer, both started on 1994-10-04
+- **THEN** the Peace Officer agency_personnel row is linked
 
-#### Scenario: Same start day without a Peace Officer job
+#### Scenario: Same start day without a Peace Officer agency_personnel row
 
-- **WHEN** the person's latest jobs, Jailer and Sheriff, started on the same day
-- **THEN** the Sheriff job is linked
+- **WHEN** the person's latest agency_personnel rows, Jailer and Sheriff, started on the same day
+- **THEN** the Sheriff agency_personnel row is linked
 
 ### Requirement: No match has a reason
 
@@ -625,7 +630,7 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and the
 #### Scenario: Case that cannot be shown
 
 - **WHEN** a CourtListener or Clearinghouse case fits an officer but has no title or no filing date that is a real day
-- **THEN** it makes no link, keeps the finding it makes today, and its line in the log has the source's own ID of each such officer's job (`agencyPersonnelId`)
+- **THEN** it makes no link, keeps the finding it makes today, and its line in the log has the source's own ID of each such officer's agency_personnel row (`agencyPersonnelId`)
 
 #### Scenario: Report held for its location
 
@@ -715,5 +720,5 @@ Each reason except `ai-not-reached` SHALL have its own code. The message for `no
 
 #### Scenario: Officer hired after the incident
 
-- **WHEN** a published report names a second officer whose job at the agency started after the incident
+- **WHEN** a published report names a second officer whose agency_personnel row at the agency started after the incident
 - **THEN** the finding has the code `officer-not-on-agency-roster` and its message ends "for a name in the entry, no officer was found who had started at the agency given by the date of the incident"

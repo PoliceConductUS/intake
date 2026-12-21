@@ -45,7 +45,7 @@ A current staff count SHALL count distinct `personnel_id` values with an `agency
 
 `site_personnel_count.civil_case_count` SHALL count cases linked to any of the person's `agency_personnel` rows. `site_agency_count.civil_case_count` SHALL count cases linked to that agency's own `agency_personnel` rows only. `site_location_count.civil_case_count` SHALL count cases linked to the `agency_personnel` rows of every agency located within the location through `site_location_ancestor`. No count SHALL use `civil_cases.location_path_id`.
 
-#### Scenario: Case from another job
+#### Scenario: Case from another agency_personnel row
 
 - **WHEN** a case links a person's assignment at agency B and the person also works at agency A
 - **THEN** agency A's civil case count does not include the case

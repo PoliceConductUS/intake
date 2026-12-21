@@ -14,7 +14,7 @@ import {
   NO_OFFICER_LINKED,
   whyNoLink,
 } from "../../../lib/officer-results.js";
-import { isRealDay } from "../../../../src/shared/names/job-on-date.js";
+import { isRealDay } from "../../../../src/shared/names/agency-personnel-on-date.js";
 import type { AcquiredVideo } from "./video-cache.js";
 
 const SOURCE = "com/youtube/policeactivity";

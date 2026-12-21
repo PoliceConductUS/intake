@@ -4,7 +4,7 @@
 
 ## 2. Read the pages
 
-- [x] 2.1 Read officers, jobs and shown news from the pages and save them once per release.
+- [x] 2.1 Read officers, agency_personnel rows and shown news from the pages and save them once per release.
 - [x] 2.2 Start the saved page data and `alias.json` when the release has none.
 - [x] 2.3 Read `release-snapshot` as `{releaseId, artifacts}`.
 

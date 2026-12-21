@@ -30,7 +30,7 @@ For each party of the case
   Read the names of the people it names (a plain name, or AI)
   For each name
     (names are read only when the party has a candidate at an agency of the case)
-    Is a match saved for this name, at an agency of this case, whose job
+    Is a match saved for this name, at an agency of this case, whose agency_personnel row
     still exists?
       yes -> link it; next name
       no  -> for each agency of the case, in the order above
@@ -41,13 +41,13 @@ For each party of the case
              no agency fits -> no link; the next run tries again
 ```
 
-In range: the case was filed on or after the job's start, and no later than
-the job's end plus the filing period of the agency's state. A job with no
+In range: the case was filed on or after the agency_personnel row's start, and no later than
+the agency_personnel row's end plus the filing period of the agency's state. An agency_personnel row with no
 start or no end has no limit on that side. This range is for filing dates; for
 the date of an event (a video, an article, a report) only the start counts.
 
 Order of the officers of one agency: `design.md` decision 23, in short the
-closest name fit, then the longest service, then the job's ID.
+closest name fit, then the longest service, then the agency_personnel row's ID.
 
 Matching rules: the name rules of `design.md` decisions 3 to 6, with AI asked
 when the party's text is more than a plain name.

@@ -20,7 +20,7 @@ import {
   resultsOf,
   whyNoLink,
 } from "../../../../lib/officer-results.js";
-import { isRealDay } from "../../../../../src/shared/names/job-on-date.js";
+import { isRealDay } from "../../../../../src/shared/names/agency-personnel-on-date.js";
 import { stateAuthorityRecords } from "../../../../lib/state-authority-findings.js";
 
 const SOURCE = "com/courtlistener/www/api";

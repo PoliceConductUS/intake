@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { InferenceClient } from "../../../../src/shared/services/inference-client.js";
-import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
+import { readRecordDate } from "../../../../src/shared/names/agency-personnel-on-date.js";
 import type { Article } from "./acquire.js";
 import type { SourceRow } from "./spreadsheet.js";
 

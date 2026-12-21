@@ -10,7 +10,7 @@ This brainstorm was not run as an interactive session. Its inputs are the owner'
 - the website build projection script `scripts/refresh-build-projections.mjs`, read-only;
 - an owner addition of 2026-11-22: "where possible, move the selection rules and projections to the database", and, about public staff counts, "maybe the database needs stored procs, views or something else to make sure these counts are accurate based on the data and not some buried logic in the site".
 
-The owner's rule: the website is a generated view of the database. It never filters, selects, connects, normalizes or decides page content. When a page needs a value or a connection, intake adds it to the database and fills it. Text standardization is intake's job, and every correction is recorded as a data annotation.
+The owner's rule: the website is a generated view of the database. It never filters, selects, connects, normalizes or decides page content. When a page needs a value or a connection, intake adds it to the database and fills it. Text standardization is intake's agency_personnel row, and every correction is recorded as a data annotation.
 
 Commit `84c5cec` removed those decisions from the website. Pages now lose details until intake supplies them. This change supplies them:
 

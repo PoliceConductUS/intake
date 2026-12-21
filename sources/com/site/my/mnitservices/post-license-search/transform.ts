@@ -56,7 +56,7 @@ const SOURCE = moduleSourceNamespace(import.meta.url);
  *
  * Entities (TCOLE-shaped): a single `LicensingAuthorities` (MN POST), `Agencies`
  * (keyed by the a2j id), `Personnel` (keyed by `contactId`), `Licenses` (keyed by
- * `licenseId`), and `AgencyPersonnel` (a roster job row keyed
+ * `licenseId`), and `AgencyPersonnel` (a roster agency_personnel row keyed
  * `${agency.id}|${licenseId}`, one per license on the roster's agency roster,
  * with no end date and `reported_employment` `employed`). Cross-references carry source keys the import resolves to canonical
  * ids. `title` holds the `licenseType` (the closest role MN provides);
@@ -505,16 +505,16 @@ export const transform: SourceTransform = async ({ paths }) => {
             (startDate === null
               ? asString(row.originalLicenseIssueDate)
               : asString(row.licenseType)) ?? null,
-          message: `${[name.first, name.middle, name.last].filter((part) => part !== null).join(" ")} is on the roster of ${agency.name}, but the roster gives no ${missing} for this officer, so the officer's job at the agency was left out.`,
+          message: `${[name.first, name.middle, name.last].filter((part) => part !== null).join(" ")} is on the roster of ${agency.name}, but the roster gives no ${missing} for this officer, so the officer's agency_personnel row at the agency was left out.`,
         });
         continue;
       }
 
-      // One roster job row per license on this agency's roster. The officer is
-      // on the current roster, so the job has no end date and is reported as
+      // One roster agency_personnel row per license on this agency's roster. The officer is
+      // on the current roster, so the agency_personnel row has no end date and is reported as
       // employed. The role and license-issue-date interpretation is unchanged.
-      const jobKey = `${agency.id}|${licenseId}`;
-      const job = {
+      const agencyPersonnelKey = `${agency.id}|${licenseId}`;
+      const agencyPersonnelRow = {
         agency_id: agency.id,
         personnel_id: contactId,
         start_date: startDate,
@@ -524,17 +524,20 @@ export const transform: SourceTransform = async ({ paths }) => {
         reported_employment: "employed",
         labels: [],
       };
-      const previousJob = agencyPersonnel[jobKey]?.spec;
-      if (previousJob !== undefined) {
-        if (!isDeepStrictEqual(previousJob, job)) {
+      const previousAgencyPersonnelRow =
+        agencyPersonnel[agencyPersonnelKey]?.spec;
+      if (previousAgencyPersonnelRow !== undefined) {
+        if (
+          !isDeepStrictEqual(previousAgencyPersonnelRow, agencyPersonnelRow)
+        ) {
           throw new Error(
-            `${SOURCE}: conflicting roster job ${jobKey} (${where})`,
+            `${SOURCE}: conflicting roster agency_personnel row ${agencyPersonnelKey} (${where})`,
           );
         }
         count(accounting.roster, "repeated row");
         continue;
       }
-      agencyPersonnel[jobKey] = { spec: job };
+      agencyPersonnel[agencyPersonnelKey] = { spec: agencyPersonnelRow };
       accounting.roster.emitted += 1;
       rosterOutcomes.set(outcomeKey, "emitted");
     }
@@ -608,7 +611,7 @@ export const transform: SourceTransform = async ({ paths }) => {
               type: "error",
               field: "agencyName",
               value: employment.agencyName,
-              message: `A past job at ${employment.agencyName} (${employment.startDate} to ${employment.endDate}) for license ${person.licenseNumber} was left out because the state's license search did not return exactly one agency with that name.`,
+              message: `A past agency_personnel row at ${employment.agencyName} (${employment.startDate} to ${employment.endDate}) for license ${person.licenseNumber} was left out because the state's license search did not return exactly one agency with that name.`,
               evidence: [
                 { file: WORKBOOK_FILES.history, row: employment.sourceRow },
               ],
@@ -622,9 +625,9 @@ export const transform: SourceTransform = async ({ paths }) => {
           );
         }
         addAgency({ id: agencyId, name: employment.agencyName });
-        // Reuse the roster title interpretation: POST license type, not a job rank.
-        // The history does not attribute a particular license holding to this job.
-        // Contact identity coalesces the same job repeated under multiple licenses.
+        // Reuse the roster title interpretation: POST license type, not an agency_personnel row rank.
+        // The history does not attribute a particular license holding to this agency_personnel row.
+        // Contact identity coalesces the same agency_personnel row repeated under multiple licenses.
         const key = `history|${contactId}|${agencyId}|${employment.startDate}|${employment.endDate}`;
         const assignment = {
           agency_id: agencyId,

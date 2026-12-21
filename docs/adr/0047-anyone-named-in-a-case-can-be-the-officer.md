@@ -7,7 +7,7 @@ officers today. Owner's rulings it rests on:
 
 - 2026-11-30 (ADR 0041): a state, agency and officer-name match is enough to
   link, without a person checking it.
-- 2026-12-19: no link when the officer's job started after the case was filed.
+- 2026-12-19: no link when the officer's agency_personnel row started after the case was filed.
 - 2026-12-19: an officer is never looked up by name without the agency.
 - 2026-12-19: cases of every type are included.
 - 2026-12-19: cases are found by the agency's name in their text, not by its city
@@ -27,7 +27,7 @@ rule that both sides count was only in a comment in
 Officers do sue their own agencies. Measured on 2026-12-19, in the database
 before its rebuild: 14 stored links with a complaint summary join a case to an
 officer who has the name of the person suing. In 13, the complaint is by that
-officer, about their own job. In one, _Walker v. FBI_ (6:23-cv-01049), nothing
+officer, about their own agency_personnel row. In one, _Walker v. FBI_ (6:23-cv-01049), nothing
 in the summary says the person suing worked for the FBI.
 
 ### How CourtListener was searched before `courtlistener-agency-search`
@@ -68,8 +68,8 @@ searched name.
    with the officers of the agency the case was found for, whether they are
    suing or being sued.
 2. **A link needs three things:** the agency, the officer's name under the
-   matching rules of `resolvePersonnel`, and a job whose range holds the filing
-   date: from the job's start to its end plus the state filing period. An
+   matching rules of `resolvePersonnel`, and an agency_personnel row whose range holds the filing
+   date: from the agency_personnel row's start to its end plus the state filing period. An
    officer with no recorded start date can match.
 3. **A link says only that the names match.** It does not say the officer was
    sued or did anything wrong.
