@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it, expect, vi } from "vitest";
@@ -157,19 +157,79 @@ describe("net/clearinghouse/api acquire", () => {
     expect(missouri.cases.map((c: { id: number }) => c.id)).toEqual([22]);
   });
 
-  it("fails the acquire naming an agency whose search response has no list of results, and writes no file for it", async () => {
-    stubFetch(() => ({ detail: "unexpected" }));
-    const { sourceDir, logs, result } = await run([
+  it("stops at once on a search response with no list of results, and asks nothing for the next agency", async () => {
+    const requests = stubFetch(() => ({ detail: "unexpected" }));
+    const { sourceDir, result } = await run([
       agency("a-1", "Austin Police Department", "TX"),
+      agency("a-2", "Dallas Police Department", "TX"),
     ]);
-    await expect(result).rejects.toThrow(
-      /^net\/clearinghouse\/api: 1 agency search\(es\) failed after their retries, so those agencies have no cases file\. Running the acquire again searches every agency:\nAustin Police Department \(a-1\): .*has no list of results/,
+    const error = await result.then(
+      () => undefined,
+      (thrown: Error) => thrown,
     );
+    expect(error?.message).toBe(
+      `clearinghouse: ${requests[0]} has no list of results.`,
+    );
+    expect(requests.map((url) => url.searchParams.get("text"))).toEqual([
+      "Austin Police Department",
+    ]);
     expect(
       (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
     ).toEqual([]);
-    expect(logs.some((line) => line.includes("has no list of results"))).toBe(
-      true,
+  });
+
+  it("stops at once when the call log cannot be written, and asks nothing for the next agency", async () => {
+    const requests = stubFetch();
+    const sourceDir = await mkdtemp(path.join(tmpdir(), "clearinghouse-acq-"));
+    tempDirs.push(sourceDir);
+    // A folder where the call log goes makes every write of the log fail.
+    await mkdir(path.join(sourceDir, ".api-calls.jsonl"));
+    const result = acquire({
+      clients: unusedServiceClients(),
+      sourceDir,
+      state: sourceDir,
+      env: { CLEARING_HOUSE_API_TOKEN: "fixture" },
+      data: {
+        agencies: async () => ({
+          items: [
+            agency("a-1", "Austin Police Department", "TX"),
+            agency("a-2", "Dallas Police Department", "TX"),
+          ],
+        }),
+        agencyNamesInState: async () => [],
+      },
+    });
+    await expect(result).rejects.toThrow(/EISDIR/);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("fails the acquire at its end, naming an agency whose search call failed, and still searches and writes the next agency", async () => {
+    const requests: URL[] = [];
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      requests.push(url);
+      if (url.searchParams.get("text") === "Austin Police Department")
+        return Response.json({ detail: "x".repeat(300) }, { status: 403 });
+      return Response.json({ results: [], next: null });
+    });
+    const { sourceDir, logs, result } = await run([
+      agency("a-1", "Austin Police Department", "TX"),
+      agency("a-2", "Dallas Police Department", "TX"),
+    ]);
+    const thrown = await result.then(
+      () => undefined,
+      (failure: Error) => failure,
+    );
+    const body = `${JSON.stringify({ detail: "x".repeat(300) }).slice(0, 200)}…`;
+    const error = `clearinghouse: 403 for ${requests[0]}: ${body}`;
+    expect(thrown?.message).toBe(
+      `net/clearinghouse/api: 1 agency search(es) failed, so those agencies have no cases file. Running the acquire again searches every agency:\nAustin Police Department (a-1): ${error}`,
+    );
+    expect(
+      (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
+    ).toEqual(["a-2.cases.json"]);
+    expect(logs).toContain(
+      `clearinghouse: Austin Police Department (a-1) — search failed (${error}).`,
     );
     expect(logs.at(-1)).toContain("1 failed.");
   });

@@ -58,11 +58,14 @@ function encodeCursor(officerCount: number, id: string): string {
 
 function decodeCursor(cursor: string): { officerCount: number; id: string } {
   const decoded = Buffer.from(cursor, "base64").toString("utf8");
-  const separator = decoded.indexOf(":");
-  return {
-    officerCount: Number(decoded.slice(0, separator)),
-    id: decoded.slice(separator + 1),
-  };
+  const parts = /^(\d+):(.+)$/s.exec(decoded);
+  const officerCount = parts?.[1];
+  const id = parts?.[2];
+  if (officerCount === undefined || id === undefined)
+    throw new Error(
+      `Cannot read the cursor ${JSON.stringify(cursor)}: it is not an officer count and an agency id.`,
+    );
+  return { officerCount: Number(officerCount), id };
 }
 
 /**
@@ -98,7 +101,8 @@ export function createAcquireDataContext(
         ),
       )
       .catch((error: unknown) => {
-        // Only this read's own entry: a later read may have replaced it.
+        // Defensive: only this read's own entry, though no later read can
+        // replace it while this one is pending.
         if (selectedByDate.get(selectedOn) === ids)
           selectedByDate.delete(selectedOn);
         throw error;

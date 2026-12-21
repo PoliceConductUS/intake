@@ -9,6 +9,7 @@ import type {
   PersonnelResult,
 } from "../../../../../src/cli/transform/source-transform.js";
 import { personnelResolver } from "../../../personnel-resolver.js";
+import { brokenAnswerCounts, brokenAnswers } from "../../../broken-answers.js";
 
 const tempDirs: string[] = [];
 afterEach(async () => {
@@ -105,24 +106,15 @@ async function runWith(data = fakeData()) {
 }
 
 describe("com/youtube/policeactivity run", () => {
-  it.each([
-    ["too few", (answers: PersonnelResult[][]) => answers.slice(1)],
-    ["too many", (answers: PersonnelResult[][]) => [...answers, []]],
-  ])(
+  it.each(brokenAnswerCounts)(
     "stops when the officer matcher gives %s answers",
     async (_label, change) => {
       const data = fakeData();
-      let message = "";
-      const error = await runWith({
-        ...data,
-        resolvePersonnel: async (queries: PersonnelQuery[]) => {
-          const answers = change(await data.resolvePersonnel(queries));
-          message = `com/youtube/policeactivity: ${answers.length} officer answer(s) for ${queries.length} queries (invariant broken).`;
-          return answers;
-        },
-      }).then(
-        () => undefined,
-        (thrown: Error) => thrown,
+      const { message, error } = await brokenAnswers(
+        "com/youtube/policeactivity",
+        data.resolvePersonnel,
+        change,
+        (broken) => runWith({ ...data, ...broken }),
       );
       expect(message).not.toBe("");
       expect(error?.message).toBe(message);

@@ -979,7 +979,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       { reader: async () => [] },
     );
     await expect(resolve(["Robert and Mary Smith"])).rejects.toThrow(
-      "AI gave 0 answer(s) for 1 text(s).",
+      "org.subs: AI gave 0 answer(s) for 1 text(s).",
     );
   });
 

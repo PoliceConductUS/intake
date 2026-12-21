@@ -419,3 +419,39 @@ test("agencies stops on a selected agency row it cannot read", async () => {
     "Cannot read a selected agency on 2026-12-03: id: Invalid input: expected string, received null",
   );
 });
+
+test.each([
+  ["has no separator", Buffer.from("tx-current", "utf8").toString("base64")],
+  [
+    "has a count that is not a number",
+    Buffer.from("five:tx-current").toString("base64"),
+  ],
+  ["has no id", Buffer.from("5:").toString("base64")],
+])("agencies stops on a cursor that %s", async (_label, cursor) => {
+  await expect(
+    context().agencies({ selectedOn: "2026-12-03", cursor }),
+  ).rejects.toThrow(
+    `Cannot read the cursor ${JSON.stringify(cursor)}: it is not an officer count and an agency id.`,
+  );
+});
+
+test("agencies shares one read of the selected agencies between two pages asked for at the same time", async () => {
+  let selections = 0;
+  const counted = createAcquireDataContext(
+    {
+      query: (sql: string, params?: unknown[]) => {
+        if (sql.includes("selected_agency")) selections += 1;
+        return database.query(sql, params);
+      },
+    } as unknown as DatabaseClient,
+    ledger,
+    "test/namespace",
+  );
+  const [all, first] = await Promise.all([
+    counted.agencies({ selectedOn: "2026-12-03" }),
+    counted.agencies({ selectedOn: "2026-12-03", limit: 1 }),
+  ]);
+  expect(selections).toBe(1);
+  expect(all.items.map((item) => item.agencyId)).toEqual(SELECTED_IN_ORDER);
+  expect(first.items.map((item) => item.agencyId)).toEqual(["src:tx-current"]);
+});

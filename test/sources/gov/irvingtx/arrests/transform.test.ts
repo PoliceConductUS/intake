@@ -7,39 +7,10 @@ import { ArrestProfiles } from "../../../../../src/shared/io/index.js";
 import { transform } from "../../../../../sources/gov/irvingtx/arrests/transform.js";
 import type { NormalizedArrest } from "../../../../../sources/gov/irvingtx/arrests/arrest.js";
 import type {
-  PersonnelResult,
   TransformDataContext,
   SourceManifest,
 } from "../../../../../src/cli/transform/source-transform.js";
-
-// Each way the officer matcher can break the one-answer-per-query rule, and
-// the message the transform stops with.
-const brokenAnswerCounts = [
-  ["too few", (answers: PersonnelResult[][]) => answers.slice(1)],
-  ["too many", (answers: PersonnelResult[][]) => [...answers, []]],
-] as const;
-
-async function brokenAnswers(
-  source: string,
-  resolvePersonnel: TransformDataContext["resolvePersonnel"],
-  change: (answers: PersonnelResult[][]) => PersonnelResult[][],
-  run: (
-    data: Pick<TransformDataContext, "resolvePersonnel">,
-  ) => Promise<unknown>,
-) {
-  let message = "";
-  const error = await run({
-    resolvePersonnel: async (queries) => {
-      const answers = change(await resolvePersonnel(queries));
-      message = `${source}: ${answers.length} officer answer(s) for ${queries.length} queries (invariant broken).`;
-      return answers;
-    },
-  }).then(
-    () => undefined,
-    (thrown: Error) => thrown,
-  );
-  return { message, error };
-}
+import { brokenAnswerCounts, brokenAnswers } from "../../../broken-answers.js";
 
 const boundaries = [
   {

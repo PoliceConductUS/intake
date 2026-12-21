@@ -209,10 +209,20 @@ export function createOfficerMatcher(shortNames: ShortNames) {
     const [firstSpelling, ...otherFirstSpellings] = spellings(
       officer.name.first,
     );
-    if (firstSpelling === undefined)
+    if (firstSpelling === undefined) {
+      const {
+        first: given,
+        middle: second,
+        last: family,
+        suffix,
+      } = officer.name;
+      const fullName = [given, second, family, suffix]
+        .filter((part) => part != null && part !== "")
+        .join(" ");
       throw new Error(
-        `The officer ${JSON.stringify([officer.name.first, officer.name.middle, officer.name.last, officer.name.suffix].filter((part) => part != null && part !== "").join(" "))} has a first name with no letters or digits.`,
+        `The officer ${JSON.stringify(fullName)} has a first name with no letters or digits.`,
       );
+    }
     const prepared: Prepared = {
       first,
       last,

@@ -458,7 +458,7 @@ export function createTransformDataContext({
       );
       if (answers.length !== open.length)
         throw new Error(
-          `AI gave ${answers.length} answer(s) for ${open.length} text(s).`,
+          `${namespace}: AI gave ${answers.length} answer(s) for ${open.length} text(s).`,
         );
       const answerOf = new Map(open.map((entry, at) => [entry, answers[at]!]));
       const linked = new Set<string>();

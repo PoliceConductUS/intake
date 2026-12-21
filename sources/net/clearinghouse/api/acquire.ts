@@ -22,9 +22,18 @@ function resultsList(url: string, value: unknown): Record<string, unknown>[] {
   return value as Record<string, unknown>[];
 }
 
+// A response body for an error, cut to its first 200 characters.
 function bodyText(body: unknown): string {
-  return typeof body === "string" ? body : JSON.stringify(body);
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
+
+/**
+ * A call to the Clearinghouse that failed: no answer, or an error status after
+ * its retries. It is the only error an agency's search is skipped for; the
+ * acquire fails at its end, naming the agency.
+ */
+class ClearinghouseCallError extends Error {}
 
 // The Clearinghouse API answers a zero-match search with HTTP 400 and a body of
 // `["No results for {...}"]` rather than 200 with an empty result set. That is a
@@ -59,9 +68,17 @@ export const acquire: SourceAcquire = async ({
         "Refusing an authenticated request outside the API origin.",
       );
     for (let attempt = 0; ; attempt += 1) {
-      const response = await fetch(url, {
-        headers: { Authorization: `Token ${token}` },
-      });
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          headers: { Authorization: `Token ${token}` },
+        });
+      } catch (error) {
+        throw new ClearinghouseCallError(
+          `clearinghouse: no answer for ${url}: ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error },
+        );
+      }
       const text = await response.text();
       let body: unknown;
       try {
@@ -89,7 +106,7 @@ export const acquire: SourceAcquire = async ({
       }
       const retryable = response.status === 429 || response.status >= 500;
       if (!retryable || attempt >= MAX_RETRIES) {
-        throw new Error(
+        throw new ClearinghouseCallError(
           `clearinghouse: ${response.status} for ${url}: ${bodyText(body)}`,
         );
       }
@@ -149,7 +166,7 @@ export const acquire: SourceAcquire = async ({
   };
 
   let searched = 0;
-  // Each agency whose search failed after its retries, with the error.
+  // Each agency whose search had a failed call, with the error.
   const failures: string[] = [];
   let agenciesWithCases = 0;
   let totalCases = 0;
@@ -199,7 +216,9 @@ export const acquire: SourceAcquire = async ({
     try {
       cases = await casesForAgency(agencyName, stateId);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      // Any other error stops the acquire at once.
+      if (!(error instanceof ClearinghouseCallError)) throw error;
+      const { message } = error;
       failures.push(`${agencyName} (${record.agencyId}): ${message}`);
       log.info(
         `clearinghouse: ${agencyName} (${record.agencyId}) — search failed (${message}).`,
@@ -239,6 +258,6 @@ export const acquire: SourceAcquire = async ({
   );
   if (failures.length > 0)
     throw new Error(
-      `net/clearinghouse/api: ${failures.length} agency search(es) failed after their retries, so those agencies have no cases file. Running the acquire again searches every agency:\n${failures.join("\n")}`,
+      `net/clearinghouse/api: ${failures.length} agency search(es) failed, so those agencies have no cases file. Running the acquire again searches every agency:\n${failures.join("\n")}`,
     );
 };

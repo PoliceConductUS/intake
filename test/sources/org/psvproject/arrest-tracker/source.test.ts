@@ -1,7 +1,3 @@
-import type {
-  PersonnelResult,
-  TransformDataContext,
-} from "../../../../../src/cli/transform/source-transform.js";
 import { personnelResolver } from "../../../personnel-resolver.js";
 import { expect, it, vi } from "vitest";
 import {
@@ -31,6 +27,7 @@ import { createTransformDataContext } from "../../../../../src/cli/transform/per
 import type { DatabaseClient } from "../../../../../src/cli/database/index.js";
 import { AgencyPersonnelSpec } from "../../../../../src/shared/io/index.js";
 import type { SourceNameToCanonicalIdLedger } from "../../../../../src/cli/state/source-name-to-canonical-id/index.js";
+import { brokenAnswerCounts, brokenAnswers } from "../../../broken-answers.js";
 
 it("retains reporting when a page also has an article element for weather alerts", () => {
   expect(
@@ -478,13 +475,14 @@ async function trackerFixture(input: {
   );
   return {
     dir,
-    run: () =>
+    run: (logged: string[] = []) =>
       transform({
         paths: [
           path.join(dir, "spreadsheet.json"),
           path.join(dir, "articles.json"),
         ],
         state: dir,
+        logger: { info: (line) => logged.push(line) },
         emit: async () => {},
         readXlsx,
         data: {
@@ -531,7 +529,17 @@ it("gives every workbook row one outcome and reports a row with an empty link ce
     ],
   });
   try {
-    const result = await run();
+    const logged: string[] = [];
+    const result = await run(logged);
+    // Spec "Left out before names are looked for": only the row whose names
+    // were looked for gets a left-out line.
+    const leftOut = logged.filter((line) => line.includes("left out"));
+    expect(leftOut).toHaveLength(1);
+    expect(leftOut[0]).toContain("https://example.com/unknown");
+    for (const url of ["gone", "new", "none"])
+      expect(
+        logged.filter((line) => line.includes(`https://example.com/${url}`)),
+      ).toEqual([]);
     expect(result.accounting).toEqual([
       {
         input: "GENERAL rows",
@@ -887,35 +895,6 @@ it("links an officer at a Minnesota agency to the MN POST roster job row keyed b
   }
 });
 
-// Each way the officer matcher can break the one-answer-per-query rule, and
-// the message the transform stops with.
-const brokenAnswerCounts = [
-  ["too few", (answers: PersonnelResult[][]) => answers.slice(1)],
-  ["too many", (answers: PersonnelResult[][]) => [...answers, []]],
-] as const;
-
-async function brokenAnswers(
-  source: string,
-  resolvePersonnel: TransformDataContext["resolvePersonnel"],
-  change: (answers: PersonnelResult[][]) => PersonnelResult[][],
-  run: (
-    data: Pick<TransformDataContext, "resolvePersonnel">,
-  ) => Promise<unknown>,
-) {
-  let message = "";
-  const error = await run({
-    resolvePersonnel: async (queries) => {
-      const answers = change(await resolvePersonnel(queries));
-      message = `${source}: ${answers.length} officer answer(s) for ${queries.length} queries (invariant broken).`;
-      return answers;
-    },
-  }).then(
-    () => undefined,
-    (thrown: Error) => thrown,
-  );
-  return { message, error };
-}
-
 it.each(brokenAnswerCounts)(
   "stops when the officer matcher gives %s answers",
   async (_label, change) => {
@@ -962,26 +941,29 @@ it.each(brokenAnswerCounts)(
         ]),
       ]),
     );
-    const resolveAgency = async () => ({ agencyId: "agency-1" });
-    const { message, error } = await brokenAnswers(
-      "org/psvproject/arrest-tracker",
-      personnelResolver(() => "officer-1"),
-      change,
-      (broken) =>
-        transform({
-          paths: [
-            path.join(dir, "spreadsheet.json"),
-            path.join(dir, "articles.json"),
-            path.join(dir, "articles", "nested.html"),
-          ],
-          state: dir,
-          emit: async () => {},
-          readXlsx,
-          data: { resolveAgency, ...broken },
-        }),
-    );
-    await rm(dir, { recursive: true, force: true });
-    expect(message).not.toBe("");
-    expect(error?.message).toBe(message);
+    try {
+      const resolveAgency = async () => ({ agencyId: "agency-1" });
+      const { message, error } = await brokenAnswers(
+        "org/psvproject/arrest-tracker",
+        personnelResolver(() => "officer-1"),
+        change,
+        (broken) =>
+          transform({
+            paths: [
+              path.join(dir, "spreadsheet.json"),
+              path.join(dir, "articles.json"),
+              path.join(dir, "articles", "nested.html"),
+            ],
+            state: dir,
+            emit: async () => {},
+            readXlsx,
+            data: { resolveAgency, ...broken },
+          }),
+      );
+      expect(message).not.toBe("");
+      expect(error?.message).toBe(message);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   },
 );

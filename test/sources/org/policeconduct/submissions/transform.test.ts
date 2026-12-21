@@ -19,40 +19,12 @@ import type {
 } from "../../../../../src/cli/transform/source-transform.js";
 
 import { personnelResolver } from "../../../personnel-resolver.js";
+import { brokenAnswerCounts, brokenAnswers } from "../../../broken-answers.js";
 
 const tempDirs: string[] = [];
 afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true })));
 });
-
-// Each way the officer matcher can break the one-answer-per-query rule, and
-// the message the transform stops with.
-const brokenAnswerCounts = [
-  ["too few", (answers: PersonnelResult[][]) => answers.slice(1)],
-  ["too many", (answers: PersonnelResult[][]) => [...answers, []]],
-] as const;
-
-async function brokenAnswers(
-  source: string,
-  resolvePersonnel: TransformDataContext["resolvePersonnel"],
-  change: (answers: PersonnelResult[][]) => PersonnelResult[][],
-  run: (
-    data: Pick<TransformDataContext, "resolvePersonnel">,
-  ) => Promise<unknown>,
-) {
-  let message = "";
-  const error = await run({
-    resolvePersonnel: async (queries) => {
-      const answers = change(await resolvePersonnel(queries));
-      message = `${source}: ${answers.length} officer answer(s) for ${queries.length} queries (invariant broken).`;
-      return answers;
-    },
-  }).then(
-    () => undefined,
-    (thrown: Error) => thrown,
-  );
-  return { message, error };
-}
 
 async function writeJson(filePath: string, value: unknown): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true });
@@ -766,6 +738,9 @@ describe("submissions findings", () => {
     expect(logged).toContain(
       "org/policeconduct/submissions: report elsewhere held: no officer linked: agency not found 1.",
     );
+    // Spec "Left out before names are looked for": the report that waits for
+    // review gets no line.
+    expect(logged.filter((line) => line.includes("waiting"))).toEqual([]);
   });
 
   it("emits a review with an empty finding list when every officer resolves", async () => {

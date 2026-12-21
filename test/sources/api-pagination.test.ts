@@ -49,15 +49,27 @@ it.each([
                 earliestStart: null,
                 alternateNames: [],
               },
+              {
+                agencyId: "next",
+                name: "Next Police",
+                state: "MN",
+                place: null,
+                county: null,
+                earliestCurrentStart: null,
+                earliestStart: null,
+                alternateNames: [],
+              },
             ],
           }),
         },
       });
+      // A refused page URL is not a failed call: the acquire stops at once,
+      // and the next agency gets no request (the two requests below).
       await expect(run).rejects.toThrow(
-        "net/clearinghouse/api: 1 agency search(es) failed after their retries, so those agencies have no cases file. Running the acquire again searches every agency:\nExample Police (fixture): Refusing an authenticated request outside the API origin.",
+        /^Refusing an authenticated request outside the API origin\.$/,
       );
-      expect(lines).toContain(
-        "clearinghouse: Example Police (fixture) — search failed (Refusing an authenticated request outside the API origin.).",
+      expect(lines.filter((line) => line.includes("search failed"))).toEqual(
+        [],
       );
       expect(
         fetch.mock.calls.map(([url]) => new URL(String(url)).origin),

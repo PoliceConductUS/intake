@@ -250,7 +250,7 @@ describe("com/youtube/policeactivity acquire", () => {
       },
     );
     await expect(result).rejects.toThrow(
-      /^com\/youtube\/policeactivity: 1 agency search\(es\) failed, so those years have no videos\. Running the acquire again searches them:\nIrving Police Department \(sa-1\) 2026: .*404/,
+      /^com\/youtube\/policeactivity: 1 agency search\(es\) failed, so those agency-years were not searched\. Running the acquire again searches them:\nIrving Police Department \(sa-1\) 2026: .*404/,
     );
 
     const saved = await file("sa-1.videos.json");
@@ -271,7 +271,7 @@ describe("com/youtube/policeactivity acquire", () => {
       agency("sa-1", "Irving Police Department", "TX", "Irving"),
     ]);
     await expect(result).rejects.toThrow(
-      /^com\/youtube\/policeactivity: 1 agency search\(es\) failed, so those years have no videos\. Running the acquire again searches them:\nIrving Police Department \(sa-1\) 2026: .*404/,
+      /^com\/youtube\/policeactivity: 1 agency search\(es\) failed, so those agency-years were not searched\. Running the acquire again searches them:\nIrving Police Department \(sa-1\) 2026: .*404/,
     );
     expect(await files()).toEqual([]);
     expect(logs.at(-1)).toContain("1 failed");
@@ -342,7 +342,7 @@ describe("com/youtube/policeactivity acquire", () => {
     ]);
   });
 
-  it("stops searching on a spent quota and still writes the cached years of the agencies after it", async () => {
+  it("stops searching on a spent quota, still writes the cached years of the agencies after it, and fails the acquire naming the agency-years not searched", async () => {
     const searches = stubFetch({
       search: () => ({
         status: 403,
@@ -366,7 +366,9 @@ describe("com/youtube/policeactivity acquire", () => {
         },
       },
     );
-    await result;
+    await expect(result).rejects.toThrow(
+      "com/youtube/policeactivity: the YouTube quota ran out, so 2 agency-year(s) were not searched. Running the acquire again after the quota resets searches them:\nAlpha Police Department (sa-a) 2026\nBravo Police Department (sa-b) 2026",
+    );
 
     expect(searches).toHaveLength(1);
     expect((await files()).sort()).toEqual([
@@ -380,5 +382,58 @@ describe("com/youtube/policeactivity acquire", () => {
     ).toEqual(["vB"]);
     expect(logs.at(-1)).toContain("stopped on quota");
     expect(logs.at(-1)).toContain("1 not searched after the quota stop");
+  });
+
+  it("stops at once on a search answer that is not a JSON object, and asks nothing for the next agency", async () => {
+    const searches = stubFetch({
+      search: () => ({ status: 200, body: "not an object" }),
+    });
+    const { result } = await run([
+      agency("sa-a", "Alpha Police Department", "TX", ""),
+      agency("sa-b", "Bravo Police Department", "TX", ""),
+    ]);
+    await expect(result).rejects.toThrow(
+      /^com\/youtube\/policeactivity: 200 for \S+ is not a JSON object\.$/,
+    );
+    expect(searches.map((url) => url.searchParams.get("q"))).toEqual([
+      "Alpha Police Department",
+    ]);
+  });
+
+  it("goes on after a failed search call, then names both the failed and the quota-stopped agency-years", async () => {
+    const searches = stubFetch({
+      search: (_url, call) =>
+        call === 1
+          ? { status: 404, body: { error: {} } }
+          : call === 2
+            ? { status: 200, body: { items: [searchItem("vB")] } }
+            : {
+                status: 403,
+                body: { error: { errors: [{ reason: "quotaExceeded" }] } },
+              },
+    });
+    const { result, files } = await run([
+      agency("sa-a", "Alpha Police Department", "TX", ""),
+      agency("sa-b", "Bravo Police Department", "TX", ""),
+      agency("sa-c", "Charlie Police Department", "TX", ""),
+      agency("sa-d", "Delta Police Department", "TX", ""),
+    ]);
+    const error = await result.then(
+      () => undefined,
+      (thrown: Error) => thrown,
+    );
+    expect(searches).toHaveLength(3);
+    const failed = new URL(searches[0]!);
+    failed.searchParams.delete("key");
+    expect(error?.message).toBe(
+      [
+        "com/youtube/policeactivity: 1 agency search(es) failed, so those agency-years were not searched. Running the acquire again searches them:",
+        `Alpha Police Department (sa-a) 2026: com/youtube/policeactivity: 404 for ${failed}`,
+        "com/youtube/policeactivity: the YouTube quota ran out, so 2 agency-year(s) were not searched. Running the acquire again after the quota resets searches them:",
+        "Charlie Police Department (sa-c) 2026",
+        "Delta Police Department (sa-d) 2026",
+      ].join("\n"),
+    );
+    expect(await files()).toEqual(["sa-b.videos.json"]);
   });
 });
