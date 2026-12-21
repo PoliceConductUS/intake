@@ -177,6 +177,7 @@ The owner set decisions 3 to 12, 14 to 16, the range in decision 2, the rules of
     - A saved match is changed only with the command in Later, which is not designed yet. An excluded link stays out (decision 21).
 
 26. **Owner's rulings of 2026-12-21, and those of 2026-12-20 that were only in code comments.**
+    - A party text may name several people: AI returns each name, and each is matched. Any combination of matches is allowed: none, some or all. The text's saved match is the list of those matched, and it is final; a text where nobody matched saves nothing (owner, 2026-12-21).
     - Ruling A (owner, 2026-12-20): an answer that cannot be read, or a failed CourtListener lookup, fails the acquire at its end naming the case; its agencies get no file. A readable answer that lacks data leaves the case out and is logged.
     - A Clearinghouse filing date that is missing, a year alone, a month, or not a real day leaves the case out with `civil-case-not-buildable`; no date is made up (owner's ruling, 2026-12-20).
     - A blank or missing CourtListener docket address, court or docket number leaves the case out as lacking data (owner's ruling, 2026-12-20).
