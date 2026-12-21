@@ -142,8 +142,11 @@ read (<that error>)`, with no time to try again (owner, 2026-12-21). A party
   whose name is not text is a failed lookup with the reason
   `its parties could not be read (party <n> has a name that is not text: <name as JSON>)`,
   and a docket answer that does not fit the docket schema is one with the
-  reason `its docket could not be read (<problems>)`; neither has a time to try
-  again. In the docket schema (`acquire.ts`, not exported) `absolute_url`,
+  reason
+  `its docket could not be read (CourtListener's saved answer for <url> does not have the expected shape (<problems>).)`;
+  neither has a time to try again, and a saved docket first gets one forced
+  request. The client checks the docket schema
+  (`src/shared/services/courtlistener-client.ts`, not exported): `absolute_url`,
   `court_id`, `docket_number`, `case_name`, `cause` and `date_filed` may be text
   or missing; `date_terminated` may be missing, blank or a real day (else
   `is not a real day`). A field of another type fails the lookup. A blank or

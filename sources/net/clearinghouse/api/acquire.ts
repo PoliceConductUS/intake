@@ -8,35 +8,29 @@ import { CLEARINGHOUSE_STATE_ID } from "./state-ids.js";
 import { bodyExcerpt } from "../../../lib/body-excerpt.js";
 import { z } from "zod";
 import { zodProblems } from "../../../../src/shared/zod-problems.js";
+import { docketShape, searchCaseShape } from "./case-shape.js";
 
 const API = "https://clearinghouse.net/api/v2p1";
 
-// A page of search results. A case's ID is text or a number; any other shape
-// means the API changed, and the search fails loudly (owner, 2026-12-22).
+// A page of search results, and a case's list of dockets. Every field the
+// transform reads is checked (case-shape.ts); any other shape means the API
+// changed, and that agency's search fails loudly (owner, 2026-12-22).
 const searchPage = z.object({
-  results: z.array(
-    z.object({ id: z.union([z.string(), z.number()]).nullish() }).passthrough(),
-  ),
+  results: z.array(searchCaseShape),
   next: z.string().nullish(),
 });
+const docketList = z.array(docketShape);
+// The dockets of a case come as a bare list or as a page with a results list.
+const docketsAnswer = z.union([
+  docketList,
+  z.object({ results: docketList }).passthrough(),
+]);
 const POLICING_CASE_TYPE = 5039;
 const MAX_RETRIES = 5;
 const MAX_BACKOFF_MS = 60_000;
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : value == null ? "" : String(value);
-}
-
-function resultsList(url: string, value: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(value)) {
-    throw new Error(`clearinghouse: ${url} has no list of results.`);
-  }
-  for (const row of value)
-    if (typeof row !== "object" || row === null || Array.isArray(row))
-      throw new Error(
-        `clearinghouse: ${url} has a result that is not an object: ${JSON.stringify(row)}.`,
-      );
-  return value as Record<string, unknown>[];
 }
 
 /**
@@ -73,10 +67,8 @@ export const acquire: SourceAcquire = async ({
   await mkdir(sourceDir, { recursive: true });
   const apiLogPath = path.join(sourceDir, ".api-calls.jsonl");
 
-  // An object, or a list: the dockets of a case can come as a bare list.
-  const fetchJson = async (
-    url: string,
-  ): Promise<Record<string, unknown> | unknown[]> => {
+  // The parsed body of a 200 answer; its shape is checked by the caller.
+  const fetchJson = async (url: string): Promise<unknown> => {
     if (new URL(url).origin !== new URL(API).origin)
       throw new Error(
         "Refusing an authenticated request outside the API origin.",
@@ -115,13 +107,7 @@ export const acquire: SourceAcquire = async ({
           ...(response.ok ? {} : { body }),
         })}\n`,
       );
-      if (response.ok) {
-        if (typeof body !== "object" || body === null)
-          throw new Error(
-            `clearinghouse: ${response.status} for ${url} is not a JSON object.`,
-          );
-        return body as Record<string, unknown> | unknown[];
-      }
+      if (response.ok) return body;
       // A zero-match search is a 400 here (see isNoResults) — return an empty
       // page instead of throwing, so an agency with no cases is not a failure.
       if (isNoResults(response.status, body)) {
@@ -158,7 +144,14 @@ export const acquire: SourceAcquire = async ({
     if (cached !== undefined) return cached;
     const url = `${API}/cases/${encodeURIComponent(caseId)}/dockets/`;
     const raw = await fetchJson(url);
-    const rows = resultsList(url, Array.isArray(raw) ? raw : raw.results);
+    const fits = docketsAnswer.safeParse(raw);
+    if (!fits.success)
+      throw new ClearinghouseCallError(
+        `clearinghouse: the dockets answer for ${url} does not have the expected shape (${zodProblems(fits.error)}).`,
+      );
+    const rows: Record<string, unknown>[] = Array.isArray(fits.data)
+      ? fits.data
+      : fits.data.results;
     const dockets = rows.map(({ docket_entries: _ignored, ...rest }) => rest);
     docketCache.set(caseId, dockets);
     return dockets;
@@ -180,18 +173,13 @@ export const acquire: SourceAcquire = async ({
     const seen = new Set<string>();
     while (url !== "") {
       seen.add(url);
-      const body = await fetchJson(url);
-      // A page of search results is an object, never a bare list.
-      if (Array.isArray(body))
-        throw new Error(
-          `clearinghouse: the search answer for ${url} is a JSON list, not an object.`,
-        );
-      const page = resultsList(url, body.results);
-      const fits = searchPage.safeParse(body);
+      const fits = searchPage.safeParse(await fetchJson(url));
       if (!fits.success)
         throw new ClearinghouseCallError(
           `clearinghouse: the search answer for ${url} does not have the expected shape (${zodProblems(fits.error)}).`,
         );
+      const page: Record<string, unknown>[] = fits.data.results;
+      const body = fits.data;
       // A case with no ID cannot be asked for its dockets: that agency's
       // search fails, the others still run, and the acquire fails at its end
       // (owner, 2026-12-22).
@@ -214,7 +202,7 @@ export const acquire: SourceAcquire = async ({
       url = next;
     }
     for (const civilCase of cases) {
-      civilCase.dockets = await docketsForCase(str(civilCase.id));
+      civilCase.dockets = await docketsForCase(str(civilCase.id).trim());
     }
     return cases;
   };

@@ -59,12 +59,8 @@ Shared code used: `slugify` from
   other non-2xx response that is not `isNoResults` throws.
 - `acquire.ts:acquire` (inner `casesForAgency`) - every search sends
   `case_type=5039` (`POLICING_CASE_TYPE`) and follows `next` until it is empty.
-- `acquire.ts:resultsList` (not exported) - a search page whose `results` is
-  not a list, and a dockets response that is neither a list nor an object with
-  a `results` list, throws `clearinghouse: <url> has no list of results.`; and
-  a list with an entry that is not an object throws
-  `clearinghouse: <url> has a result that is not an object: <entry as JSON>.`
-- `acquire.ts:acquire` (inner `docketsForCase`) - `docket_entries` is removed
+- `acquire.ts:acquire` (inner `docketsForCase`) - the dockets are asked for
+  by the case ID with its spaces trimmed. `docket_entries` is removed
   from every docket row before it is written. The dockets are cached by case
   ID for the run, so a case found under several agencies is fetched once.
 - `acquire.ts:acquire` - agencies come from
@@ -79,23 +75,32 @@ Shared code used: `slugify` from
   `net/clearinghouse/api: agency <agency ID> has a state the Clearinghouse has no ID for: "<state>".`
   Agencies are searched in order, so no request is made for an agency after
   the one that throws.
+- `acquire.ts:acquire` - every answer is checked with zod against
+  `case-shape.ts`: a search page is an object with a list of `results` and a
+  `next` that is text or null; each case's `id` is text, a number, null or
+  missing, and each field the transform reads (`name`, `court`,
+  `filing_date`, `filing_year`, `terminating_date`, `summary`,
+  `summary_short`, `prevailing_party`, `clearinghouse_link`, and
+  `case_defendants` with each defendant's `name`, `institution`,
+  `institution_city` and `institution_county`) is of its type, null or
+  missing. A dockets answer is a list, or an object with a list of
+  `results`, of dockets whose `court`, `is_main_docket`,
+  `docket_number_manual` and `recap_docket_number` are of their type, null or
+  missing. An answer that does not fit, including one that is not an object,
+  fails that agency's search with
+  `clearinghouse: the search answer for <url> does not have the expected shape (<problems>).`
+  or
+  `clearinghouse: the dockets answer for <url> does not have the expected shape (<problems>).`
+  (owner, 2026-12-22: response shapes are validated with zod; a changed shape
+  never fails silently).
 - `acquire.ts:acquire` - only a failed call (`ClearinghouseCallError`) is
-  caught, which includes a search page with a case that has no ID, a search
-  page that does not fit the expected shape (checked with zod: a list of
-  `results` whose `id` is text, a number or null, and a `next` that is text
-  or null),
-  `clearinghouse: the search answer for <url> does not have the expected shape (<problems>).`,
-  and a next link that repeats or leaves the API (rulings G and K, owner,
-  2026-12-22: a changed response shape must not fail silently): no answer or a body that could not be received,
+  caught: an answer that does not fit its shape, a search page with a case
+  that has no ID, a next link that repeats or leaves the API (rulings G and
+  K, owner, 2026-12-22), no answer or a body that could not be received,
   `clearinghouse: no answer for <url>: <error>`, or an error status after the
   retries a 429 or 5xx gets, `clearinghouse: <status> for <url>: <body excerpt>`
   (`sources/lib/body-excerpt.ts:bodyExcerpt`). A 400 that means no results is
-  an empty page. Any other error stops the acquire at once, for example
-  `clearinghouse: <status> for <url> is not a JSON object.` for an OK answer
-  that is neither a JSON object nor a JSON array,
-  `clearinghouse: the search answer for <url> is a JSON list, not an object.`
-  for a search answer that is a JSON list (a dockets answer may be a list),
-  `clearinghouse: <url> has no list of results.`,
+  an empty page. Any other error stops the acquire at once:
   `Refusing an authenticated request outside the API origin.` or a failed
   write of the call log.
 - `acquire.ts:acquire` - a search page with a case that has no ID fails that
@@ -122,16 +127,12 @@ Shared code used: `slugify` from
   `net/clearinghouse/api: <file> has no agency ID, name or state.`; a file
   whose `cases` is not a list throws
   `net/clearinghouse/api: <file> has no list of cases.`; a case with no `id`
-  throws `net/clearinghouse/api: <file> case <position> has no ID.` The acquire checks that a case ID is text or a number, so a case whose
-  ID is another type throws
-  `net/clearinghouse/api: <file> case <position> has an ID that is not text or a number: <ID as JSON> (invariant broken).`
-  Only for a
-  case that is written out (one with a linked officer, a title and a filed
-  date; owner, 2026-12-21 and 2026-12-22): a case whose `filing_year` is
-  given and is not a number throws
-  `net/clearinghouse/api: <file> case <ID> has a filing year that is not a number: <value as JSON>.`
-  A case it writes whose `terminating_date` is given (not null) and is not
-  text, or is text that is not blank and not a real day, throws
+  throws `net/clearinghouse/api: <file> case <position> has no ID.` Each case
+  is read through `case-shape.ts`, the shape the acquire checks, so a case
+  that does not fit it, written out or not, throws
+  `net/clearinghouse/api: <file> case <position> does not have the expected shape (<problems>) (invariant broken).`
+  A case it writes whose `terminating_date` is text that is not blank and not
+  a real day throws
   `net/clearinghouse/api: <file> case <ID> has a termination date that is not a real day: <value as JSON>.`
   (owner's ruling, 2026-12-20); a real day is saved as its first 10
   characters.

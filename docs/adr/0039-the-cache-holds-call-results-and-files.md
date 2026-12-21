@@ -165,12 +165,12 @@ passed. `data acquire` keeps the calls that list a source's own records.
 
 **7a. One exception: who a text names.** The officer matcher (ADR 0041) asks AI in
 `data transform`, because the answer decides which records the transform writes.
-It differs from this decision in four ways. The name reader uses the saved
+It differs from this decision in three ways. The name reader uses the saved
 answers directly (section 6), because one call answers for up to 50 texts and each
 answer is saved on its own. A failed check of the service does not stop the
-command (section 5): the plain names are still matched. A finding from an
-earlier run is marked resolved when AI was not reached; a later run reports it
-again. And the matcher saves each match it makes as a `CallResult` of its own
+command (section 5): the plain names are still matched; in
+`org/policeconduct/submissions`, AI not reached stops the transform (owner,
+2026-12-22). And the matcher saves each match it makes as a `CallResult` of its own
 (operation `officer-match`, with no `retryAfter`), read and written directly in
 the source's call cache (section 6). The AI answers and the saved matches are the
 only call results a transform saves.

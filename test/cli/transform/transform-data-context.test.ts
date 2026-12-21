@@ -1149,6 +1149,16 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       expect(envelope!.spec.outcomes[0]!.response).toEqual({
         results: [...link("rob"), ...link("rob")],
       });
+      // A later run reads the saved match: the same two, and AI is not asked.
+      const later = context(
+        { a1: [agencyPersonnelRow("rob", "p1", "Robert Jones")] },
+        { [text]: { type: "not-name" } },
+        { saved },
+      );
+      expect(await later.resolve([text, null, ["a1"]])).toEqual([
+        [...link("rob"), ...link("rob")],
+      ]);
+      expect(later.asked).toEqual([]);
     });
   });
 

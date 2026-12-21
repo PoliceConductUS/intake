@@ -494,7 +494,7 @@ When there are candidates and the text is not a plain name that matches one of t
 #### Scenario: Name not clear
 
 - **WHEN** AI is not sure which words of a text are the name
-- **THEN** it returns type `unknown` with a reason, no officer matches, the log gives the reason, and the next run asks again
+- **THEN** it returns type `unknown` with a reason, no officer matches, the log gives the reason, and the next run asks again, except for a submission entry, which stops the transform
 
 ### Requirement: The AI answer has three types
 
@@ -507,7 +507,7 @@ The answer SHALL be JSON that fits a schema: type `name` with the full name of e
 
 ### Requirement: One bad text does not lose the others
 
-When the client gives a batch the result `failed`, for example because Claude rejects the request (status 400) or gives no answer that fits the schema, its texts SHALL be asked again in halves, down to one. A single text that still fails SHALL count as `unknown`. After an outage that lasts through the client's retries, the texts SHALL be `ai-not-reached`.
+When the client gives a batch the result `failed`, for example because Claude rejects the request (status 400), its texts SHALL be asked again in halves, down to one. A single text that still fails SHALL count as `unknown`. After an outage that lasts through the client's retries, the texts SHALL be `ai-not-reached`.
 
 #### Scenario: Claude rejects a batch
 
@@ -517,7 +517,16 @@ When the client gives a batch the result `failed`, for example because Claude re
 #### Scenario: A batch times out
 
 - **WHEN** a batch times out through every retry
-- **THEN** its texts, and those not asked yet, are `ai-not-reached`, and the next run asks again
+- **THEN** its texts, and those not asked yet, are `ai-not-reached`, and the next run asks again, except for a submission entry, which stops the transform
+
+### Requirement: A changed answer shape stops the run
+
+An answer that does not fit the schema is a changed shape, not a bad text: the run SHALL stop with the schema's problems, and no halves SHALL be asked (owner, 2026-12-22: a changed shape never fails silently).
+
+#### Scenario: Claude's answer does not fit the schema
+
+- **WHEN** Claude's answer for a batch does not fit the schema
+- **THEN** the run stops, naming the source and the schema's problems, and no text is counted as `unknown` (owner, 2026-12-22)
 
 ### Requirement: A clear answer is saved and not asked for again
 
@@ -536,7 +545,7 @@ The matcher SHALL save each `name` and `not-name` answer under the text, prompt 
 #### Scenario: AI not available
 
 - **WHEN** a text has no saved answer and AI cannot be reached
-- **THEN** the reason is `ai-not-reached`: no answer is saved, it has no match in this run, the log lists it, and the next run asks again
+- **THEN** the reason is `ai-not-reached`: no answer is saved, it has no match in this run, the log lists it, and the next run asks again, except for a submission entry, which stops the transform
 
 ### Requirement: The first officer that fits is linked
 
@@ -681,10 +690,30 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, fo
 - **WHEN** a CourtListener party has a missing, null or blank name
 - **THEN** that party is skipped and logged, and the case stays with its other parties (owner, 2026-12-22)
 
-#### Scenario: Clearinghouse case ID of the wrong type
+#### Scenario: Clearinghouse answer of the wrong shape
 
-- **WHEN** a Clearinghouse search answer has a case whose ID is not text or a number
-- **THEN** that agency's search fails, the other searches run, and the acquire fails at its end (owner, 2026-12-22)
+- **WHEN** a Clearinghouse search or dockets answer has a field the transform reads of the wrong type (for example a case ID that is not text or a number, a filing date that is a number, or a filing year that is text), or is not an object with a list of results
+- **THEN** that agency's search fails, the other searches run, and the acquire fails at its end (owner, 2026-12-22: response shapes are validated with zod; a changed shape never fails silently)
+
+#### Scenario: Wrong-type field in a transform's input
+
+- **WHEN** a Clearinghouse case, a YouTube video or a CourtListener docket in a transform's input has a field of the wrong type
+- **THEN** the transform throws, naming the file, the record's position and the field (invariant broken); the data never becomes a skip, a null or "no filed date" (owner, 2026-12-22)
+
+#### Scenario: YouTube answer of the wrong shape
+
+- **WHEN** a YouTube channel or search answer has a field the acquire reads of the wrong type
+- **THEN** the acquire stops, naming the search and the field (owner, 2026-12-22)
+
+#### Scenario: Saved CourtListener docket of the wrong shape
+
+- **WHEN** a saved CourtListener docket answer has a field intake reads of the wrong type
+- **THEN** the client returns it as an answer that cannot be read, and the acquire makes one forced request (ruling M; owner, 2026-12-22)
+
+#### Scenario: Complaint docket entries skipped during import
+
+- **WHEN** `data import` builds a complaint summary and CourtListener's docket entries come back skipped
+- **THEN** the import stops, naming the case, and the stored complaint fields are not kept (owner, 2026-12-22)
 
 #### Scenario: Irving arrest with two people in one name
 
@@ -779,7 +808,7 @@ A submission with a linked officer SHALL get one finding for each officer entry 
 #### Scenario: AI not reached
 
 - **WHEN** a submitted report names two officers, one is linked, and AI cannot be reached for the other
-- **THEN** the report has no finding for the other, and the log lists it
+- **THEN** the transform stops, naming the submission (owner, 2026-12-22)
 
 ### Requirement: Messages of the findings
 

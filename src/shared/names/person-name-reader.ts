@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { ANSWER_DOES_NOT_FIT } from "../zod-problems.js";
 import { z } from "zod";
 import type { CallRequest } from "../io/CallResult.js";
 import { ServiceUnavailableError } from "../services/client-base.js";
@@ -78,7 +79,8 @@ function savedRequest(hash: string): CallRequest {
 /**
  * Reads the names of the persons in each text. A `name` or `not-name` answer is
  * saved and never asked for again. `unknown` and `ai-not-reached` are logged
- * with the reason and not saved, so the next run asks again.
+ * with the reason and not saved, so the next run asks again; a submissions
+ * transform stops on either (owner, 2026-12-22).
  */
 export function createPersonNameReader(deps: {
   cache: Pick<
@@ -105,8 +107,8 @@ export function createPersonNameReader(deps: {
     read.set(key, { type, reason });
     deps.logger?.info(
       type === "unknown"
-        ? `person name not known, no match this run: ${JSON.stringify(text)} (${reason})`
-        : `AI not reached, no match this run: ${JSON.stringify(text)} (${reason})`,
+        ? `person name not known, not matched: ${JSON.stringify(text)} (${reason})`
+        : `AI not reached, not matched: ${JSON.stringify(text)} (${reason})`,
     );
   }
 
@@ -148,6 +150,13 @@ export function createPersonNameReader(deps: {
       return;
     }
     if (result.status === "failed") {
+      // An answer that does not fit the schema is a changed shape, not a bad
+      // text: the run stops (owner, 2026-12-22: a changed shape never fails
+      // silently).
+      if (result.error.message.startsWith(ANSWER_DOES_NOT_FIT))
+        throw new Error(
+          `${deps.namespace}: Claude's person-name answer has a changed shape, so the run stops: ${result.error.message}`,
+        );
       // One bad text must not lose the others: ask again in halves.
       if (batch.length === 1) {
         leaveOpen(batch[0]!, "unknown", result.error.message);

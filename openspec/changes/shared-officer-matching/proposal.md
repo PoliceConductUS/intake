@@ -14,6 +14,8 @@ Six sources (CourtListener, Clearinghouse, submissions, the Police Sexual Violen
 - `data transform` can read an older acquisition, so that the links of every acquisition can be shown to the owner before a reset loads them. The option does not change which acquisition is the latest.
 - A link the owner does not want can be left out with the source's `excluded.yaml`, which today works only when a licensing authority (the state body that licenses officers, on whose page the exclusion is shown) can hold it.
 - The similarity score and its 0.85 limit are removed.
+- A submission's officer matching stops on ambiguous data for a person to resolve: two entries at one agency that read as one text, an entry AI is unsure of, AI not reached, and a department that is not found. Each entry's saved match is keyed by the submission ID and the entry's agency ID (`submissionId|agencyId`) (owner, 2026-12-22).
+- Source response shapes are checked with zod; a changed shape never fails silently (owner, 2026-12-22).
 - Not changed: the daily news search, which keeps its own matcher.
 
 ## Capabilities

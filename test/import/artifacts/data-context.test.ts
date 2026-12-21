@@ -2329,7 +2329,7 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
     claims_summary: "Original summary.",
     slug: "doe-v-city-of-irving-txnd-3-23-cv-001",
     outcome: null,
-    primary_source_url: "https://www.courtlistener.com/docket/1/",
+    primary_source_url: "https://clearinghouse.net/case/1/",
     date_terminated: null,
     location_path_id: "tx",
   };
@@ -2340,9 +2340,9 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
     location_path_id: "tx-location-path-id",
   };
 
-  // These tests are about identity, not the complaint summary: CourtListener
-  // is down, so the complaint resolvers leave both fields as they are.
-  const courtListenerDown: ServiceClients = {
+  // These tests are about identity, not the complaint summary: the case's
+  // address is not a CourtListener docket, so no complaint call is made.
+  const noComplaintCalls: ServiceClients = {
     ...unusedServiceClients(),
     courtListener: {
       searchComplaints: async () => {
@@ -2355,11 +2355,11 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
       docket: async () => {
         throw new Error("No docket is asked for by an import.");
       },
-      docketEntries: async () => ({
-        status: "skipped",
-        service: "courtlistener",
-        retryAfter: "2026-11-17T13:00:00.000Z",
-      }),
+      docketEntries: async () => {
+        throw new Error(
+          "No docket entries are asked for a case whose address is not a CourtListener docket.",
+        );
+      },
       skips: () => [],
     },
   };
@@ -2375,7 +2375,7 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
         { locationPaths: [txLocationPath] },
       ),
       commandName: "command-name",
-      serviceClients: courtListenerDown,
+      serviceClients: noComplaintCalls,
       ledger: fakeSourceNameLedger({
         agencies: {},
         personnel: {},
@@ -2416,7 +2416,7 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
       const context = new DataContext({
         client: new CurrentRowClient({}, { locationPaths: [txLocationPath] }),
         commandName: "command-name",
-        serviceClients: courtListenerDown,
+        serviceClients: noComplaintCalls,
         ledger: createSourceNameToCanonicalIdLedger({ rootDir }),
         resolvedPropertyStore: {
           read: async ({ subject, targetProperty }) =>

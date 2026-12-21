@@ -537,8 +537,22 @@ describe("when a problem is tried again", () => {
 });
 
 describe("an outage during the run", () => {
+  test("of CourtListener's docket entries stops the import, naming the case (owner, 2026-12-22)", async () => {
+    const h = await harness();
+    const world = outside(h.deps, { entries: { status: 503 } });
+    await expect(
+      summarizeComplaint({
+        docketUrl: DOCKET_URL,
+        docketId: "12",
+        sourceNamespace: NAMESPACE,
+        clients: world.clients,
+      }),
+    ).rejects.toThrow(
+      `complaint summary of ${DOCKET_URL}: CourtListener's docket entries were skipped, so the import stops (owner, 2026-12-22).`,
+    );
+  });
+
   test.each<[string, Outside]>([
-    ["CourtListener", { entries: { status: 503 } }],
     ["the file host", { file: { status: 503 } }],
     [
       "the model service",
@@ -564,19 +578,19 @@ describe("an outage during the run", () => {
   });
 });
 
-test("a saved entries answer that cannot be read, then an outage on the forced request, skips the case with no finding (owner, 2026-12-22)", async () => {
+test("a saved entries answer that cannot be read, then an outage on the forced request, stops the import naming the case (owner, 2026-12-22)", async () => {
   const first = await summarize({
     entries: entries({ entry_number: 1, description: "COMPLAINT" }),
   });
   const world = outside(first.h.nextCommand(), { entries: { status: 503 } });
-  expect(
-    await summarizeComplaint({
+  await expect(
+    summarizeComplaint({
       docketUrl: DOCKET_URL,
       docketId: "12",
       sourceNamespace: NAMESPACE,
       clients: world.clients,
     }),
-  ).toEqual({ status: "skipped" });
+  ).rejects.toThrow(/CourtListener's docket entries were skipped/);
   expect(world.work()).toMatchObject({ entries: 1 });
 });
 
@@ -688,10 +702,16 @@ describe("the complaint-summary resolvers of a civil case", () => {
     });
   });
 
+  test("stop the import, naming the case, when CourtListener's docket entries are skipped (owner, 2026-12-22)", async () => {
+    await expect(
+      resolveBoth(DOCKET_URL, { entries: { status: 503 } }),
+    ).rejects.toThrow(/CourtListener's docket entries were skipped/);
+  });
+
   test("leave both fields unset and keep the earlier findings when the complaint is skipped", async () => {
     const { summary, unavailability, reported, kept } = await resolveBoth(
       DOCKET_URL,
-      { entries: { status: 503 } },
+      { file: { status: 503 } },
     );
     expect(summary).toBeUndefined();
     expect(unavailability).toBeUndefined();

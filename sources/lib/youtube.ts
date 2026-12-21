@@ -3,6 +3,45 @@
 // wires the real, keyed, retrying fetch and tests inject fakes — the client itself
 // is deterministic.
 
+import { z } from "zod";
+import { zodProblems } from "../../src/shared/zod-problems.js";
+
+// The shape of every field read from a Data API answer. A field that is
+// missing or null holds no data; one of another type is a changed shape, and
+// the acquire stops naming it (owner, 2026-12-22: response shapes are
+// validated with zod; a changed shape never fails silently).
+const channelsAnswer = z
+  .object({
+    items: z
+      .array(z.object({ id: z.string().nullish() }).passthrough())
+      .nullish(),
+  })
+  .passthrough();
+const searchAnswer = z
+  .object({
+    items: z.array(
+      z
+        .object({
+          id: z
+            .object({ videoId: z.string().nullish() })
+            .passthrough()
+            .nullish(),
+          snippet: z
+            .object({
+              title: z.string().nullish(),
+              description: z.string().nullish(),
+              publishedAt: z.string().nullish(),
+              channelId: z.string().nullish(),
+            })
+            .passthrough()
+            .nullish(),
+        })
+        .passthrough(),
+    ),
+    nextPageToken: z.string().nullish(),
+  })
+  .passthrough();
+
 export type YoutubeSearchHit = {
   videoId: string;
   title: string;
@@ -125,8 +164,12 @@ export function createYoutubeApi(deps: {
       const body = await fetchJson(
         `${api}/channels?part=id&forHandle=${encodeURIComponent(clean)}`,
       );
-      const items = Array.isArray(body.items) ? body.items : [];
-      const id = str(record(items[0]).id);
+      const fits = channelsAnswer.safeParse(body);
+      if (!fits.success)
+        throw new Error(
+          `YouTube channel lookup for ${JSON.stringify(handle)} does not have the expected shape (${zodProblems(fits.error)}).`,
+        );
+      const id = (fits.data.items?.[0]?.id ?? "").trim();
       return id === "" ? null : id;
     },
 
@@ -149,16 +192,18 @@ export function createYoutubeApi(deps: {
       let pageToken = "";
       do {
         if (pageToken !== "") params.set("pageToken", pageToken);
-        const body = await fetchJson(`${api}/search?${params.toString()}`);
-        if (!Array.isArray(body.items)) {
+        const fits = searchAnswer.safeParse(
+          await fetchJson(`${api}/search?${params.toString()}`),
+        );
+        if (!fits.success) {
           throw new Error(
-            `YouTube search for ${JSON.stringify(query)} in channel ${channelId} returned no items list.`,
+            `YouTube search for ${JSON.stringify(query)} in channel ${channelId} does not have the expected shape (${zodProblems(fits.error)}).`,
           );
         }
+        const body = fits.data;
         for (const item of body.items) {
           received += 1;
-          const entry = record(item);
-          const videoId = str(record(entry.id).videoId);
+          const videoId = item.id?.videoId ?? "";
           if (videoId === "") {
             throw new Error(
               `YouTube search for ${JSON.stringify(query)} in channel ${channelId} returned a hit with no video ID.`,
@@ -166,13 +211,13 @@ export function createYoutubeApi(deps: {
           }
           if (seen.has(videoId)) continue;
           seen.add(videoId);
-          const snippet = record(entry.snippet);
+          const snippet = item.snippet;
           hits.push({
             videoId,
-            title: str(snippet.title),
-            description: str(snippet.description),
-            publishedAt: str(snippet.publishedAt),
-            channelId: str(snippet.channelId) || channelId,
+            title: snippet?.title ?? "",
+            description: snippet?.description ?? "",
+            publishedAt: snippet?.publishedAt ?? "",
+            channelId: snippet?.channelId || channelId,
             url: videoUrl(videoId),
           });
         }
@@ -181,7 +226,7 @@ export function createYoutubeApi(deps: {
             `YouTube search for ${JSON.stringify(query)} in channel ${channelId} reached the API limit of ${CHANNEL_SEARCH_VIDEO_LIMIT} videos; the videos past the limit cannot be read. Search a shorter date window.`,
           );
         }
-        pageToken = str(body.nextPageToken);
+        pageToken = body.nextPageToken ?? "";
       } while (pageToken !== "");
       return hits;
     },

@@ -26,6 +26,8 @@ import {
   courtTokenFromName,
   normalizeDocketNumber,
 } from "../../../lib/civil-case-id.js";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
+import { caseShape, type Case, type Defendant } from "./case-shape.js";
 
 const SOURCE = "net/clearinghouse/api";
 const AGENCY_NOT_NAMED = "no defendant names the agency";
@@ -49,41 +51,9 @@ const AGENCY_STOPWORDS = new Set([
   "safety",
 ]);
 
-type Defendant = {
-  name?: string;
-  institution?: string;
-  institution_city?: string;
-  institution_county?: string;
-};
-
-type Case = {
-  id?: number | string;
-  name?: string;
-  court?: string;
-  filing_date?: string | null;
-  filing_year?: number | null;
-  terminating_date?: string | null;
-  non_docket_case_number?: string;
-  summary?: string;
-  summary_short?: string;
-  prevailing_party?: string;
-  clearinghouse_link?: string;
-  case_defendants?: Defendant[];
-  dockets?: Docket[];
-};
-
-// A case's dockets (acquired from cases/<id>/dockets/). The main docket carries
-// the court-assigned number the CivilCase is keyed on (ADR 0028).
-type Docket = {
-  court?: string;
-  is_main_docket?: boolean;
-  docket_number_manual?: string;
-  recap_docket_number?: string;
-};
-
 type AgencyCases = {
   agency?: { id?: string; name?: string; state?: string };
-  cases?: Case[];
+  cases?: unknown[];
 };
 
 function text(value: unknown): string {
@@ -272,20 +242,17 @@ export const transform: SourceTransform = async ({
       );
     }
 
-    for (const [index, civilCase] of envelope.cases.entries()) {
+    for (const [index, rawCase] of envelope.cases.entries()) {
       read += 1;
-      const rawId: unknown = civilCase.id;
-      // The acquire checks that a case's ID is text or a number.
-      if (
-        rawId !== undefined &&
-        rawId !== null &&
-        typeof rawId !== "string" &&
-        typeof rawId !== "number"
-      )
+      // The acquire checks every field read here against the same shape
+      // (case-shape.ts), so a case that does not fit it was never acquired.
+      const fits = caseShape.safeParse(rawCase);
+      if (!fits.success)
         throw new Error(
-          `${SOURCE}: ${file} case ${index + 1} has an ID that is not text or a number: ${JSON.stringify(rawId)} (invariant broken).`,
+          `${SOURCE}: ${file} case ${index + 1} does not have the expected shape (${zodProblems(fits.error)}) (invariant broken).`,
         );
-      const sourceCaseId = text(String(rawId ?? ""));
+      const civilCase = fits.data;
+      const sourceCaseId = text(String(civilCase.id ?? ""));
       if (sourceCaseId === "") {
         throw new Error(`${SOURCE}: ${file} case ${index + 1} has no ID.`);
       }
@@ -391,32 +358,16 @@ export const transform: SourceTransform = async ({
       continue;
     }
 
-    // Checked only for a case that is saved, that is written out (owner, 2026-12-21; 2026-12-22): a date or
-    // year of the wrong type is an answer that cannot be read, not one that
-    // lacks data (owner, 2026-12-21).
-    // A filing date that is not text is never a filed date, so its case is
-    // never written out, and it is not checked.
-    const filingYear: unknown = civilCase.filing_year;
-    if (filingYear != null && typeof filingYear !== "number")
-      throw new Error(
-        `${SOURCE}: ${file} case ${sourceCaseId} has a filing year that is not a number: ${JSON.stringify(filingYear)}.`,
-      );
-
     // Canonical id is the natural docket key (ADR 0028), shared with CL.
     const { id: caseId, docketNumber } = caseIdentity(civilCase, title);
     // Owner's ruling, 2026-12-20: a termination date that is given but is not
     // a real day stops the transform; checked only for a case that is saved
     // (owner, 2026-12-21).
-    const terminating: unknown = civilCase.terminating_date;
-    if (
-      terminating != null &&
-      (typeof terminating !== "string" ||
-        (terminating.trim() !== "" && !isRealDay(terminating.trim())))
-    )
-      throw new Error(
-        `${SOURCE}: ${file} case ${sourceCaseId} has a termination date that is not a real day: ${JSON.stringify(terminating)}.`,
-      );
     const terminated = text(civilCase.terminating_date);
+    if (terminated !== "" && !isRealDay(terminated))
+      throw new Error(
+        `${SOURCE}: ${file} case ${sourceCaseId} has a termination date that is not a real day: ${JSON.stringify(civilCase.terminating_date)}.`,
+      );
     const spec = {
       id: caseId,
       title,

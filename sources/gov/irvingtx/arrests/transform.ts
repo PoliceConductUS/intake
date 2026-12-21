@@ -127,14 +127,17 @@ export const transform: SourceTransform = async ({
   for (const arrest of arrests) {
     let linked = false;
     const assignments = new Set<string>();
+    // A blank name is skipped and logged, once for each booking, and not
+    // counted (owner, 2026-12-22).
+    const blanks = arrest.officerNames.filter((name) => name.trim() === "");
+    if (blanks.length > 0)
+      logger?.info(
+        blanks.length === 1
+          ? `gov/irvingtx/arrests: booking ${arrest.bookingNo} has a blank officer name; it is skipped.`
+          : `gov/irvingtx/arrests: booking ${arrest.bookingNo} has ${blanks.length} blank officer names; they are skipped.`,
+      );
     for (const name of arrest.officerNames) {
-      // A blank name is skipped and logged, not counted (owner, 2026-12-22).
-      if (name.trim() === "") {
-        logger?.info(
-          `gov/irvingtx/arrests: booking ${arrest.bookingNo} has a blank officer name; it is skipped.`,
-        );
-        continue;
-      }
+      if (name.trim() === "") continue;
       const officerIds = officersByName.get(name) ?? [];
       if (officerIds.length === 0) unresolvedNames.add(name);
       for (const officerId of officerIds) {

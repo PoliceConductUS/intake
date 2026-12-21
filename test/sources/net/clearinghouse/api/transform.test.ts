@@ -589,27 +589,81 @@ describe("net/clearinghouse/api run", () => {
     ).rejects.toThrow(/a1\.cases\.json case 2 has no ID\./);
   });
 
-  it("throws for a case whose ID is not text or a number: the acquire checks the type (invariant broken)", async () => {
-    await expect(
-      runFiles({
+  it.each([
+    ["an ID", { id: { n: 7 } }, "id: Invalid input"],
+    ["a filing date", { filing_date: 20230501 }, "filing_date: Invalid input"],
+    ["a filing year", { filing_year: "2023" }, "filing_year: Invalid input"],
+    ["a title", { name: 7 }, "name: Invalid input"],
+    ["a court", { court: 7 }, "court: Invalid input"],
+    [
+      "a termination date",
+      { terminating_date: 20230501 },
+      "terminating_date: Invalid input",
+    ],
+    ["a summary", { summary: 7 }, "summary: Invalid input"],
+    ["a short summary", { summary_short: 7 }, "summary_short: Invalid input"],
+    [
+      "a prevailing party",
+      { prevailing_party: 7 },
+      "prevailing_party: Invalid input",
+    ],
+    [
+      "a Clearinghouse link",
+      { clearinghouse_link: 7 },
+      "clearinghouse_link: Invalid input",
+    ],
+    [
+      "a defendant list",
+      { case_defendants: "Austin" },
+      "case_defendants: Invalid input",
+    ],
+    [
+      "a defendant institution",
+      { case_defendants: [{ institution: 7 }] },
+      "case_defendants.0.institution: Invalid input",
+    ],
+    [
+      "a defendant county",
+      { case_defendants: [{ name: "Austin", institution_county: 7 }] },
+      "case_defendants.0.institution_county: Invalid input",
+    ],
+    [
+      "a main-docket flag",
+      { dockets: [{ is_main_docket: "yes" }] },
+      "dockets.0.is_main_docket: Invalid input",
+    ],
+    [
+      "a docket number",
+      { dockets: [{ docket_number_manual: 7 }] },
+      "dockets.0.docket_number_manual: Invalid input",
+    ],
+  ])(
+    "throws for a case with %s of the wrong type, saved or not: the acquire checks the shape (invariant broken; owner, 2026-12-22)",
+    async (_kind, fields, problem) => {
+      const thrown = await runFiles({
         "a1.cases.json": {
           agency: austin,
           cases: [
-            { id: { n: 7 }, name: "Odd v. Austin", filing_date: "2023-05-01" },
-          ] as never,
+            austinCase(100, {
+              name: "Doe v. Austin",
+              filing_date: "2023-05-01",
+              case_defendants: [],
+              ...fields,
+            } as never),
+          ],
         },
-      }),
-    ).rejects.toThrow(
-      /a1\.cases\.json case 1 has an ID that is not text or a number: \{"n":7\} \(invariant broken\)\.$/,
-    );
-  });
+      }).then(
+        () => undefined,
+        (error: Error) => error,
+      );
+      expect(thrown?.message).toMatch(
+        /a1\.cases\.json case 1 does not have the expected shape \(.*\) \(invariant broken\)\.$/,
+      );
+      expect(thrown?.message).toContain(problem);
+    },
+  );
 
   it.each([
-    [
-      "a filing year that is not a number",
-      { filing_date: "2023-05-01", filing_year: "2023" },
-      'net/clearinghouse/api: <file> case 100 has a filing year that is not a number: "2023".',
-    ],
     [
       "a termination date that is not a real day",
       { filing_date: "2023-05-01", terminating_date: "2023-02-30" },
@@ -619,11 +673,6 @@ describe("net/clearinghouse/api run", () => {
       "a termination date that is not a date",
       { filing_date: "2023-05-01", terminating_date: "unknown" },
       'net/clearinghouse/api: <file> case 100 has a termination date that is not a real day: "unknown".',
-    ],
-    [
-      "a termination date that is a number",
-      { filing_date: "2023-05-01", terminating_date: 20230501 },
-      "net/clearinghouse/api: <file> case 100 has a termination date that is not a real day: 20230501.",
     ],
   ])(
     "throws naming the file, the case and the value of %s",
@@ -648,8 +697,6 @@ describe("net/clearinghouse/api run", () => {
       "a termination date that is not a real day",
       { terminating_date: "unknown" },
     ],
-    ["a filing date that is not text", { filing_date: 20230501 }],
-    ["a filing year that is not a number", { filing_year: "2023" }],
   ])(
     "checks %s only in a case that is saved, not in one that names no defendant of the agency (owner, 2026-12-21)",
     async (_kind, fields) => {
@@ -675,8 +722,6 @@ describe("net/clearinghouse/api run", () => {
       "a termination date that is not a real day",
       { terminating_date: "unknown" },
     ],
-    ["a filing date that is not text", { filing_date: 20230501 }],
-    ["a filing year that is not a number", { filing_year: "2023" }],
   ])(
     "does not check %s in a linked case that is not written out because it has no title (owner, 2026-12-22)",
     async (_kind, fields) => {

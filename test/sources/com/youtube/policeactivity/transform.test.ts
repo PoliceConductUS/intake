@@ -292,18 +292,29 @@ describe("com/youtube/policeactivity run", () => {
     ).rejects.toThrow(/x\.videos\.json video 1 \("v1"\).*"last week"/);
   });
 
-  it("throws on a video whose description is not text", async () => {
-    await expect(
-      transformFiles({
-        "x.videos.json": {
-          ...envelope,
-          videos: [{ ...envelope.videos[0], description: 5 }],
-        },
-      }),
-    ).rejects.toThrow(
-      /x\.videos\.json video 1 \("v1"\) has a description that is not text: 5\.$/,
-    );
-  });
+  it.each([
+    ["video ID", { videoId: 7 }, "videoId"],
+    ["URL", { url: 7 }, "url"],
+    ["title", { title: 7 }, "title"],
+    ["description", { description: 5 }, "description"],
+    ["published date", { publishedAt: 20230501 }, "publishedAt"],
+  ])(
+    "throws on a video whose %s is of the wrong type: the acquire checks the shape (invariant broken; owner, 2026-12-22)",
+    async (_kind, fields, field) => {
+      await expect(
+        transformFiles({
+          "x.videos.json": {
+            ...envelope,
+            videos: [{ ...envelope.videos[0], ...fields }],
+          },
+        }),
+      ).rejects.toThrow(
+        new RegExp(
+          `x\\.videos\\.json video 1 does not have the expected shape \\(${field}: .+\\) \\(invariant broken\\)\\.$`,
+        ),
+      );
+    },
+  );
 
   it("reads a video with no description", async () => {
     const { description: _none, ...video } = envelope.videos[0]!;
@@ -379,7 +390,36 @@ describe("com/youtube/policeactivity run", () => {
     });
     const links = manifest.artifacts.find((a) => a.kind === "CoverageLinks");
     expect(Object.keys(links?.records ?? {})).toEqual(["v1"]);
-    expect(manifest.accounting[0]).toMatchObject({ read: 6, emitted: 2 });
+    // The video is one record: read, counted and linked once (decision 20).
+    expect(manifest.accounting[0]).toMatchObject({ read: 3, emitted: 1 });
+  });
+
+  it("logs and counts once a video two agency files hold that gets no link", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "youtube-pa-"));
+    tempDirs.push(dir);
+    await writeFile(path.join(dir, "a1.videos.json"), JSON.stringify(envelope));
+    await writeFile(
+      path.join(dir, "a2.videos.json"),
+      JSON.stringify({
+        ...envelope,
+        agency: { id: "a2", name: "Dallas Police Department", state: "TX" },
+      }),
+    );
+    const lines: string[] = [];
+    const manifest = await transform({
+      paths: [dir],
+      readXlsx,
+      state: dir,
+      emit: async () => {},
+      data: fakeData({}),
+      logger: { info: (line) => lines.push(line) },
+    });
+    expect(manifest.accounting[0]).toMatchObject({
+      read: 3,
+      emitted: 0,
+      notSelected: { "no officer linked": 3 },
+    });
+    expect(lines.filter((line) => line.includes("video v1 ("))).toHaveLength(1);
   });
 
   it("throws when two agency files hold one video with different content", async () => {

@@ -156,7 +156,15 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 - `youtube.ts:YoutubeApi` - type with `resolveChannelId(handle)` and
   `searchChannelVideos(channelId, query, window?)`.
 - `youtube.ts:createYoutubeApi` - `({ fetchJson }) => YoutubeApi`. Builds the
-  client over the injected fetcher.
+  client over the injected fetcher. Each answer is checked with zod: a channel
+  answer's `items[].id`, and a search answer's `items` list, each item's
+  `id.videoId` and `snippet` `title`, `description`, `publishedAt` and
+  `channelId`, and `nextPageToken`, are text, null or missing. An answer that
+  does not fit throws
+  `YouTube channel lookup for "<handle>" does not have the expected shape (<problems>).`
+  or
+  `YouTube search for "<query>" in channel <channel ID> does not have the expected shape (<problems>).`
+  (owner, 2026-12-22: a changed shape never fails silently).
 - `youtube.ts:YoutubeQuotaError` - `Error` subclass. Nothing in this folder
   throws it.
 - `youtube.ts:isQuotaExhaustedBody` - `(body) => boolean`. True for

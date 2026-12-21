@@ -285,8 +285,9 @@ async function readEntries(
   return entries;
 }
 
-// The code and the reason of the finding for a person who is not linked. AI not
-// reached gives none: the next run asks again (ADR 0039).
+// The code and the reason of the finding for a person who is not linked.
+// name-unknown and ai-not-reached never reach here: both stop the transform in
+// resolveOfficers (owner, 2026-12-22).
 function whyNotLinked(
   reason: Extract<PersonnelResult, { reason: unknown }>["reason"],
   report: ReportSubmission,

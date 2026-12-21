@@ -13,6 +13,7 @@ import { DatabaseMutations } from "../../src/cli/import/artifacts/io/DatabaseMut
 import { LocationPathCreate } from "../../src/cli/import/artifacts/io/LocationPathCreate.js";
 import { LocationPathGeometryCreate } from "../../src/cli/import/artifacts/io/LocationPathGeometryCreate.js";
 import { replayDatabaseMutations } from "../../src/cli/replay/database-mutations/config.js";
+import { defaultDatabaseClientFactory } from "../../src/cli/database/index.js";
 import { importArtifacts } from "./completed-artifacts.js";
 import { Artifacts } from "../../src/shared/io/Artifacts.js";
 import { persistSourceNameToCanonicalIds } from "../../src/cli/state/source-name-to-canonical-id/index.js";
@@ -419,9 +420,10 @@ describe("replay against a real Postgres", () => {
     ]);
   });
 
-  test("imports artifacts end to end and applies the rows to the database", async () => {
+  // The artifacts of one agency, its officer and agency_personnel row, with
+  // the place path and geometry they resolve into.
+  async function pipelineFixture(runId: string) {
     const rootDir = await mkdtemp(path.join(tmpdir(), "intake-pipeline-"));
-    const runId = "tz4a98xxat96iws9zmbrgj3a";
 
     // Seed the place path (+ geometry) the agency resolves into by containment,
     // and the path the streamed geometry attaches to.
@@ -580,6 +582,13 @@ describe("replay against a real Postgres", () => {
       "commands",
       `2026-06-08T00-00-00-000Z-${runId}`,
     );
+    return { rootDir, writtenArtifacts, commandDirectory };
+  }
+
+  test("imports artifacts end to end and applies the rows to the database", async () => {
+    const runId = "tz4a98xxat96iws9zmbrgj3a";
+    const { rootDir, writtenArtifacts, commandDirectory } =
+      await pipelineFixture(runId);
     const result = await importArtifacts({
       artifactsPath: writtenArtifacts.path,
       env: {
@@ -631,5 +640,58 @@ describe("replay against a real Postgres", () => {
         )
       ).rows,
     ).toEqual([{ location_path_id: "mn/saint-paul/minnesota-state-patrol" }]);
+  });
+  // artifacts-database-import spec: "Database record CRU failure stops the
+  // import" and "Database record CRU fails".
+  test("stops at the first database write that fails, rolls back, and reports the database error, never success", async () => {
+    const runId = "u05b09yybu07jxt0ancshk4b";
+    const { rootDir, writtenArtifacts, commandDirectory } =
+      await pipelineFixture(runId);
+    const asked: string[] = [];
+    const result = await importArtifacts({
+      artifactsPath: writtenArtifacts.path,
+      env: {
+        DATABASE_URL: db.connectionString,
+        INTAKE_WORKSPACE: rootDir,
+      },
+      logger: { info: () => {}, debug: () => {} },
+      commandName: runId,
+      commandDirectory,
+      clientFactory: (url) => {
+        const real = defaultDatabaseClientFactory(url);
+        return {
+          connect: () => real.connect(),
+          end: () => real.end(),
+          query: async (text, values) => {
+            asked.push(text);
+            if (/insert\s+into\s+public\.personnel\b/i.test(text))
+              throw new Error("permission denied for table personnel");
+            return real.query(text, values);
+          },
+        };
+      },
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.objectContaining({
+        message: expect.stringContaining(
+          "permission denied for table personnel",
+        ),
+      }),
+    });
+    // Nothing after the failed write, and no commit.
+    const failed = asked.findIndex((text) =>
+      /insert\s+into\s+public\.personnel\b/i.test(text),
+    );
+    expect(
+      asked
+        .slice(failed + 1)
+        .filter((text) => /^\s*(insert|update)\b/i.test(text)),
+    ).toEqual([]);
+    expect(asked.some((text) => /^\s*rollback\b/i.test(text))).toBe(true);
+    expect(asked.some((text) => /^\s*commit\b/i.test(text))).toBe(false);
+    // The transaction rolled back: the agency written before it is gone.
+    expect((await db.query("select id from public.agency")).rows).toEqual([]);
   });
 });

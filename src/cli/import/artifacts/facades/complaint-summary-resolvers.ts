@@ -182,7 +182,8 @@ export type ComplaintSummaryResult =
 /**
  * Work out one docket's complaint summary through the service clients (ADR 0039,
  * design of `move-complaint-summaries-to-generate`). A problem with the one
- * complaint is a finding; a service that went down is `skipped`.
+ * complaint is a finding. Docket entries that were skipped throw, naming the
+ * case (owner, 2026-12-22); another service that went down is `skipped`.
  */
 export async function summarizeComplaint(input: {
   docketUrl: string;
@@ -269,7 +270,12 @@ export async function summarizeComplaint(input: {
   )
     listed = await read(true);
   const { entries } = listed;
-  if (entries.status === "skipped") return { status: "skipped" };
+  // Docket entries that were skipped stop the import, naming the case; the
+  // stored complaint fields are not kept (owner, 2026-12-22).
+  if (entries.status === "skipped")
+    throw new Error(
+      `complaint summary of ${docketUrl}: CourtListener's docket entries were skipped, so the import stops (owner, 2026-12-22).`,
+    );
   if (entries.status === "failed" || listed.unreadable)
     return unavailable("complaint-entries", null, entries.outcome);
   const { selected } = listed;

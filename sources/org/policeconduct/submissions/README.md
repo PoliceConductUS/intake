@@ -186,6 +186,12 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
     throws
     `org/policeconduct/submissions: submission <ID> lists the same officer twice at agency <agency ID>: officers[<first>] and officers[<second>].`
     The message never holds the name;
+  - an officer entry AI is unsure of (`name-unknown`), or AI not reached: the
+    transform throws, naming the submission (and, for `name-unknown`, the
+    entry's position), as `transform.ts:resolveOfficers` below says (owner,
+    2026-12-22). A person clears either stop by editing the entry so its text
+    is a name AI can read, or by rejecting the submission, which is left out
+    before its officers are matched;
   - no officer resolves: held, `approved but no officer resolved`;
   - no usable location: held, `approved but location not geocodable`;
   - otherwise the `Review` and its `ReviewPersonnel` records are emitted.

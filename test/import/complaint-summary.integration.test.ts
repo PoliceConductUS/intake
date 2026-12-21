@@ -155,7 +155,7 @@ test("a case whose complaint file does not match its recorded SHA-1 reaches the 
   expect(written[0].evidence).toHaveLength(3);
 });
 
-test("a problem that goes away gives the case its summary and resolves the annotation, which keeps its ID; an outage in between changes nothing", async () => {
+test("a problem that goes away gives the case its summary and resolves the annotation, which keeps its ID; an outage of the docket entries in between stops the import, naming the case, and changes nothing (owner, 2026-12-22)", async () => {
   const caseId = "txnd:3:25-cv-0002";
   const h = await harness();
   await generateAndApply(
@@ -180,8 +180,9 @@ test("a problem that goes away gives the case its summary and resolves the annot
 
   h.advance(121 * DAY_MS);
   const down = outside(h.nextCommand(), { entries: { status: 503 } });
-  await generateAndApply(caseId, down.clients);
-  expect(down.clients.skips()).toHaveLength(1);
+  await expect(generateAndApply(caseId, down.clients)).rejects.toThrow(
+    `complaint summary of ${DOCKET_URL}: CourtListener's docket entries were skipped, so the import stops (owner, 2026-12-22).`,
+  );
   expect(await civilCase(caseId)).toEqual(before);
   expect(await annotations(caseId)).toEqual([reported]);
 

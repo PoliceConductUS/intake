@@ -37,7 +37,7 @@ The artifacts import pipeline MUST write transformed rows directly to the databa
 #### Scenario: Supported rows are written to target tables
 
 - **WHEN** Artifacts envelope validation, mapping validation, transformation, and database connectivity all succeed
-- **THEN** intake writes agency rows to `public.agency`, personnel rows to `public.officers`, and agency-personnel rows to `public.agency_officers`
+- **THEN** intake writes agency rows to `public.agency`, personnel rows to `public.personnel`, and agency-personnel rows to `public.agency_personnel`
 
 #### Scenario: Database record CRU failure stops the import
 

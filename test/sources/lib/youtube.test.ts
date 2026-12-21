@@ -172,7 +172,65 @@ describe("youtube api client", () => {
     const { api } = apiWith({ "channelId=UCpa123": { kind: "other" } });
     await expect(
       api.searchChannelVideos("UCpa123", "Irving Police"),
-    ).rejects.toThrow(/Irving Police.*no items list/);
+    ).rejects.toThrow(
+      /Irving Police.*does not have the expected shape \(items: /,
+    );
+  });
+
+  it.each([
+    [
+      "a video ID that is a number",
+      { id: { videoId: 7 } },
+      "items.0.id.videoId",
+    ],
+    [
+      "a title that is a number",
+      { id: { videoId: "v1" }, snippet: { title: 7 } },
+      "items.0.snippet.title",
+    ],
+    [
+      "a description that is a number",
+      { id: { videoId: "v1" }, snippet: { description: 7 } },
+      "items.0.snippet.description",
+    ],
+    [
+      "a published date that is a number",
+      { id: { videoId: "v1" }, snippet: { publishedAt: 20230501 } },
+      "items.0.snippet.publishedAt",
+    ],
+    [
+      "a channel ID that is a number",
+      { id: { videoId: "v1" }, snippet: { channelId: 7 } },
+      "items.0.snippet.channelId",
+    ],
+  ])(
+    "throws naming the field on a search hit with %s (owner, 2026-12-22)",
+    async (_kind, item, field) => {
+      const { api } = apiWith({ "channelId=UCpa123": { items: [item] } });
+      await expect(
+        api.searchChannelVideos("UCpa123", "Irving Police"),
+      ).rejects.toThrow(
+        `YouTube search for "Irving Police" in channel UCpa123 does not have the expected shape (${field}: `,
+      );
+    },
+  );
+
+  it("throws on a search answer whose next-page token is a number", async () => {
+    const { api } = apiWith({
+      "channelId=UCpa123": { items: [], nextPageToken: 7 },
+    });
+    await expect(
+      api.searchChannelVideos("UCpa123", "Irving Police"),
+    ).rejects.toThrow(/does not have the expected shape \(nextPageToken: /);
+  });
+
+  it("throws on a channel answer whose channel ID is a number", async () => {
+    const { api } = apiWith({
+      "forHandle=PoliceActivity": { items: [{ id: 7 }] },
+    });
+    await expect(api.resolveChannelId("@PoliceActivity")).rejects.toThrow(
+      'YouTube channel lookup for "@PoliceActivity" does not have the expected shape (items.0.id: ',
+    );
   });
 });
 

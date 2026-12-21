@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { ANSWER_DOES_NOT_FIT, zodProblems } from "../zod-problems.js";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { z } from "zod";
@@ -193,7 +194,7 @@ export function createClaudeCodeClient(
     if (!value.success)
       return {
         kind: "item-failure",
-        message: `The model's answer does not fit the schema: ${value.error.issues[0]?.message ?? "invalid"}.`,
+        message: `${ANSWER_DOES_NOT_FIT}: ${zodProblems(value.error)}.`,
         ...facts,
       };
     if (model === undefined)

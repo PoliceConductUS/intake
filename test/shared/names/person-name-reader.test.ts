@@ -15,6 +15,7 @@ import {
   ServiceUnavailableError,
   type CallCache,
 } from "../../../src/shared/services/client-base.js";
+import { ANSWER_DOES_NOT_FIT } from "../../../src/shared/zod-problems.js";
 
 let rootDir: string;
 beforeEach(async () => {
@@ -22,7 +23,8 @@ beforeEach(async () => {
 });
 afterEach(() => rm(rootDir, { recursive: true, force: true }));
 
-type Reply = { answers: unknown[] } | "skipped" | "failed" | "unavailable";
+type Reply =
+  { answers: unknown[] } | "skipped" | "failed" | "misfit" | "unavailable";
 
 function run(
   commandId: string,
@@ -48,7 +50,15 @@ function run(
         if (value === "failed")
           return {
             status: "failed",
-            error: { kind: "item", message: "no fit" },
+            error: { kind: "item", message: "HTTP 400 from Anthropic: no fit" },
+          };
+        if (value === "misfit")
+          return {
+            status: "failed",
+            error: {
+              kind: "item",
+              message: `${ANSWER_DOES_NOT_FIT}: answers.0.type: Invalid input.`,
+            },
           };
         return {
           status: "succeeded",
@@ -140,7 +150,7 @@ describe("createPersonNameReader", () => {
     ],
     ["AI is not logged in", "unavailable", "ai-not-reached", /not logged in/],
     ["AI is down", "skipped", "ai-not-reached", /stopped answering/],
-    ["the answer does not fit the schema", "failed", "unknown", /no fit/],
+    ["Claude rejects the text", "failed", "unknown", /no fit/],
     ["the text has no answer", { answers: [] }, "unknown", /0 answers/],
     [
       "the text has two answers",
@@ -179,6 +189,16 @@ describe("createPersonNameReader", () => {
     ]);
   });
 
+  it("stops with the zod problems when Claude's answer does not fit the schema, asking no halves (owner, 2026-12-22)", async () => {
+    const one = run("one", () => "misfit");
+    await expect(
+      one.read(["Director Joe Longway", "Miller Company"]),
+    ).rejects.toThrow(
+      `org.example/source: Claude's person-name answer has a changed shape, so the run stops: ${ANSWER_DOES_NOT_FIT}: answers.0.type: Invalid input.`,
+    );
+    expect(one.asked).toHaveLength(1);
+  });
+
   it("takes the words of a name in any order", async () => {
     const one = run("one", () => ({
       answers: [{ line: 1, type: "name", names: ["Steven Nix"] }],
@@ -202,7 +222,10 @@ describe("createPersonNameReader", () => {
     );
     const answers = await one.read(numbered(50));
     expect(answers.filter(({ type }) => type === "not-name")).toHaveLength(49);
-    expect(answers[7]).toEqual({ type: "unknown", reason: "no fit" });
+    expect(answers[7]).toEqual({
+      type: "unknown",
+      reason: "HTTP 400 from Anthropic: no fit",
+    });
     // 50, then both halves at each step down to the one text.
     expect(one.asked.map((texts) => texts.length)).toEqual([
       50, 25, 13, 7, 6, 3, 2, 1, 1, 1, 3, 12, 25,

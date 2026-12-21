@@ -59,8 +59,13 @@ Clients:
     `force: true` skips the saved answer and any running call for the same
     request.
   - `docket(docketId, { refreshAfterMs, force }?)` - succeeded: `{ docket }`,
-    the one object of `dockets/<id>/`. `force: true` skips the saved answer
-    and any running call for the same request.
+    the one object of `dockets/<id>/`, checked with zod for the fields intake
+    reads (`absolute_url`, `court_id`, `docket_number`, `case_name`, `cause`,
+    `date_filed` as text, null or missing; `date_terminated` also blank or a
+    real day). A saved docket that does not fit is `failed` with kind `item`,
+    `CourtListener's saved answer for <url> does not have the expected shape (<problems>).`,
+    so the acquire's forced request runs (owner, 2026-12-22). `force: true`
+    skips the saved answer and any running call for the same request.
   - `saved(outcome)` - true when the outcome was saved by an earlier command,
     not made by this one. The acquire forces one `parties` or search request
     when a saved answer cannot be read (ruling d, owner, 2026-12-21), and

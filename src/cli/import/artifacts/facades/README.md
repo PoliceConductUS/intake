@@ -67,8 +67,8 @@ effect goes through an adapter passed in.
   the resolvers of `ai_complaint_summary` and
   `complaint_summary_unavailability` for `CivilCase`.
 - `complaint-summary-resolvers.ts:summarizeComplaint` -
-  `({ docketUrl, docketId, sourceNamespace, clients, prompt? })` returns
-  `{ status: "skipped" }` or
+  `({ docketUrl, docketId, sourceNamespace, clients, prompt? })` throws when
+  the docket entries are skipped, else returns `{ status: "skipped" }` or
   `{ status: "done", ai_complaint_summary, complaint_summary_unavailability, findings }`.
 - `complaint-summary-resolvers.ts` picks the complaint with
   `src/shared/courtlistener-complaint.ts:latestComplaint`: `(entries)` returns
@@ -199,9 +199,11 @@ effect goes through an adapter passed in.
 
   `complaint-mismatch` (error) does not end the work: the served file is
   read and summarized, and the summary's `source.sha1Verified` is `false`.
-  When any client answers `skipped`, the result is `skipped`: the resolvers
-  return no value for either field, report nothing and call
-  `keepFindings()`.
+  When CourtListener's `docketEntries` answers `skipped`, `summarizeComplaint`
+  throws, naming the case's docket address, and the import stops; the stored
+  complaint fields are not kept (owner, 2026-12-22). When any other client
+  answers `skipped`, the result is `skipped`: the resolvers return no value
+  for either field, report nothing and call `keepFindings()`.
 
 - `complaint-summary-resolvers.ts:summarizeComplaint` - each finding has
   field `ai_complaint_summary`, the docket ID as its source record ID, and

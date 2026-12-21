@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CallOutcome, CallRequest } from "../io/CallResult.js";
 import { zodProblems } from "../zod-problems.js";
+import { isRealDay } from "../names/agency-personnel-on-date.js";
 import {
   createServiceClientBase,
   httpFailure,
@@ -21,6 +22,29 @@ type Records = Record<string, unknown>[];
 const savedRecords = z.object({
   results: z.array(z.record(z.string(), z.unknown())),
 });
+// The docket fields intake reads. A field of the wrong type is an answer that
+// cannot be read, so a saved one gets one forced request (owner, 2026-12-22);
+// a blank or missing address, court or docket number is a readable answer
+// that lacks data (owner's rulings, 2026-12-20).
+const docketShape = z
+  .object({
+    absolute_url: z.string().nullish(),
+    court_id: z.string().nullish(),
+    docket_number: z.string().nullish(),
+    case_name: z.string().nullish(),
+    cause: z.string().nullish(),
+    date_filed: z.string().nullish(),
+    // Blank, or only spaces, means no date, as null does.
+    date_terminated: z
+      .string()
+      .refine(
+        (value) => value.trim() === "" || isRealDay(value.trim()),
+        "is not a real day",
+      )
+      .nullish(),
+  })
+  .passthrough();
+export type CourtListenerDocket = z.infer<typeof docketShape>;
 type Failed = { status: "failed"; error: ItemFailure; outcome: CallOutcome };
 type Skipped = { status: "skipped"; service: string; retryAfter: string };
 
@@ -40,8 +64,7 @@ export type CourtListenerPartiesResult =
   | Skipped;
 
 export type CourtListenerDocketResult =
-  // The saved answer as it is; the caller reads it.
-  | { status: "succeeded"; docket: unknown; outcome: CallOutcome }
+  | { status: "succeeded"; docket: CourtListenerDocket; outcome: CallOutcome }
   | Failed
   | Skipped;
 
@@ -408,9 +431,19 @@ export function createCourtListenerClient(
       if (result.status !== "succeeded") return result;
       const read = await savedJson(request, result.outcome);
       if (!("ok" in read)) return read;
+      const fits = docketShape.safeParse(read.json);
+      if (!fits.success)
+        return {
+          status: "failed",
+          error: {
+            kind: "item",
+            message: `CourtListener's saved answer for ${request.url} does not have the expected shape (${zodProblems(fits.error)}).`,
+          },
+          outcome: result.outcome,
+        };
       return {
         status: "succeeded",
-        docket: read.json,
+        docket: fits.data,
         outcome: result.outcome,
       };
     },

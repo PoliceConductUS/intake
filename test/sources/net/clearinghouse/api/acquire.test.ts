@@ -157,27 +157,6 @@ describe("net/clearinghouse/api acquire", () => {
     expect(missouri.cases.map((c: { id: number }) => c.id)).toEqual([22]);
   });
 
-  it("stops at once on a search response with no list of results, and asks nothing for the next agency", async () => {
-    const requests = stubFetch(() => ({ detail: "unexpected" }));
-    const { sourceDir, result } = await run([
-      agency("a-1", "Austin Police Department", "TX"),
-      agency("a-2", "Dallas Police Department", "TX"),
-    ]);
-    const error = await result.then(
-      () => undefined,
-      (thrown: Error) => thrown,
-    );
-    expect(error?.message).toBe(
-      `clearinghouse: ${requests[0]} has no list of results.`,
-    );
-    expect(requests.map((url) => url.searchParams.get("text"))).toEqual([
-      "Austin Police Department",
-    ]);
-    expect(
-      (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
-    ).toEqual([]);
-  });
-
   it("stops at once when the call log cannot be written, and asks nothing for the next agency", async () => {
     const requests = stubFetch();
     const sourceDir = await mkdtemp(path.join(tmpdir(), "clearinghouse-acq-"));
@@ -275,6 +254,32 @@ describe("net/clearinghouse/api acquire", () => {
   it.each([
     ["an ID that is an object", { id: { n: 7 }, name: "Odd v. Austin" }],
     ["an ID that is true", { id: true, name: "Odd v. Austin" }],
+    ["a title that is a number", { id: 6, name: 7 }],
+    ["a court that is a number", { id: 6, court: 7 }],
+    ["a filing date that is a number", { id: 6, filing_date: 20230501 }],
+    ["a filing year that is text", { id: 6, filing_year: "2023" }],
+    ["a termination date that is a number", { id: 6, terminating_date: 1 }],
+    ["a summary that is a number", { id: 6, summary: 7 }],
+    ["a short summary that is a number", { id: 6, summary_short: 7 }],
+    ["a prevailing party that is a number", { id: 6, prevailing_party: 7 }],
+    ["a Clearinghouse link that is a number", { id: 6, clearinghouse_link: 7 }],
+    ["a defendant list that is text", { id: 6, case_defendants: "Austin" }],
+    [
+      "a defendant name that is a number",
+      { id: 6, case_defendants: [{ name: 7 }] },
+    ],
+    [
+      "a defendant institution that is a number",
+      { id: 6, case_defendants: [{ institution: 7 }] },
+    ],
+    [
+      "a defendant city that is a number",
+      { id: 6, case_defendants: [{ institution_city: 7 }] },
+    ],
+    [
+      "a defendant county that is a number",
+      { id: 6, case_defendants: [{ institution_county: 7 }] },
+    ],
   ])(
     "fails only the search of an agency whose results do not fit the expected shape (%s); the others run and the acquire fails at its end (owner, 2026-12-22)",
     async (_kind, odd) => {
@@ -304,6 +309,42 @@ describe("net/clearinghouse/api acquire", () => {
       // No dockets are asked for the agency whose search failed.
       expect(requests.some((url) => url.pathname.includes("/dockets"))).toBe(
         false,
+      );
+      expect(
+        (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
+      ).toEqual(["a-2.cases.json"]);
+    },
+  );
+
+  it.each([
+    ["a court that is a number", { court: 7 }],
+    ["a main-docket flag that is text", { is_main_docket: "yes" }],
+    ["a docket number that is a number", { docket_number_manual: 7 }],
+    ["a RECAP docket number that is a number", { recap_docket_number: 7 }],
+  ])(
+    "fails only the search of an agency whose case has a docket that does not fit the expected shape (%s); the others run and the acquire fails at its end (owner, 2026-12-22)",
+    async (_kind, odd) => {
+      const requests: URL[] = [];
+      vi.stubGlobal("fetch", async (input: string) => {
+        const url = new URL(input);
+        requests.push(url);
+        if (url.pathname.endsWith("/dockets/")) return Response.json([odd]);
+        return Response.json(
+          url.searchParams.get("text") === "Austin Police Department"
+            ? { results: [{ id: 5, name: "Doe v. Austin" }], next: null }
+            : { results: [], next: null },
+        );
+      });
+      const { sourceDir, result } = await run([
+        agency("a-1", "Austin Police Department", "TX"),
+        agency("a-2", "Dallas Police Department", "TX"),
+      ]);
+      const thrown = await result.then(
+        () => undefined,
+        (failure: Error) => failure,
+      );
+      expect(thrown?.message).toMatch(
+        /\nAustin Police Department \(a-1\): clearinghouse: the dockets answer for https:\/\/clearinghouse\.net\/api\/v2p1\/cases\/5\/dockets\/ does not have the expected shape \(.+\)\.$/,
       );
       expect(
         (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
@@ -370,43 +411,35 @@ describe("net/clearinghouse/api acquire", () => {
   });
 
   it.each([
+    ["has no list of results", () => ({ detail: "unexpected" }), []],
+    ["has a result that is not an object", () => ({ results: [5] }), []],
+    ["is a string", () => "just text", []],
+    ["is a list", () => [{ id: 1 }], []],
     [
-      "search results with a result that is not an object",
-      () => ({ results: [5], next: null }),
-      [],
-      (requests: URL[]) =>
-        `clearinghouse: ${requests[0]} has a result that is not an object: 5.`,
-    ],
-    [
-      "a list of dockets with a result that is not an object",
+      "has a docket list with a docket that is not an object",
       () => ({ results: [{ id: 7 }], next: null }),
       [{ id: 1 }, "x"],
-      (requests: URL[]) =>
-        `clearinghouse: ${requests[1]} has a result that is not an object: "x".`,
+    ],
+    [
+      "has a docket answer that is a string",
+      () => ({ results: [{ id: 7 }], next: null }),
+      "x",
     ],
   ])(
-    "stops at once on %s, naming the URL",
-    async (_kind, search, dockets, message) => {
-      const requests = stubFetch(search, dockets);
-      const { result } = await run([
-        agency("a-1", "Austin Police Department", "TX"),
-      ]);
-      const thrown = await result.then(
-        () => undefined,
-        (failure: Error) => failure,
-      );
-      expect(thrown?.message).toBe(message(requests));
-    },
-  );
-
-  it.each([
-    ["a string", "just text", "is not a JSON object"],
-    ["a list", [{ id: 1 }], "is a JSON list, not an object"],
-  ])(
-    "stops at once on a 200 answer whose JSON is %s, not an object, naming the URL",
-    async (_kind, answer, what) => {
-      const requests = stubFetch(() => answer);
-      const { result } = await run([
+    "fails only the search of an agency whose answer %s, naming the URL; the others run and the acquire fails at its end (owner, 2026-12-22)",
+    async (_kind, search, dockets) => {
+      const requests: URL[] = [];
+      vi.stubGlobal("fetch", async (input: string) => {
+        const url = new URL(input);
+        requests.push(url);
+        if (url.pathname.endsWith("/dockets/")) return Response.json(dockets);
+        return Response.json(
+          url.searchParams.get("text") === "Austin Police Department"
+            ? search()
+            : { results: [], next: null },
+        );
+      });
+      const { sourceDir, result } = await run([
         agency("a-1", "Austin Police Department", "TX"),
         agency("a-2", "Dallas Police Department", "TX"),
       ]);
@@ -414,12 +447,14 @@ describe("net/clearinghouse/api acquire", () => {
         () => undefined,
         (failure: Error) => failure,
       );
-      expect(thrown?.message).toBe(
-        what === "is not a JSON object"
-          ? `clearinghouse: 200 for ${requests[0]} is not a JSON object.`
-          : `clearinghouse: the search answer for ${requests[0]} is a JSON list, not an object.`,
+      const asked = requests.find((url) => url.pathname.endsWith("/dockets/"));
+      const which = asked === undefined ? "search" : "dockets";
+      expect(thrown?.message).toContain(
+        `\nAustin Police Department (a-1): clearinghouse: the ${which} answer for ${asked ?? requests[0]} does not have the expected shape (`,
       );
-      expect(requests).toHaveLength(1);
+      expect(
+        (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
+      ).toEqual(["a-2.cases.json"]);
     },
   );
 });

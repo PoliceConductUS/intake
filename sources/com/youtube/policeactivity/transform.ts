@@ -15,14 +15,28 @@ import {
   whyNoLink,
 } from "../../../lib/officer-results.js";
 import { isRealDay } from "../../../../src/shared/names/agency-personnel-on-date.js";
-import type { AcquiredVideo } from "./video-cache.js";
+import { z } from "zod";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
 
 const SOURCE = "com/youtube/policeactivity";
 
 type VideoEnvelope = {
   agency?: { id?: string; name?: string; state?: string };
-  videos?: AcquiredVideo[];
+  videos?: unknown[];
 };
+
+// Every field of a video read here. The acquire checks the search answer with
+// zod (sources/lib/youtube.ts), so a video of another shape means that check
+// was bypassed (owner, 2026-12-22: a changed shape never fails silently).
+const videoShape = z
+  .object({
+    videoId: z.string().nullish(),
+    url: z.string().nullish(),
+    title: z.string().nullish(),
+    description: z.string().nullish(),
+    publishedAt: z.string().nullish(),
+  })
+  .passthrough();
 
 // A named officer the publisher asserts, and the passage asserting it. Names are
 // only ever CANDIDATES — the intake-owned resolver matches every person a text
@@ -84,7 +98,6 @@ export const transform: SourceTransform = async ({
   let noOfficerLinked = 0;
   const queries: PersonnelQuery[] = [];
   const found: {
-    file: string;
     videoId: string;
     url: string;
     spec: Record<string, unknown>;
@@ -102,8 +115,13 @@ export const transform: SourceTransform = async ({
       throw new Error(`${SOURCE}: ${file} has no videos list.`);
     }
 
-    for (const [index, video] of envelope.videos.entries()) {
-      read += 1;
+    for (const [index, rawVideo] of envelope.videos.entries()) {
+      const fits = videoShape.safeParse(rawVideo);
+      if (!fits.success)
+        throw new Error(
+          `${SOURCE}: ${file} video ${index + 1} does not have the expected shape (${zodProblems(fits.error)}) (invariant broken).`,
+        );
+      const video = fits.data;
       const videoId = text(video.videoId);
       const url = text(video.url);
       const title = text(video.title);
@@ -111,14 +129,8 @@ export const transform: SourceTransform = async ({
       if (videoId === "" || url === "" || title === "") {
         throw new Error(`${SOURCE}: ${row} has no video ID, URL or title.`);
       }
-      // A missing description is an empty one; one of another type cannot
-      // be read.
-      const rawDescription: unknown = video.description;
-      if (rawDescription != null && typeof rawDescription !== "string")
-        throw new Error(
-          `${SOURCE}: ${row} has a description that is not text: ${JSON.stringify(rawDescription)}.`,
-        );
-      const description = rawDescription ?? "";
+      // A missing description is an empty one.
+      const description = video.description ?? "";
       // The whole value must be a real day; a year or a month alone is not,
       // since a video is published on one day.
       const published = text(video.publishedAt);
@@ -153,13 +165,29 @@ export const transform: SourceTransform = async ({
         // The publisher's framing, kept as an attributed claim (#52).
         notes: description.trim() || null,
       };
-      found.push({ file, videoId, url, spec, mentions });
+      // A video in several agency files is one record: its copies must
+      // match, and it is counted, logged and linked once (decision 20). The
+      // resolver already tried its texts against every agency it was found
+      // under (ruling B).
+      const earlier = fileOfVideo.get(videoId);
+      if (earlier !== undefined) {
+        const first = found.find((entry) => entry.videoId === videoId)!;
+        if (!isDeepStrictEqual(first.spec, spec))
+          throw new Error(
+            `${SOURCE}: video ${videoId} in ${file} differs from the same video in ${earlier}.`,
+          );
+        continue;
+      }
+      fileOfVideo.set(videoId, file);
+      found.push({ videoId, url, spec, mentions });
     }
   }
+  // Each video once, however many agency files hold it.
+  read = found.length;
 
   const matched = await data.resolvePersonnel(queries);
   checkAnswerCount(matched, queries.length, SOURCE);
-  for (const { file, videoId, url, spec, mentions } of found) {
+  for (const { videoId, url, spec, mentions } of found) {
     const resolved = new Map<string, string>();
     const answers = mentions.map(({ passage, query }) => ({
       passage,
@@ -176,14 +204,7 @@ export const transform: SourceTransform = async ({
       );
       continue;
     }
-    const earlier = coverageLinks[videoId];
-    if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec)) {
-      throw new Error(
-        `${SOURCE}: video ${videoId} in ${file} differs from the same video in ${fileOfVideo.get(videoId)}.`,
-      );
-    }
     coverageLinks[videoId] = { spec };
-    fileOfVideo.set(videoId, file);
     for (const [agencyPersonnelId, passage] of resolved) {
       coverageLinkAgencyPersonnel[`${videoId}|${agencyPersonnelId}`] = {
         spec: {

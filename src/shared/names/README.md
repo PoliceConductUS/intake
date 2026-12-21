@@ -100,7 +100,11 @@ saved match of a text before it calls the matcher, and saves the match it makes
   the next run. A name with no words, or with a word the text does not have, is
   `unknown` (owner, 2026-12-21).
   Once AI is not reached, the reader asks nothing more in that run. A batch
-  that fails is asked again in halves, down to one text.
+  that fails is asked again in halves, down to one text. An answer that does
+  not fit the schema (its failure message starts with
+  `src/shared/zod-problems.ts:ANSWER_DOES_NOT_FIT`) throws
+  `<namespace>: Claude's person-name answer has a changed shape, so the run stops: <message>`
+  (owner, 2026-12-22: a changed shape never fails silently).
 
 ## Side Effects
 

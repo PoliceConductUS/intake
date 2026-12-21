@@ -316,27 +316,6 @@ function retryAfterOf(
   return outcome.retryAfter;
 }
 
-// The docket fields the transform needs. A field of the wrong type is a case
-// lookup that failed; a blank or missing address, court or docket number is a
-// readable answer that lacks data, and leaves the case out (owner's rulings,
-// 2026-12-20).
-const docketSchema = z.object({
-  absolute_url: z.string().nullish(),
-  court_id: z.string().nullish(),
-  docket_number: z.string().nullish(),
-  case_name: z.string().nullish(),
-  cause: z.string().nullish(),
-  date_filed: z.string().nullish(),
-  // Blank, or only spaces, means no date, as null does.
-  date_terminated: z
-    .string()
-    .refine(
-      (value) => value.trim() === "" || isRealDay(value.trim()),
-      "is not a real day",
-    )
-    .nullish(),
-});
-
 type Answer =
   | CourtListenerPartiesResult
   | CourtListenerSearchResult
@@ -469,14 +448,8 @@ export async function findCase(
         reason: `its docket could not be had (${docket.error.message})`,
         retryAfter: retryAfterOf(docket.outcome, docketId),
       };
-    const parsed = docketSchema.safeParse(docket.docket);
-    if (!parsed.success)
-      return {
-        kind: "unreadable" as const,
-        reason: `its docket could not be read (${zodProblems(parsed.error)})`,
-        saved: client.saved(docket.outcome),
-      };
-    return { kind: "read" as const, about: parsed.data };
+    // The client checks the docket's shape (courtlistener-client.ts).
+    return { kind: "read" as const, about: docket.docket };
   };
   let docket = await readDocket(false);
   if (docket.kind === "unreadable" && docket.saved)

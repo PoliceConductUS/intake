@@ -979,7 +979,7 @@ describe("com/courtlistener/www/api acquire", () => {
           "108": docketAnswer(108, { date_terminated: "2023-02-30" }),
         },
       },
-      "its docket could not be read (date_terminated: is not a real day)",
+      "its docket could not be read (CourtListener's saved answer for https://www.courtlistener.com/api/rest/v4/dockets/108/ does not have the expected shape (date_terminated: is not a real day).)",
     ],
     [
       "dockets 200, a termination date that is not a real day",

@@ -282,8 +282,9 @@ describe("arrests run", () => {
     await writeFile(
       jsonl,
       [
-        arrest({ officerNames: ["MATTHEW JONES", "  "] }),
+        arrest({ officerNames: ["MATTHEW JONES", "  ", ""] }),
         arrest({ officerNames: ["NOBODY KNOWN"], bookingNo: "2" }),
+        arrest({ officerNames: [" ", ""], bookingNo: "3" }),
       ]
         .map((a) => JSON.stringify(a))
         .join("\n"),
@@ -295,7 +296,7 @@ describe("arrests run", () => {
       JSON.stringify({
         beatBoundaries: boundaries,
         provenance: { workbookSha256: "hash" },
-        audit: { sourceArrestRows: 2 },
+        audit: { sourceArrestRows: 3 },
       }),
     );
     const manifest = await transform({
@@ -312,14 +313,17 @@ describe("arrests run", () => {
     expect(
       records(manifest, "AgencyArrestProfiles").irving?.spec,
     ).toMatchObject({
-      coverage: { arrestsWithNoResolvedOfficer: 1, unresolvedNameCount: 1 },
+      // Booking 3 names only blanks: it has no officer, and no name counts.
+      coverage: { arrestsWithNoResolvedOfficer: 2, unresolvedNameCount: 1 },
     });
     const report = JSON.parse(
       await readFile(path.join(state, "arrest-report.json"), "utf8"),
     ) as { unresolvedNameCount: number };
     expect(report.unresolvedNameCount).toBe(1);
+    // One line for each booking, however many blank names it has.
     expect(lines.filter((line) => line.includes("blank"))).toEqual([
-      "gov/irvingtx/arrests: booking 1 has a blank officer name; it is skipped.",
+      "gov/irvingtx/arrests: booking 1 has 2 blank officer names; they are skipped.",
+      "gov/irvingtx/arrests: booking 3 has 2 blank officer names; they are skipped.",
     ]);
   });
 

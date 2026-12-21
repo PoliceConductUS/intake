@@ -527,6 +527,119 @@ describe("CourtListenerClient", () => {
     },
   );
 
+  // Every method, with its address, a fresh answer that can be read, and a
+  // saved answer that does not fit.
+  const methods = [
+    {
+      kind: "search",
+      url: SEARCH,
+      request: () => searchComplaintsRequest(search),
+      ask: (client: ReturnType<typeof build>, force?: true) =>
+        client.searchComplaints(search, force ? { force } : {}),
+      fresh: { results: [], next: null },
+      misfit: { results: "none" },
+    },
+    {
+      kind: "docket entries",
+      url: ENTRIES,
+      request: () => docketEntriesRequest("123"),
+      ask: (client: ReturnType<typeof build>, force?: true) =>
+        client.docketEntries("123", force ? { force } : {}),
+      fresh: { results: [], next: null },
+      misfit: { results: [null] },
+    },
+    {
+      kind: "parties",
+      url: PARTIES,
+      request: () => docketPartiesRequest("123"),
+      ask: (client: ReturnType<typeof build>, force?: true) =>
+        client.docketParties("123", force ? { force } : {}),
+      fresh: { results: [], next: null },
+      misfit: { results: {} },
+    },
+    {
+      kind: "docket",
+      url: DOCKET,
+      request: () => docketRequest("123"),
+      ask: (client: ReturnType<typeof build>, force?: true) =>
+        client.docket("123", force ? { force } : {}),
+      fresh: { id: 123, case_name: "Doe v. Roe" },
+      misfit: { id: 123, case_name: 7 },
+    },
+  ] as const;
+
+  test.each(methods)(
+    "a saved $kind answer that is not JSON is an item failure naming the address",
+    async ({ url, request, ask, fresh }) => {
+      const h = await harness();
+      await ask(build(h.deps, api({ [url]: json(fresh) })));
+      const saved = (await h.deps.cache.readCallResult(request()))?.spec
+        .outcomes[0];
+      const bytes = await h.deps.cache.writeBinaryFile({
+        bytes: Buffer.from("not json"),
+        contentType: "application/json",
+        extension: "json",
+        origin: {
+          kind: "download",
+          url,
+          retrievedAt: "2026-11-17T12:00:00.000Z",
+          httpStatus: 200,
+        },
+      });
+      const { response: _response, ...rest } = saved!;
+      await h.deps.cache.appendOutcome(request(), {
+        ...rest,
+        file: bytes.envelope.spec.sha256,
+      });
+      const result = await ask(build(h.nextCommand(), api({})));
+      expect(result).toMatchObject({
+        status: "failed",
+        error: { kind: "item" },
+      });
+      expect(result.status === "failed" && result.error.message).toContain(
+        `CourtListener's saved answer for ${url} is not JSON (`,
+      );
+    },
+  );
+
+  test.each(methods)(
+    "a saved $kind answer that does not fit is an item failure naming the address, so the acquire can force one request (owner, 2026-12-22)",
+    async ({ url, request, ask, fresh, misfit }) => {
+      const h = await harness();
+      await ask(build(h.deps, api({ [url]: json(fresh) })));
+      const saved = (await h.deps.cache.readCallResult(request()))?.spec
+        .outcomes[0];
+      await h.deps.cache.appendOutcome(request(), {
+        ...saved!,
+        response: misfit,
+      });
+      const again = api({});
+      const result = await ask(build(h.nextCommand(), again));
+      expect(result).toMatchObject({
+        status: "failed",
+        error: { kind: "item" },
+      });
+      expect(result.status === "failed" && result.error.message).toContain(
+        `CourtListener's saved answer for ${url} does not have the expected shape (`,
+      );
+      expect(again.calls).toEqual([]);
+    },
+  );
+
+  test.each(methods)(
+    "a forced $kind request reaches CourtListener and replaces the saved answer",
+    async ({ url, ask, fresh }) => {
+      const h = await harness();
+      const web = api({ [url]: json(fresh) });
+      const client = build(h.deps, web);
+      await ask(client);
+      const forced = await ask(client, true);
+      await ask(client);
+      expect(forced.status).toBe("succeeded");
+      expect(web.calls.map((call) => call.url)).toEqual([CHECK, url, url]);
+    },
+  );
+
   test("an answer without the expected shape is an item failure, not a thrown error", async () => {
     for (const body of [
       "<html>",
