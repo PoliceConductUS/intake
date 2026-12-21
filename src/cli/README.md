@@ -5,9 +5,9 @@
 The `intake` command-line program. `index.ts` is the entry point: it loads
 the local environment file and calls `runIntake`, which builds the
 `commander` program and registers commands by discovery.
-`registerDiscoveredCommands` (`src/shared/cli/command-discovery.ts`) loads
-the `index` module of each subdirectory that contains `index.js` or
-`index.ts`, and calls its `registerCliCommand` export when it has one.
+`registerDiscoveredCommands` (`src/shared/cli/command-discovery.ts`) imports
+`<subdirectory>/index.js` of each subdirectory that contains `index.js` or
+`index.ts` (the `.js` path even when only `index.ts` exists), and calls its `registerCliCommand` export when it has one.
 `import` and `state` have no index file and are not loaded.
 
 Top-level commands and the subdirectory each comes from:
@@ -190,8 +190,8 @@ Parameter Store.
   `logging.ts:watchCommandLogs(process)`, so a process that ends while a
   command log is open writes a final record to that log.
 - `run-intake.ts:createProgram` (not exported) - `registerDiscoveredCommands`
-  lists this directory and imports the `index` module of each subdirectory
-  that contains `index.js` or `index.ts`.
+  lists this directory and imports `<subdirectory>/index.js` of each
+  subdirectory that contains `index.js` or `index.ts`.
 - `command-directory.ts:createCommandDirectory` - creates
   `<workspace>/command/<timestamp>-<commandName>/<namespace>/output` and
   writes a `Command` envelope into the command directory. The command name is
@@ -206,9 +206,11 @@ Parameter Store.
 - `service-clients.ts:buildServiceClients` - nothing until a client is
   called. A client reads and writes
   `<workspace>/state/intake/namespaces/<namespace>/CallResult` and
-  `BinaryFile`, calls its service with the global `fetch`, and reads
-  `COURTLISTENER_API_TOKEN` or `ANTHROPIC_API_KEY` from `env` at its first
-  call.
+  `BinaryFile`. The CourtListener, inference and download clients call their
+  service with the global `fetch`; `claudeCode` starts the `claude` program
+  and `pdfText` runs a PDF text program, both as child processes. CourtListener
+  reads `COURTLISTENER_API_TOKEN` and inference reads `ANTHROPIC_API_KEY` from
+  `env` at their first call.
 - `intake-version.ts:intakeVersion` - child process `git rev-parse HEAD` in
   the intake checkout, once for each process. It throws when `git` fails.
 - `parameter-store-env.ts:readParameterWithAwsCli` (not exported) - child

@@ -75,7 +75,8 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   not used when its job's agency is not among the record's agencies, or the
   database no longer has the job; the name is then matched again. A saved match
   is used only when the name still reads as a person who could be an officer at
-  one of the record's agencies on its date.
+  one of the record's agencies on its date; the saved job itself is not checked
+  against the date.
 
 **4. Several officers fit: the first in a set order is linked.** When the name
 matches more than one officer at the agency, the officer with the closest name

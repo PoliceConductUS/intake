@@ -4,6 +4,7 @@
 
 Code shared by intake sources. It holds nine modules:
 
+- `body-excerpt.ts`: the excerpt of a response body for an error message.
 - `civil-case-id.ts`: the civil-case ID and court token helpers.
 - `civil-defendants.ts`: the slug helper for civil defendants.
 - `officer-results.ts`: the counts and log text of officer match results.
@@ -19,6 +20,12 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 `process.env`, writes to disk, or reaches the database.
 
 ## Interface
+
+### body-excerpt.ts
+
+- `body-excerpt.ts:bodyExcerpt` - `(body) => string`. The body as text (a
+  string as it is, anything else as JSON), cut to its first 200 characters
+  with `…` added when it was longer.
 
 ### civil-case-id.ts
 
@@ -302,7 +309,7 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `process.argv`, reads the gzipped snapshot file from disk, and prints the
   ranks as JSON with `console.log`. `news-ranks.ts:readDomainRanks` consumes
   the lines it is given and does no IO of its own.
-- `civil-case-id.ts`, `civil-defendants.ts`, `officer-results.ts`,
+- `body-excerpt.ts`, `civil-case-id.ts`, `civil-defendants.ts`, `officer-results.ts`,
   `personnel-names.ts`, `state-authority-findings.ts` and the
   other exports of `news.ts`, `news-ranks.ts` and `youtube.ts` have no side
   effects.

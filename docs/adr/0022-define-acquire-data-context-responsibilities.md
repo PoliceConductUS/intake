@@ -133,8 +133,10 @@ for it. The default is the presumption; departing from it silently is not allowe
   mutation-planning concerns that belong to the import `DataContext` (ADR 0011).
 - A new acquire-time query means a new typed method on `AcquireDataContext`
   backed by a narrow read adapter, not a broadened surface.
-- A Clearinghouse or YouTube acquire ends with an error that names each failed
-  or skipped call; running it again searches them again.
+- A Clearinghouse acquire ends with an error that names each failed agency
+  search; running it again searches every agency. A YouTube acquire ends with
+  an error that names each failed agency search and each agency-year not
+  searched after the quota ran out; running it again searches them.
 
 ## Alternatives Considered
 

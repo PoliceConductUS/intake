@@ -66,8 +66,9 @@ its status: `article-unavailable`, `article-not-read`,
 `officer-unresolved` or `mapped`. An unsupported passage of an accused officer
 is not reported there; it stops the transformation with an error. A workbook row
 with an empty link cell is reported as a finding on the licensing authority of
-the row's state, and every workbook row is counted as emitted, reported or not
-selected under a reason.
+the row's state; a total or heading line is counted as not selected instead,
+and a row that names no state stops the transformation. Every workbook row is
+counted as emitted, reported or not selected under a reason.
 
 ## Interface
 

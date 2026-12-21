@@ -136,8 +136,9 @@ Clients:
 
 The base:
 
-- `client-base.ts:createServiceClientBase` - `(deps)` with `service` and
-  `check`; returns `{ service, cachedCall, jsonResponse, binaryFile, skips }`.
+- `client-base.ts:createServiceClientBase` - `(deps)` with `service`,
+  `check` and an optional `recheck` (asked after a call fails through every
+  retry; the check when not given); returns `{ service, cachedCall, jsonResponse, binaryFile, skips }`.
   - `cachedCall(request, call, { refreshAfterMs, force }?)` returns
     `client-base.ts:CachedCallResult`. With `force: true` it skips the standing
     outcome and any call already running for the same request, and appends
@@ -161,8 +162,10 @@ The base:
 - `client-base.ts:retryAfterSeconds` - `(headers, now)` reads `Retry-After`
   as seconds or as a date.
 - `client-base.ts:formatServiceSkips` - `(skips)` returns one line for each
-  service: the service, when it went down, the calls skipped and the time to
-  try again.
+  service: the service, when it went down in this command, the calls skipped
+  and the time to try again. A service whose calls were skipped only because
+  of an outage saved earlier gets
+  `<service>: <n> call(s) skipped while waiting after an earlier outage. Try again after <time>.`
 - `client-base.ts:requireNoSkips` - `(sourceId, skips)`; throws when `skips`
   is not empty, so an acquire that skipped calls is not complete.
 - Types: `client-base.ts:CallAttempt`, `CachedCallResult`, `ServiceCheck`,
@@ -206,7 +209,8 @@ The base:
      A success is recorded with a `retryAfter` only when `refreshAfterMs` was
      given.
 - `client-base.ts:cachedCall` - calls that reach the service run one at a
-  time for each client.
+  time for each service. The download client has one service for each host,
+  so downloads from different hosts can run at the same time.
 - `client-base.ts:cachedCall` - an error thrown by `call` is not recorded and
   is thrown to the caller.
 - `client-base.ts:cachedCall` - a JSON response over 256 KB, and every file
@@ -276,8 +280,10 @@ The base:
   written under the real path of the temporary directory: on macOS tesseract
   cannot read a path that starts with `/tmp/`, which is what `os.tmpdir()` gives
   when `TMPDIR` is not set, as under `mise.toml`. A command that exits with a
-  status other than zero is an item failure of that file; any other error is
-  thrown.
+  status other than zero is an item failure of that file, with the message
+  `<program> could not read the file: <error>`, where `<program>` is the one
+  that failed (`pdfinfo`, `pdftotext`, `pdftoppm` or `tesseract`); any other
+  error is thrown.
 - `pdf-text-client.ts:parsePageCount` - throws
   `pdfinfo did not report a page count`.
 - `pdf-text-client.ts:runCommand` (not exported) - throws

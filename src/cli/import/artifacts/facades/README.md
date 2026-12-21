@@ -204,8 +204,8 @@ effect goes through an adapter passed in.
   gives, and its `checkedAt` the completion time of the call result that
   decided the outcome.
 - `complaint-summary-resolvers.ts:complaintMessage` (not exported) - the
-  reader-facing message of each code and the address it gives. The texts are those of
-  the `courtlistener-complaint-summaries` spec. The complaint's address is
+  reader-facing message of each code and the address it gives. The texts are
+  those of the `courtlistener-complaint-summaries` spec. The complaint's address is
   its page on `https://www.courtlistener.com`, and the docket's address when
   the document has no page there.
 - `src/shared/courtlistener-complaint.ts:latestComplaint` - a document that
@@ -259,8 +259,8 @@ effect goes through an adapter passed in.
   `backend.findOrCreateCanonicalId` and `backend.mintId`.
 - `complaint-summary-resolvers.ts:complaintSummaryResolvers` - calls
   CourtListener, the file download, the PDF text programs and the
-  Claude subscription through `backend.serviceClients()`, which reads and writes the cache
-  of call results and files.
+  Claude subscription through `backend.serviceClients()`, which reads and
+  writes the cache of call results and files.
 - `geocode-resolvers.ts:latLngFromAddress` - calls
   `backend.resolveAgencyCoordinates` and `backend.resolveAgencyLocation`
   through `LocationBackend`.

@@ -75,12 +75,13 @@ Shared code used: `slugify` from
   Agencies are searched in order, so no request is made for an agency after
   the one that throws.
 - `acquire.ts:acquire` - only a failed call (`ClearinghouseCallError`) is
-  caught: no answer, `clearinghouse: no answer for <url>: <error>`, or an
-  error status after the retries a 429 or 5xx gets,
-  `clearinghouse: <status> for <url>: <first 200 characters of the body>`. A
-  400 that means no results is an empty page. Any other error stops the
-  acquire at once, for example
-  `clearinghouse: <url> has no list of results.`,
+  caught: no answer or a body that could not be read,
+  `clearinghouse: no answer for <url>: <error>`, or an error status after the
+  retries a 429 or 5xx gets, `clearinghouse: <status> for <url>: <body excerpt>`
+  (`sources/lib/body-excerpt.ts:bodyExcerpt`). A 400 that means no results is
+  an empty page. Any other error stops the acquire at once, for example
+  `clearinghouse: <status> for <url> is not a JSON object.` for an OK answer
+  that is not a JSON object, `clearinghouse: <url> has no list of results.`,
   `Refusing an authenticated request outside the API origin.` or a failed
   write of the call log.
 - `acquire.ts:acquire` - a search with a failed call is logged as
@@ -105,9 +106,11 @@ Shared code used: `slugify` from
   `net/clearinghouse/api: <file> has no list of cases.`; a case with no `id`
   throws `net/clearinghouse/api: <file> case <position> has no ID.`
 - `transform.ts:transform` - the filed date is the first 10 characters of
-  `filing_date` when it starts with `YYYY-MM-DD`, otherwise
-  `<filing_year>-01-01` when `filing_year` is a number, otherwise the case has
-  no filed date.
+  `filing_date` when it starts with `YYYY-MM-DD` and is a real calendar day.
+  A missing filing date, a year alone, or a date that is not a real calendar
+  day gives the case no filed date; no date is made from `filing_year`
+  (owner's ruling, 2026-12-20). Such a case is left out at step 4 with
+  `no filing date`, and logged.
 - `transform.ts:transform` - every case of every file is counted as read and
   ends in one outcome. The tests are made in this order, and the first that
   applies decides:
@@ -119,7 +122,8 @@ Shared code used: `slugify` from
   3. No defendant is linked to an officer: counted under `no officer linked`.
      The log names the case, its `clearinghouse_link` when it has one, and how
      many defendants have each reason.
-  4. The title is empty or the case has no filed date: no case is emitted,
+  4. The title is empty or the case has no filed date (`no title`,
+     `no filing date`, or both): no case is emitted,
      the case is counted as reported, and one finding with the code
      `civil-case-not-buildable` goes on the licensing authority of the
      agency's state. Its `source_record_id` is the Clearinghouse case ID, its

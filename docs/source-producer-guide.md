@@ -47,8 +47,10 @@ passes:
 
 - `sourceDir`, `state` and `env`;
 - a read-only `data` context;
-- `clients`, the command's clients for outside services ([ADR 0039](adr/0039-the-cache-holds-call-results-and-files.md)), which an
-  acquire uses for every call;
+- `clients`, the command's clients for the services in
+  [ADR 0039](adr/0039-the-cache-holds-call-results-and-files.md)
+  (CourtListener, inference, claude-code, download, PDF text). An acquire uses
+  them for those services; other sites are called with `fetch` directly;
 - an optional `previousSourceDirs`, the read-only inputs of earlier
   acquisitions;
 - an optional logger.

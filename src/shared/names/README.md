@@ -17,10 +17,13 @@ match for each name before it ranks officers, and saves the match it makes
   returned, or `not-a-person` when that name is not a person's; and
   `fitting(name, candidates)`, the candidates the name fits with how closely
   (`Fit`), the closest first. Reading and ranking are two calls, so that the
-  caller looks up saved matches between them.
+  caller looks up saved matches between them. `readText` and `fitting` throw
+  `The officer "<full name>" has a first name with no letters or digits.` for
+  an officer whose stored first name has none.
 - `officer-match.ts:compareFit(left, right)` orders two fits: the first name as
   written, then as a short name, then as an initial; then the middle name as
-  written, as an initial, then no middle name on one side or both; then the
+  written, then another form of it (an initial or a short name), then no
+  middle name on one side or both; then the
   same suffix, none on either side, then a suffix on one side only.
 - `officer-match.ts:hasWords(words, run)` tells whether `run` is in `words`, in
   order. It returns false for an empty `run`.

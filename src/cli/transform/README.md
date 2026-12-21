@@ -155,8 +155,8 @@ transform access to personnel and agencies in the database.
   is not in the database or has more than one row of location and filing
   period, when a saved match cannot be read, and with
   `<namespace>: AI gave <n> answer(s) for <m> text(s).` when AI gives a
-  different number of answers than the texts sent to it. A failed agency read is not
-  kept, so a later call reads the agency again.
+  different number of answers than the texts sent to it. A failed agency read
+  is not kept, so a later call reads the agency again.
   - `resolvePersonnel` takes a list of `{ record, agencyIds, text, recordDate }`
     and gives the results of each, in order: one for each person the text
     names (`{ agencyPersonnelId }`, `no-officer` or `not-a-person`), so one

@@ -42,7 +42,9 @@ Every docket row the transform reads ends in one of four outcomes:
   `id`, `case_name`, `docket_number`, `court` (the docket's `court_id`),
   `date_filed`, `date_terminated`, `cause`, `absolute_url`, `parties` (the names
   of every party of the docket, plaintiffs and defendants, not only those in the
-  caption), and `complaint` (`document_number` and `absolute_url` of the
+  caption; a blank party name is left out and logged as
+  `com/courtlistener/www/api: docket <ID>: party <n> has a blank name and is left out.`,
+  where `<n>` counts from 1), and `complaint` (`document_number` and `absolute_url` of the
   complaint that kept the case).
 - `acquire.ts:shortForms` - the short forms of a stored agency name: `X Police`
   and `X PD` for `X Police Department`; `X Sheriff` and `X Sheriff's Department`
@@ -95,14 +97,23 @@ Every docket row the transform reads ends in one of four outcomes:
 - `acquire.ts:findCase` - when the `docket-entries` answer failed or cannot be
   read, or a document the search returned is missing from it or has blank text,
   it asks once more with `force: true`, which skips the saved answer. A forced
-  request that fails or cannot be read leaves the case out, with the reason
-  `its docket entries could not be had (<error>)` or
+  request that fails is a failed lookup with the reason
+  `its docket entries could not be had (<error>)`. A forced answer that cannot
+  be read leaves the case out with the reason
   `its docket entries could not be read (<problems>)`.
 - `acquire.ts:findCase` - the complaint is the one
   `src/shared/courtlistener-complaint.ts:latestComplaint` picks, the latest
   complaint with text. A case whose complaints all have no text, or whose latest
   complaint with text is not among the documents the search returned, is left
-  out. A case whose parties or docket could not be had or read is left out.
+  out. A failed parties or docket call is a failed lookup, with the reason
+  `its parties could not be had (<error>)` or
+  `its docket could not be had (<error>)`. A parties or docket answer that
+  cannot be read leaves the case out: `its parties could not be read (party <n> has no name)`
+  or `its docket could not be read (the answer is not an object)`.
+- `acquire.ts:acquire` - each failed lookup is logged as
+  `com/courtlistener/www/api: docket <ID>: <reason>; try again after <time>.`
+  The agencies whose search returned that case get no file, and the acquire
+  fails at its end naming the case (owner's ruling, 2026-12-20).
 - `acquire.ts:findCase` - the case's date, saved as `date_filed`, is the
   docket's `date_filed` when it is a calendar date in `YYYY-MM-DD` form, else
   the earliest such `date_filed` among its docket entries. A case with no date
@@ -123,10 +134,18 @@ Every docket row the transform reads ends in one of four outcomes:
   because CourtListener went down during the run, writes no file for any agency
   that shares it. Every other search is made. A per-case request skipped in an
   outage writes no file for any agency whose search returned the case. When a
-  search gave no answer, the acquire throws
-  `com/courtlistener/www/api: <n> search(es) gave no answer. ...`, naming each
-  search and when to try again. Otherwise, when a call was skipped,
-  `requireNoSkips` throws
+  search gave no answer or a case lookup failed, the acquire throws
+  `com/courtlistener/www/api: <parts>. Running the acquire again after the time given makes only these:`,
+  or `... makes these and the skipped calls:` when calls were skipped. `<parts>`
+  joins `<n> search(es) gave no answer`, `<m> case lookup(s) failed` and, when
+  calls were skipped, `calls were skipped`, with commas and a last `and`. The
+  lines that follow are, in order: each search that gave no answer
+  (`<agency name> (<agency ID>), ...: failed (<error>); try again after <time>`
+  or `...: skipped, because CourtListener is down; try again after <time>`),
+  each failed lookup
+  (`docket <ID> (<agency name> (<agency ID>), ...): <reason>; try again after <time>`),
+  and the `formatServiceSkips` line of each skipped service. Otherwise, when a
+  call was skipped, `requireNoSkips` throws
   `com/courtlistener/www/api: the acquire is not complete. ...`, naming each
   skipped service. Either way the acquire is not recorded as completed. Files
   already written stay. The CourtListener client throws
