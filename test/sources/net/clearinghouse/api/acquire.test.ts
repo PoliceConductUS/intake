@@ -272,6 +272,45 @@ describe("net/clearinghouse/api acquire", () => {
     },
   );
 
+  it.each([
+    ["an ID that is an object", { id: { n: 7 }, name: "Odd v. Austin" }],
+    ["an ID that is true", { id: true, name: "Odd v. Austin" }],
+  ])(
+    "fails only the search of an agency whose results do not fit the expected shape (%s); the others run and the acquire fails at its end (owner, 2026-12-22)",
+    async (_kind, odd) => {
+      const requests: URL[] = [];
+      vi.stubGlobal("fetch", async (input: string) => {
+        const url = new URL(input);
+        requests.push(url);
+        return Response.json(
+          url.searchParams.get("text") === "Austin Police Department"
+            ? { results: [{ id: 5, name: "Good v. Austin" }, odd], next: null }
+            : { results: [], next: null },
+        );
+      });
+      const { sourceDir, result } = await run([
+        agency("a-1", "Austin Police Department", "TX"),
+        agency("a-2", "Dallas Police Department", "TX"),
+      ]);
+      const thrown = await result.then(
+        () => undefined,
+        (failure: Error) => failure,
+      );
+      expect(thrown?.message).toMatch(
+        new RegExp(
+          `\\nAustin Police Department \\(a-1\\): clearinghouse: the search answer for ${requests[0]!.href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} does not have the expected shape \\(.+\\)\\.$`,
+        ),
+      );
+      // No dockets are asked for the agency whose search failed.
+      expect(requests.some((url) => url.pathname.includes("/dockets"))).toBe(
+        false,
+      );
+      expect(
+        (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
+      ).toEqual(["a-2.cases.json"]);
+    },
+  );
+
   it("fails only the search of an agency whose results have a case with no ID; the others run and the acquire fails at its end (owner, 2026-12-22)", async () => {
     const requests: URL[] = [];
     vi.stubGlobal("fetch", async (input: string) => {

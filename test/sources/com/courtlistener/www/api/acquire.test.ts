@@ -919,7 +919,7 @@ describe("com/courtlistener/www/api acquire", () => {
     ["no name", {}],
     ["a null name", { name: null }],
   ])(
-    "a party with %s leaves the case out of every file and logs it",
+    "a party with %s is skipped and logged, and the case stays in every file (owner, 2026-12-22)",
     async (_kind, party) => {
       const h = await harness();
       const web = courtListener({
@@ -940,10 +940,13 @@ describe("com/courtlistener/www/api acquire", () => {
         agency("dallas-1", "Dallas Police Department"),
       ]);
       expect(result.error).toBeUndefined();
-      expect(await result.ids("irving-1.dockets.json")).toEqual([]);
-      expect(await result.ids("dallas-1.dockets.json")).toEqual([]);
+      expect(await result.ids("irving-1.dockets.json")).toEqual(["108"]);
+      expect(await result.ids("dallas-1.dockets.json")).toEqual(["108"]);
+      expect(
+        (await result.read("irving-1.dockets.json")).dockets[0].parties,
+      ).toEqual(["John Smith"]);
       expect(result.lines).toContain(
-        "com/courtlistener/www/api: docket 108 left out: its party 2 has no name.",
+        "com/courtlistener/www/api: docket 108: party 2 has a blank name and is left out.",
       );
     },
   );

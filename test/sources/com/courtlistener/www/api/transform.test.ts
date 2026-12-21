@@ -518,21 +518,43 @@ describe("com/courtlistener/www/api transform", () => {
       { date_terminated: "2023-02-30" },
       /a1\.dockets\.json docket 123 has a termination date that is not a date: "2023-02-30"\.$/,
     ],
+    ...(
+      [
+        ["an ID that is an object", { id: { n: 1 } }],
+        ["a case name that is a number", { case_name: 5 }],
+        ["a docket number that is a number", { docket_number: 123 }],
+        ["a court that is a list", { court: ["txnd"] }],
+        ["a filing date that is a number", { date_filed: 20230401 }],
+        ["a termination date that is a number", { date_terminated: 20231120 }],
+        ["a cause that is an object", { cause: {} }],
+        ["an address that is a number", { absolute_url: 5 }],
+      ] as const
+    ).map(
+      ([kind, fields]) =>
+        [
+          kind,
+          fields as unknown as Docket,
+          /a1\.dockets\.json docket 1 does not have the expected shape \(.+\) \(invariant broken\)\.$/,
+        ] as const,
+    ),
     [
       "a termination date in month 13",
       { date_terminated: "2023-13-01" },
       /a1\.dockets\.json docket 123 has a termination date that is not a date: "2023-13-01"\.$/,
     ],
-  ])("throws on a docket with %s", async (_problem, overrides, message) => {
-    await expect(
-      run({
-        "a1.dockets.json": {
-          agency: irving,
-          dockets: [docket(123, overrides)],
-        },
-      }),
-    ).rejects.toThrow(message);
-  });
+  ] as [string, Docket, RegExp][])(
+    "throws on a docket with %s",
+    async (_problem, overrides, message) => {
+      await expect(
+        run({
+          "a1.dockets.json": {
+            agency: irving,
+            dockets: [docket(123, overrides)],
+          },
+        }),
+      ).rejects.toThrow(message);
+    },
+  );
 
   it("passes the filing date as it is, with a time or blank", async () => {
     const data = fakeData();

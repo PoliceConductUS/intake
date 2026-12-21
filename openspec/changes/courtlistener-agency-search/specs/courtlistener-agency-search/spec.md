@@ -59,8 +59,8 @@ Only a readable answer that lacks data SHALL leave a case out; the acquire SHALL
 
 #### Scenario: Readable answer that lacks data
 
-- **WHEN** a case's answers can be read, but a party has no name (missing or null), the docket has no address, court or docket number (missing or blank), no complaint has text, the latest complaint with text does not name the agency, or the case has no date
-- **THEN** the case is left out and logged, and the acquire does not fail for it (a party with no name: ruling A, owner, 2026-12-20; a party whose name is blank text is the next scenario, owner, 2026-12-21)
+- **WHEN** a case's answers can be read, but the docket has no address, court or docket number (missing or blank), no complaint has text, the latest complaint with text does not name the agency, or the case has no date
+- **THEN** the case is left out and logged, and the acquire does not fail for it (a party with a missing, null or blank name only skips that party, the next scenario: owner, 2026-12-21 and 2026-12-22)
 
 #### Scenario: Party with a blank name
 

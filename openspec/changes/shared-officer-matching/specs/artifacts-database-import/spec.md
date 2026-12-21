@@ -58,8 +58,8 @@ The artifacts import pipeline MUST write transformed rows directly to the databa
 - **WHEN** intake has prepared rows for an import-artifacts replay
 - **THEN** intake collects the unique slugs for new rows in each slug-bearing target table
 - **AND** queries each slug-bearing target table once for existing rows with those slugs
-- **AND** fails before writing a ready Import if any new row slug already belongs to a different existing row
-- **AND** fails before writing a ready Import if multiple new rows for the same target table have the same slug
+- **AND** fails before writing a ready Import if an established or cached slug of a new row already belongs to a different existing row, or two new rows for the same target table have the same established or cached slug
+- **AND** gives a generated slug that is already taken a `-2` suffix (the next free number) instead of failing
 
 #### Scenario: New agency insert requires schema-required resolved agency fields
 

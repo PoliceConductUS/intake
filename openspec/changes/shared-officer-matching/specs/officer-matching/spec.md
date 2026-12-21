@@ -46,12 +46,12 @@ Results SHALL come back in the order of the texts, with one for each person a te
 #### Scenario: Submission entries at two departments
 
 - **WHEN** a submission has two officer entries with the same name, one at department A and one at department B
-- **THEN** each entry is matched with its own department's officers and saved under the submission ID and that department's agency ID, a key built from the owner's answer that the record survives edits and reordering (2026-12-22)
+- **THEN** each entry is matched with its own department's officers and saved under the submission ID and that department's agency ID, a key the design chose from the owner's answer that a submission can be edited after import and each entry is matched against its own department (2026-12-22)
 
 #### Scenario: Submission entries with one name at one department
 
-- **WHEN** a submission has two officer entries with the same name at the same department
-- **THEN** the transform stops, naming the submission and the two entries by position, never the name; names are compared exactly as typed (owner, 2026-12-22)
+- **WHEN** a submission has two officer entries at the same department whose names the matcher reads as one text, such as `James Markham` and `james  MARKHAM`
+- **THEN** the transform stops, naming the submission and the two entries by position, never the name: officer matching on a submission always stops on ambiguous data for a person to resolve (owner, 2026-12-22)
 
 ### Requirement: An officer hired after the record does not match
 
@@ -670,6 +670,21 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, fo
 
 - **WHEN** a call has no text that is `ai-not-reached`
 - **THEN** the log says that 0 texts were not asked because AI was not reached
+
+#### Scenario: Irving blank officer name
+
+- **WHEN** an Irving booking has an officer name that is blank
+- **THEN** the name is skipped and logged, naming the booking, and is not counted in `unresolvedNameCount` (owner, 2026-12-22)
+
+#### Scenario: CourtListener party with no name
+
+- **WHEN** a CourtListener party has a missing, null or blank name
+- **THEN** that party is skipped and logged, and the case stays with its other parties (owner, 2026-12-22)
+
+#### Scenario: Clearinghouse case ID of the wrong type
+
+- **WHEN** a Clearinghouse search answer has a case whose ID is not text or a number
+- **THEN** that agency's search fails, the other searches run, and the acquire fails at its end (owner, 2026-12-22)
 
 #### Scenario: Irving arrest with two people in one name
 

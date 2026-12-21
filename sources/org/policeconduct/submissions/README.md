@@ -24,9 +24,11 @@ and reported as a finding on the `Review`. A submission that is verified and
 not emitted is written to `review-report.json` in state with a reason code,
 unless it is rejected. Every submission, verify record and status record is
 counted in the row accounting. Submitter PII never persists, and no finding,
-error message or reason code holds submitter text, with two exceptions: the
+error message or reason code holds submitter text, with three exceptions: the
 errors for an incident date that is not a real day (owner, 2026-12-21) or that
-has a time but no time zone (owner, 2026-12-22) keep the date as typed. The log can hold an
+has a time but no time zone (owner, 2026-12-22) keep the date as typed, and
+the error for a department that is not found keeps the department as typed
+(owner, 2026-12-22). The log can hold an
 officer's name from a report, which is public.
 
 ## Overview
@@ -158,7 +160,8 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   `submissions.ts:ReportSubmission`; other keys in the file are not carried into
   the record.
 - `transform.ts:transform` throws when `env.SUBMISSIONS_BUCKET_DIR` is undefined
-  or blank, and when `data` or `data.resolveAgency` is undefined.
+  or blank, and when `data`, `data.resolveAgency` or `data.textKey` is
+  undefined.
 - `transform.ts:transform` gives each `reportNew` submission one outcome, in
   this order:
   - no verify record, or one that is not verified: not selected, `not verified`;
@@ -170,16 +173,19 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
     (`src/shared/names/agency-personnel-on-date.ts:isRealDay`; owner's ruling, 2026-12-20):
     the transform throws
     `org/policeconduct/submissions: submission <ID> has an incident date that is not a real day: <incidentDate as JSON>.`;
-  - an approved submission with an officer entry whose department is not
-    found (owner, 2026-12-22): the transform throws
-    `org/policeconduct/submissions: submission <ID> gives a department that is not found: <department as JSON>.`;
-  - two officer entries of one approved submission with the same name text,
-    exactly as typed, at one agency (owner, 2026-12-22): the transform throws
-    `org/policeconduct/submissions: submission <ID> lists the same officer twice at agency <agency ID>: officers[<first>] and officers[<second>].`
-    The message never holds the name;
   - an approved submission whose incident date has a time but no time zone
     (owner, 2026-12-22): the transform throws
     `org/policeconduct/submissions: submission <ID> has an incident date with a time but no time zone: <incidentDate as JSON>.`;
+  - an approved submission with an officer entry whose department is not
+    found (owner, 2026-12-22): the transform throws
+    `org/policeconduct/submissions: submission <ID> gives a department that is not found: <department as JSON>.`;
+  - two officer entries of one approved submission at one agency whose
+    names the matcher reads as one text (the same `textKey`, from
+    `data.textKey`): officer matching on a submission always stops on
+    ambiguous data for a person to resolve (owner, 2026-12-22). The transform
+    throws
+    `org/policeconduct/submissions: submission <ID> lists the same officer twice at agency <agency ID>: officers[<first>] and officers[<second>].`
+    The message never holds the name;
   - no officer resolves: held, `approved but no officer resolved`;
   - no usable location: held, `approved but location not geocodable`;
   - otherwise the `Review` and its `ReviewPersonnel` records are emitted.

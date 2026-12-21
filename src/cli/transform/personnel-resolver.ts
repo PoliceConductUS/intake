@@ -430,6 +430,7 @@ export function createTransformDataContext({
   }
 
   return {
+    textKey,
     async agencyOfPersonnel(agencyPersonnelId) {
       const id = await ledger.read(
         namespace,

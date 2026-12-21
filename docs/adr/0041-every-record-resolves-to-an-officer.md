@@ -86,7 +86,11 @@ record's date (the earliest start at the agency; no start date sorts last), then
 the first agency_personnel row by ID (order: owner, 2026-12-20; how service is
 measured: owner accepted, 2026-12-21). When the agency name matches no agency,
 or more than one in the state, nothing is linked and the row is left out as an
-agency that does not resolve; the Irving arrests transform throws instead.
+agency that does not resolve; the Irving arrests transform and the
+submissions transform throw instead (submissions: owner, 2026-12-22). For
+submissions this covers both a department that matches no agency and one that
+matches more than one, since officer matching on a submission stops on
+ambiguous data (owner, 2026-12-22).
 
 **5. The officer link is the only fact.** Article, video and submitter text
 stays an attributed claim. The website shows the passage that names the

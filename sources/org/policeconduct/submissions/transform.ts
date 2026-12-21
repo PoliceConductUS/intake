@@ -42,7 +42,8 @@ const SOURCE = "org/policeconduct/submissions";
 // Findings, errors and the review report's reason never hold submitter text,
 // except the errors for an incident date that is not a real day (owner,
 // 2026-12-21) or has a time but no time zone (owner, 2026-12-22), which keep
-// the date as typed. The log can have an officer's name
+// the date as typed, and for a department that is not found, which keeps the
+// department as typed (owner, 2026-12-22). The log can have an officer's name
 // from a report, which is public.
 const APPROVED = new Set(["approved", "published"]);
 const REJECTED = new Set(["rejected"]);
@@ -237,6 +238,7 @@ function finding(
 async function readEntries(
   report: ReportSubmission,
   resolveAgency: NonNullable<TransformDataContext["resolveAgency"]>,
+  textKeyOf: NonNullable<TransformDataContext["textKey"]>,
   queries: PersonnelQuery[],
 ): Promise<OfficerEntry[]> {
   const entries: OfficerEntry[] = [];
@@ -254,11 +256,11 @@ async function readEntries(
       throw new Error(
         `${SOURCE}: submission ${report.submissionId} gives a department that is not found: ${JSON.stringify(officer.department)}.`,
       );
-    // Two entries with one name at one agency are not merged or chosen
-    // between: the owner decides. The message names the entries by
-    // position, never the name text, and the names are compared as typed
-    // (owner, 2026-12-22).
-    const key = JSON.stringify([agency.agencyId, officer.name]);
+    // Two entries at one agency whose names the matcher reads as one text
+    // are not merged or chosen between: officer matching on a submission
+    // stops on ambiguous data for a person to resolve. The message names
+    // the entries by position, never the name text (owner, 2026-12-22).
+    const key = JSON.stringify([agency.agencyId, textKeyOf(officer.name)]);
     const first = named.get(key);
     if (first !== undefined)
       throw new Error(
@@ -268,8 +270,9 @@ async function readEntries(
     entries.push({ query: queries.length, agencyLocation: agency.location });
     queries.push({
       // Each entry's own saved match: the submission and the entry's agency,
-      // built from the owner's answer that the record survives edits and
-      // reordering (2026-12-22).
+      // the design's choice from the owner's answer that a submission can be
+      // edited after import and each entry is matched against its own
+      // department (2026-12-22).
       record: `${report.submissionId}|${agency.agencyId}`,
       agencyIds: [agency.agencyId],
       text: officer.name,
@@ -395,6 +398,9 @@ export const transform: SourceTransform = async ({
       `${SOURCE}: transform data context (resolveAgency/resolvePersonnel) is required.`,
     );
   }
+  const textKeyOf = data.textKey?.bind(data);
+  if (textKeyOf === undefined)
+    throw new Error(`${SOURCE}: the transform data context has no textKey.`);
   const submissions = await readSubmissions(
     path.join(bucketDir, "submissions"),
   );
@@ -466,7 +472,7 @@ export const transform: SourceTransform = async ({
       report,
       inputs,
       hold,
-      entries: await readEntries(report, resolveAgency, queries),
+      entries: await readEntries(report, resolveAgency, textKeyOf, queries),
     });
   }
 

@@ -80,8 +80,13 @@ Shared code used: `slugify` from
   Agencies are searched in order, so no request is made for an agency after
   the one that throws.
 - `acquire.ts:acquire` - only a failed call (`ClearinghouseCallError`) is
-  caught, which includes a search page with a case that has no ID and a next
-  link that repeats or leaves the API (ruling G, owner, 2026-12-22): no answer or a body that could not be received,
+  caught, which includes a search page with a case that has no ID, a search
+  page that does not fit the expected shape (checked with zod: a list of
+  `results` whose `id` is text, a number or null, and a `next` that is text
+  or null),
+  `clearinghouse: the search answer for <url> does not have the expected shape (<problems>).`,
+  and a next link that repeats or leaves the API (rulings G and K, owner,
+  2026-12-22: a changed response shape must not fail silently): no answer or a body that could not be received,
   `clearinghouse: no answer for <url>: <error>`, or an error status after the
   retries a 429 or 5xx gets, `clearinghouse: <status> for <url>: <body excerpt>`
   (`sources/lib/body-excerpt.ts:bodyExcerpt`). A 400 that means no results is
@@ -117,10 +122,9 @@ Shared code used: `slugify` from
   `net/clearinghouse/api: <file> has no agency ID, name or state.`; a file
   whose `cases` is not a list throws
   `net/clearinghouse/api: <file> has no list of cases.`; a case with no `id`
-  throws `net/clearinghouse/api: <file> case <position> has no ID.` A case
-  whose ID is not text or a number is left out and logged
-  (owner, 2026-12-22):
-  `net/clearinghouse/api: <file> case <position> left out: its ID is not text or a number: <ID as JSON>.`
+  throws `net/clearinghouse/api: <file> case <position> has no ID.` The acquire checks that a case ID is text or a number, so a case whose
+  ID is another type throws
+  `net/clearinghouse/api: <file> case <position> has an ID that is not text or a number: <ID as JSON> (invariant broken).`
   Only for a
   case that is written out (one with a linked officer, a title and a filed
   date; owner, 2026-12-21 and 2026-12-22): a case whose `filing_year` is

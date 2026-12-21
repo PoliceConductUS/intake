@@ -1,3 +1,4 @@
+import { textKey } from "../../../../../src/shared/names/text-marks.js";
 import {
   mkdir,
   mkdtemp,
@@ -57,6 +58,7 @@ async function verifiedReport(
 // everything else is unresolved, so an approved report naming only unknown
 // officers is held, not published.
 const data: TransformDataContext = {
+  textKey,
   async resolveAgency({ agencyName }) {
     return agencyName === "Irving Police Department"
       ? {
@@ -335,7 +337,7 @@ function run(
     state,
     emit: async () => {},
     env: { SUBMISSIONS_BUCKET_DIR: dir },
-    data: context,
+    data: { textKey, ...context },
     logger: { info: (line: string) => logged.push(line) } as never,
   });
 }
@@ -746,6 +748,30 @@ describe("submissions findings", () => {
     ).rejects.toThrow(
       "org/policeconduct/submissions: submission twice lists the same officer twice at agency irving-pd: officers[0] and officers[1].",
     );
+  });
+
+  it("stops for two entries at one agency whose names the matcher reads as one text, naming the entries by position, not the names (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "spaced", {
+      title: "Spaced",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "Ann Lee",
+      "officers[1][department]": "Irving Police Department",
+      "officers[2][name]": "james  MARKHAM",
+      "officers[2][department]": "Irving Police Department",
+    });
+    await approve(submissions, "spaced");
+    const thrown = await run(dir, state).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(thrown?.message).toBe(
+      "org/policeconduct/submissions: submission spaced lists the same officer twice at agency irving-pd: officers[0] and officers[2].",
+    );
+    expect(thrown?.message).not.toMatch(/markham/i);
   });
 
   it("gives the matcher the incident date without spaces around it", async () => {

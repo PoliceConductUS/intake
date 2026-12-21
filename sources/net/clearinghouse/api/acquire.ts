@@ -6,8 +6,19 @@ import type {
 } from "../../../../src/cli/transform/source-transform.js";
 import { CLEARINGHOUSE_STATE_ID } from "./state-ids.js";
 import { bodyExcerpt } from "../../../lib/body-excerpt.js";
+import { z } from "zod";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
 
 const API = "https://clearinghouse.net/api/v2p1";
+
+// A page of search results. A case's ID is text or a number; any other shape
+// means the API changed, and the search fails loudly (owner, 2026-12-22).
+const searchPage = z.object({
+  results: z.array(
+    z.object({ id: z.union([z.string(), z.number()]).nullish() }).passthrough(),
+  ),
+  next: z.string().nullish(),
+});
 const POLICING_CASE_TYPE = 5039;
 const MAX_RETRIES = 5;
 const MAX_BACKOFF_MS = 60_000;
@@ -176,6 +187,11 @@ export const acquire: SourceAcquire = async ({
           `clearinghouse: the search answer for ${url} is a JSON list, not an object.`,
         );
       const page = resultsList(url, body.results);
+      const fits = searchPage.safeParse(body);
+      if (!fits.success)
+        throw new ClearinghouseCallError(
+          `clearinghouse: the search answer for ${url} does not have the expected shape (${zodProblems(fits.error)}).`,
+        );
       // A case with no ID cannot be asked for its dockets: that agency's
       // search fails, the others still run, and the acquire fails at its end
       // (owner, 2026-12-22).

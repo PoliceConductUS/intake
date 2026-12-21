@@ -1,6 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import { zodProblems } from "../../../../../src/shared/zod-problems.js";
 import type {
   EmittedRecords,
   PersonnelQuery,
@@ -48,6 +50,22 @@ type AgencyDockets = {
   };
   dockets?: Docket[];
 };
+
+// The fields of a saved docket, as the acquire checked them. Any other shape
+// means the saved file is not what the acquire writes (invariant broken).
+// `parties` is checked below, with its own message.
+const docketShape = z
+  .object({
+    id: z.union([z.string(), z.number()]).nullish(),
+    case_name: z.string().nullish(),
+    docket_number: z.string().nullish(),
+    court: z.string().nullish(),
+    date_filed: z.string().nullish(),
+    date_terminated: z.string().nullish(),
+    cause: z.string().nullish(),
+    absolute_url: z.string().nullish(),
+  })
+  .passthrough();
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -114,6 +132,11 @@ export const transform: SourceTransform = async ({
     states.add(state);
 
     for (const [index, docket] of envelope.dockets.entries()) {
+      const shape = docketShape.safeParse(docket);
+      if (!shape.success)
+        throw new Error(
+          `${SOURCE}: ${file} docket ${index + 1} does not have the expected shape (${zodProblems(shape.error)}) (invariant broken).`,
+        );
       const docketId = text(String(docket.id ?? ""));
       if (docketId === "") {
         throw new Error(`${SOURCE}: ${file} docket ${index + 1} has no ID.`);

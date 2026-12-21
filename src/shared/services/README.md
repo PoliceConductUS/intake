@@ -19,8 +19,10 @@ Every client method returns one of three results:
 - `{ status: "succeeded", ..., outcome }` - the value, and the `CallOutcome`
   it came from.
 - `{ status: "failed", error: { kind: "item", message }, outcome }` - a
-  failure of the one item. It is cached for 24 hours; after that the call is
-  made again.
+  failure of the one item. An item failure that `cachedCall` records is
+  cached for 24 hours; after that the call is made again. A failure found
+  while reading a saved answer (a file that is not JSON or does not fit) is
+  not recorded; the caller may force one request at once.
 - `{ status: "skipped", service, retryAfter }` - the service is down. The
   caller leaves alone whatever the call would have filled.
 

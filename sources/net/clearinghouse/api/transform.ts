@@ -30,7 +30,6 @@ import {
 const SOURCE = "net/clearinghouse/api";
 const AGENCY_NOT_NAMED = "no defendant names the agency";
 const NO_DISTINCTIVE_WORD = "agency name has no distinctive word";
-const ID_NOT_TEXT = "case ID is not text or a number";
 const AGENCY_STOPWORDS = new Set([
   "police",
   "department",
@@ -244,7 +243,6 @@ export const transform: SourceTransform = async ({
   let agencyNotNamed = 0;
   let noOfficerLinked = 0;
   let noDistinctiveWord = 0;
-  let idNotText = 0;
   const queries: PersonnelQuery[] = [];
   const found: {
     file: string;
@@ -277,20 +275,16 @@ export const transform: SourceTransform = async ({
     for (const [index, civilCase] of envelope.cases.entries()) {
       read += 1;
       const rawId: unknown = civilCase.id;
+      // The acquire checks that a case's ID is text or a number.
       if (
         rawId !== undefined &&
         rawId !== null &&
         typeof rawId !== "string" &&
         typeof rawId !== "number"
-      ) {
-        // A case whose ID is not text or a number is left out and logged
-        // (owner, 2026-12-22).
-        log.info(
-          `${SOURCE}: ${file} case ${index + 1} left out: its ID is not text or a number: ${JSON.stringify(rawId)}.`,
+      )
+        throw new Error(
+          `${SOURCE}: ${file} case ${index + 1} has an ID that is not text or a number: ${JSON.stringify(rawId)} (invariant broken).`,
         );
-        idNotText += 1;
-        continue;
-      }
       const sourceCaseId = text(String(rawId ?? ""));
       if (sourceCaseId === "") {
         throw new Error(`${SOURCE}: ${file} case ${index + 1} has no ID.`);
@@ -500,7 +494,6 @@ export const transform: SourceTransform = async ({
           [AGENCY_NOT_NAMED]: agencyNotNamed,
           [NO_OFFICER_LINKED]: noOfficerLinked,
           [NO_DISTINCTIVE_WORD]: noDistinctiveWord,
-          [ID_NOT_TEXT]: idNotText,
         },
       },
     ],

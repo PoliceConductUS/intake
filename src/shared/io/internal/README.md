@@ -50,6 +50,15 @@ document; the calling IO validates it against that kind's schema.
   (`readFile`).
 - `yaml-document.ts:writeYamlDocumentFile` creates the parent directory
   recursively (`mkdir`) and writes or overwrites the file (`writeFile`).
+- `yaml-document.ts` starts one shared pool of `worker_threads` workers (the
+  number of cores less one, at least one) the first time a file is parsed.
+  Every file is parsed on a worker, and a document of 5,000 nodes or more
+  (`WORKER_THRESHOLD_NODES`) is serialized on one; a smaller one is serialized
+  on the calling thread.
+- `yaml-document.ts:withPreReadYamlDocumentFile` keeps a file the caller has
+  already read in an `AsyncLocalStorage`, and `readYamlDocumentFile` returns
+  it for the same path while the callback runs, without reading the file
+  again.
 
 ## Verification
 

@@ -234,9 +234,9 @@ effect goes through an adapter passed in.
   that has the highest entry number (an entry with no number after every
   numbered one), then an attachment before its main document, then the highest
   document ID. When no candidate has text, it is the latest candidate without
-  text by the same order. It throws a `ZodError` when an entry's
-  `recap_documents`, a candidate's ID or text, or the chosen document does not
-  parse.
+  text by the same order. Every candidate complaint is parsed in full, and it
+  throws a `ZodError` when an entry's `recap_documents`, or any candidate
+  complaint, does not fit the document shape.
 - `path-resolver.ts:childPathResolver` - a value supplied in the record is
   returned without any check. Otherwise it throws on a missing reference
   field, a missing foreign-key target, a target whose property is empty, an

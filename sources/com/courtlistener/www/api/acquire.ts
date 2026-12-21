@@ -409,8 +409,8 @@ export async function findCase(
       reason: `its latest complaint with text (document ${complaint.doc.id}) does not name the agency${note}`,
     };
 
-  // A name of the wrong type is an answer that cannot be read; a missing name
-  // is a readable answer that lacks data.
+  // A name of the wrong type is an answer that cannot be read; a missing or
+  // null name is a blank one.
   const wrongNameOf = (answer: { parties: Record<string, unknown>[] }) =>
     answer.parties.findIndex(
       ({ name }) =>
@@ -446,14 +446,8 @@ export async function findCase(
       kind: "unreadable",
       reason: `its parties could not be read (party ${wrongName + 1} has a name that is not text: ${JSON.stringify(parties.parties[wrongName]?.name)})`,
     };
-  const unnamed = parties.parties.findIndex(
-    ({ name }) => typeof name !== "string",
-  );
-  if (unnamed !== -1)
-    return {
-      kind: "left-out",
-      reason: `its party ${unnamed + 1} has no name`,
-    };
+  // A party with a missing, null or blank name is skipped and logged; the
+  // case stays (owner, 2026-12-22).
   // The docket, or why it cannot be had. An answer that cannot be read fails
   // with no time to try again (ruling A); a saved one first gets one forced
   // request (owner, 2026-12-22).
