@@ -345,7 +345,7 @@ type Answer =
 
 // An answer that came back but cannot be read: a saved one that does not fit,
 // or one that answered with a body that is not a page (HTTP 2xx). It fails
-// with no time to try again (owner, 2026-12-21).
+// with no time to try again (ruling A, 2026-12-20).
 function unreadable(result: Answer): boolean {
   if (result.status !== "failed") return false;
   const { status, httpStatus } = result.outcome;

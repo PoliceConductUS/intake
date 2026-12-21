@@ -295,9 +295,12 @@ describe("Suffix before the last name (spec scenario)", () => {
   it.each(["Smith, John, Jr.", "Smith Jr., John", "JOHN JR. SMITH"])(
     "%s matches no John Smith Sr.",
     (text) => {
-      expect(match(text, ["John||Smith|Sr"], ["John Jr Smith"])).toEqual([
+      // The text is read as John Smith Jr., as in "Different suffixes".
+      expect(match(text, ["John||Smith|Sr"], ["John Smith Jr"])).toEqual([
         "no-officer",
       ]);
+      expect(match(text, ["John||Smith"])).toEqual(["John||Smith"]);
+      expect(match(text, ["John||Smith|Jr"])).toEqual(["John||Smith|Jr"]);
     },
   );
 });

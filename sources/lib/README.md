@@ -129,7 +129,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   trimmed `name` plus the first, middle or initials, last and suffix
   combinations, without duplicates. A suffix at the end of `lastName`, after a
   space (`Jr`, `Jr.`, `Sr`, `Sr.`, `II`, `III`, `IV` or `V`, in any case), is split off the last name and
-  is used as the suffix when `suffix` is empty.
+  is used as the suffix when `suffix` is empty. A blank middle name, or one of
+  only spaces, is treated as missing.
 - `personnel-names.ts:personnelNameEvidence` -
   `(variants, paragraphs) => { name, paragraphHashes }[]`. For each name
   variant that `bodyNameMatcher` finds in at least one paragraph, the hashes

@@ -29,6 +29,8 @@ Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-pl
 
 ## Task 3: License action types (tasks 3.1-3.4)
 
+Superseded by `source-set-labels` (owner, 2026-12-13): each source sets labels on its own license actions; there are no license action type tables. The steps below are the original text.
+
 - [ ] **Step 1:** Write a script under `scripts/` that reads transform outputs and prints distinct action texts with counts and producers.
 - [ ] **Step 2:** Draft the type set; stop for owner review.
 - [ ] **Step 3:** Write a failing test: unknown text fails generation naming the text and record.
@@ -42,6 +44,8 @@ Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-pl
 - [ ] **Step 3:** Implement; add messages; commit.
 
 ## Task 4a: Annotations about a person (tasks 4a.1-4a.2)
+
+Superseded by the owner's attachment rule (D11, 2026-11-22) and task 9.11: intake derives the attachment for every annotation. The steps below are the original text.
 
 - [ ] **Step 1:** Write a failing SQL test: an annotation with a person subject kind and no `licensing_authority_id` is rejected.
 - [ ] **Step 2:** Write the migration; regenerate envelope types.

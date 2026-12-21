@@ -579,7 +579,9 @@ Other files:
   and does not match the file (`Agencies.read` takes only a string path). It
   also throws
   `<RecordKind> namespace <ns> does not match expected namespace <expected>: <file>`
-  and, when the file does not parse, `<RecordKind> is malformed at <path>.` A plain
+  `<label> YAML is malformed: <file>: <parser message>` when the file is not
+  valid YAML, and `<RecordKind> is malformed at <path>.` when it is YAML that
+  does not fit the schema. A plain
   string path and an absolute ref path are used as given. A relative ref
   path:
   - Needs `relativeTo`, else `Relative <kind> ref requires relativeTo.`, where

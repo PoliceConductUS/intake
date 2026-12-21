@@ -164,7 +164,11 @@ transform access to personnel and agencies in the database.
     names (`{ agencyPersonnelId }`, `no-officer` or `not-a-person`), so one
     text can have links and reasons together; or, for a text it cannot read
     as people, one reason for the whole text (`not-a-person`, `no-officer`,
-    `name-unknown` or `ai-not-reached`). It matches names with
+    `name-unknown` or `ai-not-reached`). A text whose AI names are all Doe
+    names gives one `not-a-person`. Two names that fit one officer give two
+    links. Queries of one call with the same record and `textKey(text)` are
+    matched once, against the agencies of all of them, and each gets that
+    result. It matches names with
     [`src/shared/names`](../../shared/names/README.md), and only with officers
     of the given agencies whose agency_personnel row is in range on the record date: started by
     it, and for a `filed` date not ended more than the state's filing period
@@ -187,8 +191,8 @@ transform access to personnel and agencies in the database.
     nothing is saved, so the next `data transform` asks again.
   - The log has each record date that is not a date, each AI answer of names
     or of no person whose text linked nobody (not an answer that the name is
-    unknown), and, when there are any, the number of texts not asked because
-    AI was not reached.
+    unknown), and, every time, the number of texts not asked because AI was
+    not reached, 0 included.
   - `resolveAgency` returns `null` for a normalized name shorter than 3
     characters. Otherwise it returns `null` unless exactly one agency's stored
     name or alternate name matches the normalized name, in `state` when it is

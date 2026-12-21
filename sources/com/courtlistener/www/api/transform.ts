@@ -186,6 +186,8 @@ export const transform: SourceTransform = async ({
     }
     return {
       ...found,
+      // The case's one state.
+      state: states[0]!,
       docketId,
       firstQuery,
       queryCount: queries.length - firstQuery,
@@ -197,6 +199,7 @@ export const transform: SourceTransform = async ({
   for (const {
     file,
     agencies,
+    state,
     docketId,
     url,
     docket,
@@ -230,12 +233,11 @@ export const transform: SourceTransform = async ({
         ...(title === "" ? ["title"] : []),
         ...(isRealDay(filed) ? [] : [date]),
       ].join(" and ");
-      // The finding goes on the licensing authority of each state whose
-      // agency's file has the case, naming the first such agency there.
-      for (const { agencyName, state } of agencies) {
-        const ofState = notBuildable.get(state) ?? new Map<string, Finding>();
-        notBuildable.set(state, ofState);
-        if (ofState.has(docketId)) continue;
+      // The finding goes on the licensing authority of the case's state,
+      // naming the first agency whose file has the case.
+      const ofState = notBuildable.get(state) ?? new Map<string, Finding>();
+      notBuildable.set(state, ofState);
+      if (!ofState.has(docketId))
         ofState.set(docketId, {
           code: "docket-not-buildable",
           type: "warning",
@@ -244,15 +246,14 @@ export const transform: SourceTransform = async ({
             case_name: docket.case_name ?? null,
             date_filed: docket.date_filed ?? null,
           },
-          message: `A court case naming an officer of ${agencyName} is not shown on this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the case here: ${url}`,
+          message: `A court case naming an officer of ${agencies[0]!.agencyName} is not shown on this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the case here: ${url}`,
           evidence: [{ url }],
           source_namespace: SOURCE,
           source_record_id: docketId,
         });
-      }
       reported += 1;
       log.info(
-        `${SOURCE}: docket ${docketId} (${url}) left out: names an officer (${resolvedPersonnelIds.join(", ")}) but has no ${lacks}; reported on the licensing authority of ${[...new Set(agencies.map(({ state }) => state))].join(", ")}.`,
+        `${SOURCE}: docket ${docketId} (${url}) left out: names an officer (${resolvedPersonnelIds.join(", ")}) but has no ${lacks}; reported on the licensing authority of ${state}.`,
       );
       continue;
     }
@@ -274,12 +275,6 @@ export const transform: SourceTransform = async ({
       );
     }
     const caseId = civilCaseNaturalId(courtToken, docketNumber);
-    // The state of the docket's agencies, all in one state.
-    const lastAgency = agencies.at(-1);
-    if (lastAgency === undefined)
-      throw new Error(
-        `${SOURCE}: ${file} docket ${docketId} has no agency (invariant broken).`,
-      );
     const spec = {
       id: caseId,
       title,
@@ -291,7 +286,7 @@ export const transform: SourceTransform = async ({
       outcome: null,
       primary_source_url: url,
       date_terminated: terminated === "" ? null : terminated.slice(0, 10),
-      location_path_id: lastAgency.state.toLowerCase(),
+      location_path_id: state.toLowerCase(),
     };
     const origin = `docket ${docketId} in ${file}`;
     const earlier = civilCases[caseId];

@@ -419,6 +419,44 @@ describe("CourtListenerClient", () => {
     expect((await client.docketEntries("124")).status).toBe("succeeded");
   });
 
+  test("a saved parties file that is not JSON is that case's failure, naming the address (ruling d)", async () => {
+    const h = await harness();
+    await build(
+      h.deps,
+      api({ [PARTIES]: json({ results: [], next: null }) }),
+    ).docketParties("123");
+    const request = docketPartiesRequest("123");
+    const saved = (await h.deps.cache.readCallResult(request))?.spec
+      .outcomes[0];
+    const bytes = await h.deps.cache.writeBinaryFile({
+      bytes: Buffer.from("not json"),
+      contentType: "application/json",
+      extension: "json",
+      origin: {
+        kind: "download",
+        url: PARTIES,
+        retrievedAt: "2026-11-17T12:00:00.000Z",
+        httpStatus: 200,
+      },
+    });
+    const { response: _response, ...rest } = saved!;
+    await h.deps.cache.appendOutcome(request, {
+      ...rest,
+      file: bytes.envelope.spec.sha256,
+    });
+    const result = await build(h.nextCommand(), api({})).docketParties("123");
+    expect(result).toMatchObject({
+      status: "failed",
+      error: { kind: "item" },
+      outcome: { status: "succeeded" },
+    });
+    expect(result.status === "failed" && result.error.message).toMatch(
+      new RegExp(
+        `^CourtListener's saved answer for ${PARTIES.replace(/[.?]/g, "\\$&")} is not JSON \\(`,
+      ),
+    );
+  });
+
   test.each([
     [
       "parties",

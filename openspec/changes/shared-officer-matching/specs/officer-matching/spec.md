@@ -23,6 +23,21 @@ Results SHALL come back in the order of the texts, with one for each person a te
 - **WHEN** the text is `Robert and Mary Smith` and both are officers of the agency
 - **THEN** that text has two results, one link for each
 
+#### Scenario: Two names for one officer
+
+- **WHEN** AI reads `Robert Jones aka Bob Jones` as `Robert Jones` and `Bob Jones`, and both fit the same officer
+- **THEN** the text has two results, each a link to that officer, and the saved match has the officer's agency_personnel row once
+
+#### Scenario: Only Doe names from AI
+
+- **WHEN** AI reads a text as `John Doe` and `Jane Doe`
+- **THEN** the text has one result, `not-a-person`
+
+#### Scenario: One record and text at two agencies
+
+- **WHEN** one call has two queries with the same record and text, one for agency A and one for agency B, as for a PSV person at two agencies when the conduct happened
+- **THEN** the text is matched once, against the officers of A and B, and both queries get that result
+
 ### Requirement: An officer hired after the record does not match
 
 An officer SHALL be left out when the agency_personnel row certainly started after the record's date. The date SHALL be read as a full date, also with a time after it, a year and month, or a year; a year or a month counts as its last day when compared with a start, and as its first day when compared with an end. Any other value SHALL count as no date, and SHALL be logged when it is not blank.
@@ -619,7 +634,12 @@ The matcher SHALL give one reason for each person it does not match: `no-officer
 
 ### Requirement: The log shows why there is no link
 
-The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and the number that are `ai-not-reached`. Each source but Irving SHALL write one line for each record in which it looked for names and that has no link: the count of each reason, and why a name did not go to the matcher. A record left out before that, for a reason of the source's own, SHALL keep its present count and log.
+The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, for each call, the number that are `ai-not-reached`, also when it is 0 (decision 20). Each source but Irving SHALL write one line for each record in which it looked for names and that has no link: the count of each reason, and why a name did not go to the matcher. A record left out before that, for a reason of the source's own, SHALL keep its present count and log.
+
+#### Scenario: AI reached for every text
+
+- **WHEN** a call has no text that is `ai-not-reached`
+- **THEN** the log says that 0 texts were not asked because AI was not reached
 
 #### Scenario: Irving arrest with two people in one name
 

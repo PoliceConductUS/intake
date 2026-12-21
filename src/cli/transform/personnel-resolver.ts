@@ -415,20 +415,28 @@ export function createTransformDataContext({
         names?: PersonName[];
       }[] = [];
       const startedAt = now().toISOString();
-      // A record and text is matched once per call: a later query of this
-      // call with the same record and text gets the first one's result,
-      // whatever agencies it gives, as a saved match would in a later call.
+      // Queries of one call with the same record and text are one query:
+      // matched once, against the agencies of all of them, and each gets that
+      // result.
       const firstOf = new Map<string, number>();
       const sameAs = new Map<number, number>();
-      const linked = new Set<string>();
+      const agenciesOf = new Map<number, string[]>();
       for (const [index, query] of queries.entries()) {
         const key = JSON.stringify([query.record, textKey(query.text)]);
         const first = firstOf.get(key);
-        if (first !== undefined) {
+        if (first === undefined) {
+          firstOf.set(key, index);
+          agenciesOf.set(index, [...query.agencyIds]);
+        } else {
           sameAs.set(index, first);
-          continue;
+          agenciesOf.get(first)!.push(...query.agencyIds);
         }
-        firstOf.set(key, index);
+      }
+      // Texts are compared as `textKey` gives them.
+      const linked = new Set<string>();
+      for (const [index, original] of queries.entries()) {
+        if (sameAs.has(index)) continue;
+        const query = { ...original, agencyIds: agenciesOf.get(index)! };
         // A saved match comes first: no officer lookup, no reading of names,
         // no AI (design decision 25).
         const saved = await savedMatchOf(
@@ -439,7 +447,7 @@ export function createTransformDataContext({
           results[index] = saved.map((agencyPersonnelId) => ({
             agencyPersonnelId,
           }));
-          linked.add(query.text);
+          linked.add(textKey(query.text));
           continue;
         }
         const on = dayOf(query);
@@ -483,7 +491,7 @@ export function createTransformDataContext({
           `${namespace}: AI gave ${answers.length} answer(s) for ${open.length} text(s).`,
         );
       const answerOf = new Map(open.map((entry, at) => [entry, answers[at]!]));
-      const answered = new Map<string, PersonNames>();
+      const answered = new Map<string, { text: string; answer: PersonNames }>();
       const notReached = new Set<string>();
       for (const entry of read) {
         const query = queries[entry.index]!;
@@ -506,22 +514,22 @@ export function createTransformDataContext({
                         : "ai-not-reached",
                 },
               ]);
-        // Each agency_personnel row is linked once, as a later run returns
-        // it from the saved match.
+        // One result for each person (spec "One result for each person"); a
+        // text that names nobody gives one result (design decision 1).
         const found: PersonnelResult[] = [];
-        const linkedRows = new Set<string>();
-        for (const person of people) {
-          const result =
+        for (const person of people)
+          found.push(
             "words" in person
               ? await matchPerson(query, person, entry.of, entry.on)
-              : person;
-          if ("agencyPersonnelId" in result) {
-            if (linkedRows.has(result.agencyPersonnelId)) continue;
-            linkedRows.add(result.agencyPersonnelId);
-          }
-          found.push(result);
-        }
-        results[entry.index] = found;
+              : person,
+          );
+        results[entry.index] =
+          found.length > 1 &&
+          found.every(
+            (result) => "reason" in result && result.reason === "not-a-person",
+          )
+            ? [{ reason: "not-a-person" }]
+            : found;
         const ids = found.flatMap((result) =>
           "agencyPersonnelId" in result ? [result.agencyPersonnelId] : [],
         );
@@ -533,23 +541,23 @@ export function createTransformDataContext({
             startedAt,
             ids,
           );
-          linked.add(query.text);
+          linked.add(textKey(query.text));
           continue;
         }
         if (answer === undefined) continue;
         if (answer.type === "name" || answer.type === "not-name")
-          answered.set(query.text, answer);
-        else if (answer.type === "ai-not-reached") notReached.add(query.text);
+          answered.set(textKey(query.text), { text: query.text, answer });
+        else if (answer.type === "ai-not-reached")
+          notReached.add(textKey(query.text));
       }
-      for (const [text, answer] of answered)
-        if (!linked.has(text))
+      for (const [key, { text, answer }] of answered)
+        if (!linked.has(key))
           logger.info(
             `${namespace}: AI read ${JSON.stringify(text)} as ${answer.type === "name" ? answer.names.map((name) => JSON.stringify(name)).join(", ") : "no person"}; no officer linked.`,
           );
-      if (notReached.size > 0)
-        logger.info(
-          `${namespace}: ${notReached.size} text(s) not asked because AI was not reached.`,
-        );
+      logger.info(
+        `${namespace}: ${notReached.size} text(s) not asked because AI was not reached.`,
+      );
       for (const [index, first] of sameAs) results[index] = results[first]!;
       return results;
     },

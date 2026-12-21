@@ -180,11 +180,15 @@ read (<that error>)`, with no time to try again (owner, 2026-12-21). A party
   search gave no answer or a case lookup failed, the acquire throws
   `com/courtlistener/www/api: <parts>. Running the acquire again, after any time given below, makes only these:`,
   or `... makes these and the skipped calls:` when calls were skipped. `<parts>`
-  joins `<n> search(es) gave no answer`, `<m> case lookup(s) failed` and, when
-  calls were skipped, `calls were skipped`, with commas and a last `and`. The
-  lines that follow are, in order: each search that gave no answer
+  joins `<n> search(es) gave no answer`, `<n> search(es) could not be read`,
+  `<m> case lookup(s) failed` and, when calls were skipped, `calls were
+skipped`, each only when it has any, with commas and a last `and`. The lines
+  that follow are, in order: each search that gave no answer
   (`<agency name> (<agency ID>), ...: failed (<error>); try again after <time>`
   or `...: skipped, because CourtListener is down; try again after <time>`),
+  each search that could not be read, with no time
+  (`<agency name> (<agency ID>), ...: <error>` or
+  `<agency name> (<agency ID>), ...: search result {"docket_id":…,"id":…} has <fault>`),
   each failed lookup
   (`docket <ID> (<agency name> (<agency ID>), ...): <reason>; try again after <time>`,
   or with no time for an answer that cannot be read),

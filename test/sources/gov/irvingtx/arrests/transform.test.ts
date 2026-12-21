@@ -272,7 +272,7 @@ describe("arrests run", () => {
     });
   });
 
-  it("counts a blank officer name as unresolved, as it did before", async () => {
+  it("counts a blank officer name as unresolved", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
     tempDirs.push(dir);
     const state = path.join(dir, "state");

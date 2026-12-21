@@ -687,7 +687,7 @@ describe("com/courtlistener/www/api acquire", () => {
   );
 
   test.each([["not json"], ['{"results":"x"}']])(
-    "a fresh parties answer of 200 with the body %s cannot be read: no forced request, and the case fails with no time to try again (owner, 2026-12-21)",
+    "a fresh parties answer of 200 with the body %s cannot be read: no forced request (owner, 2026-12-21), and the case fails with no time to try again (ruling A, 2026-12-20)",
     async (body) => {
       const h = await harness();
       const web = courtListener({
@@ -1016,6 +1016,26 @@ describe("com/courtlistener/www/api acquire", () => {
     );
   });
 
+  test("a search answer of 200 that is not JSON, saved by an earlier acquire, gets one forced search, and a good answer is used", async () => {
+    const h = await harness();
+    await run(
+      h,
+      courtListener({ search: () => ({ status: 200, body: "not json" }) }),
+      [irving],
+    );
+    const later = await run(
+      h,
+      courtListener({
+        search: searchFor({ "Irving Police Department": [hit(126, 1260)] }),
+      }),
+      [irving],
+      { deps: h.nextCommand() },
+    );
+    expect(later.searches).toHaveLength(1);
+    expect(later.error).toBeUndefined();
+    expect(await later.ids("irving-1.dockets.json")).toEqual(["126"]);
+  });
+
   test("searches skipped because CourtListener is down write no file and fail the acquire at its end with a time to try again", async () => {
     const h = await harness();
     let checks = 0;
@@ -1033,7 +1053,7 @@ describe("com/courtlistener/www/api acquire", () => {
     );
   });
 
-  test("a fresh search answer of 200 that is not a page fails that search only, with no forced request and no time to try again (owner, 2026-12-21)", async () => {
+  test("a fresh search answer of 200 that is not a page fails that search only, with no forced request (owner, 2026-12-21) and no time to try again (ruling A, 2026-12-20)", async () => {
     const h = await harness();
     const irvingSearch = searchFor({ "Irving Police Department": [] });
     const web = courtListener({
@@ -1442,6 +1462,37 @@ describe("a broken saved CourtListener parties or search answer gets one forced 
     expect(later.asked("parties")).toBe(1);
     expect(later.files).toEqual([]);
     expect(later.error).toBe(unreadParties);
+  });
+
+  test("parties: a saved file that is not JSON is asked for again once, and a good fresh answer is used (ruling d)", async () => {
+    const h = await harness();
+    const search = searchFor({ "Irving Police Department": [hit(122, 1220)] });
+    await run(h, courtListener({ search }), [irving]);
+    const request = docketPartiesRequest("122");
+    const saved = (await h.deps.cache.readCallResult(request))?.spec
+      .outcomes[0];
+    const bytes = await h.deps.cache.writeBinaryFile({
+      bytes: Buffer.from("not json"),
+      contentType: "application/json",
+      extension: "json",
+      origin: {
+        kind: "download",
+        url: request.url,
+        retrievedAt: "2026-11-17T12:00:00.000Z",
+        httpStatus: 200,
+      },
+    });
+    const { response: _response, ...rest } = saved!;
+    await h.deps.cache.appendOutcome(request, {
+      ...rest,
+      file: bytes.envelope.spec.sha256,
+    });
+    const later = await run(h, courtListener({ search }), [irving], {
+      deps: h.nextCommand(),
+    });
+    expect(later.asked("parties")).toBe(1);
+    expect(later.error).toBeUndefined();
+    expect(await later.ids("irving-1.dockets.json")).toEqual(["122"]);
   });
 
   test("parties: a saved answer of the wrong shape is asked for again once, and a good fresh answer is used", async () => {

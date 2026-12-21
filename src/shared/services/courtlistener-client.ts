@@ -325,9 +325,23 @@ export function createCourtListenerClient(
       options,
     );
     if (result.status !== "succeeded") return result;
-    const saved = savedRecords.safeParse(
-      await base.jsonResponse(result.outcome),
-    );
+    let json: unknown;
+    try {
+      json = await base.jsonResponse(result.outcome);
+    } catch (error) {
+      // A saved file that is not JSON fails the item, so the caller can
+      // force one new request (ruling d).
+      if (!(error instanceof SyntaxError)) throw error;
+      return {
+        status: "failed",
+        error: {
+          kind: "item",
+          message: `CourtListener's saved answer for ${request.url} is not JSON (${error.message}).`,
+        },
+        outcome: result.outcome,
+      };
+    }
+    const saved = savedRecords.safeParse(json);
     if (!saved.success)
       return {
         status: "failed",

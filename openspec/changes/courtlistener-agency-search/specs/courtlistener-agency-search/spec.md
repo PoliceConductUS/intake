@@ -74,17 +74,17 @@ Only a readable answer that lacks data SHALL leave a case out; the acquire SHALL
 
 ### Requirement: An answer that cannot be read is asked for again once
 
-A saved `parties` or search answer, from an earlier acquire, that cannot be read SHALL fire one forced request before the case or the search fails. A fresh answer that cannot be read SHALL fail the case or the search with no forced request and no time to try again (owner, 2026-12-21). An answer that cannot be read SHALL be one that came back (HTTP 2xx) with a body that is not JSON, is not a page of objects, or does not fit.
+A saved `parties` or search answer, from an earlier acquire, that cannot be read SHALL fire one forced request before the case or the search fails. A fresh answer that cannot be read SHALL fail the case or the search with no forced request (owner, 2026-12-21) and no time to try again (ruling A, 2026-12-20). An answer that cannot be read SHALL be one that came back (HTTP 2xx) with a body that is not JSON, is not a page of objects, or does not fit.
 
 #### Scenario: Parties answer that cannot be read gets one forced request
 
 - **WHEN** a case's saved `parties` answer cannot be read
-- **THEN** one forced request is made; a fresh answer that can be read is used and the case goes on, and one that cannot fails the case, naming it, with no time to try again (owner, 2026-12-21)
+- **THEN** one forced request is made; a fresh answer that can be read is used and the case goes on, and one that cannot fails the case, naming it, with no time to try again (forced request: owner, 2026-12-21; no time to try again: ruling A, 2026-12-20)
 
 #### Scenario: Fresh parties answer that cannot be read gets no forced request
 
 - **WHEN** a case's `parties` answer made in this acquire cannot be read
-- **THEN** no forced request is made, and the case fails, naming it, with no time to try again (owner, 2026-12-21)
+- **THEN** no forced request is made (owner, 2026-12-21), and the case fails, naming it, with no time to try again (ruling A, 2026-12-20)
 
 #### Scenario: Search answer that cannot be read gets one forced request
 

@@ -512,6 +512,8 @@ describe("net/clearinghouse/api run", () => {
     expect(logs).toContain(
       "net/clearinghouse/api: case 600 left out: no officer linked: no-officer 1.",
     );
+    // Spec "Left out before names are looked for": no defendant of case 500
+    // names the agency, so it gets no line.
     expect(logs.join("\n")).not.toContain("case 500");
   });
 

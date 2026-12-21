@@ -674,6 +674,36 @@ describe("submissions findings", () => {
     ]);
   });
 
+  it("drops a finding while its entry is ai-not-reached, and makes it again when AI answers (spec: Findings on a published submission)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "two-runs", {
+      title: "Two runs",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "Unclear Name",
+      "officers[1][department]": "Irving Police Department",
+    });
+    await approve(submissions, "two-runs");
+    const codes = async (second: PersonnelResult[]) => {
+      const manifest = await run(dir, state, {
+        resolveAgency: data.resolveAgency,
+        resolvePersonnel: async () => [
+          [{ agencyPersonnelId: "ap-markham" }],
+          second,
+        ],
+      });
+      const defects = records(manifest, "Reviews")["two-runs"]!.metadata!
+        .defects as { code: string; field: string }[];
+      return defects.map(({ code, field }) => [code, field]);
+    };
+    const found = [["officer-name-unclear", "officers[1]"]];
+    expect(await codes([{ reason: "name-unknown" }])).toEqual(found);
+    expect(await codes([{ reason: "ai-not-reached" }])).toEqual([]);
+    expect(await codes([{ reason: "name-unknown" }])).toEqual(found);
+  });
+
   it("says an entry with one person linked and one with no name is only partly linked", async () => {
     const { dir, submissions, state } = await bucket();
     await verifiedReport(submissions, "doe-and-smith", {

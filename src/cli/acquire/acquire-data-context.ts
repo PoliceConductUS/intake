@@ -138,7 +138,7 @@ export function createAcquireDataContext(
           `select a.id as id, a.name as name, a.state as state,
                   parent.display_name as county, lp.display_name as place,
                   coalesce(people.officer_count, 0) as officer_count,
-                  people.earliest_start::text as earliest_start,
+                  to_char(people.earliest_start, 'YYYY-MM-DD') as earliest_start,
                   (select coalesce(array_agg(an.name order by an.name), '{}')
                      from agency_alternate_name an
                     where an.agency_id = a.id) as alternate_names

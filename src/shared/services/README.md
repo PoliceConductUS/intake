@@ -303,13 +303,19 @@ The base:
   saved. When the fresh answer, made in this command, cannot be used, it
   throws with no second read
   `pdf-text: the saved page count of <sha256> cannot be read (<problems>).`,
-  `pdf-text: the saved text of page <n> of <sha256> cannot be read (<problems>).`
-  or
-  `pdf-text: the saved text of page <n> of <sha256> is the text of page <saved page>.`
+  `pdf-text: the saved text of page <n> of <sha256> cannot be read (<problems>).`,
+  `pdf-text: the saved text of page <n> of <sha256> is the text of page <saved page>.`,
+  or, when the fresh answer's file is not JSON,
+  `pdf-text: the <page count of <sha256> | text of page <n> of <sha256>> cannot be read (<SyntaxError message>).`
 - `courtlistener-client.ts` - a saved list answer (`search`,
   `docket-entries`, `parties`) whose `results` is not a list of objects is a failed call (an
   item failure) with
   `CourtListener's saved answer for <url> does not have the expected shape (<problems>).`
+  A saved answer whose file is not JSON is a failed call (an item failure)
+  too, with
+  `CourtListener's saved answer for <url> is not JSON (<SyntaxError message>).`,
+  so the acquire forces one request for it as for any saved answer that
+  cannot be read (ruling d).
   `courtlistener-client.ts:isRecord` is exported (a JSON object: not null and
   not a list).
 - `pdf-text-client.ts:parsePageCount` - throws

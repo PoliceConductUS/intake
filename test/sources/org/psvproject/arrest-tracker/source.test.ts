@@ -286,7 +286,38 @@ it("links only article-supported identities and reports unresolved officers", as
     );
   await withPublished("2024-06-01");
   const logged: string[] = [];
-  await transform({ ...args, logger: { info: (line) => logged.push(line) } });
+  // A person at two agencies at conduct time: the query for each job has the
+  // same record and text, so the resolver matches them once, against both
+  // agencies' officers.
+  const queries: unknown[] = [];
+  await transform({
+    ...args,
+    logger: { info: (line) => logged.push(line) },
+    data: {
+      resolveAgency: async ({ agencyName }) => ({
+        agencyId:
+          agencyName === "Second Police Department" ? "agency-2" : "agency-1",
+      }),
+      resolvePersonnel: async (asked) => {
+        queries.push(...asked);
+        return asked.map(() => [{ agencyPersonnelId: "officer-1" }]);
+      },
+    },
+  });
+  expect(queries).toEqual([
+    {
+      record: "https://example.com/article",
+      agencyIds: ["agency-1"],
+      text: "John Smith",
+      recordDate: { value: "2024-06-01", kind: "event" },
+    },
+    {
+      record: "https://example.com/article",
+      agencyIds: ["agency-2"],
+      text: "John Smith",
+      recordDate: { value: "2024-06-01", kind: "event" },
+    },
+  ]);
   expect(logged.filter((line) => line.includes("not a date"))).toEqual([
     'org/psvproject/arrest-tracker: https://example.com/article gives a date of the conduct that is not a date: "2023-02-30".',
   ]);
@@ -310,6 +341,43 @@ it("links only article-supported identities and reports unresolved officers", as
   expect(unused.filter((line) => line.includes("publication date"))).toEqual(
     [],
   );
+  // Spec "PSV article": the latest conduct date that can be read is the
+  // record date, and a conduct date that is not a date is logged.
+  await writeFile(
+    path.join(dir, "article-facts.json"),
+    JSON.stringify([
+      {
+        ...facts("https://example.com/article", digest(body), [
+          officer("John Smith", {
+            passages: [body],
+            employment: [job({ duringConduct: "yes", passages: [body] })],
+            accusations: ["2021-05", "2021", "2023-13"].map((conductDate) => ({
+              ...undated,
+              conductDate,
+            })),
+          }),
+        ]),
+        publishedOn: "2024-06-01",
+      },
+    ]),
+  );
+  const dates: unknown[] = [];
+  const dated: string[] = [];
+  await transform({
+    ...args,
+    logger: { info: (line) => dated.push(line) },
+    data: {
+      ...data,
+      resolvePersonnel: async (asked) => {
+        dates.push(...asked.map((query) => query.recordDate));
+        return asked.map(() => [{ agencyPersonnelId: "officer-1" }]);
+      },
+    },
+  });
+  expect(dates).toEqual([{ value: "2021", kind: "event" }]);
+  expect(dated.filter((line) => line.includes("not a date"))).toEqual([
+    'org/psvproject/arrest-tracker: https://example.com/article gives a date of the conduct that is not a date: "2023-13".',
+  ]);
   await writeFile(path.join(dir, "article.html"), "Changed source");
   await expect(transform(args)).rejects.toThrow("digest");
 });
@@ -543,6 +611,13 @@ it("gives every workbook row one outcome and reports a row with an empty link ce
         url: "https://example.com/unknown",
       },
       { row: 10, name: "", state: "", url: mapped },
+      // A second row citing the unlinked article: counted by rows.
+      {
+        row: 11,
+        name: "Mary Jones",
+        state: "TX",
+        url: "https://example.com/unknown",
+      },
     ],
     articles: [
       { url: mapped, body: "Officer John Smith was arrested." },
@@ -572,14 +647,14 @@ it("gives every workbook row one outcome and reports a row with an empty link ce
     expect(result.accounting).toEqual([
       {
         input: "GENERAL rows",
-        read: 7,
+        read: 8,
         emitted: 2,
         reported: 1,
         notSelected: {
           "article could not be retrieved": 1,
           "article not read": 1,
           "article supports no officer identity": 1,
-          "no officer linked": 1,
+          "no officer linked": 2,
           "total row": 0,
           "heading row": 0,
         },

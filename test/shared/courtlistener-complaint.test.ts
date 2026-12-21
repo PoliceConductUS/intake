@@ -202,6 +202,76 @@ describe("the latest complaint", () => {
     ).toBe(99);
   });
 
+  test("an amended complaint is known by its entry despite a generic document label", () => {
+    expect(
+      pickedId([
+        entry(1, "COMPLAINT", [{ plain_text: TEXT }]),
+        entry(12, "FIRST AMENDED COMPLAINT by Plaintiff", [
+          {
+            id: 124,
+            document_number: "12",
+            description: "Amended Document (NOT Motion)",
+            plain_text: TEXT,
+          },
+        ]),
+      ]),
+    ).toBe(124);
+  });
+
+  test('an attachment labelled "Additional Page(s)" and a complaint name is picked, not the generic main document or a parties list', () => {
+    expect(
+      pickedId([
+        entry(7, "AMENDED COMPLAINT filed by Plaintiff", [
+          {
+            id: 200,
+            description: "Amended Document (NOT Motion)",
+            plain_text: TEXT,
+          },
+          {
+            id: 201,
+            attachment_number: 2,
+            description:
+              "Additional Page(s) Plaintiff's First Amended Complaint - Parties to Suit",
+            plain_text: TEXT,
+          },
+          {
+            id: 202,
+            attachment_number: 1,
+            description:
+              "Additional Page(s) Plaintiff's First Amended Complaint",
+            plain_text: TEXT,
+          },
+        ]),
+      ]),
+    ).toBe(202);
+  });
+
+  test("an exhibit attachment does not take the complaint entry's label", () => {
+    expect(
+      latestComplaint([
+        entry(7, "COMPLAINT", [
+          { attachment_number: 1, description: "Exhibit A", plain_text: TEXT },
+        ]),
+      ]),
+    ).toBeUndefined();
+  });
+
+  test("a proposed amended complaint attached to a motion for leave is not picked", () => {
+    expect(
+      pickedId([
+        entry(1, "COMPLAINT", [{ plain_text: TEXT }]),
+        entry(7, "MOTION for Leave to File Amended Complaint", [
+          {
+            id: 202,
+            attachment_number: 1,
+            description: "Amended Complaint",
+            plain_text: TEXT,
+          },
+        ]),
+      ]),
+    ).toBe(123);
+  });
+
   test("a blank document number is a complaint all the same", () => {
     expect(
       latestComplaint([
@@ -264,6 +334,18 @@ describe("the latest complaint", () => {
       pickedId([duplicateStub, { ...numbered, recap_documents: [doc] }]),
     ).toBe(123);
   });
+
+  test.each([[""], ["abc"]])(
+    "a duplicate stub whose entry number is %j, beside the numbered complaint, is not counted",
+    (entryNumber) => {
+      expect(
+        pickedId([
+          { ...duplicateStub, entry_number: entryNumber },
+          { ...numbered, recap_documents: [doc] },
+        ]),
+      ).toBe(123);
+    },
+  );
 
   test.each([
     { time_filed: "16:08:05" },
