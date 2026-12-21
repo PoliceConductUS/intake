@@ -14,6 +14,7 @@ import {
   NO_OFFICER_LINKED,
   whyNoLink,
 } from "../../../lib/officer-results.js";
+import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
 import type { AcquiredVideo } from "./video-cache.js";
 
 const SOURCE = "com/youtube/policeactivity";
@@ -110,7 +111,10 @@ export const transform: SourceTransform = async ({
         throw new Error(`${SOURCE}: ${row} has no video ID, URL or title.`);
       }
       const publishedAt = text(video.publishedAt).slice(0, 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(publishedAt)) {
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(publishedAt) ||
+        readRecordDate(publishedAt).date === null
+      ) {
         throw new Error(
           `${SOURCE}: ${row} has a published date that is not a date: ${JSON.stringify(video.publishedAt)}.`,
         );

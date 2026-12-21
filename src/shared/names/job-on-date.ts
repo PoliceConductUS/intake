@@ -32,7 +32,9 @@ export function readRecordDate(value: string | null): {
   const text = value?.trim() ?? "";
   if (text === "") return { date: null, first: null, skipped: false };
   const parts =
-    /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:[T ]\d{2}:\d{2}.*)?)?)?$/.exec(text);
+    /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?)?)?$/.exec(
+      text,
+    );
   if (parts === null) return { date: null, first: null, skipped: true };
   const [, year, month, day] = parts;
   const lastDay = new Date(

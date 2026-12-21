@@ -292,6 +292,21 @@ describe("com/youtube/policeactivity run", () => {
     ).rejects.toThrow(/x\.videos\.json video 1 \("v1"\).*"last week"/);
   });
 
+  it("throws on a video whose published date is not a real day", async () => {
+    await expect(
+      transformFiles({
+        "x.videos.json": {
+          ...envelope,
+          videos: [
+            { ...envelope.videos[0], publishedAt: "2025-02-30T00:00:00Z" },
+          ],
+        },
+      }),
+    ).rejects.toThrow(
+      /x\.videos\.json video 1 \("v1"\) has a published date that is not a date: "2025-02-30T00:00:00Z"\.$/,
+    );
+  });
+
   it("throws on an input path that does not exist", async () => {
     const missing = path.join(tmpdir(), "youtube-pa-missing-input");
     await expect(

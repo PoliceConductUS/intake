@@ -14,10 +14,7 @@ import {
   type Complaint,
 } from "../../../../../src/shared/courtlistener-complaint.js";
 import { zodProblems } from "../../../../../src/shared/zod-problems.js";
-import {
-  formatServiceSkips,
-  requireNoSkips,
-} from "../../../../../src/shared/services/client-base.js";
+import { formatServiceSkips } from "../../../../../src/shared/services/client-base.js";
 import {
   complaintSearchPhrases,
   REFRESH_ENTRIES_MS,
@@ -236,7 +233,7 @@ type CaseResult =
   | { kind: "left-out"; reason: string }
   // A lookup of the case that failed: the agencies that found it get no file,
   // and the acquire throws at its end.
-  | { kind: "failed"; reason: string; retryAfter: string | undefined }
+  | { kind: "failed"; reason: string; retryAfter: string }
   | { kind: "skipped" };
 
 function agencySearch(
@@ -296,6 +293,18 @@ function readEntries(result: CourtListenerEntriesResult):
   return { complaint, texts, entries: result.entries };
 }
 
+/** When a failed lookup is tried again; every failed outcome has one. */
+function retryAfterOf(
+  outcome: { retryAfter?: string },
+  docketId: string,
+): string {
+  if (outcome.retryAfter === undefined)
+    throw new Error(
+      `${SOURCE}: docket ${docketId}: a failed lookup has no time to try again (invariant broken).`,
+    );
+  return outcome.retryAfter;
+}
+
 export async function findCase(
   client: CourtListenerClient,
   docketId: string,
@@ -318,7 +327,7 @@ export async function findCase(
       return {
         kind: "failed",
         reason: `its docket entries could not be had (${answer.error.message})`,
-        retryAfter: answer.outcome.retryAfter,
+        retryAfter: retryAfterOf(answer.outcome, docketId),
       };
     read = readEntries(answer);
     if (read === undefined)
@@ -351,7 +360,7 @@ export async function findCase(
     return {
       kind: "failed",
       reason: `its parties could not be had (${parties.error.message})`,
-      retryAfter: parties.outcome.retryAfter,
+      retryAfter: retryAfterOf(parties.outcome, docketId),
     };
   const unnamed = parties.parties.findIndex(
     (party) => typeof party.name !== "string",
@@ -359,7 +368,7 @@ export async function findCase(
   if (unnamed !== -1)
     return {
       kind: "left-out",
-      reason: `its parties could not be read (party ${unnamed} has no name)`,
+      reason: `its parties could not be read (party ${unnamed + 1} has no name)`,
     };
   const docket = await client.docket(docketId, CALL);
   if (docket.status === "skipped") return { kind: "skipped" };
@@ -367,13 +376,13 @@ export async function findCase(
     return {
       kind: "failed",
       reason: `its docket could not be had (${docket.error.message})`,
-      retryAfter: docket.outcome.retryAfter,
+      retryAfter: retryAfterOf(docket.outcome, docketId),
     };
+  // The client fails a docket answer that is not an object.
   if (!isRecord(docket.docket))
-    return {
-      kind: "left-out",
-      reason: "its docket could not be read (the answer is not an object)",
-    };
+    throw new Error(
+      `${SOURCE}: docket ${docketId}: a succeeded docket answer is not an object (invariant broken).`,
+    );
   const about = docket.docket;
 
   // Decision 6: the docket's date, else the earliest dated docket entry.
@@ -618,17 +627,25 @@ export const acquire: SourceAcquire = async ({
   }
 
   log.info(`${SOURCE}: ${written} of ${agencies.length} agencies written.`);
-  // Each failed case lookup, with the agencies whose search found the case.
+  // Each failed or skipped case lookup, with the agencies whose search found
+  // the case.
   const failedLookups: string[] = [];
+  const skippedLookups: string[] = [];
   for (const [docketId, result] of cases) {
-    if (result.kind !== "failed") continue;
+    if (result.kind !== "failed" && result.kind !== "skipped") continue;
     const finders = [...groups.values()]
       .filter((group) => group.cases?.has(docketId) === true)
       .flatMap((group) => group.agencies)
-      .map(({ name, record }) => `${name} (${record.agencyId})`);
-    failedLookups.push(
-      `docket ${docketId} (${finders.join(", ")}): ${result.reason}; try again after ${result.retryAfter}`,
-    );
+      .map(({ name, record }) => `${name} (${record.agencyId})`)
+      .join(", ");
+    if (result.kind === "failed")
+      failedLookups.push(
+        `docket ${docketId} (${finders}): ${result.reason}; try again after ${result.retryAfter}`,
+      );
+    else
+      skippedLookups.push(
+        `docket ${docketId} (${finders}): skipped, because CourtListener is down`,
+      );
   }
   const skips = client.skips();
   const parts = [
@@ -646,8 +663,11 @@ export const acquire: SourceAcquire = async ({
         ? what[0]
         : `${what.slice(0, -1).join(", ")}, and ${what.at(-1)}`;
     throw new Error(
-      `${SOURCE}: ${said}. Running the acquire again after the time given makes ${skips.length > 0 ? "these and the skipped calls" : "only these"}:\n${[...missing, ...failedLookups, ...formatServiceSkips(skips)].join("\n")}`,
+      `${SOURCE}: ${said}. Running the acquire again after the time given makes ${skips.length > 0 ? "these and the skipped calls" : "only these"}:\n${[...missing, ...failedLookups, ...skippedLookups, ...formatServiceSkips(skips)].join("\n")}`,
     );
   }
-  requireNoSkips(SOURCE, skips);
+  if (skips.length > 0)
+    throw new Error(
+      `${SOURCE}: the acquire is not complete. Run it again to make the skipped calls.\n${[...skippedLookups, ...formatServiceSkips(skips)].join("\n")}`,
+    );
 };
