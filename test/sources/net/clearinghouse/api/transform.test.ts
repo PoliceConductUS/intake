@@ -221,6 +221,7 @@ describe("net/clearinghouse/api run", () => {
       "no defendant names the agency",
       "no officer linked",
       "agency name has no distinctive word",
+      "case ID is not text or a number",
     ]);
   });
 
@@ -236,6 +237,7 @@ describe("net/clearinghouse/api run", () => {
           "no defendant names the agency": 1,
           "no officer linked": 2,
           "agency name has no distinctive word": 0,
+          "case ID is not text or a number": 0,
         },
       },
     ]);
@@ -335,6 +337,7 @@ describe("net/clearinghouse/api run", () => {
           "no defendant names the agency": 0,
           "no officer linked": 0,
           "agency name has no distinctive word": 0,
+          "case ID is not text or a number": 0,
         },
       },
     ]);
@@ -590,7 +593,7 @@ describe("net/clearinghouse/api run", () => {
   });
 
   it("leaves out and logs a case whose ID is not text or a number (owner, 2026-12-22)", async () => {
-    const { logs } = await runFiles({
+    const { logs, manifest } = await runFiles({
       "a1.cases.json": {
         agency: austin,
         cases: [
@@ -605,6 +608,17 @@ describe("net/clearinghouse/api run", () => {
         ),
       ),
     ).toHaveLength(1);
+    // The case is counted, so the row accounting balances.
+    expect(manifest.accounting).toEqual([
+      expect.objectContaining({
+        read: 1,
+        emitted: 0,
+        reported: 0,
+        notSelected: expect.objectContaining({
+          "case ID is not text or a number": 1,
+        }),
+      }),
+    ]);
   });
 
   it.each([

@@ -30,6 +30,7 @@ import {
 const SOURCE = "net/clearinghouse/api";
 const AGENCY_NOT_NAMED = "no defendant names the agency";
 const NO_DISTINCTIVE_WORD = "agency name has no distinctive word";
+const ID_NOT_TEXT = "case ID is not text or a number";
 const AGENCY_STOPWORDS = new Set([
   "police",
   "department",
@@ -243,6 +244,7 @@ export const transform: SourceTransform = async ({
   let agencyNotNamed = 0;
   let noOfficerLinked = 0;
   let noDistinctiveWord = 0;
+  let idNotText = 0;
   const queries: PersonnelQuery[] = [];
   const found: {
     file: string;
@@ -286,6 +288,7 @@ export const transform: SourceTransform = async ({
         log.info(
           `${SOURCE}: ${file} case ${index + 1} left out: its ID is not text or a number: ${JSON.stringify(rawId)}.`,
         );
+        idNotText += 1;
         continue;
       }
       const sourceCaseId = text(String(rawId ?? ""));
@@ -497,6 +500,7 @@ export const transform: SourceTransform = async ({
           [AGENCY_NOT_NAMED]: agencyNotNamed,
           [NO_OFFICER_LINKED]: noOfficerLinked,
           [NO_DISTINCTIVE_WORD]: noDistinctiveWord,
+          [ID_NOT_TEXT]: idNotText,
         },
       },
     ],
