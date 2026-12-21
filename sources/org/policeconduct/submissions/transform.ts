@@ -501,8 +501,7 @@ export const transform: SourceTransform = async ({
         slug: slugify(`${report.title}-${report.submissionId}`),
         title: report.title,
         description: report.description,
-        incident_date:
-          report.incidentDate.trim() === "" ? null : report.incidentDate,
+        incident_date: report.incidentDate.trim() || null,
         desired_outcome: report.outcome === "" ? null : report.outcome,
         charges: report.charges === "" ? null : report.charges,
         submitter_relationship:

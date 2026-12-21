@@ -7,7 +7,7 @@ Accepted
 > Peer of [ADR 0011](0011-define-data-context-responsibilities.md): that ADR
 > defines the import-planning `DataContext` (the transform/load phase); this one
 > defines the acquire-phase `AcquireDataContext` (the extract phase, ADR 0014).
-> Both are narrow, read-only, injected facades over intake-owned data — never a
+> Both are narrow injected facades, read-only toward the database, over intake-owned data — never a
 > source's private handle to the database.
 >
 > **Terminology:** per [ADR 0036](0036-rename-the-produce-phase-from-run-to-transform.md)
@@ -36,8 +36,8 @@ without handing it the database.
 
 ## Decision
 
-`AcquireDataContext` is a narrow, **read-only** query facade over
-already-imported data, injected into a source's acquire by the `intake acquire`
+`AcquireDataContext` is a narrow query facade, **read-only toward the
+database**, over already-imported data, injected into a source's acquire by the `intake acquire`
 composition root. A source's acquire receives it as `deps.data`; it never
 constructs a database client, and it never issues SQL.
 
@@ -77,7 +77,9 @@ empty — an acquire that needs the roster must not silently download nothing.
 
 - expose a database client, connection string, or raw query interface to a
   source
-- allow any write, DDL, or mutation
+- allow any database write, DDL, or mutation (it may create the calling
+  namespace's own ledger mapping for a canonical ID it returns, ADR 0023; a
+  second run reuses it, so acquire stays safe to re-run)
 - read or resolve another source's namespace-local names or ids (ADR 0015), or
   return a canonical id to a source — it returns the calling namespace's own
   source ids (ADR 0023)
@@ -129,7 +131,7 @@ for it. The default is the presumption; departing from it silently is not allowe
 - Cross-source coupling stays out: an acquire reads canonical agencies, not
   another source's namespace (ADR 0015). Sources remain isolated and runnable in
   dependency order (ADR 0021).
-- Read-only, committed-rows-only keeps acquire safe to re-run and free of the
+- Read-only toward the database, committed-rows-only keeps acquire safe to re-run and free of the
   mutation-planning concerns that belong to the import `DataContext` (ADR 0011).
 - A new acquire-time query means a new typed method on `AcquireDataContext`
   backed by a narrow read adapter, not a broadened surface.

@@ -69,7 +69,9 @@ the item is dropped:
 **3. Resolve the name through the existing resolver, unchanged.** Within the scoped
 agency, extract officer mentions with the role-prefix pattern the YouTube
 transform uses (`OFFICER_MENTION` in its `transform.ts`, moved to `sources/lib`
-when this source is built — "Officer Smith", "Sgt. Jones") and
+when this source is built — "Officer John Smith", "Sgt. Ann Jones": a role
+word followed by a capitalized name of two or three words; a surname alone is
+not extracted) and
 resolve them all in one call of
 `data.resolvePersonnel([{ record, agencyIds, text, recordDate }])`, which has the
 matching rule of ADR 0041 (several officers fit: the first in the order of ADR

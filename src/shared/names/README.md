@@ -60,7 +60,7 @@ match for each name before it ranks officers, and saves the match it makes
   `YYYY-MM-DD` day that exists and `readRecordDate` reads it, with or without a
   time: `2023-12-04` and `2023-12-04T08:00:00Z`, not `2023`, `2023-12`,
   `2023-02-30` or `2023-13-01`. The CourtListener acquire and transform and
-  the Clearinghouse and YouTube transforms use it.
+  the Clearinghouse, submissions and YouTube transforms use it.
 - `job-on-date.ts:startedBy(job, on)` tells whether a job had started by the
   record's last day; a job with no start date, or a record with no date, counts
   as started.

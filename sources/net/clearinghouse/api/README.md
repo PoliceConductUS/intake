@@ -58,7 +58,9 @@ Shared code used: `slugify` from
   `case_type=5039` (`POLICING_CASE_TYPE`) and follows `next` until it is empty.
 - `acquire.ts:resultsList` (not exported) - a search page whose `results` is
   not a list, and a dockets response that is neither a list nor an object with
-  a `results` list, throws `clearinghouse: <url> has no list of results.`, and
+  a `results` list, throws `clearinghouse: <url> has no list of results.`; a
+  search page with a case whose `id` is missing or blank throws
+  `clearinghouse: <url> has a case with no ID: <case as JSON>.`; and
   a list with an entry that is not an object throws
   `clearinghouse: <url> has a result that is not an object: <entry as JSON>.`
 - `acquire.ts:acquire` (inner `docketsForCase`) - `docket_entries` is removed
@@ -114,8 +116,8 @@ Shared code used: `slugify` from
   `net/clearinghouse/api: <file> case <ID> has a filing date that is not text: <value as JSON>.`,
   and one whose `filing_year` is given and is not a number throws
   `net/clearinghouse/api: <file> case <ID> has a filing year that is not a number: <value as JSON>.`
-  A case it writes whose `terminating_date` is given but is not a real day
-  throws
+  Any case it reads whose `terminating_date` is given (not null) and is not
+  text, or is text that is not blank and not a real day, throws
   `net/clearinghouse/api: <file> case <ID> has a termination date that is not a real day: <value as JSON>.`
   (owner's ruling, 2026-12-20); a real day is saved as its first 10
   characters.

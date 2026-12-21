@@ -41,10 +41,11 @@ function text(value: unknown): string {
 // The distinct officer mentions in a video, each with its first supporting
 // passage across the title and description.
 function officerMentions(
-  video: AcquiredVideo,
+  title: string,
+  description: string,
 ): Array<{ name: string; passage: string }> {
   const found = new Map<string, string>();
-  for (const field of [video.title, video.description]) {
+  for (const field of [title, description]) {
     for (const match of field.matchAll(OFFICER_MENTION)) {
       const name = match[1].trim();
       if (found.has(name)) continue;
@@ -110,6 +111,14 @@ export const transform: SourceTransform = async ({
       if (videoId === "" || url === "" || title === "") {
         throw new Error(`${SOURCE}: ${row} has no video ID, URL or title.`);
       }
+      // A missing description is an empty one; one of another type cannot
+      // be read.
+      const rawDescription: unknown = video.description;
+      if (rawDescription != null && typeof rawDescription !== "string")
+        throw new Error(
+          `${SOURCE}: ${row} has a description that is not text: ${JSON.stringify(rawDescription)}.`,
+        );
+      const description = rawDescription ?? "";
       // The whole value must be a real day; a year or a month alone is not,
       // since a video is published on one day.
       const published = text(video.publishedAt);
@@ -122,15 +131,17 @@ export const transform: SourceTransform = async ({
 
       // Every officer the video names is looked for AT THIS AGENCY (the agency
       // is fixed by acquire).
-      const mentions = officerMentions(video).map(({ name, passage }) => {
-        queries.push({
-          record: videoId,
-          agencyIds: [agencyId],
-          text: name,
-          recordDate: { value: publishedAt, kind: "event" },
-        });
-        return { passage, query: queries.length - 1 };
-      });
+      const mentions = officerMentions(title, description).map(
+        ({ name, passage }) => {
+          queries.push({
+            record: videoId,
+            agencyIds: [agencyId],
+            text: name,
+            recordDate: { value: publishedAt, kind: "event" },
+          });
+          return { passage, query: queries.length - 1 };
+        },
+      );
       const spec = {
         url,
         normalized_url: normalizedUrl(url),

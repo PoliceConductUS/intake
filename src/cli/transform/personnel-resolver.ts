@@ -493,10 +493,14 @@ export function createTransformDataContext({
               : person,
           );
         results[entry.index] = found;
-        if (answer === undefined) continue;
-        if (found.some((result) => "agencyPersonnelId" in result))
+        // A text linked in any record, as a plain name or through AI, gets no
+        // "no officer linked" line.
+        if (found.some((result) => "agencyPersonnelId" in result)) {
           linked.add(query.text);
-        else if (answer.type === "name" || answer.type === "not-name")
+          continue;
+        }
+        if (answer === undefined) continue;
+        if (answer.type === "name" || answer.type === "not-name")
           answered.set(query.text, answer);
         else if (answer.type === "ai-not-reached") notReached.add(query.text);
       }

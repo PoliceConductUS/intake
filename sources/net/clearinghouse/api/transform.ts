@@ -289,6 +289,17 @@ export const transform: SourceTransform = async ({
         throw new Error(
           `${SOURCE}: ${file} case ${sourceCaseId} has a filing year that is not a number: ${JSON.stringify(filingYear)}.`,
         );
+      // Owner's ruling, 2026-12-20: a termination date that is given but is
+      // not a real day stops the transform, for every case read.
+      const terminating: unknown = civilCase.terminating_date;
+      if (
+        terminating != null &&
+        (typeof terminating !== "string" ||
+          (terminating.trim() !== "" && !isRealDay(terminating.trim())))
+      )
+        throw new Error(
+          `${SOURCE}: ${file} case ${sourceCaseId} has a termination date that is not a real day: ${JSON.stringify(terminating)}.`,
+        );
       if (tokens.size === 0) {
         noDistinctiveWord += 1;
         continue;
@@ -391,12 +402,6 @@ export const transform: SourceTransform = async ({
     // Canonical id is the natural docket key (ADR 0028), shared with CL.
     const { id: caseId, docketNumber } = caseIdentity(civilCase, title);
     const terminated = text(civilCase.terminating_date);
-    // Owner's ruling, 2026-12-20: a termination date that is given but is not
-    // a real day stops the transform.
-    if (terminated !== "" && !isRealDay(terminated))
-      throw new Error(
-        `${SOURCE}: ${file} case ${sourceCaseId} has a termination date that is not a real day: ${JSON.stringify(civilCase.terminating_date)}.`,
-      );
     const spec = {
       id: caseId,
       title,

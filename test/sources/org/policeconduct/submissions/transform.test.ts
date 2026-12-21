@@ -847,6 +847,28 @@ describe("submissions inputs that good data cannot have", () => {
     return made;
   }
 
+  it("stores the incident date without surrounding spaces", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "spaced-date", {
+      title: "Spaced date",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: " 2023-12-04 ",
+      ...OFFICER_MARKHAM,
+    });
+    await approve(submissions, "spaced-date");
+    const manifest = await run(dir, state, {
+      resolveAgency: data.resolveAgency,
+      resolvePersonnel: data.resolvePersonnel,
+    });
+    expect(
+      (
+        records(manifest, "Reviews")["spaced-date"]!.spec as {
+          incident_date: unknown;
+        }
+      ).incident_date,
+    ).toBe("2023-12-04");
+  });
+
   it.each(["2023-02-30", "2023-05", "unknown"])(
     "stops on an approved report whose incident date %s is not a real day, naming the submission and the date",
     async (incidentDate) => {

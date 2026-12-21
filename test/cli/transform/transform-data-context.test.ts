@@ -894,6 +894,28 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     ]);
   });
 
+  it("does not log a text AI read for one record when the same text is a plain name linked in another", async () => {
+    const { resolve, lines, asked } = context(
+      {
+        a1: [job("smith", "p1", "Robert||Smith|Sr.")],
+        a2: [job("junior", "p2", "Robert||Smith|Jr.")],
+      },
+      { "Robert Smith Sr.": { type: "name", names: ["Robert Smith Sr."] } },
+    );
+    expect(
+      await resolve(
+        ["Robert Smith Sr.", null, ["a1"]],
+        ["Robert Smith Sr.", null, ["a2"]],
+      ),
+    ).toEqual([
+      link("smith"),
+      [{ reason: "no-officer", name: "Robert Smith Sr." }],
+    ]);
+    // The second record's text went to AI; the first was a plain name.
+    expect(asked).toEqual([["Robert Smith Sr."]]);
+    expect(lines.filter((line) => line.includes("AI read"))).toEqual([]);
+  });
+
   it("logs a saved not-name answer for a text naming an officer of the agency in each run", async () => {
     const saved = memoryCache();
     const rosters = { a1: [job("smith", "p1", "John Smith")] };

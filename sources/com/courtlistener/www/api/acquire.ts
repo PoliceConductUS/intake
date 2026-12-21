@@ -425,13 +425,17 @@ export async function findCase(
       reason: `its docket could not be read (${zodProblems(parsed.error)})`,
     };
   const about = parsed.data;
-  const lacking = [
-    ["address", about.absolute_url],
-    ["court", about.court_id],
-    ["docket number", about.docket_number],
-  ].find(([, value]) => (value ?? "").trim() === "");
+  const absoluteUrl = (about.absolute_url ?? "").trim();
+  const court = (about.court_id ?? "").trim();
+  const docketNumber = (about.docket_number ?? "").trim();
+  const fields: { name: string; value: string }[] = [
+    { name: "address", value: absoluteUrl },
+    { name: "court", value: court },
+    { name: "docket number", value: docketNumber },
+  ];
+  const lacking = fields.find(({ value }) => value === "");
   if (lacking !== undefined)
-    return { kind: "left-out", reason: `its docket has no ${lacking[0]}` };
+    return { kind: "left-out", reason: `its docket has no ${lacking.name}` };
 
   // Decision 6: the docket's date, else the earliest dated docket entry.
   const docketDate = calendarDate(about.date_filed);
@@ -441,7 +445,14 @@ export async function findCase(
       .map((entry) => calendarDate(entry.date_filed))
       .filter((value) => value !== undefined)
       .sort()[0];
-  if (date === undefined) return { kind: "left-out", reason: "no-date" };
+  if (date === undefined)
+    return {
+      kind: "left-out",
+      reason:
+        (about.date_filed ?? "").trim() === ""
+          ? "no-date"
+          : `no-date (its filing date ${JSON.stringify(about.date_filed)} is not a real day, and no docket entry has a date)`,
+    };
 
   const names = parties.parties.map((party) => str(party.name).trim());
   return {
@@ -460,12 +471,12 @@ export async function findCase(
     docket: {
       id: docketId,
       case_name: about.case_name ?? "",
-      docket_number: about.docket_number ?? "",
-      court: about.court_id ?? "",
+      docket_number: docketNumber,
+      court,
       date_filed: date,
       date_terminated: about.date_terminated?.trim() || null,
       cause: about.cause ?? "",
-      absolute_url: about.absolute_url ?? "",
+      absolute_url: absoluteUrl,
       parties: names.filter((name) => name !== ""),
       complaint: {
         document_number: complaint.doc.document_number,

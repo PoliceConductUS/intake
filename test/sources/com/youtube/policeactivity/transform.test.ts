@@ -292,6 +292,26 @@ describe("com/youtube/policeactivity run", () => {
     ).rejects.toThrow(/x\.videos\.json video 1 \("v1"\).*"last week"/);
   });
 
+  it("throws on a video whose description is not text", async () => {
+    await expect(
+      transformFiles({
+        "x.videos.json": {
+          ...envelope,
+          videos: [{ ...envelope.videos[0], description: 5 }],
+        },
+      }),
+    ).rejects.toThrow(
+      /x\.videos\.json video 1 \("v1"\) has a description that is not text: 5\.$/,
+    );
+  });
+
+  it("reads a video with no description", async () => {
+    const { description: _none, ...video } = envelope.videos[0]!;
+    await expect(
+      transformFiles({ "x.videos.json": { ...envelope, videos: [video] } }),
+    ).resolves.toBeDefined();
+  });
+
   it("throws on a video whose published date has text after the day", async () => {
     await expect(
       transformFiles({

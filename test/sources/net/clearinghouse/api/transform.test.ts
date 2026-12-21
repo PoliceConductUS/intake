@@ -606,6 +606,20 @@ describe("net/clearinghouse/api run", () => {
       { filing_date: "2023-05-01", terminating_date: "unknown" },
       'net/clearinghouse/api: <file> case 100 has a termination date that is not a real day: "unknown".',
     ],
+    [
+      "a termination date that is a number",
+      { filing_date: "2023-05-01", terminating_date: 20230501 },
+      "net/clearinghouse/api: <file> case 100 has a termination date that is not a real day: 20230501.",
+    ],
+    [
+      "a termination date that is not a real day, in a case that names no defendant of the agency",
+      {
+        filing_date: "2023-05-01",
+        terminating_date: "unknown",
+        case_defendants: [],
+      },
+      'net/clearinghouse/api: <file> case 100 has a termination date that is not a real day: "unknown".',
+    ],
   ])(
     "throws naming the file, the case and the value of %s",
     async (_kind, fields, message) => {
@@ -623,6 +637,28 @@ describe("net/clearinghouse/api run", () => {
       );
     },
   );
+
+  it("writes a termination date that is a real day as that day", async () => {
+    const { byKind } = await runFiles({
+      "a1.cases.json": {
+        agency: austin,
+        cases: [
+          austinCase(100, {
+            name: "Doe v. Austin",
+            filing_date: "2023-05-01",
+            terminating_date: "2024-01-31T00:00:00Z",
+          }),
+        ],
+      },
+    });
+    expect(
+      Object.values(byKind.CivilCases).map(
+        (record) =>
+          (record as { spec: { date_terminated: unknown } }).spec
+            .date_terminated,
+      ),
+    ).toEqual(["2024-01-31"]);
+  });
 
   it("fails when an input folder cannot be read", async () => {
     await expect(

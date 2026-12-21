@@ -5,8 +5,9 @@ US officer sex-crime reporting spreadsheet.
 The [Police Sexual Violence Project arrest
 tracker](https://www.psvproject.org/2026-arrest-tracker) publishes a separate
 Google Sheet for each year. Acquisition saves both workbooks and their row
-references by year. A shared article URL is fetched once and retains references
-to each workbook that cites it.
+references by year in each year's `spreadsheet.json`. A shared article URL is
+fetched once; its record in `articles.json` keeps no workbook references, and
+each coverage link's notes name the rows that cite it.
 
 - [Police Sexual Violence (2025)](https://docs.google.com/spreadsheets/d/1tX4F7XP5_5jZEebNQ8ibHR476CsrpLifCWc9nee8uIU/edit?gid=0#gid=0)
 - [Police Sexual Violence (2026)](https://docs.google.com/spreadsheets/d/1Z8LXhEe-_DDeOW_qC8cqnmOicFBzDxx8NzsOdUVfQOU/edit?gid=0#gid=0)
@@ -68,7 +69,8 @@ its status: `article-unavailable`, `article-not-read`,
 is not reported there; it stops the transformation with an error. A workbook row
 with an empty link cell is reported as a finding on the licensing authority of
 the row's state; a total or heading line is counted as not selected instead,
-and a row that names no state stops the transformation. Every workbook row is
+and a row with an empty link cell that is not a total or heading line and
+names no state stops the transformation. Every workbook row is
 counted as emitted, reported or not selected under a reason.
 
 ## Interface

@@ -452,7 +452,6 @@ export function formatServiceSkips(skips: readonly ServiceSkips[]): string[] {
   );
 }
 
-/** An acquire that skipped calls is not complete. */
 /** The error of an acquire that skipped calls, one line for each. */
 export function incompleteAcquire(
   sourceId: string,
@@ -463,6 +462,7 @@ export function incompleteAcquire(
   );
 }
 
+/** Throws when calls were skipped: an acquire that skipped calls is not complete. */
 export function requireNoSkips(
   sourceId: string,
   skips: readonly ServiceSkips[],

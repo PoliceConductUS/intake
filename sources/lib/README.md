@@ -24,7 +24,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 ### body-excerpt.ts
 
 - `body-excerpt.ts:bodyExcerpt` - `(body) => string`. The body as text (a
-  string as it is, anything else as JSON), cut to its first 200 characters
+  string as it is, anything else as JSON; no body (`undefined`) gives the text
+  `undefined`), cut to its first 200 characters
   with `…` added when it was longer.
 
 ### civil-case-id.ts

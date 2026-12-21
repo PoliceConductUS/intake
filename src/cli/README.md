@@ -218,7 +218,7 @@ Parameter Store.
 - `parameter-store-env.ts:readParameterWithAwsCli` (not exported) - child
   process
   `aws ssm get-parameter --region us-east-1 --name <name> --with-decryption --query Parameter.Value --output text`,
-  with `--profile` when `AWS_PROFILE` is set.
+  with `--profile` when `AWS_PROFILE` is set and not empty.
 
 ## Verification
 

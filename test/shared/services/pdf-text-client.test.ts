@@ -228,7 +228,7 @@ describe("PdfTextClient", () => {
       /^pdf-text: the saved page count of [0-9a-f]{64} cannot be read \(pages: .*\)\.$/,
     ],
     [
-      "page text of another page",
+      "page text, for another page",
       (sha256: string) => pdfPageTextRequest(sha256, 2),
       { page: 1, method: "ocr", text: "x" },
       /^pdf-text: the saved text of page 2 of [0-9a-f]{64} is the text of page 1\.$/,
@@ -240,7 +240,7 @@ describe("PdfTextClient", () => {
       /^pdf-text: the saved text of page 2 of [0-9a-f]{64} cannot be read \(method: .*\)\.$/,
     ],
   ])(
-    "throws on a saved %s that cannot be read",
+    "throws on a saved %s that cannot be used",
     async (_kind, requestOf, response, message) => {
       const h = await harness();
       const file = await stored(h);

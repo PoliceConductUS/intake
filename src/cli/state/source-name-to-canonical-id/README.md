@@ -122,7 +122,8 @@ from YAML identity maps.
 
 - `index.ts:createSourceNameToCanonicalIdLedger` - `read` reads one record
   file. `readSourceName` reads one record file, or answers from the ledger's
-  in-memory reverse cache when the canonical ID was read or written before.
+  in-memory reverse cache when a reverse read or `writeMapping` stored that
+  canonical ID before.
   `findOrCreate` and `sourceIdFor` write a `SourceNameToCanonicalId` file and
   a `CanonicalIdToSourceName` file on a miss.
 - `ledger-record-path.ts:ledgerRecordPath` - for a URL name, calls `realpath`

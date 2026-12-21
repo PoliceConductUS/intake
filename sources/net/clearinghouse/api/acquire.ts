@@ -171,7 +171,14 @@ export const acquire: SourceAcquire = async ({
         throw new Error(
           `clearinghouse: the search answer for ${url} is a JSON list, not an object.`,
         );
-      cases.push(...resultsList(url, body.results));
+      const page = resultsList(url, body.results);
+      // A case with no ID cannot be asked for its dockets.
+      const noId = page.find((civilCase) => str(civilCase.id).trim() === "");
+      if (noId !== undefined)
+        throw new Error(
+          `clearinghouse: ${url} has a case with no ID: ${JSON.stringify(noId)}.`,
+        );
+      cases.push(...page);
       url = str(body.next);
     }
     for (const civilCase of cases) {

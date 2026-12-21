@@ -60,8 +60,10 @@ id, never a canonical id**. This holds for both the acquire `AcquireDataContext`
   and would require scanning a directory. So **every mint writes two records**:
   the forward record keyed by source id, and a reverse record keyed by the
   canonical id. `canonical → source_id` is then the same direct single-file read
-  as forward. Mint writes both records together. Outside mint, only
-  `restore.ts` and `workspace/migrate-state.ts` write ledger records.
+  as forward. Mint writes both records together. Outside mint,
+  `restore.ts` and `workspace/migrate-state.ts` write ledger records, and the
+  ledger seed (`persistSourceNameToCanonicalIds`, used by
+  `seed-from-identity-maps.ts`) writes forward records only.
 - **`sourceIdFor(namespace, kind, canonical)`** reads the reverse record; on a
   miss it mints a source id, writes both records, and returns it. Because a
   second request for the same canonical finds the existing reverse record, one

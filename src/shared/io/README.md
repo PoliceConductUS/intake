@@ -99,7 +99,7 @@ Envelope IO objects:
   `spec.sha256`, `spec.bytes`, `spec.contentType`, `spec.extension` and
   `spec.origin`, which is `{ kind: "download", url, retrievedAt, httpStatus }`
   or `{ kind: "local", filename, importedAt }`. `read(envelopePath)` returns
-  `BinaryFile.ts:StoredBinaryFile`: `{ envelope, bytes, filePath }`.
+  `BinaryFile.ts:StoredBinaryFile` (index): `{ envelope, bytes, filePath }`.
   `write(directory, envelope, bytes)` returns `{ path, filePath }`. Also the
   types `BinaryFile.ts:BinaryFileEnvelope`, `BinaryFile.ts:BinaryFileInput`
   and `BinaryFile.ts:BinaryFileOrigin` (all index).
@@ -202,7 +202,8 @@ File naming and digests:
 - `resource.ts:yamlDigest(contents)` returns the hex sha256 of a string.
 - `resource.ts:firstIssuePath(error)` returns the dotted path of the first
   zod issue, or `record` when that path is empty. For an `unrecognized_keys`
-  issue it appends the first unknown key to the path.
+  issue it appends the first unknown key to the path; for an `invalid_union`
+  issue it follows the branch with the longest path.
 
 Subdirectories:
 
@@ -274,7 +275,8 @@ Subdirectories:
   subject kind is `Agency` and the target property is `location_path_id`,
   every entry's value must pass
   `src/shared/agency-location-path.ts:requireAgencyPlaceLocationPath`, which
-  throws when no lookup is supplied.
+  throws when no lookup is supplied; an `unset` entry for it is always
+  rejected.
 - `property-corrections.ts:loadPropertyCorrections` and
   `property-corrections.ts:inspectPropertyCorrection`: `metadata.name` must
   equal `JSON.stringify([kind, name, property])`, else
@@ -568,8 +570,8 @@ Other files:
   given, and on a kind or namespace mismatch when `expectedKind` or
   `expectedNamespace` is given. A record read through a `ref` must be in the
   artifact's namespace and its `metadata.name` must equal its record key.
-- `Agencies.ts:Agency` `read` and `Artifacts.ts:Artifacts` `read` throw when
-  a ref's `kind` or `sha256` is set and does not match the file. A plain
+- `Agencies.ts:Agency` `read` throws when a ref's `kind` or `sha256` is set
+  and does not match the file (`Artifacts.read` takes only a string path). A plain
   string path and an absolute ref path are used as given. A relative ref
   path:
   - Needs `relativeTo`, else `Relative <kind> ref requires relativeTo.`

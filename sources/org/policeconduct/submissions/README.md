@@ -51,7 +51,8 @@ phases are implemented.
   - `slug`, from the local `slugify` (not exported) of `<title>-<submissionId>`.
   - `title` and `description`, copied unchanged.
   - `incident_date`, `desired_outcome`, `charges` and `submitter_relationship`,
-    each null when the submission field is blank.
+    each null when the submission field is blank; `incident_date` is stored
+    trimmed.
   - `address`, `city`, `state` and `zip_code`, from the location that was
     used.
 - `submissions.ts:readSubmissions` -
@@ -110,10 +111,10 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   `formName`. `submissions.ts:readSubmissions` parses every `reportNew` file,
   verified or not, so a malformed unverified file also throws.
 - `submissions.ts:readReportSubmission` throws
-  `<filePath> is in a reportNew folder but its payload.formName is not reportNew.`
+  `org/policeconduct/submissions: <filePath> is in a reportNew folder but its payload.formName is not reportNew.`
   when `payload.formName` is not the folder name.
 - `submissions.ts:readSubmissions` throws
-  `<file> and <file> hold one submissionId.` when two `reportNew` files have
+  `org/policeconduct/submissions: <file> and <file> hold one submissionId.` when two `reportNew` files have
   the same `submissionId`.
 - `submissions.ts:readSubmissions` takes only files whose name ends in `.json`
   and, under the submissions folder, only directories. A date folder with no
@@ -154,10 +155,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   `submissions.ts:ReportSubmission`; other keys in the file are not carried into
   the record.
 - `transform.ts:transform` throws when `env.SUBMISSIONS_BUCKET_DIR` is undefined
-  or blank, and when `data` or `data.resolveAgency` is undefined. It throws
-  `org/policeconduct/submissions: submission <ID> has an incident date that is not a real day: <incidentDate as JSON>.`
-  for a submission whose incident date is given but is not a real day
-  (`src/shared/names/job-on-date.ts:isRealDay`; owner's ruling, 2026-12-20).
+  or blank, and when `data` or `data.resolveAgency` is undefined.
 - `transform.ts:transform` gives each `reportNew` submission one outcome, in
   this order:
   - no verify record, or one that is not verified: not selected, `not verified`;
@@ -165,6 +163,10 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   - no status record: held, `no verdict`;
   - a status not in `transform.ts:APPROVED` (`approved` or `published`): held,
     with the status string as the reason;
+  - an approved submission whose incident date is given but is not a real day
+    (`src/shared/names/job-on-date.ts:isRealDay`; owner's ruling, 2026-12-20):
+    the transform throws
+    `org/policeconduct/submissions: submission <ID> has an incident date that is not a real day: <incidentDate as JSON>.`;
   - no officer resolves: held, `approved but no officer resolved`;
   - no usable location: held, `approved but location not geocodable`;
   - otherwise the `Review` and its `ReviewPersonnel` records are emitted.

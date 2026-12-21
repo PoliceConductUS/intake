@@ -295,8 +295,8 @@ The base:
   `{ page, method: "text" | "ocr", text }`). A saved page whose `page` is not
   the page asked for throws
   `pdf-text: the saved text of page <n> of <sha256> is the text of page <saved page>.`
-- `courtlistener-client.ts` - a saved list answer (`docket-entries`,
-  `parties`) whose `results` is not a list of objects is a failed call (an
+- `courtlistener-client.ts` - a saved list answer (`search`,
+  `docket-entries`, `parties`) whose `results` is not a list of objects is a failed call (an
   item failure) with
   `CourtListener's saved answer for <url> does not have the expected shape (<problems>).`
   `courtlistener-client.ts:isRecord` is exported (a JSON object: not null and

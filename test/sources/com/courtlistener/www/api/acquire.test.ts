@@ -702,6 +702,12 @@ describe("com/courtlistener/www/api acquire", () => {
   test.each([
     ["no address", { absolute_url: undefined }, "its docket has no address"],
     ["a blank address", { absolute_url: "" }, "its docket has no address"],
+    ["no court", { court_id: undefined }, "its docket has no court"],
+    [
+      "a blank docket number",
+      { docket_number: "" },
+      "its docket has no docket number",
+    ],
     ["a blank court", { court_id: " " }, "its docket has no court"],
     [
       "no docket number",
@@ -1052,6 +1058,39 @@ describe("the case's date", () => {
     expect(result.lines).toContain(
       "com/courtlistener/www/api: docket 201 left out: no-date.",
     );
+  });
+
+  test("a case whose docket date is not a real day and no entry has a date is left out, naming the date", async () => {
+    const { result, dates } = await dated("2023-02-30", [complaint(null)]);
+    expect(dates).toEqual([]);
+    expect(result.lines).toContain(
+      'com/courtlistener/www/api: docket 201 left out: no-date (its filing date "2023-02-30" is not a real day, and no docket entry has a date).',
+    );
+  });
+
+  test("saves the docket's address, court and docket number without surrounding spaces", async () => {
+    const h = await harness();
+    const web = courtListener({
+      search: searchFor({ "Irving Police Department": [hit(108, 1080)] }),
+      entries: { "108": complaintOnly(1080) },
+      dockets: {
+        "108": docketAnswer(108, {
+          absolute_url: " /docket/108/doe-v-agency/ ",
+          court_id: " txnd ",
+          docket_number: " 3:23-cv-108 ",
+        }),
+      },
+    });
+    const result = await run(h, web, [irving]);
+    expect(await result.read("irving-1.dockets.json")).toMatchObject({
+      dockets: [
+        {
+          absolute_url: "/docket/108/doe-v-agency/",
+          court: "txnd",
+          docket_number: "3:23-cv-108",
+        },
+      ],
+    });
   });
 
   test("a case dated by its earliest dated entry gives a CivilCase with that filed_date", async () => {

@@ -150,7 +150,10 @@ Every docket row the transform reads ends in one of four outcomes:
   `date_filed` is given but is not such a date and an entry gives the date, it
   logs
   `com/courtlistener/www/api: docket <ID>: its filing date "<date_filed>" is not a real day, so the earliest dated docket entry gives the date.`
-  A case with no date either way is left out with the reason `no-date`.
+  A case with no date either way is left out with the reason `no-date`, or,
+  when the docket's `date_filed` is given but is not a real day,
+  `no-date (its filing date "<date_filed>" is not a real day, and no docket entry has a date)`.
+  The saved `absolute_url`, `court` and `docket_number` are trimmed.
 - `acquire.ts:acquire` - a case is kept for an agency only when its latest
   complaint with text was returned by that agency's search. When a phrase of the
   agency is part of a longer name of another agency in the same state
