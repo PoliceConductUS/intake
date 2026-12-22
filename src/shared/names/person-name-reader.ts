@@ -166,6 +166,15 @@ export function createPersonNameReader(deps: {
       await ask(batch.slice(half));
       return;
     }
+    // A line outside the batch answers no text that was sent: a changed
+    // shape (the design's reading of the 2026-12-22 zod rule).
+    const outside = result.value.answers.find(
+      ({ line }) => line < 1 || line > batch.length,
+    );
+    if (outside !== undefined)
+      throw new Error(
+        `${deps.namespace}: Claude's person-name answer has a changed shape, so the run stops: it gives line ${outside.line}, outside the batch of ${batch.length}.`,
+      );
     for (const [index, entry] of batch.entries()) {
       const answers = result.value.answers.filter(
         ({ line }) => line === index + 1,

@@ -121,7 +121,8 @@ export type SavedMatchCache = Pick<
 >;
 
 // The results of a text as the first run gave them: a link for each person
-// matched and the reason of each person not matched (owner, 2026-12-22). A
+// matched and, for each person not matched, the reason (owner, 2026-12-22)
+// and, when known, the name (the design's choice). A
 // value of the earlier shape (`agencyPersonnelIds`) cannot be read.
 const savedMatch = z
   .object({
@@ -468,8 +469,14 @@ export function createTransformDataContext({
         );
       return sourceId;
     },
+    // An opaque value, the same for every row of one person: the SHA-256 of
+    // the namespace and the person's ID, so no canonical ID reaches the
+    // source (ADR 0023).
     async personOfPersonnel(agencyPersonnelId) {
-      return (await columnOf(agencyPersonnelId, "personnel_id")).value;
+      const { value } = await columnOf(agencyPersonnelId, "personnel_id");
+      return createHash("sha256")
+        .update(`${namespace}\n${value}`)
+        .digest("hex");
     },
     async resolvePersonnel(queries) {
       const results: PersonnelResult[][] = new Array(queries.length);

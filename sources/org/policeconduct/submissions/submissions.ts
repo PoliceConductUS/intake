@@ -169,12 +169,22 @@ async function jsonFileNames(
 // Submissions are form-encoded: officers arrive as flat keys
 // (`officers[0][name]`, `officers[0][badge]`, ...), not a nested array. Rebuild the
 // nested `officers` the schema expects, indexed by N, so no named officer is lost.
-function deflattenOfficers(data: unknown): unknown {
+// A submission with both an officers list and flat keys is a changed shape:
+// it stops, naming the submission (the design's reading of the 2026-12-22
+// zod rule).
+function deflattenOfficers(data: unknown, submissionId: string): unknown {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return data;
   }
   const record = data as Record<string, unknown>;
+  const flat = Object.keys(record).some((key) =>
+    /^officers\[\d+\]\[[a-zA-Z]+\]$/.test(key),
+  );
   if (Array.isArray(record.officers)) {
+    if (flat)
+      throw new Error(
+        `${SOURCE}: submission ${submissionId} has both an officers list and officers[N] keys, so its officers cannot be read.`,
+      );
     return record;
   }
   const byIndex = new Map<number, Record<string, unknown>>();
@@ -216,7 +226,7 @@ async function readReportSubmission(
   }
   const data = parse(
     ReportDataSchema,
-    deflattenOfficers(envelope.payload.data),
+    deflattenOfficers(envelope.payload.data, envelope.submissionId),
     filePath,
     what,
   );

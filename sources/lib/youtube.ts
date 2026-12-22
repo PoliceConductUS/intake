@@ -28,7 +28,7 @@ const searchAnswer = z
             .object({ videoId: z.string().nullish() })
             .passthrough()
             .nullish(),
-          // A hit with no title, or a blank one, does not fit (owner, 2026-12-22); the other
+          // A hit with no title, or a blank one, does not fit (the design's reading of the 2026-12-22 zod rule); the other
           // snippet fields may be missing and then hold no data.
           snippet: z
             .object({

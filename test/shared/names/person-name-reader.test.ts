@@ -189,6 +189,18 @@ describe("createPersonNameReader", () => {
     ]);
   });
 
+  it("stops when Claude's answer gives a line number outside the batch: a changed shape (the design's reading of the 2026-12-22 zod rule)", async () => {
+    const one = run("one", () => ({
+      answers: [
+        { line: 1, type: "not-name" },
+        { line: 3, type: "not-name" },
+      ],
+    }));
+    await expect(one.read(["Miller Company"])).rejects.toThrow(
+      "org.example/source: Claude's person-name answer has a changed shape, so the run stops: it gives line 3, outside the batch of 1.",
+    );
+  });
+
   it("stops with the zod problems when Claude's answer does not fit the schema, asking no halves (owner, 2026-12-22)", async () => {
     const one = run("one", () => "misfit");
     await expect(

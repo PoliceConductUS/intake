@@ -551,7 +551,7 @@ An answer that does not fit the schema is a changed shape, not a bad text: the r
 #### Scenario: A model response that names no model
 
 - **WHEN** a Claude answer, from the Claude subscription or the Anthropic API, names no model
-- **THEN** it is a changed shape and the run stops (owner, 2026-12-22)
+- **THEN** it is a changed shape and the run stops (the design's reading of the 2026-12-22 zod rule)
 
 ### Requirement: A clear answer is saved and not asked for again
 

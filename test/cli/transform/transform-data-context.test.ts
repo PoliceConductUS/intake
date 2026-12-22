@@ -210,14 +210,19 @@ describe("createTransformDataContext.personOfPersonnel (owner, 2026-12-22)", () 
     };
   };
 
-  it("gives the database ID of the person of an agency_personnel row, writing nothing to the ledger", async () => {
-    const db = client([{ personnel_id: "9" }]);
+  it("gives an opaque value for the person of an agency_personnel row, never the canonical ID, writing nothing to the ledger", async () => {
+    const db = client([{ personnel_id: "person-canonical-9" }]);
     const data = createTransformDataContext(
       db.client,
-      ledger({ "src-ap": "42" }),
+      ledger({ "src-ap": "42", "src-ap2": "43" }),
       "org.subs",
     );
-    expect(await data.personOfPersonnel!("src-ap")).toBe("9");
+    const person = await data.personOfPersonnel!("src-ap");
+    expect(person).not.toContain("person-canonical-9");
+    expect(person).toMatch(/^[0-9a-f]{64}$/);
+    // Two rows of one person give the same value.
+    expect(await data.personOfPersonnel!("src-ap2")).toBe(person);
+    db.asked.splice(1);
     expect(db.asked).toEqual([
       [
         "select personnel_id::text as personnel_id from agency_personnel where id = $1",

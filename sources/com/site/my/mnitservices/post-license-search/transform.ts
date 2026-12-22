@@ -85,7 +85,7 @@ const AGENCY_CSV = {
 // 2026-12-22: use zod to validate the models). A field that is missing
 // holds no data.
 const text = z.string();
-const optionalText = z.string().optional();
+const optionalText = z.string().nullish();
 const officerDetailShape = z.object({
   licenses: z
     .object({
@@ -134,18 +134,53 @@ const disciplineInventoryShape = z.object({
     }),
   ),
 });
-const agencyIdsShape = z.record(z.string(), z.object({ id: optionalText }));
+const agencyIdsShape = z.record(
+  z.string(),
+  z.object({ id: z.string().optional() }),
+);
 const skippedShape = z.object({
   skippedAgencies: z.array(
-    z.object({ agencyName: z.unknown(), reason: z.unknown() }).nullable(),
+    z.object({ agencyName: optionalText, reason: optionalText }).nullable(),
   ),
   skippedDocuments: z.array(z.unknown()),
 });
 const unresolvedAgenciesShape = z.array(
   z.object({ agencyName: text, kind: text, reason: text }),
 );
-// A row of a list read field by field below.
-const rowShape = z.record(z.string(), z.unknown());
+// The rows of each list, with each field read below. Text fields may be
+// missing or null (no data); a field of another type is a changed shape.
+const rosterRowShape = z.object({
+  contactId: optionalText,
+  licenseId: optionalText,
+  name: optionalText,
+  licenseType: optionalText,
+  status: optionalText,
+  originalLicenseIssueDate: optionalText,
+});
+const employmentRowShape = z.object({ agencyName: optionalText });
+const actionRowShape = z.object({
+  contactId: optionalText,
+  caseNumber: optionalText,
+  complaintId: optionalText,
+  documentName: optionalText,
+  documentURL: optionalText,
+  effectiveDate: optionalText,
+  expirationDate: optionalText,
+});
+const courseRowShape = z.object({
+  courseId: optionalText,
+  contactId: optionalText,
+  name: optionalText,
+  endDate: optionalText,
+  credits: z.number().nullish(),
+  sponsorname: optionalText,
+  sponsorInstructor: optionalText,
+});
+const unresolvedLicenseShape = z.object({
+  licenseNumber: optionalText,
+  name: optionalText,
+  sourceRow: z.unknown(),
+});
 
 function fileFits<T extends z.ZodType>(
   schema: T,
@@ -160,8 +195,12 @@ function fileFits<T extends z.ZodType>(
   return fits.data;
 }
 
-function rowFits(value: unknown, where: string): Record<string, unknown> {
-  const fits = rowShape.safeParse(value);
+function rowFits<T extends z.ZodType>(
+  schema: T,
+  value: unknown,
+  where: string,
+): z.infer<T> {
+  const fits = schema.safeParse(value);
   if (!fits.success)
     throw new Error(
       `${SOURCE} ${where} does not have the expected shape (${zodProblems(fits.error)}).`,
@@ -343,6 +382,7 @@ export const transform: SourceTransform = async ({ paths }) => {
     ).entries()) {
       accounting.employment.read += 1;
       const employment = rowFits(
+        employmentRowShape,
         rawEmployment,
         `detail ${path.basename(file)} activeEmployment row ${index + 1}`,
       );
@@ -472,7 +512,7 @@ export const transform: SourceTransform = async ({ paths }) => {
     for (const [index, rawRow] of roster.entries()) {
       accounting.roster.read += 1;
       const where = `roster ${rosterFile} row ${index + 1}`;
-      const row = rowFits(rawRow, where);
+      const row = rowFits(rosterRowShape, rawRow, where);
       // Every officer on the roster is imported, disciplined or not — an
       // officer's discipline history is exactly what this database exists to
       // record, so it is never a reason to drop them. (The per-officer detail
@@ -757,6 +797,7 @@ export const transform: SourceTransform = async ({ paths }) => {
     }
     for (const [index, rawEntry] of unresolvedLicenses.entries()) {
       const entry = rowFits(
+        unresolvedLicenseShape,
         rawEntry,
         `discipline-unresolved-licenses.json entry ${index + 1}`,
       );
@@ -884,6 +925,7 @@ export const transform: SourceTransform = async ({ paths }) => {
     )) {
       accounting.actions.read += 1;
       const action = rowFits(
+        actionRowShape,
         rawAction,
         `detail ${file} disciplinaryActions row`,
       );
@@ -1150,7 +1192,11 @@ export const transform: SourceTransform = async ({ paths }) => {
       `detail ${file} education`,
     )) {
       accounting.education.read += 1;
-      const course = rowFits(rawCourse, `detail ${file} education row`);
+      const course = rowFits(
+        courseRowShape,
+        rawCourse,
+        `detail ${file} education row`,
+      );
       const courseId = nullIfBlank(asString(course.courseId));
       const contactId = nullIfBlank(asString(course.contactId));
       if (courseId === null || contactId === null) {
@@ -1272,15 +1318,12 @@ function rowsOf(value: unknown, none: string, label: string): unknown[] {
   return value;
 }
 
-function asString(value: unknown): string | undefined {
-  return typeof value === "string"
-    ? value
-    : typeof value === "number"
-      ? String(value)
-      : undefined;
+// Fields are typed by the zod shapes above; null reads as no data.
+function asString(value: string | null | undefined): string | undefined {
+  return value ?? undefined;
 }
 
-function nullIfBlank(value: string | undefined): string | null {
+function nullIfBlank(value: string | null | undefined): string | null {
   const text = (value ?? "").trim();
   return text === "" ? null : text;
 }

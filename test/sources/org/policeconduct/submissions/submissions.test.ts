@@ -166,6 +166,23 @@ describe("readSubmissions", () => {
     ]);
   });
 
+  it("stops, naming the submission, when it has both an officers list and flat officers[N] keys", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "subs-"));
+    tempDirs.push(dir);
+    const submissions = path.join(dir, "submissions");
+    await writeJson(
+      path.join(submissions, "2026-01-01", "reportNew", "both1.json"),
+      reportEnvelope("both1", "2026-01-01T10:00:00Z", {
+        title: "Both",
+        officers: [{ name: "James Markham" }],
+        "officers[0][name]": "Andrew Hammett",
+      }),
+    );
+    await expect(readSubmissions(submissions)).rejects.toThrow(
+      "org/policeconduct/submissions: submission both1 has both an officers list and officers[N] keys, so its officers cannot be read.",
+    );
+  });
+
   it("returns the verify and status records without the fields it does not use, and the IDs of other forms", async () => {
     const read = await readSubmissions(await bucket());
     expect(read.verifyRecords).toEqual([

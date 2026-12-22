@@ -105,8 +105,8 @@ phase that needs it:
   mints (or reuses) the source id for that person-at-agency. It saves the match of
   a text under a key of the source, the record and a SHA-256 of
   `textKey(text)`, as each person's result: the source id of each person
-  matched and the reason and name of each person not matched (owner,
-  2026-12-22); a later
+  matched and, for each person not matched, the reason (owner, 2026-12-22)
+  and, when known, the name (the design's choice); a later
   `data transform` looks it up first, uses it as is with no roster read, name
   reading or AI call, and never matches that text again. A text where nobody
   matched saves nothing and is matched again on the next run. For each text it returns one result per person the text names:

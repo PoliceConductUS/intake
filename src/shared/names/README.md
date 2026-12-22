@@ -18,7 +18,7 @@ saved match of a text before it calls the matcher, and saves the match it makes
   Jane Roe 2 or Does 1-10 (the same test gives `readText` its `not-a-person`); and
   `fitting(name, candidates)`, the candidates the name fits with how closely
   (`Fit`), the closest first. An officer whose stored first name has no
-  letters or digits is never a candidate and fits no name (owner, 2026-12-21).
+  letters or digits is never a candidate (owner, 2026-12-21), so it fits no name.
 - `officer-match.ts:compareFit(left, right)` orders two fits: the first name as
   written, then as a short name, then as an initial; then the middle name as
   written, then as an initial, then no middle name on one side or both; then the

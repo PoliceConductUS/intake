@@ -200,7 +200,7 @@ Shared code used: `slugify` from
   whose agency_personnel row ended more than the state's filing period before it is not linked.
   The filing period is the number of years in the `state_filing_period` row
   for the agency's state. The transform throws, naming the agency, for a case
-  with no saved match when any officer of the agency has an agency_personnel
+  that has a filing date or year and no saved match when any officer of the agency has an agency_personnel
   row with a known end, whatever its start, and the agency's state has no such
   row.
 - `transform.ts:caseIdentity` (not exported) - the case `id` is

@@ -107,8 +107,9 @@ export type TransformDataContext = {
    */
   agencyOfPersonnel?(agencyPersonnelId: string): Promise<string>;
   /**
-   * The database ID of the person of a matched agency_personnel row, to tell
-   * whether two rows are one person. Read-only: it writes no ledger record.
+   * An opaque value for the person of a matched agency_personnel row, the
+   * same for every row of one person, to tell whether two rows are one
+   * person. It is never a canonical ID. Read-only: it writes no ledger record.
    * Optional: only submissions needs it, to stop when two entries link two
    * rows of one person (owner, 2026-12-22).
    */

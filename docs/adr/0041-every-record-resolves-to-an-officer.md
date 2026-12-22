@@ -72,10 +72,10 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   unsure, or cannot be reached, nothing is linked and the next `data transform`
   asks again, unless another person in the same text matched: then the result
   list, reasons included, is saved and final. For `org/policeconduct/submissions`, either case stops the
-  transform: either names the submission and the entry's position (owner, 2026-12-22). An answer that does not
+  transform: either names the submission (owner, 2026-12-22); the "AI answers unknown" stop also names the entry's position (owner, 2026-12-22), and the "AI cannot be reached" stop names it too (the design's choice). An answer that does not
   fit the schema stops the run for every source (owner, 2026-12-22).
 - Each match is saved, under the record and the text, as each person's
-  result: a link, or a reason and name (owner, 2026-12-22). A later `data transform`, a reset too, looks
+  result: a link, or the reason (owner, 2026-12-22) and, when known, the name (the design's choice). A later `data transform`, a reset too, looks
   it up first and links the same officers, even when the officers in the
   database have changed: once a text is matched, the saved match is used as is
   and never checked again, with no officer lookup and no AI call (key and

@@ -177,7 +177,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   - a status not in `transform.ts:APPROVED` (`approved` or `published`): held,
     with the status string as the reason;
   - an approved submission whose incident date is given but is not a real day
-    (`src/shared/names/agency-personnel-on-date.ts:isRealDay`; owner's ruling, 2026-12-20):
+    (`src/shared/names/agency-personnel-on-date.ts:isRealDay`; owner's ruling (c), 2026-12-21):
     the transform throws
     `org/policeconduct/submissions: submission <ID> has an incident date that is not a real day: <incidentDate as JSON>.`;
   - an approved submission whose incident date has a time but no time zone
@@ -236,7 +236,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   and one entry whose names link one agency_personnel row twice throws
   `org/policeconduct/submissions: submission <ID> officers[<index>] links one officer from two names. A person must resolve it.`
   Two entries that link two agency_personnel rows of one person (the same
-  `personnel_id`, read with `data.personOfPersonnel`), at one department or
+  person, told by the opaque value of `data.personOfPersonnel`), at one department or
   two, throw
   `org/policeconduct/submissions: submission <ID> links one person from two entries: officers[<first>] and officers[<second>]. A person must resolve it.`
   None of these messages holds the text (owner, 2026-12-22). Two officers that fit

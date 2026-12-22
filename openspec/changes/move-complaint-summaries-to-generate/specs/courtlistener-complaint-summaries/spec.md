@@ -79,13 +79,18 @@ When a case's complaint cannot be summarized, `data generate` SHALL write the ca
 
 #### Scenario: No filing in the entries is a usable complaint
 
-- **WHEN** a complaint candidate in readable entries has no entry number or a filing date that is not a date
+- **WHEN** a complaint candidate in readable entries has no entry number
 - **THEN** the case is written with no summary and the `pending` state, and carries a warning annotation with code `complaint-entries-unusable`
 - **AND** this is not built: the open `complaint-entries` split task in `tasks.md`
 
+#### Scenario: The chosen complaint has no date
+
+- **WHEN** the chosen complaint's entry has no filing date that is a calendar date
+- **THEN** no summary is made, the case has the `retrieval_failed` state, and it carries a warning annotation with code `complaint-no-date` (owner, 2026-12-21; ruling J, owner, 2026-12-22)
+
 #### Scenario: Entries of a changed shape
 
-- **WHEN** the entries do not have the expected shape, a blank or non-digit entry number included, and the one forced request for a saved answer gives entries of a changed shape too
+- **WHEN** the entries do not have the expected shape, a blank entry number (owner, 2026-12-22) or a non-digit one (the design's reading of the 2026-12-22 zod rule) included, and the one forced request for a saved answer gives entries of a changed shape too
 - **THEN** `data generate` stops, naming the case (owner, 2026-12-22), and no `complaint-entries` finding is made
 
 #### Scenario: No complaint is identified
@@ -117,7 +122,8 @@ When a case's complaint cannot be summarized, `data generate` SHALL write the ca
 
 #### Scenario: No usable summary
 
-- **WHEN** the model call ends in an item failure (a refusal, a stop before the end of the answer, an answer that is not JSON, or an API error other than 429 or 5xx), or the answer cites a page beyond the file's page count
+- **WHEN** the model call ends in an item failure, the answer has no paragraphs, or the answer cites a page beyond the file's page count
+- **AND** built differently: the Claude subscription client gives an item failure only for a text the API refuses with a 400 and for `error_max_structured_output_retries`; a refusal, a stop before the end of the answer and other API errors are not item failures there
 - **THEN** the case is written with no summary and the `available_unsummarized` state, and carries a warning annotation with code `complaint-no-summary`
 
 #### Scenario: A model answer of a changed shape
@@ -139,11 +145,13 @@ When CourtListener records no SHA-1 for the complaint's file, or one that is not
 - **WHEN** CourtListener records no SHA-1 for the complaint's file
 - **THEN** the case is written with a summary made from the served file, whose source states that the SHA-1 was not verified
 - **AND** the case carries one warning annotation with code `complaint-no-check`, and no `complaint-mismatch` annotation
+- **AND** this is not built: the code makes `complaint-no-check` an error with the `retrieval_failed` state and downloads nothing (the open task in `tasks.md`)
 
 #### Scenario: No recorded SHA-1 and no text
 
 - **WHEN** CourtListener records no SHA-1 and no text can be extracted from the file
 - **THEN** the case is written with no summary, the `available_unsummarized` state, the `complaint-no-check` annotation and the `complaint-no-text` annotation
+- **AND** this is not built (the open task in `tasks.md`)
 
 ### Requirement: A complaint whose file does not match its recorded SHA-1 is summarized and annotated
 
@@ -176,6 +184,11 @@ When a service a case's complaint needs is down during `data generate`, the case
 - **WHEN** the inference service stops answering after some cases are summarized
 - **THEN** the remaining cases keep their existing summary fields and annotations unchanged
 - **AND** a later `data generate`, with the service back, summarizes them
+
+#### Scenario: CourtListener's docket entries are skipped, the one exception
+
+- **WHEN** CourtListener's docket entries for a case come back skipped
+- **THEN** `data generate` stops, naming the case, and the stored complaint fields are not kept (owner, 2026-12-22)
 
 ### Requirement: A problem is tried again when its call result says so
 
@@ -214,6 +227,11 @@ Each complaint finding's message SHALL be the text its scenario below gives, wit
 - **WHEN** a finding's code is `complaint-entries-unusable`
 - **THEN** its message is "We could not summarize the complaint in this case because the list of documents filed in it does not show clearly which document is the complaint or when it was filed. The case on CourtListener: `<docket>`"
 
+#### Scenario: Message for `complaint-no-date`
+
+- **WHEN** a finding's code is `complaint-no-date`
+- **THEN** its message is "We could not summarize the complaint in this case because the list of documents filed in it gives no date for the complaint. The case on CourtListener: `<docket>`"
+
 #### Scenario: Message for `complaint-not-found`
 
 - **WHEN** a finding's code is `complaint-not-found`
@@ -234,6 +252,7 @@ Each complaint finding's message SHALL be the text its scenario below gives, wit
 - **WHEN** a finding's code is `complaint-no-check`
 - **THEN** its message is "The summary of the complaint in this case was made from a copy that we could not check, because CourtListener does not record what the file should contain. The complaint: `<complaint>`"
 - **AND** the message does not contain "SHA-1"
+- **AND** this is not built: the code's message is "We could not summarize the complaint in this case because we could not confirm that the copy we found is the right file. The complaint: `<complaint>`"
 
 #### Scenario: Message for `complaint-mismatch`
 

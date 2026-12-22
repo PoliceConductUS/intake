@@ -163,15 +163,17 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 - `youtube.ts:createYoutubeApi` - `({ fetchJson }) => YoutubeApi`. Builds the
   client over the injected fetcher. Each answer is checked with zod: a channel
   answer's `items[].id`, and a search answer's `items` list, each item's
-  `id.videoId` and `snippet` `title`, `description`, `publishedAt` and
-  `channelId`, and `nextPageToken`, are text, null or missing. An answer that
+  `id.videoId`, `snippet` `description`, `publishedAt` and `channelId`, and
+  `nextPageToken`, are text, null or missing, and each `snippet` needs a
+  `title` that is not blank. An answer that
   does not fit throws
   `YouTube channel lookup for "<handle>" does not have the expected shape (<problems>).`
   or, as a `YoutubeShapeError`,
   `YouTube search for "<query>" in channel <channel ID> does not have the expected shape (<problems>).`
   (owner, 2026-12-22: a changed shape never fails silently).
 - `youtube.ts:YoutubeShapeError` - `Error` subclass for a search answer that
-  does not fit its shape or has a hit with no video ID; the acquire fails only
+  does not fit its shape, has a hit with no video ID, or names a next-page
+  token it already gave; the acquire fails only
   that search with it (owner, 2026-12-22).
 - `youtube.ts:YoutubeQuotaError` - `Error` subclass. Nothing in this folder
   throws it.
@@ -290,7 +292,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   with `pageToken` until a response has no `nextPageToken`. A repeated
   `videoId` is returned once.
 - `youtube.ts:createYoutubeApi` - a search throws a `YoutubeShapeError` when a response has no
-  `items` list and when a hit has no `videoId` (blank or only spaces), and
+  `items` list, when a hit has no `videoId` (blank or only spaces), and when
+  a response names a `nextPageToken` an earlier page already gave, and
   stops paging with kind `limit` when the search has received 500 items,
   repeats included, and the answer names a next page (`youtube.ts:CHANNEL_SEARCH_VIDEO_LIMIT`, not
   exported), the most

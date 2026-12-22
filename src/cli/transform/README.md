@@ -209,8 +209,10 @@ transform access to personnel and agencies in the database.
     throws for a source ID with no agency_personnel row in the ledger or the
     database, and for an agency the source has no recorded ID for (the
     design's checks).
-  - `personOfPersonnel` gives the database `personnel_id` of a matched
-    agency_personnel row, to tell whether two rows are one person. It writes
+  - `personOfPersonnel` gives an opaque value for the person of a matched
+    agency_personnel row (the SHA-256 of the namespace and `personnel_id`),
+    the same for every row of one person, to tell whether two rows are one
+    person; it is never a canonical ID. It writes
     no ledger record and has the same first two errors. Only submissions uses
     it, for the stop on two rows of one person (owner, 2026-12-22), and only
     for a submission with two or more links.
