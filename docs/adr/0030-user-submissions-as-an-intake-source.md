@@ -98,10 +98,10 @@ narrative columns carry no normalizing resolver, unlike agency `name`/`city`.
 transiently (verification is already done off-database, in the bucket's `verify/`
 records); none becomes a database column or artifact field.
 
-**5. Old-model `traits` are deprecated and ignored.** A `reportNew` submission's
-`officers[].traits` is the retired rubric/trait model (ADR 0029); the scoring
-tables are dropped, so the source never reads or stores it — it resolves the
-officer from `name` + `department` and keeps the submitter's narrative prose.
+**5. There are no traits.** A `reportNew` officer entry has `name`, `badge`
+and `department`; there is no `traits` field (owner, 2026-12-22). The source
+resolves the officer from `name` + `department` and keeps the submitter's
+narrative prose.
 
 **6. v1 scope is `reportNew` only.** The other publication-content forms
 (`personnelNew`, `civilLitigationNew`, `officerEdit`, `agencyEdit`) need
