@@ -87,9 +87,9 @@ When a service is down, the client SHALL record the failed outcome with a `retry
 - **WHEN** the command runs again after the `retryAfter` time and the service answers
 - **THEN** the skipped calls are made
 
-### Requirement: An acquire on the service clients with failed or skipped calls fails at its end
+### Requirement: An acquire whose every call goes through the service clients fails at its end
 
-An acquire on the service clients SHALL make every call it can, so that their answers are kept, and SHALL then exit non-zero naming each call that failed or was skipped. It SHALL NOT be recorded as completed.
+An acquire whose every call goes through the service clients (today only CourtListener's) SHALL make every call it can, so that their answers are kept, and SHALL then exit non-zero naming each call that failed or was skipped. It SHALL NOT be recorded as completed.
 
 #### Scenario: CourtListener goes down partway through an acquire
 
