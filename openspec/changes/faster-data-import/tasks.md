@@ -43,8 +43,8 @@
 
 ## 9. No schema check of dropped updates (decision 8)
 
-- [ ] 9.1 Test first: a facade whose every operation is a `check` emits an update that is not schema-checked and is dropped; an update with a `set` is still schema-checked; the emitted plan is unchanged.
-- [ ] 9.2 Build a check-only update without the update schema check.
+- [x] 9.1 Test first: a facade whose every operation is a `check` emits an update that is not schema-checked and is dropped; an update with a `set` is still schema-checked; the emitted plan is unchanged.
+- [x] 9.2 Build a check-only update without the update schema check.
 
 ## 10. Checks once per reset (decision 9)
 
