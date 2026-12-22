@@ -388,9 +388,10 @@ function renderNews(
       ).firstElementChild!;
       tag(link, rel);
       if (person.path) link.setAttribute("href", person.path);
-      // The agency key (release-pages.ts roster agency ID: the agency path, or
-      // "name:<agency name>" for an agency with no page) joins a republished
-      // officer to their agency_personnel row at that agency.
+      // The agency key is the roster agency ID that release-pages.ts
+      // releaseRoster builds (`agencyPath ?? "name:" + agencyName`): the agency
+      // path, or "name:<agency name>" for an agency with no page. It joins a
+      // republished officer to their agency_personnel row at that agency.
       link.setAttribute("data-agency-key", escapeText(agencyKey));
       link.textContent = name;
       officers.appendChild(link);

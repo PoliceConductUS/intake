@@ -5,6 +5,7 @@ import {
   parseProfile,
   releaseRoster,
 } from "../../../../../sources/com/serpapi/landing-page-search/release-pages.js";
+import { publishPage } from "../../../../../sources/com/serpapi/landing-page-search/publication.js";
 import type { NewsStorage } from "../../../../../sources/com/serpapi/landing-page-search/storage.js";
 
 const release = "prod-test";
@@ -299,6 +300,77 @@ it("stops on a saved roster of a changed shape, naming the record and the field"
   );
 });
 
+it("reads back the news it published for an officer at an agency with a page and one with no page whose name holds & and a quote", async () => {
+  const unit = 'Unit & "Night" Watch';
+  const fullTemplate =
+    '<template data-template="coverage-item"><li><a data-news-title></a><p data-news-publisher></p><p data-news-date><time></time></p><p data-news-summary></p><p data-news-notes></p><p data-news-officers></p></li></template>';
+  const pages: Record<string, string> = {
+    "/": news(null),
+    [profilePath]: profile(
+      [
+        ["agency-personnel-1", agencyLink],
+        ["agency-personnel-2", "Unit &amp; &quot;Night&quot; Watch"],
+      ],
+      news(null).replace(/<template.*<\/template>/, fullTemplate),
+    ),
+  };
+  const built = store(pages).storage;
+  const roster = await releaseRoster(built, release);
+  const atAgency = assignmentKey(profilePath, agencyPath),
+    atUnit = assignmentKey(profilePath, "name:" + unit);
+  expect(roster.assignments.map((row) => row.id).sort()).toEqual(
+    [atAgency, atUnit].sort(),
+  );
+  const relationship = (sourceId: string, agencyPersonnelId: string) => ({
+    namespace: "com/example",
+    sourceId,
+    agencyPersonnelId,
+    occurrenceUrl: story,
+    notes: null,
+  });
+  built.writePage = async (_id, path, html) => {
+    pages[path] = html;
+    return true;
+  };
+  built.makeVisible = async () => {};
+  await publishPage(built, release, profilePath, roster, {
+    articles: [
+      {
+        namespace: "com/example",
+        sourceId: "story-1",
+        preferredUrl: story,
+        normalizedUrl: story,
+        occurrences: {
+          [story]: {
+            namespace: "com/example",
+            sourceId: "story-1",
+            url: story,
+            title: "Story",
+            publishedAt: "2026-11-10",
+            sourceName: "Publisher",
+            summary: null,
+          },
+        },
+        relationships: [
+          relationship("link-agency", atAgency),
+          relationship("link-unit", atUnit),
+        ],
+      },
+    ],
+  });
+  expect(pages[profilePath]).toContain("data-agency-key=");
+  const reread = await releaseRoster(store(pages).storage, release);
+  expect(
+    reread.news[profilePath]![0]!.relationships.map((r) => [
+      r.sourceId,
+      r.agencyPersonnelId,
+    ]),
+  ).toEqual([
+    ["link-agency", atAgency],
+    ["link-unit", atUnit],
+  ]);
+});
+
 // The news this source publishes names each officer by page link, source
 // record and agency key, with no agency_personnel row ID (publication.ts
 // renderNews).
@@ -361,6 +433,21 @@ it("stops on a page this source published when the agency key names an agency wh
   expect(calls.some((call) => call.startsWith("write"))).toBe(false);
 });
 
+it("stops on a page this source published when an officer's agency key is empty", async () => {
+  const { storage } = store({
+    "/": news(null),
+    [profilePath]: profile(
+      [["agency-personnel-1", agencyLink]],
+      news(published("")),
+    ),
+  });
+  await expect(releaseRoster(storage, release)).rejects.toThrow(
+    new Error(
+      `News on ${profilePath} names ${profilePath} with no agency_personnel row ID and no agency key: ${story}`,
+    ),
+  );
+});
+
 it("stops on a page this source published when an officer has no agency key", async () => {
   const { storage, calls } = store({
     "/": news(null),
@@ -412,7 +499,7 @@ it("stops on a saved roster written with database IDs, saying to delete it", asy
   );
   await expect(releaseRoster(storage, release)).rejects.toThrow(
     new Error(
-      `com/serpapi/landing-page-search: builds/${release}/data/roster.json does not have the expected shape (assignments.0.id: not an agency_personnel key (officer page path and agency path); news./personnel/example-person-1/.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency path)). Delete it to read the release's pages again.`,
+      `com/serpapi/landing-page-search: builds/${release}/data/roster.json does not have the expected shape (assignments.0.id: not an agency_personnel key (officer page path and agency key); news./personnel/example-person-1/.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency key)). Delete it to read the release's pages again.`,
     ),
   );
 });

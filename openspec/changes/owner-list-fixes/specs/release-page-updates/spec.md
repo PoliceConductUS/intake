@@ -2,12 +2,12 @@
 
 ### Requirement: Landing page search keeps no database IDs
 
-`com/serpapi/landing-page-search` SHALL key an officer by the path of their page and an agency_personnel row by the officer's page path and the agency's path. `roster.json` and `state.json` SHALL hold no officer or agency_personnel database ID, and the news it publishes SHALL carry no `data-agency-assignment-id` (owner, 2026-12-22).
+`com/serpapi/landing-page-search` SHALL key an officer by the path of their page and an agency_personnel row by the officer's page path and the agency key (the agency path, or `name:<agency name>` for an agency with no page). `roster.json` and `state.json` SHALL hold no officer or agency_personnel database ID, and the news it publishes SHALL carry no `data-agency-assignment-id` (owner, 2026-12-22).
 
 #### Scenario: Roster read from a release
 
 - **WHEN** the source reads a release's officer pages
-- **THEN** the saved `roster.json` keys each officer by page path and each agency_personnel row by officer page path and agency path, and holds none of the pages' `/Personnel/` identifiers or `data-agency-assignment-id` values
+- **THEN** the saved `roster.json` keys each officer by page path and each agency_personnel row by officer page path and agency key (the agency path, or `name:<agency name>` for an agency with no page), and holds none of the pages' `/Personnel/` identifiers or `data-agency-assignment-id` values
 
 #### Scenario: Two rows at one agency
 

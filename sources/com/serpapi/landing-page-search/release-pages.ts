@@ -27,7 +27,8 @@ export type Roster = {
   }[];
   /**
    * Each agency_personnel row a page lists, keyed by the officer's page path
-   * and the agency's path (`assignmentKey`); no database ID is kept (owner,
+   * and the agency key: the agency's path, or `name:<agency name>` for an
+   * agency with no page (`assignmentKey`); no database ID is kept (owner,
    * 2026-12-22).
    */
   assignments: { id: string; agencyId: string; personnelPath: string }[];
@@ -101,7 +102,8 @@ export function parseNews(html: string): NewsItem[] {
                 "News officer without an agency_personnel row ID or a page link: " +
                   url,
               );
-            const agencyKey = officer.getAttribute("data-agency-key") ?? null;
+            // An empty key names no agency.
+            const agencyKey = officer.getAttribute("data-agency-key") || null;
             return { ...sourceOf(officer), pageId, personnelPath, agencyKey };
           }),
       };
@@ -175,7 +177,10 @@ export function parseProfile(html: string, path: string) {
   return structuredClone({ person, agencyPersonnel, news: parseNews(html) });
 }
 
-/** The key of an agency_personnel row: the officer's page path and the agency's path. */
+/**
+ * The key of an agency_personnel row: the officer's page path and the agency
+ * key (the agency's path, or `name:<agency name>` for an agency with no page).
+ */
 export function assignmentKey(personnelPath: string, agencyKey: string) {
   return JSON.stringify([personnelPath, agencyKey]);
 }
@@ -323,7 +328,7 @@ const nullableText = z.string().nullable();
 // An agency_personnel key, never a database ID: an older record that holds a
 // database ID stops the command (owner, 2026-12-22).
 const assignmentKeyText = text.refine(isAssignmentKey, {
-  message: "not an agency_personnel key (officer page path and agency path)",
+  message: "not an agency_personnel key (officer page path and agency key)",
 });
 const identity = {
   namespace: text.optional(),
