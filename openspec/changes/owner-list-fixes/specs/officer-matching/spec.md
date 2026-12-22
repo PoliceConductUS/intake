@@ -25,10 +25,15 @@ A submission's flat officer keys SHALL have the shape `officers[N][field]`, with
 
 #### Scenario: Officer key with another shape
 
-- **WHEN** a submission has the key `officers[0][first_name]`, `officers[0][traits]` or `officers[0]`
+- **WHEN** a submission has the key `officers[0][first_name]` or `officers[0]`
 - **THEN** the transform throws `org/policeconduct/submissions: submission <ID> has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`
 
 #### Scenario: Officer key whose index cannot be read
 
 - **WHEN** a submission has the key `officers[a][name]` or `officers[00][name]`
 - **THEN** the transform throws `org/policeconduct/submissions: submission <ID> has an officers key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`
+
+#### Scenario: Flat traits keys
+
+- **WHEN** a submission has `officers[0][traits]` keys in any shape, such as `officers[0][traits][professionalism]`
+- **THEN** the keys are accepted and ignored, as ADR 0030 decision 5 says for the retired rubric model

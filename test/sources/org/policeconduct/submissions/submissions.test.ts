@@ -194,11 +194,6 @@ describe("readSubmissions", () => {
       "has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
     ],
     [
-      "an officers key has the traits field",
-      { "officers[0][name]": "James Markham", "officers[0][traits]": "x" },
-      "has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
-    ],
-    [
       "an officers key has no field",
       { "officers[0]": "James Markham" },
       "has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
@@ -232,6 +227,27 @@ describe("readSubmissions", () => {
     await expect(readSubmissions(submissions)).rejects.toThrow(
       `org/policeconduct/submissions: submission odd1 ${message}`,
     );
+  });
+
+  it("accepts and ignores flat officers[N][traits] keys in any shape (ADR 0030 decision 5)", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "subs-"));
+    tempDirs.push(dir);
+    const submissions = path.join(dir, "submissions");
+    await writeJson(
+      path.join(submissions, "2026-01-01", "reportNew", "traits1.json"),
+      reportEnvelope("traits1", "2026-01-01T10:00:00Z", {
+        title: "Traits",
+        "officers[0][name]": "James Markham",
+        "officers[0][traits]": "x",
+        "officers[0][traits][professionalism]": "2",
+        "officers[0][traits][0][score]": "4",
+      }),
+    );
+    const read = await readSubmissions(submissions);
+    expect(read.reports.map((report) => report.officers)).toEqual([
+      [{ name: "James Markham", badge: "", department: "" }],
+    ]);
+    expect(JSON.stringify(read.reports)).not.toContain("professionalism");
   });
 
   it("stops, naming the submission, when it has both an officers list and flat officers[N] keys", async () => {

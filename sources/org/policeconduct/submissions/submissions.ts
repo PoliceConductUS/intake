@@ -177,9 +177,12 @@ async function jsonFileNames(
 // invalid input). The error names the submission and, when it can be read,
 // the officer's index, never the key: only the incident-date error holds
 // submitter text (ruling (c)). With no leading zero, two keys cannot set one
-// field of one officer.
+// field of one officer. `officers[N][traits]` keys, in any shape the form
+// sends, are the retired rubric model: accepted and ignored (ADR 0030
+// decision 5).
 const FLAT_OFFICER_KEY =
   /^officers\[(0|[1-9]\d*)\]\[(name|badge|department)\]$/;
+const TRAITS_KEY = /^officers\[(0|[1-9]\d*)\]\[traits\](?:\[[^\]]*\])*$/;
 const OFFICER_INDEX = /^officers\[(0|[1-9]\d*)\]/;
 
 function deflattenOfficers(data: unknown, submissionId: string): unknown {
@@ -187,15 +190,20 @@ function deflattenOfficers(data: unknown, submissionId: string): unknown {
     return data;
   }
   const record = data as Record<string, unknown>;
-  for (const key of Object.keys(record))
-    if (key.startsWith("officers[") && !FLAT_OFFICER_KEY.test(key))
-      throw new Error(
-        `${SOURCE}: submission ${submissionId} has ${
-          OFFICER_INDEX.test(key)
-            ? `an officers[${OFFICER_INDEX.exec(key)![1]}] key`
-            : "an officers key"
-        } that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`,
-      );
+  for (const key of Object.keys(record)) {
+    if (
+      !key.startsWith("officers[") ||
+      FLAT_OFFICER_KEY.test(key) ||
+      TRAITS_KEY.test(key)
+    )
+      continue;
+    const index = OFFICER_INDEX.exec(key)?.[1];
+    throw new Error(
+      `${SOURCE}: submission ${submissionId} has ${
+        index === undefined ? "an officers key" : `an officers[${index}] key`
+      } that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`,
+    );
+  }
   const flat = Object.keys(record).some((key) => FLAT_OFFICER_KEY.test(key));
   if ("officers" in record && flat)
     throw new Error(
