@@ -70,7 +70,8 @@ It registers no CLI command.
   is recorded, when the `Artifacts` path differs, when the recorded input is
   not the latest acquisition or that acquisition's files changed, and when
   the `Artifacts` changed since the transform. With `insideReset` it checks
-  only that the recorded input is the latest acquisition: it does not hash the
+  only that the recorded input is the acquisition the acquire pointer names
+  as `latest`: it does not hash the
   input or digest the `Artifacts`. A missing record throws
   `No recorded successful transform for <sourceId>; run intake data transform <sourceId>.`
   A record that cannot be read, is not valid JSON or fails its schema throws

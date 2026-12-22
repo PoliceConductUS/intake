@@ -19,35 +19,6 @@ async function isDirectory(directory: string): Promise<boolean> {
   }
 }
 
-const chronological = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-/;
-
-// The one Command envelope of a completed acquisition's command folder must be
-// the acquire command of `source`.
-async function assertAcquireCommand(
-  directory: string,
-  run: string,
-  source: string,
-): Promise<void> {
-  const files = (await readdir(directory)).filter((name) =>
-    name.endsWith(".Command.yaml"),
-  );
-  if (files.length !== 1)
-    throw new Error(`Expected one Command envelope in ${directory}.`);
-  const command = await Command.read(path.join(directory, files[0]!));
-  const args = command.spec.args;
-  if (command.metadata.namespace !== source)
-    throw new Error(`Command namespace mismatch in ${directory}.`);
-  if (
-    !(args[0] === "acquire" && args[1] === source) &&
-    !(args[0] === "data" && args[1] === "acquire" && args[2] === source)
-  )
-    throw Error(
-      `Completed acquisition refers to a different command at ${directory}.`,
-    );
-  if (!chronological.test(run))
-    throw new Error(`Acquisition has no chronological command name: ${run}.`);
-}
-
 /** Retained outputs of successful acquire executions, in command order. */
 export async function retainedAcquiredInputs(
   workspace: string,
@@ -58,6 +29,7 @@ export async function retainedAcquiredInputs(
     sourceStatePath(workspace, source),
     "acquire",
   );
+  const chronological = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-/;
   if (latest !== undefined) {
     const run = latest.split(path.sep)[1];
     if (
@@ -91,7 +63,26 @@ export async function retainedAcquiredInputs(
       !(await isDirectory(output))
     )
       continue;
-    await assertAcquireCommand(directory, entry.name, source);
+    const files = (await readdir(directory)).filter((name) =>
+      name.endsWith(".Command.yaml"),
+    );
+    if (files.length !== 1)
+      throw new Error(`Expected one Command envelope in ${directory}.`);
+    const command = await Command.read(path.join(directory, files[0]));
+    const args = command.spec.args;
+    if (command.metadata.namespace !== source)
+      throw new Error(`Command namespace mismatch in ${directory}.`);
+    if (
+      !(args[0] === "acquire" && args[1] === source) &&
+      !(args[0] === "data" && args[1] === "acquire" && args[2] === source)
+    )
+      throw Error(
+        `Completed acquisition refers to a different command at ${directory}.`,
+      );
+    if (!chronological.test(entry.name))
+      throw new Error(
+        `Acquisition has no chronological command name: ${entry.name}.`,
+      );
     inputs.push(path.relative(workspace, output));
   }
   if (latest !== undefined && !inputs.includes(latest))
@@ -100,37 +91,4 @@ export async function retainedAcquiredInputs(
     );
   if (!inputs.length) throw Error(`${source}: no completed acquisition.`);
   return inputs;
-}
-
-/**
- * The latest completed acquisition output, as the acquire pointer names it.
- * Only that acquisition's command folder is read, never an older one.
- */
-export async function latestAcquiredInput(
-  workspace: string,
-  source: string,
-): Promise<string> {
-  assertValidSourceId(source);
-  const { latest } = await readCommandPointer(
-    sourceStatePath(workspace, source),
-    "acquire",
-  );
-  if (latest === undefined) throw Error(`${source}: no completed acquisition.`);
-  const run = latest.split(path.sep)[1];
-  const directory = run && path.join(commandRoot(workspace), run);
-  if (
-    !directory ||
-    !chronological.test(run) ||
-    latest !== path.relative(workspace, commandOutputDir(directory, source))
-  )
-    throw Error(`${source}: invalid acquisition path ${latest}.`);
-  const output = path.join(workspace, latest);
-  if (!(await isDirectory(output)))
-    throw Error(`${source}: latest acquired output is missing: ${latest}.`);
-  if (!(await hasCompletedAcquisition(output)))
-    throw Error(
-      `${source}: latest acquisition Command is missing or invalid: ${latest}.`,
-    );
-  await assertAcquireCommand(directory, run, source);
-  return latest;
 }

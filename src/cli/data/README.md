@@ -71,9 +71,6 @@ Subcommands registered in `index.ts:registerCliCommand`:
 - `acquired-inputs.ts:retainedAcquiredInputs` - `(workspace, source)` returns
   the relative `command/<run>/<source>/output` paths of completed
   acquisitions.
-- `acquired-inputs.ts:latestAcquiredInput` - `(workspace, source)` returns
-  the relative path the acquire command pointer names, after checking only
-  that acquisition.
 - `reset.ts:resetData` - `({ acquire }, dependencies)` returns a
   `CommandResult`.
 - `reset.ts:resetConfiguredDatabase` - `(env)`; runs `supabase db reset`.
@@ -121,12 +118,6 @@ Subcommands registered in `index.ts:registerCliCommand`:
   - The entry and its ledger row commit in one transaction.
   - Throws `data: --to <to> matches no pending entry (pending: <versions>).`
     before any entry is applied when `to` matches no pending entry.
-- `acquired-inputs.ts:latestAcquiredInput` - calls `assertValidSourceId` on
-  the source. It throws `<source>: no completed acquisition.`,
-  `<source>: invalid acquisition path <latest>.`,
-  `<source>: latest acquired output is missing: <latest>.` and
-  `<source>: latest acquisition Command is missing or invalid: <latest>.`, and
-  whatever `assertAcquireCommand` throws for that command folder.
 - `acquired-inputs.ts:retainedAcquiredInputs` - calls `assertValidSourceId`
   on the source. It throws:
   - `<source>: invalid acquisition path <latest>.` when the `latest` pointer
@@ -178,8 +169,6 @@ Subcommands registered in `index.ts:registerCliCommand`:
 - `acquired-inputs.ts:retainedAcquiredInputs` - reads the acquire command
   pointer in `<workspace>/state/<source>` and the `*.Command.yaml` files under
   `<workspace>/command`.
-- `acquired-inputs.ts:latestAcquiredInput` - reads the acquire command
-  pointer and the `*.Command.yaml` file of the one command folder it names.
 - `reset.ts:resetConfiguredDatabase` - child process
   `node_modules/.bin/supabase db reset --remote=<DATABASE_URL> --no-seed --yes`.
   For the host `localhost`, `127.0.0.1` or `[::1]` with no `sslmode` in the
@@ -196,17 +185,18 @@ Subcommands registered in `index.ts:registerCliCommand`:
   2. Renames `<workspace>/data/mutations` to `previous-mutations` in the
      command output; a missing directory is not an error.
   3. For each source: `data acquire <source>` when `acquire` is true, then
-     `data transform <source>`, `data generate <source>` and `data up`, once,
-     on the latest acquisition the acquire command pointer names. Older
-     acquisitions are not read and the pointer is never rewritten.
+     `data transform <source>`, `data generate <source>` and `data up` for
+     each retained acquisition, oldest first (once for a standalone source).
+     Before each one it sets the acquire command pointer's `latest` to that
+     acquisition; it restores the pointer afterwards, also when a phase fails.
   4. After the last source that produces `LocationPaths`:
      `transformOneSource("org/policeconduct/manual", ..., ["LocationPaths", "LocationPathAliases", "StateFilingPeriods", "LicensingAuthorities"])`,
      then `data generate org/policeconduct/manual` and `data up`.
   5. `data transform`, `data generate` and `data up` for
      `org/policeconduct/manual`, as in step 3.
 
-  With `insideReset`, transform hashes the acquired input once, when it
-  starts, and digests the Artifacts when it completes; generate does not hash
+  With `insideReset`, for each replayed acquisition, transform hashes that
+  acquired input once, when it starts, and digests the Artifacts when it completes; generate does not hash
   the input or digest the Artifacts again. A change to the input during the
   reset is not caught.
 

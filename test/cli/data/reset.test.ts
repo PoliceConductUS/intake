@@ -55,8 +55,7 @@ async function fixture() {
     },
     terminal: false as const,
     orderedSourceIds: async () => ["places", "agencies"],
-    latestAcquiredInput: async (_source: string): Promise<string | null> =>
-      null,
+    acquiredInputs: async (_source: string): Promise<string[] | null> => null,
     sourceProduces: async (_source: string): Promise<"LocationPaths"[]> => [],
     resetDatabase: vi.fn(async () => {
       calls.push("schema reset");
@@ -312,11 +311,10 @@ test("schema failure retains the active chain and does not start sources", async
   );
 });
 
-test("replays only the latest acquisition, without older-only rows, and never rewrites the pointer", async () => {
+test("replays retained snapshots oldest first, retaining older-only rows and restoring the pointer", async () => {
   const f = await fixture();
   const state = path.join(f.workspace, "state", "agencies");
   await writeCommandPointer(state, "acquire", { latest: "newer" });
-  const pointer = await readFile(path.join(state, "acquire.yaml"), "utf8");
   const rows = new Map<string, string>();
   const selected: string[] = [];
   const result = await resetData(
@@ -327,10 +325,9 @@ test("replays only the latest acquisition, without older-only rows, and never re
       resetDatabase: async () => {
         rows.clear();
       },
-      latestAcquiredInput: async (source: string) =>
-        source === "agencies" ? "newer" : null,
+      acquiredInputs: async (source: string) =>
+        source === "agencies" ? ["older", "newer"] : null,
       runDataCommand: async (args: readonly string[]) => {
-        f.calls.push(args.join(" "));
         if (args[1] === "transform" && args[2] === "agencies") {
           const { latest } = await readCommandPointer(state, "acquire");
           selected.push(latest!);
@@ -342,42 +339,40 @@ test("replays only the latest acquisition, without older-only rows, and never re
     },
   );
   expect(result.exitCode).toBe(0);
-  expect(selected).toEqual(["newer"]);
-  expect([...rows]).toEqual([["shared", "newer"]]);
-  expect(f.calls.filter((call) => call.endsWith(" agencies"))).toEqual([
-    "data transform agencies",
-    "data generate agencies",
+  expect(selected).toEqual(["older", "newer"]);
+  expect([...rows]).toEqual([
+    ["older-only", "retained"],
+    ["shared", "newer"],
   ]);
-  expect(await readFile(path.join(state, "acquire.yaml"), "utf8")).toBe(
-    pointer,
-  );
+  expect(await readCommandPointer(state, "acquire")).toMatchObject({
+    latest: "newer",
+  });
 });
 
-test("stops when the latest snapshot fails and leaves the acquisition pointer unchanged", async () => {
+test("restores the acquisition pointer and stops when an older snapshot fails", async () => {
   const f = await fixture();
   const state = path.join(f.workspace, "state", "agencies");
   await writeCommandPointer(state, "acquire", { latest: "newer" });
-  const pointer = await readFile(path.join(state, "acquire.yaml"), "utf8");
   const result = await resetData(
     { acquire: false },
     {
       ...f.deps,
       orderedSourceIds: async () => ["agencies"],
-      latestAcquiredInput: async () => "newer",
+      acquiredInputs: async () => ["older", "newer"],
       runDataCommand: async () => ({
         exitCode: 1,
-        stderr: "newer snapshot failed",
+        stderr: "older snapshot failed",
       }),
     },
   );
   expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain("newer snapshot failed");
-  expect(await readFile(path.join(state, "acquire.yaml"), "utf8")).toBe(
-    pointer,
-  );
+  expect(result.stderr).toContain("older snapshot failed");
+  expect(await readCommandPointer(state, "acquire")).toMatchObject({
+    latest: "newer",
+  });
 });
 
-test("rejects stale retained analysis during the rebuild and leaves the acquisition pointer unchanged", async () => {
+test("rejects stale retained analysis during the rebuild and restores the acquisition pointer", async () => {
   const f = await fixture();
   const state = path.join(
     f.workspace,
@@ -421,7 +416,7 @@ test("rejects stale retained analysis during the rebuild and leaves the acquisit
       orderedSourceIds: async () => [
         "com/site/my/mnitservices/post-license-search",
       ],
-      latestAcquiredInput: async () => "newer",
+      acquiredInputs: async () => ["older", "newer"],
       runDataCommand: async (args) => {
         f.calls.push(args.join(" "));
         if (args[1] === "transform") await readDocumentEvidence(document);
@@ -449,9 +444,11 @@ test("default reset resets the schema first and acquires new inputs in dependenc
     { acquire: true },
     {
       ...f.deps,
-      latestAcquiredInput: async (source) =>
+      acquiredInputs: async (source) =>
         source === "agencies"
-          ? (await readCommandPointer(state, "acquire")).latest!
+          ? (await readCommandPointer(state, "acquire")).latest === "older"
+            ? ["older"]
+            : ["older", "newer"]
           : null,
       runDataCommand: async (args) => {
         f.calls.push(args.join(" "));
@@ -476,11 +473,14 @@ test("default reset resets the schema first and acquires new inputs in dependenc
     "data transform agencies",
     "data generate agencies",
     "data up",
+    "data transform agencies",
+    "data generate agencies",
+    "data up",
     "data transform org/policeconduct/manual",
     "data generate org/policeconduct/manual",
     "data up",
   ]);
-  expect(selected).toEqual(["newer"]);
+  expect(selected).toEqual(["older", "newer"]);
   expect(await readCommandPointer(state, "acquire")).toMatchObject({
     latest: "newer",
   });
@@ -495,7 +495,7 @@ test("no-acquire rejects a missing completed acquisition", async () => {
       orderedSourceIds: async () => [
         "com/site/my/mnitservices/post-license-search",
       ],
-      latestAcquiredInput: undefined,
+      acquiredInputs: undefined,
     },
   );
   expect(result).toMatchObject({
@@ -522,7 +522,7 @@ test.each([true, false])(
         orderedSourceIds: async () => [
           "com/site/my/mnitservices/post-license-search",
         ],
-        latestAcquiredInput: undefined,
+        acquiredInputs: undefined,
       },
     );
     expect(result).toMatchObject({

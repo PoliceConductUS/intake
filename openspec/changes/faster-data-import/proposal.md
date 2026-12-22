@@ -24,35 +24,33 @@ Measured off the reset, on copies and read-only (details in `design.md`):
 
 ## What Changes
 
-The owner approved this change on 2026-12-22 and answered its five open questions; changes 6 to 10 are those answers. Changes 6, 7 and 8 here (design decisions 7, 1 and 8) change output on purpose: the records reset imports, the files the dry import leaves in its command folder, and which update schema failures are reported. Every other change keeps the chain byte-identical: the same entries, the same mutations, in the same order.
+The owner approved this change on 2026-12-22 and answered its open questions; changes 6 to 9 come from those answers. Changes 6 and 7 here (design decisions 1 and 7) change output on purpose: the files the dry import leaves in its command folder, and which update schema failures are reported. Every other change keeps the chain byte-identical: the same entries, the same mutations, in the same order.
 
 1. `data generate` writes the chain entry from the envelope it built in memory, stamped with its version and predecessor, instead of reading the envelope it just wrote back from disk. Saves the read half of `generateEntry`: about 2.7 min on post-license-search run 1, about 0.9 min on the other large sources.
 2. The dry import's geometry stage reads existing `location_path_geometry` rows in batches, one query per in-flight group, not one query per record. Order stays the order of the records. Saves about 1 min of the 1.4 min per gazetteer generate.
 3. `SourceNameToCanonicalId` and `ResolvedProperty` reads open the file directly and treat `ENOENT` as missing, instead of `stat` and then read. Half the file system calls per lookup. The size of the saving comes from task 1's counts.
 4. The courtlistener personnel resolver reads the saved matches of one call's queries at a bounded concurrency before its in-order loop, instead of one awaited read per query. The loop and its results stay in query order.
 5. Task 1 adds timing to the profiled steps first, on copies, so each change is measured against a baseline before and after. The bpl and gazetteer transforms get a profile in task 1 and a change only after the owner sees it.
-6. **BREAKING** `data reset` replays only the latest completed acquisition of each source, not every retained acquisition. A record only in an older acquisition no longer reaches the database. Saves about 45 min.
-7. `data generate` writes its envelope once, into `data/mutations`. The dry import no longer writes a copy of the envelope, or its geometry mutation files, into its command folder. Saves about 2.5 min.
-8. An update whose every operation is a `check` is built without the update schema check, because it is dropped. An update whose values equal the stored row but fail the update schema is no longer reported. Saves about 1 min.
-9. Inside `data reset`, the acquired input is hashed and the Artifacts are digested once per source, when transform records them; transform's end and generate do not check them again. `data transform` and `data generate` on their own keep every check. Saves about 3 min.
-10. The `SourceNameToCanonicalId` ledger caches each forward mapping it reads or writes for the one command that created it, with no bulk load and no cached miss. ADR 0023 is amended to allow it.
+6. `data generate` writes its envelope once, into `data/mutations`. The dry import no longer writes a copy of the envelope, or its geometry mutation files, into its command folder. Saves about 2.5 min.
+7. An update whose every operation is a `check` is built without the update schema check, because it is dropped. An update whose values equal the stored row but fail the update schema is no longer reported. Saves about 1 min.
+8. Inside `data reset`, the acquired input is hashed and the Artifacts are digested once per replayed acquisition, when transform records them; transform's end and generate do not check them again. `data transform` and `data generate` on their own keep every check. Saves about 3 min.
+9. The `SourceNameToCanonicalId` ledger caches each forward mapping it reads or writes for the one command that created it, with no bulk load and no cached miss. ADR 0023 is amended to allow it.
 
-Not changed: the order of sources and the steps' serial order. Transforms read the database and the identity ledger without declaring which tables, so running two at once cannot be shown to give the same output. Generate must see the database at the chain head (ADR 0033), so it cannot overlap `data up`.
+Not changed: reset still replays every retained acquisition of each source, oldest first; the order of sources; and the steps' serial order. Transforms read the database and the identity ledger without declaring which tables, so running two at once cannot be shown to give the same output. Generate must see the database at the chain head (ADR 0033), so it cannot overlap `data up`.
 
-Expected total: about 55 to 60 minutes of the 113.
+Expected total: about 10 to 15 minutes of the 113, before task 1's measures.
 
 ## Capabilities
 
 ### Modified Capabilities
 
-- `data-reset`: reset replays only the latest acquisition of each source; with only those acquisitions, a reset on the new code produces a chain identical to one on the old code.
+- `data-reset`: generate writes the chain entry it built; reset checks each replayed acquisition's input and Artifacts once; with the same acquisitions, a reset on the new code produces a chain identical to one on the old code.
 
 ## Impact
 
 - Code: `src/cli/data/acquired-inputs.ts`, `src/cli/data/chain.ts`, `src/cli/data/index.ts`, `src/cli/data/reset.ts`, `src/cli/data/source-pipeline.ts`, `src/cli/import/artifacts/config.ts`, `src/cli/import/artifacts/facades/entity-facade.ts`, `src/cli/import/artifacts/index.ts`, `src/cli/run-intake.ts`, `src/cli/state/resolved-property/index.ts`, `src/cli/state/source-name-to-canonical-id/`, `src/cli/state/transform-completion.ts`, `src/cli/transform/index.ts`, `src/cli/transform/personnel-resolver.ts`, `src/shared/cli/types.ts`, `src/shared/io/internal/yaml-document.ts`.
-- `README.md` and `src/cli/data/README.md`: reset reads only the latest acquisition.
+- `src/cli/data/README.md`: generate writes its entry once, and the reset's `insideReset` checks.
 - `src/cli/README.md`, `src/cli/import/artifacts/README.md`, `src/cli/state/README.md`, `src/cli/state/resolved-property/README.md`, `src/cli/state/source-name-to-canonical-id/README.md` and `src/cli/transform/README.md`: the `insideReset` option, the dry import's in-memory `DatabaseMutations`, the geometry functions and the ledger's forward cache.
 - Docs: `docs/adr/0023-contexts-return-mapped-source-ids-never-canonical-ids.md` allows a forward cache that lasts one command.
 - Tests: new and changed unit tests for each change, and the chain compare in task 6.3.
-- Data: reset no longer imports records that are only in an older acquisition.
 - No migration, no schema change, no new dependency, no change to any file format.

@@ -10,24 +10,29 @@ import {
 } from "../command-directory.js";
 import { orderedSourceIds, transformOneSource } from "./source-pipeline.js";
 
-import { latestAcquiredInput } from "./acquired-inputs.js";
+import { retainedAcquiredInputs } from "./acquired-inputs.js";
 import {
   loadSourceProduces,
   loadSourceStandalone,
 } from "../transform/load-source-module.js";
+import {
+  readCommandPointer,
+  writeCommandPointer,
+} from "../state/command-pointer.js";
 import {
   createCommandLog,
   recordCommandError,
   type CommandLogger,
   type TerminalStream,
 } from "../../logging.js";
+import { sourceStatePath } from "../../shared/workspace-layout.js";
 
 type ResetOptions = { acquire: boolean };
 type ResetDependencies = {
   env: Record<string, string | undefined>;
   terminal: TerminalStream | false;
   orderedSourceIds?: () => Promise<string[]>;
-  latestAcquiredInput?: (source: string) => Promise<string | null>;
+  acquiredInputs?: (source: string) => Promise<string[] | null>;
   sourceProduces?: (source: string) => Promise<readonly ImportArtifactKind[]>;
   resetDatabase?: (env: Record<string, string | undefined>) => Promise<void>;
   runDataCommand?: (
@@ -118,12 +123,12 @@ export async function resetData(
         throw new Error(result.stderr?.trim() || `${phase} failed.`);
       if (result.stdout?.trim()) logger.info(result.stdout.trim());
     };
-    const latestInput =
-      dependencies.latestAcquiredInput ??
+    const acquiredInputs =
+      dependencies.acquiredInputs ??
       (async (id: string) =>
         (await loadSourceStandalone(id, path.join(process.cwd(), "sources")))
           ? null
-          : latestAcquiredInput(workspace, id));
+          : retainedAcquiredInputs(workspace, id));
 
     phase = "schema reset";
     logger.info(
@@ -140,18 +145,30 @@ export async function resetData(
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
 
-    // Only the latest acquisition is replayed (owner, 2026-12-22): the acquire
-    // pointer already names it, so reset never rewrites the pointer.
     const rebuildSource = async (source: string) => {
-      phase = `latest acquisition ${source}`;
-      // null: a standalone source, which has no acquisitions.
-      const input = await latestInput(source);
-      if (input !== null)
-        logger.info(`data reset: replaying ${source} acquisition ${input}`);
-      for (const action of ["transform", "generate", "up"]) {
-        await executePhase(
-          action === "up" ? ["data", action] : ["data", action, source],
-        );
+      phase = `inventory acquisitions ${source}`;
+      const inputs = await acquiredInputs(source);
+      const state = sourceStatePath(workspace, source);
+      const pointer =
+        inputs === null ? null : await readCommandPointer(state, "acquire");
+      try {
+        for (const input of inputs ?? [null]) {
+          if (input !== null) {
+            logger.info(`data reset: replaying ${source} acquisition ${input}`);
+            await writeCommandPointer(state, "acquire", {
+              ...pointer,
+              latest: input,
+            });
+          }
+          for (const action of ["transform", "generate", "up"]) {
+            await executePhase(
+              action === "up" ? ["data", action] : ["data", action, source],
+            );
+          }
+        }
+      } finally {
+        if (pointer !== null)
+          await writeCommandPointer(state, "acquire", pointer);
       }
     };
     const sourceProduces =

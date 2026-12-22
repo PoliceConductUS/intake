@@ -34,24 +34,19 @@
 
 ## 7. Owner decisions
 
-- [x] 7.1 The owner answers the five open questions (2026-12-22: yes to all five); they are now `design.md` decisions 1 (envelope written once), 7, 8, 9 and 10. Each answer that changes code becomes its own task here, with a test, before any code.
+- [x] 7.1 The owner answers the five open questions (2026-12-22: yes to all five); decisions 1 (envelope written once), 7, 8 and 9 of `design.md` come from them. The latest-acquisition-only replay was removed on 2026-12-22: the owner did not approve it. Each answer that changes code becomes its own task here, with a test, before any code.
 
-## 8. Latest acquisition only (decision 7)
+## 8. No schema check of dropped updates (decision 7)
 
-- [x] 8.1 Test first, `test/cli/data/reset.test.ts`: reset transforms, generates and applies each source once, against its latest acquisition, and leaves the acquire pointer unchanged; a source with no latest acquisition fails the reset.
-- [x] 8.2 Reset replays the latest acquisition only and no longer rewrites the acquire pointer.
+- [x] 8.1 Test first: a facade whose every operation is a `check` emits an update that is not schema-checked and is dropped; an update with a `set` is still schema-checked; the emitted plan is unchanged.
+- [x] 8.2 Build a check-only update without the update schema check.
 
-## 9. No schema check of dropped updates (decision 8)
+## 9. Checks once per reset (decision 8)
 
-- [x] 9.1 Test first: a facade whose every operation is a `check` emits an update that is not schema-checked and is dropped; an update with a `set` is still schema-checked; the emitted plan is unchanged.
-- [x] 9.2 Build a check-only update without the update schema check.
+- [x] 9.1 Test first: inside a reset, transform hashes each replayed acquired input once and generate neither hashes it nor digests the Artifacts; `data transform` and `data generate` on their own still fail on a changed input or changed Artifacts.
+- [x] 9.2 Pass the reset context to transform and generate and skip the repeated checks there.
 
-## 10. Checks once per reset (decision 9)
+## 10. Forward ledger cache (decision 9)
 
-- [x] 10.1 Test first: inside a reset, transform hashes the acquired input once and generate neither hashes it nor digests the Artifacts; `data transform` and `data generate` on their own still fail on a changed input or changed Artifacts.
-- [x] 10.2 Pass the reset context to transform and generate and skip the repeated checks there.
-
-## 11. Forward ledger cache (decision 10)
-
-- [x] 11.1 Test first: a second forward read of the same key in one ledger reads no file; a minted mapping is read back without a file read; a miss is not cached; a new ledger reads the file again.
-- [x] 11.2 Add the forward cache to `createSourceNameToCanonicalIdLedger` and amend ADR 0023.
+- [x] 10.1 Test first: a second forward read of the same key in one ledger reads no file; a minted mapping is read back without a file read; a miss is not cached; a new ledger reads the file again.
+- [x] 10.2 Add the forward cache to `createSourceNameToCanonicalIdLedger` and amend ADR 0023.
