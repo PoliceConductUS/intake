@@ -14,6 +14,11 @@ The Clearinghouse transform SHALL check a case's `filing_date` and `filing_year`
 - **WHEN** a Clearinghouse case names no officer, links no officer, does not name the agency, is in the file of an agency whose name has no distinctive word, or links an officer but has no title, and has a filing date that is a number or a filing year that is text
 - **THEN** the case is left out for that reason (a case with no title is reported as before), no civil case is written for it, and the transform does not throw
 
+#### Scenario: Wrong-type filing date on a case that reaches officer matching
+
+- **WHEN** a Clearinghouse case that names the agency has a filing date or filing year of the wrong type
+- **THEN** the transform logs `net/clearinghouse/api: case <ID> has a <field> of the wrong type (<value as JSON>), so officer matching does not use it.`, and officer matching runs without that value
+
 ### Requirement: Submission officer keys have one shape
 
 A submission's flat officer keys SHALL have the shape `officers[N][field]`, where `N` is a number and `field` is ASCII letters only. A `payload.data` key that starts with `officers[` and has another shape SHALL stop the transform, which is where submissions are read, naming the submission and the key; it SHALL never be dropped (owner, 2026-12-22).

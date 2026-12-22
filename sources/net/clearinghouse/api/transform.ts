@@ -170,6 +170,19 @@ function recordDate(
   sourceCaseId: string,
   log: { info(message: string): void },
 ): string | null {
+  // A filing date or year of the wrong type is checked only on a case that is
+  // written out (ruling E); here it is logged, and officer matching does
+  // without it.
+  for (const field of ["filing_date", "filing_year"] as const) {
+    const value = civilCase[field];
+    if (
+      value != null &&
+      typeof value !== (field === "filing_date" ? "string" : "number")
+    )
+      log.info(
+        `${SOURCE}: case ${sourceCaseId} has a ${field} of the wrong type (${JSON.stringify(value)}), so officer matching does not use it.`,
+      );
+  }
   const { given, read } = filingDate(civilCase);
   if (read.date !== null) return given;
   const year = civilCase.filing_year;
@@ -353,7 +366,7 @@ export const transform: SourceTransform = async ({
 
     const filed = filedDate(readCase);
     // A filing date or year of the wrong type is not "no filing date": a case
-    // with a title goes on to the check below, which throws.
+    // with a title and a linked officer goes on to the check below, which throws.
     const filingFits = savedFilingShape.safeParse(readCase).success;
     const noFiledDay = filingFits && filed === undefined;
 

@@ -734,6 +734,61 @@ describe("net/clearinghouse/api run", () => {
     },
   );
 
+  it("reports a case that links an officer, has no title and a filing date of the wrong type as not buildable for no title", async () => {
+    const { byKind } = await runFiles({
+      "a1.cases.json": {
+        agency: austin,
+        cases: [austinCase(100, { name: "", filing_date: 20230501 } as never)],
+      },
+    });
+    expect(byKind.CivilCases).toEqual({});
+    expect(byKind.LicensingAuthorities.tx.metadata?.defects).toEqual([
+      {
+        code: "civil-case-not-buildable",
+        type: "warning",
+        field: "civil_cases",
+        value: { name: "", filing_date: 20230501, filing_year: null },
+        message:
+          "Civil case 100 in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it no title.",
+        evidence: [{ url: "https://clearinghouse.net/case/100" }],
+        source_namespace: "net/clearinghouse/api",
+        source_record_id: "100",
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      { filing_date: 20230501 },
+      "net/clearinghouse/api: case 100 has a filing_date of the wrong type (20230501), so officer matching does not use it.",
+    ],
+    [
+      { filing_date: "2023-05-01", filing_year: "2023" },
+      'net/clearinghouse/api: case 100 has a filing_year of the wrong type ("2023"), so officer matching does not use it.',
+    ],
+  ])(
+    "logs a filing date or year of the wrong type on a case that is not saved (%o)",
+    async (fields, line) => {
+      const { byKind, logs } = await runFiles({
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(100, {
+              name: "Doe v. Austin",
+              case_defendants: [
+                { institution: "Austin Police Department" },
+                { name: "Mary Jones" },
+              ],
+              ...fields,
+            } as never),
+          ],
+        },
+      });
+      expect(byKind.CivilCases).toEqual({});
+      expect(logs).toContain(line);
+    },
+  );
+
   it("names the case ID and the value of a filing date of the wrong type (drift 10)", async () => {
     const thrown = await runFiles({
       "a1.cases.json": {
