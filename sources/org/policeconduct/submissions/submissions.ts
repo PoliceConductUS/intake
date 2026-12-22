@@ -85,6 +85,9 @@ const VerifySchema = z.strictObject({
   secretHash: z.string().optional(),
   providerMessageId: z.string().optional(),
   resendCount: z.number().optional(),
+  lastResentAt: z.string().optional(),
+  // Records written before the forms Lambda stored the key have none.
+  submissionKey: z.string().min(1).optional(),
 });
 
 const StatusSchema = z

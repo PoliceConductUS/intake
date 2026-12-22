@@ -134,7 +134,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
 - `submissions.ts:VerifySchema` is strict. It requires `verificationId`,
   `submissionId` and `formName` as non-empty strings and `verifiedAt` as a
   non-empty string or null. It allows `usedAt`, `createdAt`, `expiresAt`,
-  `sentAt`, `email`, `secretHash`, `providerMessageId` and `resendCount`, and
+  `sentAt`, `email`, `secretHash`, `providerMessageId`, `resendCount`, `lastResentAt` and `submissionKey` (absent on records written before the forms Lambda stored it), and
   rejects any other key. `submissions.ts:readSubmissions` carries none of the
   allowed-only fields into `submissions.ts:VerifyRecord`.
 - `submissions.ts:StatusSchema` is strict. It requires a non-empty `status`

@@ -274,6 +274,52 @@ describe("readSubmissions", () => {
     );
   });
 
+  it("reads a verify record and status file shaped as the forms Lambda writes them, after a replacement link and the confirmation", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "subs-"));
+    tempDirs.push(dir);
+    const submissions = path.join(dir, "submissions");
+    // forms-api index.mjs: created with the submission, rewritten by
+    // recordVerificationSend, resendVerification and verifySubmissionLink.
+    await writeJson(path.join(submissions, "verify", "lv1.json"), {
+      createdAt: "2026-01-01T10:00:00.000Z",
+      email: "submitter@example.org",
+      expiresAt: "2026-01-02T10:00:00.000Z",
+      formName: "reportNew",
+      secretHash: "",
+      resendCount: 1,
+      submissionId: "ls1",
+      submissionKey: "submissions/2026-01-01/reportNew/ls1.json",
+      usedAt: "2026-01-01T12:00:00.000Z",
+      verificationId: "lv1",
+      verifiedAt: "2026-01-01T12:00:00.000Z",
+      providerMessageId: "msg-1",
+      sentAt: "2026-01-01T11:00:00.000Z",
+      lastResentAt: "2026-01-01T11:00:00.000Z",
+    });
+    await writeJson(path.join(submissions, "status", "ls1.json"), {
+      status: "in_review",
+      statusChangedAt: "2026-01-01T12:00:00.000Z",
+      verificationId: "lv1",
+    });
+    await writeJson(
+      path.join(submissions, "2026-01-01", "reportNew", "ls1.json"),
+      reportEnvelope("ls1", "2026-01-01T10:00:00Z", { title: "Lambda" }),
+    );
+    const read = await readSubmissions(submissions);
+    expect(read.verifyRecords).toEqual([
+      {
+        file: "verify/lv1.json",
+        verificationId: "lv1",
+        submissionId: "ls1",
+        formName: "reportNew",
+        verified: true,
+      },
+    ]);
+    expect(read.statusRecords).toEqual([
+      { file: "status/ls1.json", verificationId: "lv1", status: "in_review" },
+    ]);
+  });
+
   it("returns the verify and status records without the fields it does not use, and the IDs of other forms", async () => {
     const read = await readSubmissions(await bucket());
     expect(read.verifyRecords).toEqual([
