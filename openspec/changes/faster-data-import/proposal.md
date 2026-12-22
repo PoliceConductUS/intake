@@ -24,7 +24,7 @@ Measured off the reset, on copies and read-only (details in `design.md`):
 
 ## What Changes
 
-The owner approved this change on 2026-12-22 and answered its open questions; changes 6 to 9 come from those answers. Changes 6 and 7 here (design decisions 1 and 7) change output on purpose: the files the dry import leaves in its command folder, and which update schema failures are reported. Every other change keeps the chain byte-identical: the same entries, the same mutations, in the same order.
+The owner approved this change on 2026-12-22 and answered its five open questions: yes to four, from which changes 6 to 9 come; the fifth, replaying only the latest acquisition in a reset, was declined. Changes 6 and 7 here (design decisions 1 and 7) change output on purpose: the files the dry import leaves in its command folder, and which update schema failures are reported. Every other change keeps the chain the same: the same entries, the same mutations, in the same order, byte for byte except the `sourceArtifactsPath` line of each top-level entry, which names the transform's command folder.
 
 1. `data generate` writes the chain entry from the envelope it built in memory, stamped with its version and predecessor, instead of reading the envelope it just wrote back from disk. Saves the read half of `generateEntry`: about 2.7 min on post-license-search run 1, about 0.9 min on the other large sources.
 2. The dry import's geometry stage reads existing `location_path_geometry` rows in batches, one query per in-flight group, not one query per record. Order stays the order of the records. Saves about 1 min of the 1.4 min per gazetteer generate.

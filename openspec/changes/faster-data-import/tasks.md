@@ -34,7 +34,8 @@
 
 ## 7. Owner decisions
 
-- [x] 7.1 The owner answers the five open questions (2026-12-22: yes to all five); decisions 1 (envelope written once), 7, 8 and 9 of `design.md` come from them. The latest-acquisition-only replay was removed on 2026-12-22: the owner did not approve it. Each answer that changes code becomes its own task here, with a test, before any code.
+- [x] 7.1 The owner answered the five open questions on 2026-12-22: yes to four (decisions 1 (envelope written once), 7, 8 and 9 of `design.md`); the latest-acquisition-only replay was not approved and was removed (1046ea4). Each answer that changes code becomes its own task here, with a test, before any code.
+- [ ] 7.2 The owner asked on 2026-12-22 to measure the saving of `insideReset` (decision 8) before deciding to keep it. Measure the reset with and without it, record both times here, and get the owner's decision.
 
 ## 8. No schema check of dropped updates (decision 7)
 
@@ -43,7 +44,7 @@
 
 ## 9. Checks once per reset (decision 8)
 
-- [x] 9.1 Test first: inside a reset, transform hashes each replayed acquired input once and generate neither hashes it nor digests the Artifacts; `data transform` and `data generate` on their own still fail on a changed input or changed Artifacts.
+- [x] 9.1 Test first: inside a reset, transform hashes the acquired input once per replayed acquisition and generate neither hashes it nor digests the Artifacts; `data transform` and `data generate` on their own still fail on a changed input or changed Artifacts.
 - [x] 9.2 Pass the reset context to transform and generate and skip the repeated checks there.
 
 ## 10. Forward ledger cache (decision 9)

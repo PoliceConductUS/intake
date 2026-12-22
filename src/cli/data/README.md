@@ -18,8 +18,10 @@ Subcommands registered in `index.ts:registerCliCommand`:
   returns an error is listed as `errored`; and the exit code is 1 when a
   source is `errored`. Each transform writes its own command log and prints
   it to `process.stderr`. `--acquisition <folder>` reads that completed
-  acquisition of the source in place of the latest one, which stays the
-  latest. `data generate` refuses its `Artifacts` unless it is the latest. The
+  acquisition of the source in place of the latest one (the acquisition the
+  acquire command pointer names as `latest`; see `data reset` step 3), which
+  stays the latest. `data generate` refuses its `Artifacts` unless it is the
+  latest. The
   reports a source writes to its state folder are those of its last transform.
 - `data generate <source>` - checks that the database is at the head of the
   chain, imports the `Artifacts` with `dryImport`, and appends the difference
@@ -196,9 +198,10 @@ Subcommands registered in `index.ts:registerCliCommand`:
      `org/policeconduct/manual`, as in step 3.
 
   With `insideReset`, for each replayed acquisition, transform hashes that
-  acquired input once, when it starts, and digests the Artifacts when it completes; generate does not hash
-  the input or digest the Artifacts again. A change to the input during the
-  reset is not caught.
+  acquired input once, when it starts, and digests the Artifacts once, when
+  it completes; generate does not hash the input or digest the Artifacts
+  again. A change to the input between transform start and generate is not
+  caught.
 
 - `source-pipeline.ts:transformOneSource` - calls `beginTransform` on
   `<workspace>/state/<source>`; runs `transformSource`, which writes the

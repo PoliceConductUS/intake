@@ -143,9 +143,9 @@ async function completedTransform(
 
 /**
  * Single handoff gate shared by generation and its internal import entry point.
- * Inside `data reset` it checks that the recorded transform read the latest
- * acquisition, without hashing it or digesting the Artifacts again: the
- * reset's transform did both moments before (owner, 2026-12-22).
+ * Inside `data reset` it checks that the recorded transform read the
+ * acquisition the acquire pointer names, without hashing it or digesting the
+ * Artifacts again: the reset's transform did both moments before.
  */
 export async function requireTransformCompletion(
   workspace: string,

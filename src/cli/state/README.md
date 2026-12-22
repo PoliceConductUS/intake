@@ -22,8 +22,10 @@ It registers no CLI command.
 - `manual-records.ts:ManualEntry` - `{ kind, record }`.
 - `transform-completion.ts:beginTransform` - `(state)`.
 - `transform-completion.ts:snapshotInput` -
-  `(workspace, state, standalone, acquisition?)` reads the latest acquisition, or
-  the one named, and returns `{ directory, digest }`, or `null` for a standalone source.
+  `(workspace, state, standalone, acquisition?)` reads the latest acquisition
+  (the acquire pointer's `latest`, per call; `data reset` sets the pointer
+  for each replay), or the one named, and returns `{ directory, digest }`,
+  or `null` for a standalone source.
 - `transform-completion.ts:completeTransform` -
   `(state, artifactsPath, input, { insideReset? }?)`.
 - `transform-completion.ts:requireTransformCompletion` -
@@ -71,8 +73,8 @@ It registers no CLI command.
   not the latest acquisition or that acquisition's files changed, and when
   the `Artifacts` changed since the transform. With `insideReset` it checks
   only that the recorded input is the acquisition the acquire pointer names
-  as `latest`: it does not hash the
-  input or digest the `Artifacts`. A missing record throws
+  as `latest` (`data reset` sets the pointer for each replay): it does not
+  hash the input or digest the `Artifacts`. A missing record throws
   `No recorded successful transform for <sourceId>; run intake data transform <sourceId>.`
   A record that cannot be read, is not valid JSON or fails its schema throws
   `Cannot read the transform completion of <sourceId> at <path>.` A record
