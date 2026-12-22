@@ -41,8 +41,15 @@ type NewsItem = {
     "canonicalId" | "namespace" | "sourceId" | "notes"
   >;
   occurrence: ReleaseArticle["occurrences"][string];
-  /** The agency_personnel rows the item names, each with its own source record if it has one. */
-  agencyPersonnel: (ReleaseIdentity & { agencyPersonnelId: string })[];
+  /**
+   * The officers the item names, each with its own source record if it has
+   * one: the page's row ID when the site built the page, and the officer's
+   * page path when the officer has a page.
+   */
+  agencyPersonnel: (ReleaseIdentity & {
+    pageId: string | null;
+    personnelPath: string | null;
+  })[];
 };
 
 function sourceOf(el: HTMLElement) {
@@ -82,12 +89,15 @@ export function parseNews(html: string): NewsItem[] {
         agencyPersonnel: item
           .querySelectorAll("[data-news-officers] > *")
           .map((officer) => {
-            const id = officer.getAttribute("data-agency-assignment-id");
-            if (!id)
+            const pageId =
+              officer.getAttribute("data-agency-assignment-id") ?? null;
+            const personnelPath = officer.getAttribute("href") ?? null;
+            if (!pageId && !personnelPath)
               throw new Error(
-                "News officer without an agency_personnel row ID: " + url,
+                "News officer without an agency_personnel row ID or a page link: " +
+                  url,
               );
-            return { ...sourceOf(officer), agencyPersonnelId: id };
+            return { ...sourceOf(officer), pageId, personnelPath };
           }),
       };
     });
@@ -161,8 +171,23 @@ export function parseProfile(html: string, path: string) {
 }
 
 /** The key of an agency_personnel row: the officer's page path and the agency's path. */
-export function assignmentKey(personnelPath: string, agencyId: string) {
-  return JSON.stringify([personnelPath, agencyId]);
+export function assignmentKey(personnelPath: string, agencyKey: string) {
+  return JSON.stringify([personnelPath, agencyKey]);
+}
+
+/** Whether a value is an `assignmentKey`: two texts, the first a page path. */
+function isAssignmentKey(value: string): boolean {
+  try {
+    const parts: unknown = JSON.parse(value);
+    return (
+      Array.isArray(parts) &&
+      parts.length === 2 &&
+      parts.every((part) => typeof part === "string" && part !== "") &&
+      (parts[0] as string).startsWith("/")
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function readReleasePages(
@@ -239,13 +264,28 @@ async function readReleasePages(
     for (const item of items) {
       const article = add(item);
       show(path, article);
-      for (const named of item.agencyPersonnel) {
-        const key = keyOfPageId.get(named.agencyPersonnelId);
-        const agencyPersonnelRow = key && agencyPersonnel.get(key);
-        if (!agencyPersonnelRow)
-          throw new Error(
-            `News on ${path} names an agency_personnel row that no page of the release lists: ${named.agencyPersonnelId}`,
+      for (const { pageId, personnelPath, ...named } of item.agencyPersonnel) {
+        let agencyPersonnelRow;
+        if (pageId) {
+          // A page the site built: its row ID joins the officer to the row.
+          const key = keyOfPageId.get(pageId);
+          agencyPersonnelRow = key && agencyPersonnel.get(key);
+          if (!agencyPersonnelRow)
+            throw new Error(
+              `News on ${path} names an agency_personnel row that no page of the release lists: ${pageId}`,
+            );
+        } else {
+          // A page this source published: the officer's page path joins the
+          // officer to their one agency_personnel row.
+          const rows = roster.assignments.filter(
+            (row) => row.personnelPath === personnelPath,
           );
+          if (rows.length !== 1)
+            throw new Error(
+              `News on ${path} names ${personnelPath} with no agency_personnel row ID, and that officer has ${rows.length} agency_personnel rows in the release.`,
+            );
+          agencyPersonnelRow = rows[0]!;
+        }
         article.relationships.push({
           ...named,
           agencyPersonnelId: agencyPersonnelRow.id,
@@ -264,75 +304,101 @@ async function readReleasePages(
 
 const text = z.string();
 const nullableText = z.string().nullable();
+// An agency_personnel key, never a database ID: an older record that holds a
+// database ID stops the command (owner, 2026-12-22).
+const assignmentKeyText = text.refine(isAssignmentKey, {
+  message: "not an agency_personnel key (officer page path and agency path)",
+});
 const identity = {
   namespace: text.optional(),
   sourceId: text.optional(),
   canonicalId: text.optional(),
 };
-const occurrence = z.object({
-  namespace: text.optional(),
-  sourceId: text.optional(),
-  observedAt: text.optional(),
-  url: text,
-  title: text,
-  sourceName: nullableText,
-  publishedAt: nullableText,
-  summary: nullableText,
-  selector: text.optional(),
-  body: text.optional(),
-  paragraphs: z.array(z.object({ hash: text, text })).optional(),
-  publisherAttribution: nullableText.optional(),
-  domainRank: z.number().nullable().optional(),
-  uncertainty: text.optional(),
-  support: z
-    .array(z.object({ assignmentId: text, paragraphHashes: z.array(text) }))
-    .optional(),
-});
+const occurrence = z
+  .object({
+    namespace: text.optional(),
+    sourceId: text.optional(),
+    observedAt: text.optional(),
+    url: text,
+    title: text,
+    sourceName: nullableText,
+    publishedAt: nullableText,
+    summary: nullableText,
+    selector: text.optional(),
+    body: text.optional(),
+    paragraphs: z.array(z.object({ hash: text, text })).optional(),
+    publisherAttribution: nullableText.optional(),
+    domainRank: z.number().nullable().optional(),
+    uncertainty: text.optional(),
+    support: z
+      .array(
+        z
+          .object({
+            assignmentId: assignmentKeyText,
+            paragraphHashes: z.array(text),
+          })
+          .strict(),
+      )
+      .optional(),
+  })
+  .strict();
+/** A saved article, as the roster and the daily state hold it. */
+export const articleShape = z
+  .object({
+    ...identity,
+    preferredUrl: text,
+    normalizedUrl: text,
+    notes: nullableText.optional(),
+    occurrences: z.record(text, occurrence),
+    relationships: z.array(
+      z
+        .object({
+          ...identity,
+          agencyPersonnelId: assignmentKeyText,
+          occurrenceUrl: nullableText,
+          confidence: text.optional(),
+          notes: nullableText,
+          needsCorrection: z.boolean().optional(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
 // The saved roster record, checked with zod: a record of a changed shape
 // stops the command, never read as a roster (owner, 2026-12-22).
-const rosterShape: z.ZodType<Roster> = z.object({
-  personnel: z.array(
-    z
-      .object({
-        name: text,
-        path: text,
-        firstName: nullableText.optional(),
-        lastName: nullableText.optional(),
-        middleName: nullableText.optional(),
-        suffix: nullableText.optional(),
-        displayName: text.optional(),
-      })
-      .strict(),
-  ),
-  agencies: z.array(
-    z.object({ id: text, name: text, path: nullableText, state: nullableText }),
-  ),
-  assignments: z.array(
-    z.object({ id: text, agencyId: text, personnelPath: text }).strict(),
-  ),
-  news: z.record(
-    text,
-    z.array(
-      z.object({
-        ...identity,
-        preferredUrl: text,
-        normalizedUrl: text,
-        notes: nullableText.optional(),
-        occurrences: z.record(text, occurrence),
-        relationships: z.array(
-          z.object({
-            ...identity,
-            agencyPersonnelId: text,
-            occurrenceUrl: nullableText,
-            confidence: text.optional(),
-            notes: nullableText,
-            needsCorrection: z.boolean().optional(),
-          }),
-        ),
-      }),
+const rosterShape: z.ZodType<Roster> = z
+  .object({
+    personnel: z.array(
+      z
+        .object({
+          name: text,
+          path: text,
+          firstName: nullableText.optional(),
+          lastName: nullableText.optional(),
+          middleName: nullableText.optional(),
+          suffix: nullableText.optional(),
+          displayName: text.optional(),
+        })
+        .strict(),
     ),
-  ),
-});
+    agencies: z.array(
+      z
+        .object({
+          id: text,
+          name: text,
+          path: nullableText,
+          state: nullableText,
+        })
+        .strict(),
+    ),
+    assignments: z.array(
+      z
+        .object({ id: assignmentKeyText, agencyId: text, personnelPath: text })
+        .strict(),
+    ),
+    news: z.record(text, z.array(articleShape)),
+  })
+  .strict();
 
 async function savedRoster(
   store: NewsStorage,
@@ -343,7 +409,7 @@ async function savedRoster(
   const fits = rosterShape.safeParse(saved.value);
   if (!fits.success)
     throw new Error(
-      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}).`,
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}). Delete it to read the release's pages again.`,
     );
   return fits.data;
 }

@@ -8,7 +8,7 @@ The daily Action (`sources/com/serpapi/landing-page-search`, run by `.github/wor
 
 The website build writes no data file for Daily. On its first run on a release, Daily downloads every officer page, reads the officer, the agency_personnel rows and the shown news, and saves them in `builds/<release-id>/data/roster.json`. Later runs on that release read the saved file.
 
-Each officer in a news item carries the ID of the agency_personnel row the article concerns (`data-agency-assignment-id`) and the link's own source ID when it has one. Every page of a release shows the same copy of an article, so agency news follows from the officers' agency_personnel rows and no agency page is read.
+On a page the site built, each officer in a news item carries the ID of the agency_personnel row the article concerns (`data-agency-assignment-id`) and the link's own source ID when it has one; the source reads that ID only in memory and keys the row by officer page path and agency path (owner, 2026-12-22). On a page the source published, an officer has no row ID and is joined by page path to their one agency_personnel row. Every page of a release shows the same copy of an article, so agency news follows from the officers' agency_personnel rows and no agency page is read.
 
 The pages lack one value: the state of an agency that has no page. 304 agency_personnel rows in the build of 2026-12-10 are at such an agency. A search for one of those officers names the agency without a state.
 

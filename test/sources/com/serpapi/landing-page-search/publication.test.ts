@@ -7,15 +7,19 @@ import {
   type Roster,
 } from "../../../../../sources/com/serpapi/landing-page-search/publication.js";
 import type { ReleaseArticle } from "../../../../../sources/lib/news.js";
+import { assignmentKey } from "../../../../../sources/com/serpapi/landing-page-search/release-pages.js";
 import type { NewsStorage } from "../../../../../sources/com/serpapi/landing-page-search/storage.js";
 
 const release = "prod-11111111-1111-4111-8111-111111111111";
 const path = "/personnel/one/";
+const otherPath = "/personnel/two/";
+const r = assignmentKey(path, "a"),
+  r2 = assignmentKey(otherPath, "a");
 const agency = "/area/police/";
 const roster: Roster = {
   agencies: [{ id: "a", name: "Department", state: "TX", path: agency }],
   personnel: [{ name: "Officer One", path }],
-  assignments: [{ id: "r", agencyId: "a", personnelPath: path }],
+  assignments: [{ id: r, agencyId: "a", personnelPath: path }],
   news: {},
 };
 const original =
@@ -43,7 +47,7 @@ function article(id: string): ReleaseArticle {
       {
         namespace: "com/serpapi/landing-page-search",
         sourceId: "rel-" + id,
-        agencyPersonnelId: "r",
+        agencyPersonnelId: r,
         confidence: "documented",
         notes: "private note",
         occurrenceUrl: url,
@@ -260,13 +264,12 @@ it("on a fresh runner replays every pinned destination after an agency visibilit
 });
 it("keeps the evidence-bearing copy on each profile and ranks homepage stories using their preferred source", async () => {
   const { storage, pages } = memory();
-  const otherPath = "/personnel/two/";
   const rosterTwo: Roster = {
     ...roster,
     personnel: [...roster.personnel, { name: "Officer Two", path: otherPath }],
     assignments: [
       ...roster.assignments,
-      { id: "r2", agencyId: "a", personnelPath: otherPath },
+      { id: r2, agencyId: "a", personnelPath: otherPath },
     ],
   };
   const source = article("wire");
@@ -281,7 +284,7 @@ it("keeps the evidence-bearing copy on each profile and ranks homepage stories u
   source.relationships.push({
     ...source.relationships[0]!,
     sourceId: "rel-2",
-    agencyPersonnelId: "r2",
+    agencyPersonnelId: r2,
     occurrenceUrl: source.preferredUrl,
   });
   const another = article("two");
@@ -383,8 +386,8 @@ it("a resumed batch regenerates updated parts without reverting a later saved ed
 });
 it("selects the cited evidence-bearing copy ahead of a higher-ranked reprint and preserves the newest observation", async () => {
   const { storage, pages } = memory();
-  const r2 = { ...roster.assignments[0], id: "r2" };
-  const persons = { ...roster, assignments: [...roster.assignments, r2] };
+  const second2 = { ...roster.assignments[0], id: r2 };
+  const persons = { ...roster, assignments: [...roster.assignments, second2] };
   const story = article("story"),
     first = "https://a.example/copy",
     second = "https://b.example/cited";
@@ -394,21 +397,21 @@ it("selects the cited evidence-bearing copy ahead of a higher-ranked reprint and
     url: first,
     domainRank: 1,
     publisherAttribution: second,
-    support: [{ assignmentId: "r", paragraphHashes: ["p"] }],
+    support: [{ assignmentId: r, paragraphHashes: ["p"] }],
   };
   story.occurrences[second] = {
     ...metadata,
     url: second,
     domainRank: 100,
     observedAt: "2026-11-14T12:00:00Z",
-    support: [{ assignmentId: "r2", paragraphHashes: ["p"] }],
+    support: [{ assignmentId: r2, paragraphHashes: ["p"] }],
     title: "Fresh correction",
   };
   story.relationships[0].occurrenceUrl = first;
   story.relationships.push({
     ...story.relationships[0],
-    sourceId: "r2",
-    agencyPersonnelId: "r2",
+    sourceId: r2,
+    agencyPersonnelId: r2,
     occurrenceUrl: second,
   });
   await publishPage(storage, release, agency, persons, { articles: [story] });

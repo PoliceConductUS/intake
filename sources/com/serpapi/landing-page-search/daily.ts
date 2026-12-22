@@ -3,6 +3,7 @@ import {
   personnelNameEvidence,
 } from "../../../lib/personnel-names.js";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -38,7 +39,10 @@ import {
 import { domainRankFor } from "../../../lib/news-ranks.js";
 import { createNewsInference } from "../../../lib/news-inference.js";
 import { createNewsStorage } from "./storage.js";
-import { releaseRoster } from "./release-pages.js";
+import { articleShape, releaseRoster } from "./release-pages.js";
+import { z } from "zod";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
+import type { NewsStorage } from "./storage.js";
 import {
   articleKeys,
   newsNamespace,
@@ -85,6 +89,112 @@ type State = {
   visible: Record<string, string | null>;
   comparisons: Record<string, { before: Observation; after: Observation }>;
 };
+// The saved discovery state, checked with zod: a state of a changed shape,
+// such as one that holds agency_personnel database IDs, stops the run, never
+// read as this state (owner, 2026-12-22).
+const text = z.string();
+const windowShape = z.object({ startDate: text, endDate: text }).strict();
+const observationShape = windowShape
+  .extend({ position: z.number().nullable() })
+  .strict();
+const profileShape = { term: text, path: text };
+const placementShape = z
+  .object({
+    namespace: text.optional(),
+    sourceId: text.optional(),
+    canonicalId: text.optional(),
+    position: z.number(),
+    clicks: z.number(),
+  })
+  .strict();
+const updateShape = z
+  .object({
+    articles: z.array(articleShape).optional(),
+    ranking: z
+      .object({ windowEnd: text, placements: z.array(placementShape) })
+      .strict()
+      .optional(),
+    parts: z
+      .record(
+        text,
+        z
+          .object({
+            appliedPublications: z.array(text).optional(),
+            target: text,
+            template: z.union([
+              z.object({ fromOriginal: text }).strict(),
+              z.object({ html: text }).strict(),
+            ]),
+            data: z.record(text, z.unknown()),
+          })
+          .strict(),
+      )
+      .optional(),
+  })
+  .strict();
+const stateShape: z.ZodType<State> = z
+  .object({
+    releaseId: text,
+    articles: z.array(articleShape),
+    matches: z.array(z.object({ ...profileShape, articleKey: text }).strict()),
+    termSearches: z.record(text, text).optional(),
+    queue: z
+      .object({
+        runId: text,
+        searchDate: text.optional(),
+        window: windowShape,
+        pairs: z.array(
+          z
+            .object({
+              ...profileShape,
+              clicks: z.number(),
+              impressions: z.number(),
+            })
+            .strict(),
+        ),
+        index: z.number(),
+        searchStart: z.number(),
+        checked: z.number(),
+        requestedPages: z.array(text),
+        seen: z.array(text),
+        // The audit of each URL decision, written as it was decided.
+        decisions: z.array(z.record(text, z.unknown())).optional(),
+      })
+      .strict()
+      .optional(),
+    pending: z
+      .object({
+        key: text,
+        batch: z
+          .object({
+            releaseId: text,
+            destinations: z.array(
+              z.object({ path: text, update: updateShape }).strict(),
+            ),
+          })
+          .strict(),
+        articleKey: text.optional(),
+        advance: z.boolean(),
+      })
+      .strict()
+      .optional(),
+    visible: z.record(text, text.nullable()),
+    comparisons: z.record(
+      text,
+      z.object({ before: observationShape, after: observationShape }).strict(),
+    ),
+  })
+  .strict();
+async function readState(store: NewsStorage, key: string) {
+  const saved = await store.readJson<unknown>(key);
+  if (!saved) return null;
+  const fits = stateShape.safeParse(saved.value);
+  if (!fits.success)
+    throw new Error(
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}). Delete it to start discovery again.`,
+    );
+  return { value: fits.data, etag: saved.etag };
+}
 const keyOf = recordKey;
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -168,7 +278,7 @@ export async function runDaily(
     new Set(people.keys()),
     origin,
   );
-  const saved = await store.readJson<State>(prefix + "state.json");
+  const saved = await readState(store, prefix + "state.json");
   let etag = saved?.etag ?? null;
   const state: State = saved?.value ?? {
     releaseId: "",
@@ -182,8 +292,15 @@ export async function runDaily(
     const key = prefix + "state.json";
     if (!(await store.writeJson(key, state, etag)))
       throw new Error("Another daily run advanced discovery");
-    const latest = await store.readJson<State>(key);
-    if (!latest || JSON.stringify(latest.value) !== JSON.stringify(state))
+    const latest = await readState(store, key);
+    if (
+      !latest ||
+      // Compared as JSON: key order and zod's record objects do not count.
+      !isDeepStrictEqual(
+        JSON.parse(JSON.stringify(latest.value)),
+        JSON.parse(JSON.stringify(state)),
+      )
+    )
       throw new Error("Discovery state changed after save");
     etag = latest.etag;
   }

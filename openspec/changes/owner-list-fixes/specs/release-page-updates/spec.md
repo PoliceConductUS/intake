@@ -18,3 +18,13 @@
 
 - **WHEN** the source publishes news on a page
 - **THEN** no officer in it carries `data-agency-assignment-id`
+
+#### Scenario: Saved state of the old shape
+
+- **WHEN** `roster.json` or `state.json` holds an agency_personnel database ID
+- **THEN** the run stops, naming the file and the field, and the error says to delete the file
+
+#### Scenario: Page this source published
+
+- **WHEN** the source reads a page whose news it published, where an officer has a page link and no `data-agency-assignment-id`
+- **THEN** the officer is joined by page path to their one agency_personnel row; an officer with another number of rows stops the read

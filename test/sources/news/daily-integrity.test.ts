@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { runDaily } from "../../../sources/com/serpapi/landing-page-search/daily.js";
 import type { NewsStorage } from "../../../sources/com/serpapi/landing-page-search/storage.js";
+import { assignmentKey } from "../../../sources/com/serpapi/landing-page-search/release-pages.js";
 
 const origin = "https://site.example",
   path = "/personnel/test/",
@@ -20,7 +21,9 @@ function fixture(
       { id: "a", name: "Test Agency", state: "TX", path: "/area/test/" },
     ],
     personnel: [{ name: "Officer Example", path }],
-    assignments: [{ id: "ap", agencyId: "a", personnelPath: path }],
+    assignments: [
+      { id: assignmentKey(path, "a"), agencyId: "a", personnelPath: path },
+    ],
     news: { "/": [] },
   });
   const unexpected = async () => {
@@ -60,7 +63,9 @@ function fixture(
     },
     infer: async () => ({
       summary: "Site summary",
-      support: [{ assignmentId: "ap", paragraphIndexes: [0] }],
+      support: [
+        { assignmentId: assignmentKey(path, "a"), paragraphIndexes: [0] },
+      ],
     }),
     newsResults: unexpected,
     readArticle: async (url) => ({
@@ -122,5 +127,37 @@ it("fails when a paragraph names a URL whose saved evidence is missing", async (
 
   await expect(runDaily(now, deps)).rejects.toThrow(
     `Missing saved evidence for ${first}, named by a paragraph of ${second}`,
+  );
+});
+
+it("stops on a saved state written with agency_personnel database IDs, saying to delete it", async () => {
+  const { put, deps, now } = fixture([]);
+  const url = "https://source.example/story";
+  put(prefix + "state.json", {
+    releaseId: release,
+    articles: [
+      {
+        namespace: "com/serpapi/landing-page-search",
+        sourceId: url,
+        preferredUrl: url,
+        normalizedUrl: url,
+        occurrences: {},
+        relationships: [
+          {
+            agencyPersonnelId: "cm0ab12cd0000xyz",
+            occurrenceUrl: null,
+            notes: null,
+          },
+        ],
+      },
+    ],
+    matches: [],
+    visible: {},
+    comparisons: {},
+  });
+  await expect(runDaily(now, deps)).rejects.toThrow(
+    new Error(
+      `com/serpapi/landing-page-search: ${prefix}state.json does not have the expected shape (articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency path)). Delete it to start discovery again.`,
+    ),
   );
 });

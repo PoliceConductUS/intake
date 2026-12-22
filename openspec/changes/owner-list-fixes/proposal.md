@@ -1,6 +1,6 @@
 ## Why
 
-The owner ruled on six open review items on 2026-12-22. Four of them change or pin behavior of intake sources and the import command, so the code, the docs and the specs must say the same thing.
+The owner ruled on open review items on 2026-12-22, and then on four more (traits, SerpApi keys, submitter text, a complaint with no date). Most of them change or pin behavior of intake sources and the import command, so the code, the docs and the specs must say the same thing.
 
 ## What Changes
 
@@ -31,4 +31,4 @@ None.
 - Code: `sources/net/clearinghouse/api/transform.ts`, `sources/org/policeconduct/submissions/submissions.ts`, `src/cli/import/artifacts/config.ts`, `src/cli/import/artifacts/index.ts`, comments in `sources/com/site/my/mnitservices/post-license-search/transform.ts`.
 - Docs: the READMEs of those sources and of `src/cli/import/artifacts/`; `openspec/changes/shared-officer-matching/design.md` and `tasks.md` record the Clearinghouse ruling.
 - No migration, no data reset, no generated type refresh. A later transform of Clearinghouse can save no case that it did not save before; a submission with a malformed `officers[` key now stops its transform.
-- `com/serpapi/landing-page-search`: officers are keyed by page path and agency_personnel rows by officer page path plus agency path; `roster.json` and `state.json` hold no page database IDs, and published news carries no `data-agency-assignment-id` (owner, 2026-12-22). A saved `roster.json` or `state.json` of the old shape stops the daily run; nothing reads it as the new shape.
+- `com/serpapi/landing-page-search`: officers are keyed by page path and agency_personnel rows by officer page path plus agency path; `roster.json` and `state.json` hold no page database IDs, and published news carries no `data-agency-assignment-id` (owner, 2026-12-22). Both files are read through strict zod shapes whose agency_personnel references must be keys, so a `roster.json` or `state.json` written with database IDs stops the daily run with an error that says to delete it; the release's `roster.json` and the source's `state.json` must be deleted from the private bucket once. On a page this source published, a news officer has no row ID and is joined by page path to their one agency_personnel row.

@@ -252,10 +252,10 @@ it("shares one article between pages whose links differ only by tracking paramet
   ]);
 });
 
-it("stops when a news item has no agency_personnel row ID or names an agency_personnel row that no page of the release lists", async () => {
-  expect(() =>
-    parseNews(news(`<a href="${profilePath}">Example Person</a>`)),
-  ).toThrow("News officer without an agency_personnel row ID: " + story);
+it("stops when a news officer has neither an agency_personnel row ID nor a page link, or names an agency_personnel row that no page of the release lists", async () => {
+  expect(() => parseNews(news(`<span>Example Person</span>`))).toThrow(
+    "News officer without an agency_personnel row ID or a page link: " + story,
+  );
   const { storage, calls } = store({
     "/": news(null),
     [profilePath]: profile(
@@ -296,5 +296,88 @@ it("stops on a saved roster of a changed shape, naming the record and the field"
   );
   await expect(releaseRoster(storage, release)).rejects.toThrow(
     `com/serpapi/landing-page-search: builds/${release}/data/roster.json does not have the expected shape (personnel.0.path: `,
+  );
+});
+
+// The news this source publishes names each officer by page link and source
+// record only, with no agency_personnel row ID (publication.ts renderNews).
+const publishedOfficer = `<a data-source-namespace="com/example" data-source-id="link-1" href="${profilePath}">Example Person</a>`;
+
+it("reads again a page this source published, joining the officer by page path to their one agency_personnel row", async () => {
+  const { storage } = store({
+    "/": news(null),
+    [profilePath]: profile(
+      [["agency-personnel-1", agencyLink]],
+      news(publishedOfficer),
+    ),
+  });
+  const roster = await releaseRoster(storage, release);
+  expect(roster.news[profilePath]![0]!.relationships).toEqual([
+    {
+      namespace: "com/example",
+      sourceId: "link-1",
+      agencyPersonnelId: assignmentKey(profilePath, agencyPath),
+      occurrenceUrl: story,
+      notes: null,
+    },
+  ]);
+});
+
+it("stops on a page this source published when the officer has more than one agency_personnel row", async () => {
+  const { storage, calls } = store({
+    "/": news(null),
+    [profilePath]: profile(
+      [
+        ["agency-personnel-1", agencyLink],
+        ["agency-personnel-2", otherAgencyLink],
+      ],
+      news(publishedOfficer),
+    ),
+  });
+  await expect(releaseRoster(storage, release)).rejects.toThrow(
+    new Error(
+      `News on ${profilePath} names ${profilePath} with no agency_personnel row ID, and that officer has 2 agency_personnel rows in the release.`,
+    ),
+  );
+  expect(calls.some((call) => call.startsWith("write"))).toBe(false);
+});
+
+it("stops on a saved roster written with database IDs, saying to delete it", async () => {
+  const { storage } = store({});
+  await storage.writeJson(
+    `builds/${release}/data/roster.json`,
+    {
+      personnel: [{ name: "A", path: profilePath }],
+      agencies: [{ id: agencyPath, name: "B", path: agencyPath, state: "TX" }],
+      assignments: [
+        {
+          id: "cm0ab12cd0000xyz",
+          agencyId: agencyPath,
+          personnelPath: profilePath,
+        },
+      ],
+      news: {
+        [profilePath]: [
+          {
+            preferredUrl: story,
+            normalizedUrl: story,
+            occurrences: {},
+            relationships: [
+              {
+                agencyPersonnelId: "cm0ab12cd0000xyz",
+                occurrenceUrl: null,
+                notes: null,
+              },
+            ],
+          },
+        ],
+      },
+    },
+    null,
+  );
+  await expect(releaseRoster(storage, release)).rejects.toThrow(
+    new Error(
+      `com/serpapi/landing-page-search: builds/${release}/data/roster.json does not have the expected shape (assignments.0.id: not an agency_personnel key (officer page path and agency path); news./personnel/example-person-1/.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency path)). Delete it to read the release's pages again.`,
+    ),
   );
 });
