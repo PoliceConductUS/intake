@@ -194,7 +194,6 @@ effect goes through an adapter passed in.
   | Code                   | Problem                                                                                                                                                                                                  | Reason                 | Type    |
   | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------- |
   | `complaint-entries`    | The entries call failed. Entries of a changed shape, a blank or non-digit entry number included, after one forced request for a saved answer, stop generate instead, naming the case (owner, 2026-12-22) | retrieval_failed       | error   |
-  | `complaint-no-date`    | The chosen complaint's entry has no filing date that is a calendar date (owner, 2026-12-21); a warning (owner, 2026-12-22)                                                                               | retrieval_failed       | warning |
   | `complaint-not-found`  | No complaint is identified                                                                                                                                                                               | pending                | warning |
   | `complaint-no-copy`    | The complaint is not available, or has no file path on `storage.courtlistener.com`                                                                                                                       | missing_copy           | warning |
   | `complaint-no-check`   | CourtListener records no 40-character SHA-1                                                                                                                                                              | retrieval_failed       | error   |
@@ -207,7 +206,9 @@ effect goes through an adapter passed in.
   read and summarized, and the summary's `source.sha1Verified` is `false`.
   When CourtListener's `docketEntries` answers `skipped`, `summarizeComplaint`
   throws, naming the case's docket address, and the import stops; the stored
-  complaint fields are not kept (owner, 2026-12-22). When any other client
+  complaint fields are not kept (owner, 2026-12-22). A chosen complaint whose
+  docket entry has no date that is a calendar date also throws, naming the
+  case, and the import stops (owner, 2026-12-22). When any other client
   answers `skipped`, the result is `skipped`: the resolvers return no value
   for either field, report nothing and call `keepFindings()`.
 
@@ -216,8 +217,7 @@ effect goes through an adapter passed in.
   evidence of the docket, the complaint document once one is identified, and
   the downloaded file (with `retrieved_at` and `sha256`) once there is one.
   Its value is null before a complaint is identified, for
-  `complaint-entries`, and for `complaint-no-date`, whose evidence is the
-  docket only, because no complaint document is identified; the HTTP status for
+  and for `complaint-entries`; the HTTP status for
   `complaint-download`, `{ recordedSha1, servedSha1, servedSha256, bytes }`
   for `complaint-mismatch`, and the document number otherwise. The state's
   `detail` is the finding's message, its `sourceUrl` the address the message

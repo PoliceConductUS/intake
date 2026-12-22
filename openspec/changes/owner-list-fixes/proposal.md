@@ -7,6 +7,7 @@ The owner ruled on six open review items on 2026-12-22. Four of them change or p
 - Clearinghouse transform: the filing date and filing year are checked against the acquire's shape (`sources/net/clearinghouse/api/case-shape.ts`) only for a case that is saved: one written into the transform output as a civil case (ruling E). A wrong-type filing date or year is never read as no filing date. A case that is not saved and has a filing date or filing year of the wrong type is left out as before, with no error. This restores the 2026-12-21 rule and replaces the earlier 2026-12-22 reading that checked every case. Every other field is still checked for every case.
 - Submissions: a `payload.data` key that starts with `officers[` but is not `officers[N][field]` (`N` a number with no leading zero, `field` one of `name`, `badge` and `department`, the fields the officer schema reads), such as `officers[0][first_name]`, `officers[00][name]` or `officers[0]`, stops the transform (submissions are read there), naming the submission and, when it can be read, the officer's index, never the key (owner, 2026-12-22: stop on invalid input). Before, such a key was dropped with no error.
 - Submissions: an entry of the `officers` list with any field but `name`, `badge` and `department`, such as `traits`, stops the transform (owner, 2026-12-22: there are no traits).
+- Complaint summaries: a chosen complaint with no calendar date stops the import, naming the case; the `complaint-no-date` finding and its `retrieval_failed` state are removed (owner, 2026-12-22).
 - MN POST (`com/site/my/mnitservices/post-license-search`): a field that is null holds no data, the same as a missing field; a field of another type is a changed shape that stops the transform. The code already reads null this way; comments, the source README and tests now cite the dated ruling, and a test covers a null `agencyName` in an `activeEmployment` row.
 - **BREAKING** (internal API): the `excludedRecords` option of `runImportArtifactsCommand` and `ImportArtifactsCommandInput` is removed. The import never read it; the transform applies exclusions.
 - Tests only: the "Older acquisition" test in `test/cli/transform/completion.test.ts` runs `transformOneSource` end to end on the older acquisition with a fixture transform, and the "Missing run export fails early" test in `test/cli/transform/load-source-module.test.ts` asserts the exact error.
@@ -19,6 +20,7 @@ None.
 
 ### Modified Capabilities
 
+- `courtlistener-complaint-summaries`: a complaint with no date stops the import.
 - `officer-matching`: Clearinghouse filing-date check on saved cases only; submission officer keys that are not `officers[N][field]` stop the transform.
 - `mn-post-discipline-orders`: a null MN POST field holds no data.
 

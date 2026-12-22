@@ -87,7 +87,7 @@ When a case's complaint cannot be summarized, `data generate` SHALL write the ca
 #### Scenario: The chosen complaint has no date
 
 - **WHEN** the chosen complaint's entry has no filing date that is a calendar date
-- **THEN** no summary is made (owner, 2026-12-21), the case has the `retrieval_failed` state (the design's choice), and it carries a warning annotation (ruling J, owner, 2026-12-22) with code `complaint-no-date`
+- **THEN** the import stops, naming the case (owner, 2026-12-22, change `owner-list-fixes`; replaces the `complaint-no-date` warning)
 
 #### Scenario: Entries of a changed shape
 
@@ -228,11 +228,6 @@ Each complaint finding's message SHALL be the text its scenario below gives, wit
 
 - **WHEN** a finding's code is `complaint-entries-unusable`
 - **THEN** its message is "We could not summarize the complaint in this case because the list of documents filed in it does not show clearly which document is the complaint or when it was filed. The case on CourtListener: `<docket>`"
-
-#### Scenario: Message for `complaint-no-date`
-
-- **WHEN** a finding's code is `complaint-no-date`
-- **THEN** its message is "We could not summarize the complaint in this case because the list of documents filed in it gives no date for the complaint. The case on CourtListener: `<docket>`"
 
 #### Scenario: Message for `complaint-not-found`
 
