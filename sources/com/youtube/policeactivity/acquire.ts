@@ -134,6 +134,9 @@ export const acquire: SourceAcquire = async ({
     }
   };
   const youtube = createYoutubeApi({ fetchJson });
+  // Every search needs the channel, so a channel lookup that fails (a
+  // changed shape included) stops the acquire at once; only a failed agency
+  // search waits for the end (owner, 2026-12-22).
   const channelId = await youtube.resolveChannelId(CHANNEL_HANDLE);
   if (channelId === null) {
     throw new Error(

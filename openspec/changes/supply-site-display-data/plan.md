@@ -1,7 +1,7 @@
 # Supply Site Display Data Implementation Plan
 
 > **For agentic workers:** Use superpowers:subagent-driven-development
-> to implement this plan task-by-task. The owner approved this change; `tasks.md` records the approval and the completed work (2026-11-22).
+> to implement this plan task-by-task. The owner approved this change on 2026-11-22; `tasks.md` records which tasks are done. A step is checked only when every task it covers is checked there.
 
 **Goal:** Intake fills every fact the site shows, and the database defines every page-selection rule, foreign-key chain, public count and build projection.
 
@@ -15,33 +15,33 @@ Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-pl
 
 ## Task 1: Approval (tasks 1.1-1.2)
 
-- [x] **Step 1:** Record owner answers in `design.md`; adjust specs where an answer changes a rule.
-- [x] **Step 2:** Write the ADR in `docs/adr/` with the next number, status Proposed.
+- [ ] **Step 1:** Record owner answers in `design.md`; adjust specs where an answer changes a rule.
+- [ ] **Step 2:** Write the ADR in `docs/adr/` with the next number, status Proposed.
 
 ## Task 2: Fact columns (tasks 2.1-2.9)
 
-- [x] **Step 1:** Write a failing SQL test that each new column and check exists.
-- [x] **Step 2:** Write the migration in `supabase/migrations/` with a new timestamp; no data rows.
-- [x] **Step 3:** Run `npm run generate:envelope-types`; commit generated files.
-- [x] **Step 4:** For each source, write a failing test per spec scenario, implement the resolved property, make the test pass.
-- [x] **Step 5:** Add manual records through `npm run cli -- data acquire org/policeconduct/manual` with the non-interactive path.
-- [x] **Step 6:** Commit per source.
+- [ ] **Step 1:** Write a failing SQL test that each new column and check exists.
+- [ ] **Step 2:** Write the migration in `supabase/migrations/` with a new timestamp; no data rows.
+- [ ] **Step 3:** Run `npm run generate:envelope-types`; commit generated files.
+- [ ] **Step 4:** For each source, write a failing test per spec scenario, implement the resolved property, make the test pass.
+- [ ] **Step 5:** Add manual records through `npm run cli -- data acquire org/policeconduct/manual` with the non-interactive path.
+- [ ] **Step 6:** Commit per source.
 
 ## Task 3: License action types (tasks 3.1-3.4)
 
 Superseded by `source-set-labels` (owner, 2026-12-13): each source sets labels on its own license actions; there are no license action type tables. The steps below are the original text.
 
-- [x] **Step 1:** Write a script under `scripts/` that reads transform outputs and prints distinct action texts with counts and producers.
-- [x] **Step 2:** Draft the type set; stop for owner review.
-- [x] **Step 3:** Write a failing test: unknown text fails generation naming the text and record.
-- [x] **Step 4:** Write the migration and the resolver; add kinds to `sources/org/policeconduct/manual/kinds.ts`.
-- [x] **Step 5:** Add the reviewed records; commit.
+- [ ] **Step 1:** Write a script under `scripts/` that reads transform outputs and prints distinct action texts with counts and producers.
+- [ ] **Step 2:** Draft the type set; stop for owner review.
+- [ ] **Step 3:** Write a failing test: unknown text fails generation naming the text and record.
+- [ ] **Step 4:** Write the migration and the resolver; add kinds to `sources/org/policeconduct/manual/kinds.ts`.
+- [ ] **Step 5:** Add the reviewed records; commit.
 
 ## Task 4: Annotation message codes (tasks 4.1-4.3)
 
-- [x] **Step 1:** Check the state of `type-annotation-envelopes`; take the matching branch of task 4.1.
-- [x] **Step 2:** Write failing tests for the code on each producer and for an unknown code.
-- [x] **Step 3:** Implement; add messages; commit.
+- [ ] **Step 1:** Check the state of `type-annotation-envelopes`; take the matching branch of task 4.1.
+- [ ] **Step 2:** Write failing tests for the code on each producer and for an unknown code.
+- [ ] **Step 3:** Implement; add messages; commit.
 
 ## Task 4a: Annotations about a person (tasks 4a.1-4a.2)
 
@@ -49,22 +49,22 @@ Superseded by the owner's attachment rule (D11, 2026-11-22) and task 9.11: intak
 
 - [x] **Step 1:** Write a failing SQL test: an annotation with a person subject kind and no `licensing_authority_id` is rejected.
 - [x] **Step 2:** Write the migration; regenerate envelope types.
-- [x] **Step 3:** Write failing producer tests; supply the authority in each producer; commit.
+- [ ] **Step 3:** Write failing producer tests; supply the authority in each producer; commit.
 
 ## Task 5: Text standardization (tasks 5.1-5.3)
 
-- [x] **Step 1:** Write failing canonical-IO tests for `StandardValue`.
-- [x] **Step 2:** Implement the IO through the generator, not by hand.
-- [x] **Step 3:** Write failing pipeline tests: replacement, correction annotation, repeat generation is a no-op, unknown enumerated value fails.
-- [x] **Step 4:** Implement the shared stage; commit.
-- [x] **Step 5:** Run the proposal script; review; add records; commit.
+- [ ] **Step 1:** Write failing canonical-IO tests for `StandardValue`.
+- [ ] **Step 2:** Implement the IO through the generator, not by hand.
+- [ ] **Step 3:** Write failing pipeline tests: replacement, correction annotation, repeat generation is a no-op, unknown enumerated value fails.
+- [ ] **Step 4:** Implement the shared stage; commit.
+- [ ] **Step 5:** Run the proposal script; review; add records; commit.
 
 ## Task 6: Selection and count views (tasks 6.1-6.4)
 
-- [x] **Step 1:** Record the website rule and count inventory in `design.md`.
-- [x] **Step 2:** Write failing SQL tests per scenario in the selection and count specs.
-- [x] **Step 3:** Write the view migration; make the tests pass. The five count views are done (`site_agency_personnel_employment` in `supabase/migrations/20261122000000_site_public_counts.sql`, the others in `supabase/migrations/20261123200000_site_page_views.sql`) (task 6.3); this step covers task 6.3a.
-- [x] **Step 4:** Run the comparison against current website counts; report differences; commit.
+- [ ] **Step 1:** Record the website rule and count inventory in `design.md`.
+- [ ] **Step 2:** Write failing SQL tests per scenario in the selection and count specs.
+- [ ] **Step 3:** Write the view migration; make the tests pass. The five count views are done (`site_agency_personnel_employment` in `supabase/migrations/20261122000000_site_public_counts.sql`, the others in `supabase/migrations/20261123200000_site_page_views.sql`) (task 6.3); this step covers task 6.3a.
+- [ ] **Step 4:** Run the comparison against current website counts; report differences; commit.
 
 ## Task 7: Build projections (tasks 7.1-7.3)
 
@@ -74,17 +74,17 @@ Superseded by the owner's attachment rule (D11, 2026-11-22) and task 9.11: intak
 
 ## Task 8: Validation (tasks 8.1-8.4)
 
-- [x] **Step 1:** Run `npx openspec validate supply-site-display-data`.
-- [x] **Step 2:** Confirm no other worktree is mid-verification; run `npm run supabase:reset` and `npm run cli -- data reset --no-acquire`.
-- [x] **Step 3:** Run the integrity assertions in task 8.3.
-- [x] **Step 4:** Run `npm run validate`; commit; run `git town sync`.
+- [ ] **Step 1:** Run `npx openspec validate supply-site-display-data`.
+- [ ] **Step 2:** Confirm no other worktree is mid-verification; run `npm run supabase:reset` and `npm run cli -- data reset --no-acquire`.
+- [ ] **Step 3:** Run the integrity assertions in task 8.3.
+- [ ] **Step 4:** Run `npm run validate`; commit; run `git town sync`.
 
 ## Task 9: Page-shaped views (tasks 9.1-9.15)
 
 - [x] **Step 1:** Record the owner's approval and answers to open questions 16 to 21 in `design.md`.
 - [x] **Step 2:** Add `location_path.segment` (task 9.2): failing SQL test, migration, Census source change, regenerated envelope types.
-- [x] **Step 3:** For each page type in the order of tasks 9.3 to 9.12: write failing SQL tests from `specs/site-page-views/spec.md`, write the migration with its indexes, add the views to `refresh_site_projections(as_of)`, make the tests pass, time one lookup by `path`, commit, and tell the website which page type can switch.
-- [x] **Step 4:** Add the annotation columns and `data_annotation_type` (task 9.11): failing tests per scenario in `specs/annotation-page-attachment/spec.md`, migration, producer changes, manual records.
+- [ ] **Step 3:** For each page type in the order of tasks 9.3 to 9.12: write failing SQL tests from `specs/site-page-views/spec.md`, write the migration with its indexes, add the views to `refresh_site_projections(as_of)`, make the tests pass, time one lookup by `path`, commit, and tell the website which page type can switch.
+- [ ] **Step 4:** Add the annotation columns and `data_annotation_type` (task 9.11): failing tests per scenario in `specs/annotation-page-attachment/spec.md`, migration, producer changes, manual records.
 - [x] **Step 5:** Superseded (owner, 2026-11-22): redirects are derived by the website build from `page_path.entity_kind` and `entity_id` (task 9.13).
-- [x] **Step 6:** Superseded by `publish-from-selected-agencies`, which drops the projection tables (task 9.14).
-- [x] **Step 7:** Run task 9.15; commit; run `git town sync`.
+- [ ] **Step 6:** Superseded by `publish-from-selected-agencies`, which drops the projection tables (task 9.14).
+- [ ] **Step 7:** Run task 9.15; commit; run `git town sync`.

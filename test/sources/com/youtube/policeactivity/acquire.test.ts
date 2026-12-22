@@ -404,6 +404,25 @@ describe("com/youtube/policeactivity acquire", () => {
     expect(logs.at(-1)).toContain("1 not searched after the quota stop");
   });
 
+  it("stops the acquire at once, searching nothing, when the channel lookup answer has a changed shape: every search needs the channel (owner's zod rule, 2026-12-22)", async () => {
+    const searches: URL[] = [];
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith("/channels"))
+        return Response.json({ items: [{ id: 7 }] });
+      searches.push(url);
+      return Response.json({ items: [searchItem("vB")] });
+    });
+    const { result, files } = await run([
+      agency("sa-a", "Alpha Police Department", "TX", ""),
+    ]);
+    await expect(result).rejects.toThrow(
+      /YouTube channel lookup for "@PoliceActivity" does not have the expected shape \(items\.0\.id: /,
+    );
+    expect(searches).toEqual([]);
+    expect(await files()).toEqual([]);
+  });
+
   it("fails only the search whose answer is not a JSON object; the next agency is searched and the acquire fails at its end (owner, 2026-12-22)", async () => {
     const searches: URL[] = [];
     vi.stubGlobal("fetch", async (input: string) => {

@@ -72,6 +72,10 @@ effect goes through an adapter passed in.
   changed shape (the owner's zod rule, 2026-12-22: a changed shape never
   fails silently), naming the document; else returns `{ status: "skipped" }` or
   `{ status: "done", ai_complaint_summary, complaint_summary_unavailability, findings }`.
+  It passes `maxTokens: 4096`, which the Anthropic API client would send
+  (owner, 2026-12-22: the cap applies on the API path only); intake asks
+  for summaries only through the Claude subscription client, which has no
+  such setting, so no cap is sent today.
 - `complaint-summary-resolvers.ts` picks the complaint with
   `src/shared/courtlistener-complaint.ts:latestComplaint`: `(entries)` returns
   `{ doc, date, hasText }` for the latest complaint, or `undefined`.

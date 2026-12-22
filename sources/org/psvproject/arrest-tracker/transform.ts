@@ -24,6 +24,59 @@ import {
   type AccusedOfficer,
 } from "./read-articles.js";
 import type { SourceRow } from "./spreadsheet.js";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
+
+// The saved acquisition files, checked with zod: a field that is missing or
+// null holds no data, and a field of another type is a changed shape that
+// stops the transform (owner, 2026-12-22).
+const text = z.string().nullish();
+const articlesShape = z.array(
+  z
+    .object({
+      url: z.string(),
+      retrievedAt: text,
+      status: z.number().int().nullish(),
+      finalUrl: text,
+      bodyFile: text,
+      sha256: text,
+      textFile: text,
+      title: text,
+      error: text,
+    })
+    .passthrough(),
+);
+const spreadsheetShape = z
+  .object({
+    url: z.string(),
+    rows: z.array(
+      z
+        .object({
+          row: z.number().int(),
+          name: text,
+          title: text,
+          state: text,
+          category: text,
+          outcome: text,
+          linkText: text,
+          url: text,
+        })
+        .passthrough(),
+    ),
+  })
+  .passthrough();
+
+function savedFile<T extends z.ZodType>(
+  schema: T,
+  file: string,
+  raw: string,
+): z.infer<T> {
+  const fits = schema.safeParse(JSON.parse(raw));
+  if (!fits.success)
+    throw new Error(
+      `${SOURCE}: ${path.basename(file)} does not have the expected shape (${zodProblems(fits.error)}).`,
+    );
+  return fits.data;
+}
 
 const SOURCE = "org/psvproject/arrest-tracker";
 const EMITTED = "emitted";
@@ -74,13 +127,18 @@ export const transform: SourceTransform = async ({
   );
   if (!articleFile) throw new Error("Missing acquired articles.json");
   const root = path.dirname(articleFile);
-  const articles = JSON.parse(await readFile(articleFile, "utf8")) as Article[];
+  const articles = savedFile(
+    articlesShape,
+    articleFile,
+    await readFile(articleFile, "utf8"),
+  ) as Article[];
   const workbooks = await Promise.all(
     sheets.sort().map(async (file) => {
-      const sheet = JSON.parse(await readFile(file, "utf8")) as {
-        url: string;
-        rows: SourceRow[];
-      };
+      const sheet = savedFile(
+        spreadsheetShape,
+        file,
+        await readFile(file, "utf8"),
+      ) as { url: string; rows: SourceRow[] };
       if (!sheet.url) throw new Error("Missing spreadsheet URL");
       return {
         ...sheet,

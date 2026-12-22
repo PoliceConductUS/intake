@@ -657,11 +657,30 @@ describe("net/clearinghouse/api run", () => {
         (error: Error) => error,
       );
       expect(thrown?.message).toMatch(
-        /a1\.cases\.json case 1 does not have the expected shape \(.*\) \(invariant broken\)\.$/,
+        /a1\.cases\.json case 1, ID .+, does not have the expected shape \(.*\), with .* \(invariant broken\)\.$/,
       );
       expect(thrown?.message).toContain(problem);
     },
   );
+  it("names the case ID and the value of a filing date of the wrong type (drift 10)", async () => {
+    const thrown = await runFiles({
+      "a1.cases.json": {
+        agency: austin,
+        cases: [
+          austinCase(100, {
+            name: "Doe v. Austin",
+            filing_date: 20230501,
+          } as never),
+        ],
+      },
+    }).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(thrown?.message).toMatch(
+      /a1\.cases\.json case 1, ID 100, does not have the expected shape \(filing_date: .*\), with filing_date 20230501 \(invariant broken\)\.$/,
+    );
+  });
 
   it.each([
     [
@@ -789,6 +808,36 @@ describe("net/clearinghouse/api run", () => {
     });
     expect(Object.keys(byKind.CivilCases)).toEqual(["txwd:1:23-cv-100"]);
     expect(manifest.accounting[0]).toMatchObject({ read: 2, emitted: 2 });
+  });
+
+  it("matches a case in two agency files against both agencies: a link found only at the second is kept (ruling B)", async () => {
+    const shared = austinCase(100, {
+      name: "Doe v. Austin",
+      filing_date: "2023-05-01",
+    });
+    const calls: PersonnelQuery[] = [];
+    const { byKind } = await runFiles(
+      {
+        "a1.cases.json": { agency: austin, cases: [shared] },
+        "a9.cases.json": {
+          agency: { id: "a9", name: "Austin Fire Marshal", state: "TX" },
+          cases: [shared],
+        },
+      },
+      {
+        calls,
+        resolvePersonnel: personnelResolver((query) => {
+          calls.push(query);
+          return query.text === "John Smith" && query.agencyIds.includes("a9")
+            ? "ao-9"
+            : undefined;
+        }),
+      },
+    );
+    expect(calls.map((query) => query.agencyIds)).toEqual(
+      expect.arrayContaining([["a1"], ["a9"]]),
+    );
+    expect(JSON.stringify(byKind.CivilCasePersonnel ?? {})).toContain("ao-9");
   });
 
   it("throws naming the case and both files when a case is repeated with different content", async () => {

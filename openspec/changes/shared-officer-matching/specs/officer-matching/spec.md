@@ -723,7 +723,7 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, fo
 #### Scenario: Clearinghouse dockets on several pages
 
 - **WHEN** a case's dockets list has a `next` page
-- **THEN** the acquire reads every page and keeps the dockets of all of them; a next link that repeats a page or leaves the API fails that agency's search, and the acquire fails at its end (owner, 2026-12-22)
+- **THEN** the acquire reads every page and keeps the dockets of all of them; a next link that repeats a page or leaves the API fails that agency's search, and the acquire fails at its end (reading every page: owner, 2026-12-22; the failure: the design's reading of rulings G and K)
 
 #### Scenario: Wrong-type field in a transform's input
 

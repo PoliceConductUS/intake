@@ -625,7 +625,9 @@ describe("submissions findings", () => {
         { reason: "no-officer", name: "Ann Lee" },
         { reason: "no-officer", name: "Bo Diaz" },
       ],
-      // Two officers fit Bob Smith: the resolver links one (design decision 23).
+      // Two officers fit Bob Smith: the matcher links the first in its order
+      // (closest name fit, longest service, then ID), with no stop (owner,
+      // 2026-12-22: keep the order). This fake gives that one link.
       [{ agencyPersonnelId: "ap-smith" }],
       [{ reason: "not-a-person" }],
     ];
@@ -887,6 +889,24 @@ describe("submissions findings", () => {
       "org/policeconduct/submissions: submission two-jobs links one person from two entries: officers[0] and officers[2]. A person must resolve it.",
     );
     expect(thrown?.message).not.toMatch(/markham/i);
+  });
+
+  it("does not look up the person of a submission with one link", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "single", {
+      title: "Single",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+    });
+    await approve(submissions, "single");
+    await run(dir, state, {
+      ...data,
+      personOfPersonnel: async () => {
+        throw new Error("looked up a person");
+      },
+    });
   });
 
   it("gives the matcher the incident date without spaces around it", async () => {

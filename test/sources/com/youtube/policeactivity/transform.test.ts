@@ -394,6 +394,35 @@ describe("com/youtube/policeactivity run", () => {
     expect(manifest.accounting[0]).toMatchObject({ read: 3, emitted: 1 });
   });
 
+  // The matcher merges the two queries (one record, one text) and tries both
+  // agencies; this fake does not merge, so the test checks the queries sent.
+  it("sends the matcher a query for each agency file that holds a video (ruling B)", async () => {
+    const calls: PersonnelQuery[] = [];
+    await transformFiles(
+      {
+        "a1.videos.json": envelope,
+        "a2.videos.json": {
+          ...envelope,
+          agency: { id: "a2", name: "Dallas Police Department", state: "TX" },
+        },
+      },
+      {
+        calls,
+        resolvePersonnel: personnelResolver((query) => {
+          calls.push(query);
+          return query.text === "John Smith" && query.agencyIds.includes("a2")
+            ? "ao-2"
+            : undefined;
+        }),
+      },
+    );
+    expect(
+      calls
+        .filter((query) => query.text === "John Smith")
+        .map((query) => query.agencyIds),
+    ).toEqual(expect.arrayContaining([["a1"], ["a2"]]));
+  });
+
   it("logs and counts once a video two agency files hold that gets no link", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "youtube-pa-"));
     tempDirs.push(dir);

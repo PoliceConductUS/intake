@@ -20,10 +20,10 @@ submission, every `verify` record and every `status` record. The verdict it
 applies is the `status` recorded in `submissions/status/`. It emits a `Review`
 only for a verified, approved submission with at least one officer that
 resolves and a usable location. A person who does not resolve is left off
-and reported as a finding on the `Review`, except in four cases, where the transform stops for a person to resolve
-it: AI is unsure of the entry, AI is not reached, the department is not
-found, or two entries at one agency read as one text or link one officer
-(owner, 2026-12-22). A submission that is verified and
+and reported as a finding on the `Review`, except where officer matching
+meets ambiguous data: then the transform stops for a person to resolve it
+(owner, 2026-12-22). The stops are listed below, in the order they are
+checked. A submission that is verified and
 not emitted is written to `review-report.json` in state with a reason code,
 unless it is rejected. Every submission, verify record and status record is
 counted in the row accounting. Submitter PII never persists, and no finding,
@@ -165,8 +165,12 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
 - `transform.ts:transform` throws when `env.SUBMISSIONS_BUCKET_DIR` is undefined
   or blank, and when `data`, `data.resolveAgency` or `data.textKey` is
   undefined.
-- `transform.ts:transform` gives each `reportNew` submission one outcome, in
-  this order:
+- `transform.ts:transform` gives each `reportNew` submission one outcome. It
+  works in two phases. First, for every submission, it checks the verdict
+  and, for an approved one, the incident date and each officer entry's
+  department and text, before any officer is matched. Then all approved
+  submissions' entries are matched in one call, and each submission's
+  results are checked. In this order:
   - no verify record, or one that is not verified: not selected, `not verified`;
   - a status in `transform.ts:REJECTED` (`rejected`): not selected, `rejected`;
   - no status record: held, `no verdict`;
@@ -191,15 +195,18 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
     throws
     `org/policeconduct/submissions: submission <ID> lists the same officer twice at agency <agency ID>: officers[<first>] and officers[<second>].`
     The message never holds the name;
-  - two officer entries that link one agency_personnel row, one entry
-    whose names link it twice, or two entries that link two rows of one
-    person (owner, 2026-12-22): the transform throws, as
+  - then, after the one matching call, for each approved submission: an
+    officer entry AI is unsure of (`name-unknown`), or AI not reached: the
+    transform throws, naming the submission and the entry's position, as
+    `transform.ts:resolveOfficers` below says (owner, 2026-12-22). A person
+    clears either stop by editing the entry so its text is a name AI can
+    read, or by rejecting the submission, which is left out before its
+    officers are matched;
+  - two officer entries that link one agency_personnel row, or one entry
+    whose names link it twice (owner, 2026-12-22): the transform throws, as
     `transform.ts:resolveOfficers` below says;
-  - an officer entry AI is unsure of (`name-unknown`), or AI not reached: the
-    transform throws, naming the submission and the entry's position, as `transform.ts:resolveOfficers` below says (owner,
-    2026-12-22). A person clears either stop by editing the entry so its text
-    is a name AI can read, or by rejecting the submission, which is left out
-    before its officers are matched;
+  - after all of a submission's entries are checked, two entries that link
+    two rows of one person (owner, 2026-12-22): the transform throws;
   - no officer resolves: held, `approved but no officer resolved`;
   - no usable location: held, `approved but location not geocodable`;
   - otherwise the `Review` and its `ReviewPersonnel` records are emitted.

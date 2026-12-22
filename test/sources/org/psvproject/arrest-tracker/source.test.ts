@@ -90,6 +90,45 @@ it("preserves every named entry, investigation-only link, and actual hyperlink",
   });
 });
 
+it.each([
+  [
+    "articles.json",
+    [{ url: "https://example.com/article", status: "200" }],
+    { url: "https://example.com/sheet", rows: [] },
+    /articles\.json does not have the expected shape \(0\.status: /,
+  ],
+  [
+    "spreadsheet.json",
+    [],
+    { url: "https://example.com/sheet", rows: [{ row: "4", name: "A" }] },
+    /spreadsheet\.json does not have the expected shape \(rows\.0\.row: /,
+  ],
+])(
+  "stops on a changed shape of %s (owner, 2026-12-22)",
+  async (_file, articles, sheet, message) => {
+    const dir = await mkdtemp(path.join(tmpdir(), "officer-transform-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
+    await writeFile(path.join(dir, "articles.json"), JSON.stringify(articles));
+    await writeFile(path.join(dir, "spreadsheet.json"), JSON.stringify(sheet));
+    await writeFile(path.join(dir, "article-facts.json"), "[]");
+    await expect(
+      transform({
+        paths: [
+          path.join(dir, "spreadsheet.json"),
+          path.join(dir, "articles.json"),
+        ],
+        state: dir,
+        emit: async () => {},
+        readXlsx,
+        data: {
+          resolveAgency: async () => null,
+          resolvePersonnel: personnelResolver(() => "officer-1"),
+        },
+      }),
+    ).rejects.toThrow(message);
+  },
+);
+
 it("links only article-supported identities and reports unresolved officers", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "officer-transform-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));

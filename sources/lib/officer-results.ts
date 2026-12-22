@@ -43,7 +43,9 @@ export function resultsOf(
   source: string,
 ): readonly PersonnelResult[] {
   const results = matched[index];
-  if (results === undefined)
+  // Every query has at least one result, so an empty list is as broken as
+  // a missing one.
+  if (results === undefined || results.length === 0)
     throw new Error(
       `${source}: no officer results for query ${index} of ${matched.length} (invariant broken).`,
     );

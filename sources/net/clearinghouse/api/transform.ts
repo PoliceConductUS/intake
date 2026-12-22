@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -55,6 +56,21 @@ type AgencyCases = {
   agency?: { id?: string; name?: string; state?: string };
   cases?: unknown[];
 };
+
+// Each field the zod error names, with the value the case has there.
+function wrongValues(value: unknown, error: z.ZodError): string {
+  return error.issues
+    .map((issue) => {
+      let at: unknown = value;
+      for (const key of issue.path)
+        at =
+          typeof at === "object" && at !== null
+            ? (at as Record<PropertyKey, unknown>)[key as PropertyKey]
+            : undefined;
+      return `${issue.path.join(".") || "the case"} ${JSON.stringify(at ?? null)}`;
+    })
+    .join(", ");
+}
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -247,9 +263,11 @@ export const transform: SourceTransform = async ({
       // The acquire checks every field read here against the same shape
       // (case-shape.ts), so a case that does not fit it was never acquired.
       const fits = caseShape.safeParse(rawCase);
+      // The message names the case ID and each wrong value, as drift 10 asks
+      // for a filing date of the wrong kind.
       if (!fits.success)
         throw new Error(
-          `${SOURCE}: ${file} case ${index + 1} does not have the expected shape (${zodProblems(fits.error)}) (invariant broken).`,
+          `${SOURCE}: ${file} case ${index + 1}, ID ${JSON.stringify((rawCase as { id?: unknown } | null)?.id ?? null)}, does not have the expected shape (${zodProblems(fits.error)}), with ${wrongValues(rawCase, fits.error)} (invariant broken).`,
         );
       const civilCase = fits.data;
       const sourceCaseId = text(String(civilCase.id ?? ""));

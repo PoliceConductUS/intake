@@ -100,14 +100,15 @@ export type TransformDataContext = {
   ): Promise<PersonnelResult[][]>;
   /**
    * The source's own ID of the agency of a matched agency_personnel row,
-   * read-only. Optional: only a source that reports the linked row's agency
+   * read-only: it reads the recorded ID and writes no ledger record. Optional: only a source that reports the linked row's agency
    * needs it (owner, 2026-12-22).
    */
   agencyOfPersonnel?(agencyPersonnelId: string): Promise<string>;
   /**
-   * The source's own ID of the person of a matched agency_personnel row,
-   * read-only. Optional: only submissions needs it, to stop when two entries
-   * link two rows of one person (owner, 2026-12-22).
+   * The database ID of the person of a matched agency_personnel row, to tell
+   * whether two rows are one person. Read-only: it writes no ledger record.
+   * Optional: only submissions needs it, to stop when two entries link two
+   * rows of one person (owner, 2026-12-22).
    */
   personOfPersonnel?(agencyPersonnelId: string): Promise<string>;
   /**

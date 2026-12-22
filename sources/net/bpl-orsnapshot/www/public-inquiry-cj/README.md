@@ -43,7 +43,7 @@ five years and is updated nightly.
   return and no new start between them is the end of that employment: the
   AgencyPersonnel record ends on the separation date, not the leave date. No
   field of AgencyPersonnel holds the reason for the end. Promotions and rank
-  changes do not invent new start dates. An employment with no separation is
+  changes do not invent new start dates. An employment with no separation and no leave is
   emitted with no end date and `reported_employment` `employed` when the
   officer's search row at that agency is Active, `not_employed` when it is
   Inactive. An agency or an employment that cannot be
@@ -64,8 +64,13 @@ five years and is updated nightly.
   than 30 days before the officer's first `<job> Basic` award gets
   `Started <n> days before license granted` (tone `warning`) with
   `explanation_id` `dpsst|working-before-certification`; otherwise, or with no
-  linked certificate, no level, or no Basic award, `[]`. License actions carry
-  `labels: []`.
+  linked certificate, no level, or no Basic award, `[]`. A license action whose
+  status is `REVOKED`, `Suspended`, `SuspendMnt`, `SuspenMUR`, `Denied` or
+  `Relinquish` carries `{ text: "Adverse Action", tone: "warning" }`; any
+  other carries `labels: []` (`transform.ts:ADVERSE_ACTION_TEXTS`; the
+  owner approved the design on 2026-12-13,
+  `openspec/changes/archive/2026-12-17-source-set-labels/design.md`,
+  "Labels").
 - One LicensingAuthorityExplanations record,
   `dpsst|working-before-certification`, states how long Oregon law lets a
   person work before certification, citing ORS 181A.490, 181A.520, 181A.530
@@ -139,8 +144,8 @@ All roster personnel are retained regardless of certificate presence, type,
 level or status. Available employment relationships and actual supplied
 credentials are retained. Empty certificate data produces no licenses. Strict
 parsing and required-field validation still apply. No code in this folder reads
-or applies a correction or an exclusion. Every valid agency and its phone
-record is emitted, whether or not an `AgencyPersonnel` record references it.
+or applies a correction or an exclusion. Every valid agency is emitted, with its phone record when the agency page
+gives a phone, whether or not an `AgencyPersonnel` record references it.
 Employments with no end date are emitted with `reported_employment`.
 
 ## Interface
@@ -158,7 +163,7 @@ Employments with no end date are emitted with `reported_employment`.
   `sourceDir`.
 - `transform.ts:transform` - `SourceTransform`,
   `({ paths, logger }) => { artifacts, accounting }`. Reads the complete
-  `manifest.json` and the HTML files it names and returns the eight artifacts
+  `manifest.json` and the HTML files it names and returns the nine artifacts
   listed in `produces` and the row accounting of its four inputs.
 - `manifest.ts:manifestSchema`, `manifest.ts:AcquisitionManifest` - the strict
   zod schema and type of `manifest.json`:
@@ -318,8 +323,8 @@ Employments with no end date are emitted with `reported_employment`.
   emitted, reported or not selected, as the section "Rows left out" states. The
   `dpsst` `LicensingAuthorities` record always carries `metadata.defects`,
   empty when no row was left out.
-- `transform.ts:transform` - every valid agency is emitted with its
-  `AgencyPhoneNumbers` record, and `reported_employment` is `null` on an
+- `transform.ts:transform` - every valid agency is emitted, with its
+  `AgencyPhoneNumbers` record when the agency page gives a phone, and `reported_employment` is `null` on an
   employment with an end date.
 
 ## Side Effects

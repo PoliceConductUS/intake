@@ -429,13 +429,12 @@ export function createTransformDataContext({
     return { reason: "no-officer", name: name.shown };
   }
 
-  // The source's own ID of the agency or the person of a matched
-  // agency_personnel row, read-only.
-  async function ownerOf(
+  // The database ID of the agency or the person of a matched agency_personnel
+  // row. Read-only: no ledger record is written.
+  async function columnOf(
     agencyPersonnelId: string,
     column: "agency_id" | "personnel_id",
-    kind: "Agency" | "Personnel",
-  ): Promise<string> {
+  ): Promise<{ id: string; value: string }> {
     const id = await ledger.read(
       namespace,
       "AgencyPersonnel",
@@ -455,15 +454,23 @@ export function createTransformDataContext({
       throw new Error(
         `agency_personnel row ${id} (source id ${agencyPersonnelId} in ${namespace}) is not in the database.`,
       );
-    return ledger.sourceIdFor(namespace, kind, String(row[column]));
+    return { id, value: String(row[column]) };
   }
 
   return {
     textKey,
-    agencyOfPersonnel: (agencyPersonnelId) =>
-      ownerOf(agencyPersonnelId, "agency_id", "Agency"),
-    personOfPersonnel: (agencyPersonnelId) =>
-      ownerOf(agencyPersonnelId, "personnel_id", "Personnel"),
+    async agencyOfPersonnel(agencyPersonnelId) {
+      const { id, value } = await columnOf(agencyPersonnelId, "agency_id");
+      const sourceId = await ledger.readSourceName(namespace, "Agency", value);
+      if (sourceId === undefined)
+        throw new Error(
+          `agency ${value} of agency_personnel row ${id} has no source ID in ${namespace}.`,
+        );
+      return sourceId;
+    },
+    async personOfPersonnel(agencyPersonnelId) {
+      return (await columnOf(agencyPersonnelId, "personnel_id")).value;
+    },
     async resolvePersonnel(queries) {
       const results: PersonnelResult[][] = new Array(queries.length);
       const read: {

@@ -534,7 +534,10 @@ describe("com/courtlistener/www/api transform", () => {
         [
           kind,
           fields as unknown as Docket,
-          /a1\.dockets\.json docket 1 does not have the expected shape \(.+\) \(invariant broken\)\.$/,
+          // The message names the field of the wrong type.
+          new RegExp(
+            String.raw`a1\.dockets\.json docket 1 does not have the expected shape \(.*\b${Object.keys(fields)[0]}\b.*\) \(invariant broken\)\.$`,
+          ),
         ] as const,
     ),
     [

@@ -1,6 +1,10 @@
 import { textKey } from "../../../src/shared/names/text-marks.js";
 import { createHash } from "node:crypto";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, onTestFinished } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { transform as submissionsTransform } from "../../../sources/org/policeconduct/submissions/transform.js";
 import { createTransformDataContext as createContext } from "../../../src/cli/transform/personnel-resolver.js";
 import type {
   PersonNameReader,
@@ -95,12 +99,22 @@ const NONE_NOT_REACHED =
   "org.subs: 0 text(s) not asked because AI was not reached.";
 
 describe("createTransformDataContext.agencyOfPersonnel (owner, 2026-12-22)", () => {
-  const ledger = (known: Record<string, string>) =>
+  // Reads only: a lookup that would write a ledger record fails the test.
+  const ledger = (
+    known: Record<string, string>,
+    names: Record<string, string> = {},
+  ) =>
     ({
       read: async (_namespace: string, kind: string, sourceId: string) =>
         kind === "AgencyPersonnel" ? known[sourceId] : undefined,
-      sourceIdFor: async (_namespace: string, kind: string, id: string) =>
-        `${kind}:${id}`,
+      readSourceName: async (_namespace: string, kind: string, id: string) =>
+        names[`${kind}:${id}`],
+      sourceIdFor: async () => {
+        throw new Error("the lookup wrote to the ledger");
+      },
+      findOrCreate: async () => {
+        throw new Error("the lookup wrote to the ledger");
+      },
     }) as unknown as SourceNameToCanonicalIdLedger;
   const client = (rows: { agency_id: string }[]) => {
     const asked: unknown[][] = [];
@@ -119,16 +133,27 @@ describe("createTransformDataContext.agencyOfPersonnel (owner, 2026-12-22)", () 
     const db = client([{ agency_id: "17" }]);
     const data = createTransformDataContext(
       db.client,
-      ledger({ "src-ap": "42" }),
+      ledger({ "src-ap": "42" }, { "Agency:17": "src-agency" }),
       "org.psv",
     );
-    expect(await data.agencyOfPersonnel!("src-ap")).toBe("Agency:17");
+    expect(await data.agencyOfPersonnel!("src-ap")).toBe("src-agency");
     expect(db.asked).toEqual([
       [
         "select agency_id::text as agency_id from agency_personnel where id = $1",
         ["42"],
       ],
     ]);
+  });
+
+  it("throws, writing nothing, for an agency the source has no ID for", async () => {
+    const data = createTransformDataContext(
+      client([{ agency_id: "17" }]).client,
+      ledger({ "src-ap": "42" }),
+      "org.psv",
+    );
+    await expect(data.agencyOfPersonnel!("src-ap")).rejects.toThrow(
+      "agency 17 of agency_personnel row 42 has no source ID in org.psv.",
+    );
   });
 
   it("throws for a source ID with no agency_personnel row in the ledger", async () => {
@@ -155,12 +180,22 @@ describe("createTransformDataContext.agencyOfPersonnel (owner, 2026-12-22)", () 
 });
 
 describe("createTransformDataContext.personOfPersonnel (owner, 2026-12-22)", () => {
-  const ledger = (known: Record<string, string>) =>
+  // Reads only: a lookup that would write a ledger record fails the test.
+  const ledger = (
+    known: Record<string, string>,
+    names: Record<string, string> = {},
+  ) =>
     ({
       read: async (_namespace: string, kind: string, sourceId: string) =>
         kind === "AgencyPersonnel" ? known[sourceId] : undefined,
-      sourceIdFor: async (_namespace: string, kind: string, id: string) =>
-        `${kind}:${id}`,
+      readSourceName: async (_namespace: string, kind: string, id: string) =>
+        names[`${kind}:${id}`],
+      sourceIdFor: async () => {
+        throw new Error("the lookup wrote to the ledger");
+      },
+      findOrCreate: async () => {
+        throw new Error("the lookup wrote to the ledger");
+      },
     }) as unknown as SourceNameToCanonicalIdLedger;
   const client = (rows: { personnel_id: string }[]) => {
     const asked: unknown[][] = [];
@@ -175,14 +210,14 @@ describe("createTransformDataContext.personOfPersonnel (owner, 2026-12-22)", () 
     };
   };
 
-  it("gives the source's own ID of the person of an agency_personnel row", async () => {
+  it("gives the database ID of the person of an agency_personnel row, writing nothing to the ledger", async () => {
     const db = client([{ personnel_id: "9" }]);
     const data = createTransformDataContext(
       db.client,
       ledger({ "src-ap": "42" }),
       "org.subs",
     );
-    expect(await data.personOfPersonnel!("src-ap")).toBe("Personnel:9");
+    expect(await data.personOfPersonnel!("src-ap")).toBe("9");
     expect(db.asked).toEqual([
       [
         "select personnel_id::text as personnel_id from agency_personnel where id = $1",
@@ -447,7 +482,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       );
     const resolve = async (...queries: Query[]) =>
       data.resolvePersonnel(queriesOf(queries));
-    return { resolve, lines, asked, loaded, saved };
+    return { resolve, lines, asked, loaded, saved, data };
   }
   const link = (id: string) => [{ agencyPersonnelId: `src:${id}` }];
 
@@ -757,6 +792,68 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       expect(
         await resolve(["Bob Smith", "2020"], ["Bobby Smith", "2020"]),
       ).toEqual([link("robert"), link("bobby")]);
+    });
+
+    it("a submission entry two officers fit links the longer service, with no finding and no stop (owner, 2026-12-22: keep the order)", async () => {
+      const { data } = context({
+        a1: [
+          agencyPersonnelRow("bobby", "p2", "Bobby Smith", "2015-01-01"),
+          agencyPersonnelRow("robert", "p1", "Robert Smith", "2005-01-01"),
+        ],
+      });
+      const dir = await mkdtemp(path.join(tmpdir(), "subs-two-fit-"));
+      onTestFinished(() => rm(dir, { recursive: true, force: true }));
+      const write = async (file: string, value: unknown) => {
+        await mkdir(path.dirname(path.join(dir, file)), { recursive: true });
+        await writeFile(path.join(dir, file), JSON.stringify(value));
+      };
+      await write("submissions/verify/v-bob.json", {
+        verificationId: "v-bob",
+        submissionId: "bob",
+        formName: "reportNew",
+        verifiedAt: "2026-01-02T00:00:00Z",
+      });
+      await write("submissions/2026-01-01/reportNew/bob.json", {
+        submissionId: "bob",
+        receivedAt: "2026-01-01T10:00:00Z",
+        payload: {
+          formName: "reportNew",
+          data: {
+            title: "Bob",
+            location: "5910 N MacArthur Blvd, Irving, TX 75039",
+            incidentDate: "2020-06-01",
+            "officers[0][name]": "Bob Smith",
+            "officers[0][department]": "Test Police Department",
+          },
+        },
+      });
+      await write("submissions/status/bob.json", {
+        submissionId: "bob",
+        status: "approved",
+      });
+      await mkdir(path.join(dir, "state"));
+      const manifest = await submissionsTransform({
+        paths: [],
+        readXlsx: (() => {
+          throw new Error("unused");
+        }) as never,
+        state: path.join(dir, "state"),
+        emit: async () => {},
+        env: { SUBMISSIONS_BUCKET_DIR: dir },
+        data: {
+          ...data,
+          resolveAgency: async () => ({ agencyId: "a1", location: undefined }),
+        },
+      });
+      const kinds = Object.fromEntries(
+        manifest.artifacts.map((artifact) => [artifact.kind, artifact.records]),
+      );
+      expect(Object.keys(kinds.ReviewPersonnel ?? {})).toEqual([
+        "bob|src:robert",
+      ]);
+      expect(
+        JSON.stringify(Object.values(kinds.Reviews ?? {})[0]),
+      ).not.toContain("officer-");
     });
 
     it("links John Smith Sr for the longer service when AI reads John Smith", async () => {

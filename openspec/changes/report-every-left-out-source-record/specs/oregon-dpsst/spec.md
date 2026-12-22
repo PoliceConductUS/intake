@@ -24,7 +24,7 @@ employment episodes. Rank changes SHALL NOT create another employment episode.
 
 ### Requirement: Unclear Oregon employment is reported, not guessed
 
-An episode without an explicit separation SHALL be emitted with no end date whatever
+An episode without an explicit separation and without a leave SHALL be emitted with no end date whatever
 the affiliation's `active`, with `reported_employment` `employed` when the affiliation
 is active and `not_employed` when it is inactive. Ambiguous and untitled periods and
 contradictory dates SHALL be reported rather than resolved using guessed dates.
@@ -95,6 +95,7 @@ The transform SHALL use an explicitly supplied UTC validation day. Hired events 
 - **THEN** the scheduled hire and its associated future Required certificate row are skipped and counted under `scheduled hire`
 - **WHEN** it is transformed on or after that date
 - **THEN** those rows are eligible for normal transformation without removing an exclusion
+- **AND** this is not built: the transform does not read the validation day yet (the open `net/bpl-orsnapshot/www/public-inquiry-cj` task in `tasks.md`)
 
 ## ADDED Requirements
 

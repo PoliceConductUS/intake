@@ -127,8 +127,8 @@ export const transform: SourceTransform = async ({
   for (const arrest of arrests) {
     let linked = false;
     const assignments = new Set<string>();
-    // A blank name is skipped and logged, once for each booking, and not
-    // counted (owner, 2026-12-22).
+    // A blank name is skipped and logged, once for each booking (owner,
+    // 2026-12-22), and not counted (the design's choice).
     const blanks = arrest.officerNames.filter((name) => name.trim() === "");
     if (blanks.length > 0)
       logger?.info(

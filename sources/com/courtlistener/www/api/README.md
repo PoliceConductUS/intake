@@ -105,7 +105,7 @@ Every docket row the transform reads ends in one of these outcomes:
   forced answer that is not JSON or not a page of results (a 2xx body) is a
   failed lookup with the reason `its docket entries could not be read
 (CourtListener's answer for <url> does not have the expected shape.)` and no
-  time to try again (ruling A). A forced answer whose entries have the wrong
+  time to try again (ruling A, 2026-12-20). A forced answer whose entries have the wrong
   shape is a failed lookup too, with the reason
   `its docket entries could not be read (<problems>)` and no time to try again
   (owner's ruling, 2026-12-20).
@@ -136,7 +136,7 @@ Every docket row the transform reads ends in one of these outcomes:
   `its docket could not be had (<error>)` and a time to try again (owner's
   ruling, 2026-12-20). A 2xx docket answer that is not a JSON object is
   `its docket could not be read (CourtListener's answer for <url> does not have the expected shape.)`,
-  with no time to try again (ruling A); a saved one first gets one forced
+  with no time to try again (ruling A, 2026-12-20); a saved one first gets one forced
   request (owner, 2026-12-22); a 2xx parties answer that is not JSON or not a page is `its parties could not be
 read (<that error>)`, with no time to try again (owner, 2026-12-21). A party
   whose name is not text is a failed lookup with the reason

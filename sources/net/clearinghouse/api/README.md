@@ -133,7 +133,9 @@ Shared code used: `slugify` from
   throws `net/clearinghouse/api: <file> case <position> has no ID.` Each case
   is read through `case-shape.ts`, the shape the acquire checks, so a case
   that does not fit it, written out or not, throws
-  `net/clearinghouse/api: <file> case <position> does not have the expected shape (<problems>) (invariant broken).`
+  `net/clearinghouse/api: <file> case <position>, ID <id as JSON>, does not have the expected shape (<problems>), with <field> <value as JSON>, … (invariant broken).`
+  It names the case ID and each wrong value, as drift 10 (2026-12-21) asks
+  for a filing date of the wrong kind.
   A case it writes whose `terminating_date` is text that is not blank and not
   a real day throws
   `net/clearinghouse/api: <file> case <ID> has a termination date that is not a real day: <value as JSON>.`
