@@ -30,6 +30,13 @@ import { write as writeAgencies } from "../../src/shared/io/Agencies.js";
 import { INTAKE_API_VERSION } from "../../src/shared/io/import-types.js";
 import { yamlResourceFileName } from "../../src/shared/io/resource.js";
 
+const currentMutations = {
+  apiVersion: "policeconduct.org/intake/v1alpha1" as const,
+  kind: "DatabaseMutations" as const,
+  metadata: { name: "current", namespace: "test" },
+  spec: { mutations: [] },
+};
+
 const agencyRecord = {
   id: "agency-canonical-id",
   name: "Minnesota State Patrol",
@@ -589,7 +596,7 @@ describe("importArtifacts", () => {
       importArtifacts: async () => ({
         ok: true,
         serviceSkips: [],
-        databaseMutationsPath: "current.DatabaseMutations.yaml",
+        databaseMutations: currentMutations,
         counts: {
           mutations: 15,
           recordsByEntityType: {
@@ -622,7 +629,7 @@ describe("importArtifacts", () => {
     const command = await CommandEnvelope.read(commandPath);
 
     expect(result.exitCode).toBe(0);
-    expect(result.databaseMutationsPath).toBe("current.DatabaseMutations.yaml");
+    expect(result.databaseMutations).toBe(currentMutations);
     expect(command).toMatchObject({
       kind: "Command",
       metadata: {
@@ -684,7 +691,7 @@ describe("importArtifacts", () => {
           return {
             ok: true,
             serviceSkips: [],
-            databaseMutationsPath: "current.DatabaseMutations.yaml",
+            databaseMutations: currentMutations,
             counts: {
               mutations: 15,
               recordsByEntityType: {
@@ -736,7 +743,7 @@ describe("importArtifacts", () => {
                 retryAfter: "2026-11-17T13:00:00.000Z",
               },
             ],
-            databaseMutationsPath: "current.DatabaseMutations.yaml",
+            databaseMutations: currentMutations,
             counts: { mutations: 0, recordsByEntityType: {} },
           };
         },
@@ -767,7 +774,7 @@ describe("importArtifacts", () => {
         return {
           ok: true,
           serviceSkips: [],
-          databaseMutationsPath: "current.DatabaseMutations.yaml",
+          databaseMutations: currentMutations,
           counts: { mutations: 0, recordsByEntityType: {} },
         };
       },
@@ -907,7 +914,7 @@ describe("importArtifacts", () => {
         terminal: false,
         importArtifacts: async () => ({
           ok: true,
-          databaseMutationsPath: "current.DatabaseMutations.yaml",
+          databaseMutations: currentMutations,
           counts: { mutations: 0, recordsByEntityType: {} },
           serviceSkips: [],
         }),

@@ -1,5 +1,6 @@
 import { importArtifacts, type ImportArtifactsResult } from "./config.js";
 import { formatDatabaseMutationCountLines } from "./io/DatabaseMutationCounts.js";
+import type { DatabaseMutationsEnvelope } from "./io/DatabaseMutations.js";
 import {
   createCommandLog,
   recordCommandError,
@@ -33,7 +34,11 @@ export async function runImportArtifactsCommand(
     createCommandName?: () => string;
   } = {},
 ): Promise<
-  CommandResult & { databaseMutationsPath?: string; serviceSkips?: string[] }
+  CommandResult & {
+    databaseMutations?: DatabaseMutationsEnvelope;
+    databaseMutationsPath?: string;
+    serviceSkips?: string[];
+  }
 > {
   const env = dependencies.env ?? process.env;
   let command;
@@ -95,6 +100,7 @@ export async function runImportArtifactsCommand(
     const serviceSkips = formatServiceSkips(result.serviceSkips);
     return {
       exitCode: 0,
+      databaseMutations: result.databaseMutations,
       databaseMutationsPath: result.databaseMutationsPath,
       serviceSkips,
       stdout: [

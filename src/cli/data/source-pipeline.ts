@@ -140,7 +140,7 @@ export async function generateOneSource(
   if (importResult.exitCode !== 0) {
     return { error: importResult };
   }
-  if (importResult.databaseMutationsPath === undefined) {
+  if (importResult.databaseMutations === undefined) {
     return {
       error: {
         exitCode: 1,
@@ -149,7 +149,7 @@ export async function generateOneSource(
     };
   }
   return {
-    ...(await generateEntry(importResult.databaseMutationsPath)),
+    ...(await generateEntry(importResult.databaseMutations)),
     serviceSkips: importResult.serviceSkips ?? [],
   };
 }

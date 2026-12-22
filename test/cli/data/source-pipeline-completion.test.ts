@@ -31,10 +31,15 @@ it("generation uses this import's explicit mutation output even with older saved
     const old = path.join(workspace, "command", "old", "test", "output");
     await mkdir(old, { recursive: true });
     await writeFile(path.join(old, "old.DatabaseMutations.yaml"), "old");
-    const current = path.join(workspace, "current.DatabaseMutations.yaml");
+    const current = {
+      apiVersion: "policeconduct.org/intake/v1alpha1" as const,
+      kind: "DatabaseMutations" as const,
+      metadata: { name: "current", namespace: "test" },
+      spec: { mutations: [] },
+    };
     vi.mocked(runImportArtifactsCommand).mockResolvedValue({
       exitCode: 0,
-      databaseMutationsPath: current,
+      databaseMutations: current,
     });
     expect(
       await generateOneSource("test", { INTAKE_WORKSPACE: workspace }),

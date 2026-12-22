@@ -6,10 +6,10 @@
 
 ## 2. Chain entry from memory (decision 1)
 
-- [ ] 2.1 Test first, `test/cli/data/chain.test.ts`: for a small and a chunked (over 5,000 mutations) fixture envelope, the entry written from memory has the same file names and bytes as the entry written by the current read-back path; an envelope of only reads appends nothing.
-- [ ] 2.2 `generateEntry` takes the in-memory envelope; `generateOneSource` passes it from `importArtifacts`. Remove the read-back path.
-- [ ] 2.3 Test first: a dry import writes no DatabaseMutations envelope and no geometry mutation files into its command folder, and its geometry mutations are inline (decision 1).
-- [ ] 2.4 The dry import returns its envelope without writing it; geometry mutations are built inline.
+- [x] 2.1 Test first, `test/cli/data/chain.test.ts`: for a small and a chunked (over 5,000 mutations) fixture envelope, the entry written from memory has the same file names and bytes as the entry written by the current read-back path; an envelope of only reads appends nothing.
+- [x] 2.2 `generateEntry` takes the in-memory envelope; `generateOneSource` passes it from `importArtifacts`. Remove the read-back path.
+- [x] 2.3 Test first: a dry import writes no DatabaseMutations envelope and no geometry mutation files into its command folder, and its geometry mutations are inline (decision 1).
+- [x] 2.4 The dry import returns its envelope without writing it; geometry mutations are built inline.
 
 ## 3. Batched geometry reads (decision 2)
 
