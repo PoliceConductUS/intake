@@ -28,10 +28,11 @@ A document the site no longer serves MUST be reported in the skip report and MUS
 
 `data generate` MUST extract a document's text and request its analysis through the shared clients, which cache each as a call entry of the resolved-property cache under the order's `BinaryFile` record: the text extraction's request includes the PDF's SHA-256, and the analysis request includes the SHA-256 of the text sent, the parameters and the prompt text. The request MUST NOT include the model; the analysis outcome records the model asked for and the model that answered.
 
-#### Scenario: a model change re-analyzes nothing
+#### Scenario: a document's text and analysis are cached under its file
 
-- **WHEN** the analysis model differs from the one a cached outcome was asked for
-- **THEN** the cached analysis is used and no call is made
+- **WHEN** `data generate` extracts and analyzes an order document
+- **THEN** the text call entry's request includes the PDF's SHA-256, the analysis request includes the text's SHA-256, the parameters and the prompt text and not the model, and both entries are cached under the order's `BinaryFile` record
+- **AND** the analysis outcome records the model asked for and the model that answered
 
 ### Requirement: A cached order is not extracted or analyzed again
 
@@ -41,6 +42,11 @@ An unchanged document MUST NOT be extracted again; it MUST be analyzed again onl
 
 - **WHEN** `data generate` processes a document whose text and analysis call entries stand
 - **THEN** it extracts and analyzes nothing
+
+#### Scenario: a model change re-analyzes nothing
+
+- **WHEN** the analysis model differs from the one a cached outcome was asked for
+- **THEN** the cached analysis is used and no call is made
 
 #### Scenario: a prompt change re-analyzes cached documents
 
@@ -97,13 +103,18 @@ The analysis MUST need `ANTHROPIC_API_KEY` only when a document needs analyzing.
 
 #### Scenario: an action with no document record carries nulls
 
-- **WHEN** `data generate` resolves a `LicenseAction` for an action with no document reference
-- **THEN** the five decision fields are null
+- **WHEN** `data generate` resolves a `LicenseAction` for an action with no document URL, or whose URL has no document record
+- **THEN** the five decision fields are null on the created row
 
-#### Scenario: an analysis field is null or the analysis failed
+#### Scenario: an analysis field is null
 
-- **WHEN** `data generate` resolves a `LicenseAction` whose document's analysis has a null decision field, or whose analysis failed
-- **THEN** that decision field, or each of the five when the analysis failed, is null
+- **WHEN** `data generate` resolves a `LicenseAction` whose document's analysis has a null decision field
+- **THEN** that decision field is null
+
+#### Scenario: the analysis failed
+
+- **WHEN** `data generate` resolves a `LicenseAction` whose document's analysis failed
+- **THEN** the five decision fields are left out of the record
 
 ## REMOVED Requirements
 

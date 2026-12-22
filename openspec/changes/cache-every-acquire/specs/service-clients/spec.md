@@ -60,16 +60,36 @@ A download request SHALL NOT hold anything a session hands out: a view state, an
 
 ### Requirement: A client tells an item failure from an outage
 
-A client SHALL treat a 4xx answer other than 429 for one item, and a model refusal or unusable answer for one input, as a failure of that item: it SHALL record the outcome and return the failure to its caller. It SHALL treat no answer, a connection error, and throttling or server errors that outlast its retries as an outage of the service. For a call made by a caller's attempt, the attempt sorts its answer into an item failure or an outage, and the client SHALL treat it as the attempt says.
+A client SHALL treat an empty answer as a success. A 4xx answer other than 401, 403 and 429, a model refusal or an unusable answer SHALL be a failure of that item, recorded and returned to the caller. Any other failure that outlasts the retries (no answer, a connection error, 429, 5xx, 401, 403, an account or credit error) SHALL be an outage only when the service check, run again, also fails; otherwise it SHALL be a failure of that item. For a call made by a caller's attempt, the attempt SHALL sort its answer into an item failure or an outage, and the client SHALL treat it as the attempt says. The file download client's host check SHALL use its own fetch.
 
 #### Scenario: One document is missing
 
 - **WHEN** a download answers 404 for one document
 - **THEN** the caller receives the failure and the command continues with the next record
 
+#### Scenario: A search finds nothing
+
+- **WHEN** a CourtListener search answers with no results
+- **THEN** the outcome is succeeded with an empty answer
+
+#### Scenario: One item's server error
+
+- **WHEN** a call answers 500 through every retry and the service check run again answers
+- **THEN** the call is a failure of that item and later calls to the service are made
+
+#### Scenario: An attempt sorts its own answer
+
+- **WHEN** a caller's attempt returns an Oregon page its parser rejects as an item failure, or a page out of sequence as an outage
+- **THEN** the client records the first as a failure of that item and treats the second as an outage
+
+#### Scenario: The host check uses the client's own fetch
+
+- **WHEN** a caller passes its own fetch for a download
+- **THEN** the host check is made with the file download client's own fetch, not the caller's
+
 ### Requirement: An outage during a command skips, and does not stop it
 
-When a service goes down after a command has started, the client SHALL record the failed outcome with a `retryAfter` taken from the service's `Retry-After` header when given and one hour after the failure otherwise, SHALL return "skipped" for that call and for every later call to that service in the same source's run that the cache does not answer, without trying the service again, and SHALL NOT itself fail the command. A call SHALL be skipped only for an outage. A caller whose output needs a skipped answer decides whether its command fails; the acquires that `config-driven-source-import` names fail at their end.
+When a service goes down after a command has started, the client SHALL record the failed outcome with a `retryAfter` taken from the service's `Retry-After` header when given and one hour after the failure otherwise, SHALL return "skipped" for that call and for every later call to that service in the same source's run that the cache does not answer, without trying the service again, and SHALL NOT itself fail the command. The next command SHALL check the service again. A call SHALL be skipped only for an outage. A caller whose output needs a skipped answer decides whether its command fails; the acquires that `config-driven-source-import` names fail at their end.
 
 #### Scenario: The service stops answering partway through
 

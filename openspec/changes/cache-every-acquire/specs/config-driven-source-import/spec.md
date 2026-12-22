@@ -31,13 +31,23 @@ Each successful answer of those four acquires SHALL stand for 7 days. The except
 
 ### Requirement: The Census, Oregon, Minnesota and Wikipedia acquires do not complete with a missing answer
 
-When one of those four acquires gets an item failure, or a skip for an outage, for a call its output needs, it SHALL make its other calls that do not depend on that answer, then fail naming each failed call with its message and each service whose calls were skipped, with the count and the time to try again. It SHALL NOT be recorded as a completed acquire. Every call is needed but a Minnesota order document the site no longer serves. A failed host check stops the acquire at once.
+When one of those four acquires gets an item failure, or a skip for an outage, for a call its output needs, it SHALL make its other calls that do not depend on that answer, then fail naming each failed call with its message and each service whose calls were skipped, with the count and the time to try again. It SHALL NOT be recorded as a completed acquire. Every call is needed except a Minnesota order document the site no longer serves. A failed host check stops the acquire at once.
 
 #### Scenario: A call the output needs fails or is skipped
 
 - **WHEN** one of those four acquires gets an item failure, or a skip for an outage, for a call its output needs
 - **THEN** it makes its other calls that do not depend on that answer, then fails naming each failed call and each service whose calls were skipped
 - **AND** it is not recorded as a completed acquire
+
+#### Scenario: A Minnesota order document the site no longer serves
+
+- **WHEN** the Minnesota POST acquire gets a failure for an order document the site no longer serves
+- **THEN** that failure alone does not fail the acquire
+
+#### Scenario: A failed host check
+
+- **WHEN** a host check fails during one of those four acquires
+- **THEN** the acquire stops at once
 
 ## MODIFIED Requirements
 
