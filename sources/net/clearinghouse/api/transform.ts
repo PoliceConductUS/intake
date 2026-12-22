@@ -53,8 +53,8 @@ const AGENCY_STOPWORDS = new Set([
 ]);
 
 // Every case is read through this shape. Its filing date and filing year are
-// checked against the acquire's shape only for a case that is saved: one that
-// links an officer (owner, 2026-12-22, restoring the 2026-12-21 rule).
+// checked against the acquire's shape only for a case that is saved: one
+// written into the transform output (ruling E; owner, 2026-12-22).
 const readCaseShape = caseShape.extend({
   filing_date: z.unknown().optional(),
   filing_year: z.unknown().optional(),
@@ -351,34 +351,27 @@ export const transform: SourceTransform = async ({
       continue;
     }
 
-    // The case is saved, so its filing date and year must fit the acquire's
-    // shape (owner, 2026-12-22: checked on saved cases only).
-    const filing = savedFilingShape.safeParse(readCase);
-    if (!filing.success)
-      throw new Error(
-        `${SOURCE}: ${file} case ${index + 1}, ID ${JSON.stringify(readCase.id ?? null)}, does not have the expected shape (${zodProblems(filing.error)}), with ${wrongValues(readCase, filing.error)} (invariant broken).`,
-      );
-    const civilCase: Case = {
-      ...readCase,
-      filing_date: filing.data.filing_date,
-      filing_year: filing.data.filing_year,
-    };
-    const filed = filedDate(civilCase);
+    const filed = filedDate(readCase);
+    // A filing date or year of the wrong type is not "no filing date": a case
+    // with a title goes on to the check below, which throws.
+    const filingFits = savedFilingShape.safeParse(readCase).success;
+    const noFiledDay = filingFits && filed === undefined;
 
-    if (title === "" || filed === undefined) {
+    if (title === "" || noFiledDay) {
       const missing = [
         ...(title === "" ? ["no title"] : []),
-        ...(filed === undefined ? [noFiledDate(civilCase)] : []),
+        ...(noFiledDay ? [noFiledDate(readCase)] : []),
       ].join(" and ");
       const finding: Finding = {
         code: "civil-case-not-buildable",
         type: "warning",
         field: "civil_cases",
+        // The values as the acquired JSON file gives them.
         value: {
-          name: civilCase.name ?? null,
-          filing_date: civilCase.filing_date ?? null,
-          filing_year: civilCase.filing_year ?? null,
-        },
+          name: readCase.name ?? null,
+          filing_date: readCase.filing_date ?? null,
+          filing_year: readCase.filing_year ?? null,
+        } as Finding["value"],
         message: `Civil case ${sourceCaseId}${title === "" ? "" : ` (${title})`} in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it ${missing}.`,
         evidence: [
           url === ""
@@ -405,6 +398,23 @@ export const transform: SourceTransform = async ({
       continue;
     }
 
+    // The case is written into the transform output (ruling E), so its
+    // filing date and year must fit the acquire's shape (owner, 2026-12-22:
+    // checked on saved cases only, as the termination date is).
+    const filing = savedFilingShape.safeParse(readCase);
+    if (!filing.success)
+      throw new Error(
+        `${SOURCE}: ${file} case ${index + 1}, ID ${JSON.stringify(readCase.id ?? null)}, does not have the expected shape (${zodProblems(filing.error)}), with ${wrongValues(readCase, filing.error)} (invariant broken).`,
+      );
+    const civilCase: Case = {
+      ...readCase,
+      filing_date: filing.data.filing_date,
+      filing_year: filing.data.filing_year,
+    };
+    if (filed === undefined)
+      throw new Error(
+        `${SOURCE}: ${file} case ${sourceCaseId} reached the written cases with no filing day (invariant broken).`,
+      );
     // Canonical id is the natural docket key (ADR 0028), shared with CL.
     const { id: caseId, docketNumber } = caseIdentity(civilCase, title);
     // Owner's ruling, 2026-12-20: a termination date that is given but is not

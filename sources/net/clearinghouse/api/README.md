@@ -138,10 +138,7 @@ Shared code used: `slugify` from
   for a filing date of the wrong kind. Every case read is checked, written
   out or not, for every field but `filing_date` and `filing_year`: for a
   field of the wrong type, the 2026-12-22 zod rule (owner) replaces drift
-  11's saved-only scope. `filing_date` and `filing_year` are checked only for
-  a case that is saved, one that links an officer (owner, 2026-12-22); the
-  error is the same. A case that is not saved and has a filing date of the
-  wrong type gives officer matching its filing year, or no date.
+  11's saved-only scope. `filing_date` and `filing_year` are checked only for a case that is saved, one written into the transform output as a civil case (ruling E; owner, 2026-12-22); the error is the same. A wrong-type filing date or year is never read as no filing date: a case with a title and a linked officer reaches the check and throws. A case that is not saved gives officer matching its filing year, or no date.
   A case it writes whose `terminating_date` is text that is not blank and not
   a real day throws
   `net/clearinghouse/api: <file> case <ID> has a termination date that is not a real day: <value as JSON>.`

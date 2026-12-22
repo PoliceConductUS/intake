@@ -131,7 +131,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   `officers[N][field]` keys, ordered by `N`, when `payload.data` has no
   `officers` array. A submission with both an `officers` field, of any type, and
   `officers[N]` keys throws
-  `org/policeconduct/submissions: submission <ID> has both an officers list and officers[N] keys, so its officers cannot be read.` A submission whose `officers[N]` indexes have a gap (or do not start at 0) throws `org/policeconduct/submissions: submission <ID> has officers[N] keys with a gap: officers[<N>] is missing.`; indexes are never renumbered. A key that starts with `officers[` but is not `officers[N][field]` (`N` a number, `field` letters only), such as `officers[0][first_name]`, throws `org/policeconduct/submissions: submission <ID> has an officers key that is not officers[N][field]: "<key>", so its officers cannot be read.`
+  `org/policeconduct/submissions: submission <ID> has both an officers list and officers[N] keys, so its officers cannot be read.` A submission whose `officers[N]` indexes have a gap (or do not start at 0) throws `org/policeconduct/submissions: submission <ID> has officers[N] keys with a gap: officers[<N>] is missing.`; indexes are never renumbered. A key that starts with `officers[` but is not `officers[N][field]` (`N` a number, `field` ASCII letters only), such as `officers[0][first_name]`, throws `org/policeconduct/submissions: submission <ID> has an officers key that is not officers[N][field]: "<key>", so its officers cannot be read.`
 - `submissions.ts:ReportDataSchema` requires `payload.data` to be an object,
   defaults each absent field to `""` (`officers` to `[]`), and throws on a
   field value of the wrong type.

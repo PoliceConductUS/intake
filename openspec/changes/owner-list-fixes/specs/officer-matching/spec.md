@@ -2,21 +2,21 @@
 
 ### Requirement: Clearinghouse filing date is checked on saved cases only
 
-The Clearinghouse transform SHALL check a case's `filing_date` and `filing_year` against the acquire's case shape only for a case that is saved, one that links an officer (owner, 2026-12-22). Every other field the transform reads SHALL still be checked for every case.
+The Clearinghouse transform SHALL check a case's `filing_date` and `filing_year` against the acquire's case shape only for a case that is saved: one written into the transform output as a civil case (ruling E; owner, 2026-12-22). A filing date or year of the wrong type is never read as no filing date. Every other field the transform reads SHALL still be checked for every case.
 
 #### Scenario: Saved case with a filing date of the wrong type
 
-- **WHEN** a Clearinghouse case that links an officer has a filing date that is a number, or a filing year that is text
+- **WHEN** a Clearinghouse case that links an officer and has a title has a filing date that is a number, or a filing year that is text
 - **THEN** the transform throws, naming the file, the case's position, its ID and the wrong value (invariant broken)
 
 #### Scenario: Case that is not saved with a filing date of the wrong type
 
-- **WHEN** a Clearinghouse case names no officer, links no officer, or does not name the agency, and has a filing date that is a number or a filing year that is text
-- **THEN** the case is left out for that reason, no civil case is written for it, and the transform does not throw
+- **WHEN** a Clearinghouse case names no officer, links no officer, does not name the agency, is in the file of an agency whose name has no distinctive word, or links an officer but has no title, and has a filing date that is a number or a filing year that is text
+- **THEN** the case is left out for that reason (a case with no title is reported as before), no civil case is written for it, and the transform does not throw
 
 ### Requirement: Submission officer keys have one shape
 
-A submission's flat officer keys SHALL have the shape `officers[N][field]`, where `N` is a number and `field` is letters only. A `payload.data` key that starts with `officers[` and has another shape SHALL stop the transform, naming the submission and the key; it SHALL never be dropped (owner, 2026-12-22).
+A submission's flat officer keys SHALL have the shape `officers[N][field]`, where `N` is a number and `field` is ASCII letters only. A `payload.data` key that starts with `officers[` and has another shape SHALL stop the transform, which is where submissions are read, naming the submission and the key; it SHALL never be dropped (owner, 2026-12-22).
 
 #### Scenario: Officer key with another shape
 

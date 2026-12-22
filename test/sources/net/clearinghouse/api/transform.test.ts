@@ -701,6 +701,10 @@ describe("net/clearinghouse/api run", () => {
       },
     ],
     [
+      "links an officer but has no title, with a filing date of the wrong type",
+      { name: "", filing_date: 20230501 },
+    ],
+    [
       "has a filing date of the wrong type and does not name the agency",
       {
         filing_date: 20230501,
@@ -710,12 +714,17 @@ describe("net/clearinghouse/api run", () => {
         ],
       },
     ],
+    [
+      "is in the file of an agency whose name has no distinctive word",
+      { filing_date: 20230501 },
+      { id: "a5", name: "Department of Public Safety", state: "TX" },
+    ],
   ])(
     "does not check the filing date or year of a case that is not saved: one that %s (owner, 2026-12-22)",
-    async (_kind, fields) => {
+    async (_kind, fields, agency = austin) => {
       const { byKind } = await runFiles({
         "a1.cases.json": {
-          agency: austin,
+          agency,
           cases: [
             austinCase(100, { name: "Doe v. Austin", ...fields } as never),
           ],
