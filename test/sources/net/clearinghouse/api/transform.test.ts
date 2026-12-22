@@ -785,7 +785,9 @@ describe("net/clearinghouse/api run", () => {
         },
       });
       expect(byKind.CivilCases).toEqual({});
-      expect(logs).toContain(line);
+      expect(
+        logs.filter((message) => message.includes("of the wrong type")),
+      ).toEqual([line]);
     },
   );
 
