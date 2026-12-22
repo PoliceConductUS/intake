@@ -1,5 +1,5 @@
 import type { AgencyLocationPathLookup } from "../../../shared/agency-location-path.js";
-import { readdir, stat } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { INTAKE_API_VERSION } from "../../../shared/io/import-types.js";
 import { stableJson } from "../../../shared/io/fingerprint.js";
@@ -9,6 +9,7 @@ import {
   type ResolvedPropertyEnvelope,
 } from "./ResolvedProperty.js";
 import { intakeStatePath } from "../../../shared/workspace-layout.js";
+import { readErrorCode } from "../../../shared/io/internal/yaml-document.js";
 
 export type ResolvedPropertySubject = {
   apiVersion: typeof INTAKE_API_VERSION;
@@ -66,19 +67,23 @@ function resolvedPropertyPath(
   );
 }
 
-async function readableResolvedPropertyFile(
+// One read per lookup: a missing file is a cache miss; a folder at its path fails.
+async function readResolvedPropertyFile(
   filePath: string,
-): Promise<boolean> {
+  getLocationPathById: AgencyLocationPathLookup | undefined,
+): Promise<ResolvedPropertyEnvelope | undefined> {
   try {
-    const fileStat = await stat(filePath);
-    if (!fileStat.isFile()) {
-      throw new Error(`ResolvedProperty path is not a file: ${filePath}`);
-    }
-    return true;
+    return await ResolvedProperty.read(filePath, {
+      expectedNamespace: "intake",
+      getLocationPathById,
+    });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
-    }
+    const code = readErrorCode(error);
+    if (code === "ENOENT") return undefined;
+    if (code === "EISDIR")
+      throw new Error(`ResolvedProperty path is not a file: ${filePath}`, {
+        cause: error,
+      });
     throw error;
   }
 }
@@ -91,13 +96,13 @@ export async function inspectResolvedProperty(
   }
 
   const filePath = resolvedPropertyPath(input.rootDir, input);
-  if (!(await readableResolvedPropertyFile(filePath))) {
+  const envelope = await readResolvedPropertyFile(
+    filePath,
+    input.getLocationPathById,
+  );
+  if (envelope === undefined) {
     return undefined;
   }
-  const envelope = await ResolvedProperty.read(filePath, {
-    expectedNamespace: "intake",
-    getLocationPathById: input.getLocationPathById,
-  });
   if (envelope.metadata.name !== resolvedPropertyCacheName(input)) {
     throw new Error(
       `ResolvedProperty metadata.name ${envelope.metadata.name} does not match cache name ${resolvedPropertyCacheName(input)}.`,
@@ -284,12 +289,10 @@ export async function writeResolvedProperty(
   }
 
   const filePath = resolvedPropertyPath(input.rootDir, input);
-  const existingEnvelope = (await readableResolvedPropertyFile(filePath))
-    ? await ResolvedProperty.read(filePath, {
-        expectedNamespace: "intake",
-        getLocationPathById: input.getLocationPathById,
-      })
-    : undefined;
+  const existingEnvelope = await readResolvedPropertyFile(
+    filePath,
+    input.getLocationPathById,
+  );
   const existing = existingEnvelope?.spec.entries ?? [];
   const fingerprint = input.inputFingerprint;
   const others = existing.filter(

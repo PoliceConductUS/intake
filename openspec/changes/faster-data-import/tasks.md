@@ -18,8 +18,8 @@
 
 ## 4. One file call per lookup (decision 3)
 
-- [ ] 4.1 Test first: a present record, a missing record, and a path that is a folder give the same results and errors as now, for `SourceNameToCanonicalId` forward and reverse reads and for `readResolvedProperty`.
-- [ ] 4.2 Read the file directly and map `ENOENT` to missing.
+- [x] 4.1 Test first: a present record, a missing record, and a path that is a folder give the same results and errors as now, for `SourceNameToCanonicalId` forward and reverse reads and for `readResolvedProperty`.
+- [x] 4.2 Read the file directly and map `ENOENT` to missing.
 
 ## 5. Prefetched saved matches (decision 4)
 
@@ -53,5 +53,5 @@
 
 ## 11. Forward ledger cache (decision 10)
 
-- [ ] 11.1 Test first: a second forward read of the same key in one ledger reads no file; a minted mapping is read back without a file read; a miss is not cached; a new ledger reads the file again.
-- [ ] 11.2 Add the forward cache to `createSourceNameToCanonicalIdLedger` and amend ADR 0023.
+- [x] 11.1 Test first: a second forward read of the same key in one ledger reads no file; a minted mapping is read back without a file read; a miss is not cached; a new ledger reads the file again.
+- [x] 11.2 Add the forward cache to `createSourceNameToCanonicalIdLedger` and amend ADR 0023.

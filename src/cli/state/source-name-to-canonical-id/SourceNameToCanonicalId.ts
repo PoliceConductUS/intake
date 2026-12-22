@@ -389,16 +389,21 @@ function recordValues(contents: string): RecordValues | undefined {
  * The canonical id a ledger record holds, read in its writer's layout. Fails
  * when the file is any other text, or holds another namespace or kind.
  */
+/** The canonical id a record holds, or `undefined` when no record file exists. */
 async function readSourceNameToCanonicalIdRecord(
   filePath: string,
   expected: { namespace: string; kind: string },
-): Promise<string> {
+): Promise<string | undefined> {
   let contents;
   try {
     contents = await readFile(filePath, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EISDIR") {
-      throw new Error(`SourceNameToCanonicalId is not a file: ${filePath}`);
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return undefined;
+    if (code === "EISDIR") {
+      throw new Error(
+        `SourceNameToCanonicalId path is not a file: ${filePath}`,
+      );
     }
     throw new Error(`SourceNameToCanonicalId is not readable: ${filePath}`);
   }

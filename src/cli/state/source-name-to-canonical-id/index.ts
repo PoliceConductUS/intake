@@ -1,11 +1,12 @@
 import { assertValidSourceId } from "../../../shared/source-namespace.js";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { createId } from "@paralleldrive/cuid2";
 import { SourceNameToCanonicalId } from "./SourceNameToCanonicalId.js";
 import { CanonicalIdToSourceName } from "./CanonicalIdToSourceName.js";
 import { ledgerRecordPath } from "./ledger-record-path.js";
 import { intakeStateRoot } from "../../../shared/workspace-layout.js";
+import { readErrorCode } from "../../../shared/io/internal/yaml-document.js";
 
 export type AgencyMapping = {
   kind?: "Agency";
@@ -96,29 +97,31 @@ export function resolveSourceNameToCanonicalIdPath(
   return path.join(sourceLedgerRoot(options), namespace);
 }
 
-async function mappingRecordExists(filePath: string): Promise<boolean> {
+// A missing record file is a missing mapping; a folder at its path fails.
+async function readReverseRecord(filePath: string, namespace: string) {
   try {
-    const fileStat = await stat(filePath);
-    if (!fileStat.isFile()) {
+    return await CanonicalIdToSourceName.read(filePath, {
+      expectedNamespace: namespace,
+    });
+  } catch (error) {
+    const code = readErrorCode(error);
+    if (code === "ENOENT") return undefined;
+    if (code === "EISDIR")
       throw new Error(
         `SourceNameToCanonicalId path is not a file: ${filePath}`,
+        { cause: error },
       );
-    }
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
-    }
     throw error;
   }
 }
 
 /**
- * A stateless accessor over the durable `SourceNameToCanonicalId` ledger (the
- * Identity Map's durable half — ADR 0017). Every lookup derives the single
- * record's file path from the in-memory `(namespace, kind, sourceName)` and reads
- * that one file — there is no bulk directory scan and no forward cache; a
- * reverse cache over the saved records serves `sourceIdFor` (ADR 0023). A prior
+ * An accessor over the durable `SourceNameToCanonicalId` ledger (the Identity
+ * Map's durable half — ADR 0017). Every lookup derives the single record's file
+ * path from the in-memory `(namespace, kind, sourceName)` and reads that one
+ * file — there is no bulk directory scan. One ledger lasts one command and
+ * caches, in both directions, every mapping it reads or writes; it caches no
+ * miss (ADR 0023). A prior
  * design bulk-loaded every ledger file up front (`readdir` + parse of hundreds of
  * thousands of files); that is deliberately gone and must never return.
  *
@@ -170,14 +173,17 @@ export type SourceNameToCanonicalIdLedger = {
 export function createSourceNameToCanonicalIdLedger(
   options: MappingPathOptions,
 ): SourceNameToCanonicalIdLedger {
-  // Reverse cache only (ADR 0023): forward reads stay uncached to keep the
-  // no-bulk-load rule above. Keyed by (namespace, kind, canonicalId).
+  // Caches over the persisted records for the one command that created this
+  // ledger (ADR 0023): filled by a read that finds a record and by every mint,
+  // never by a miss, and never loaded in bulk. Keyed by (namespace, kind, name).
+  const forwardCache = new Map<string, string>();
   const reverseCache = new Map<string, string>();
-  const reverseKey = (
+  const cacheKey = (
     namespace: string,
     kind: LedgerEntityKind,
-    canonicalId: string,
-  ): string => `${namespace}\0${kind}\0${canonicalId}`;
+    name: string,
+  ): string => `${namespace}\0${kind}\0${name}`;
+  const reverseKey = cacheKey;
 
   const directoryFor = (namespace: string, kind: LedgerEntityKind): string =>
     path.join(resolveSourceNameToCanonicalIdPath(namespace, options), kind);
@@ -206,6 +212,7 @@ export function createSourceNameToCanonicalIdLedger(
         spec: { kind, sourceName },
       }),
     );
+    forwardCache.set(cacheKey(namespace, kind, sourceName), canonicalId);
     reverseCache.set(reverseKey(namespace, kind, canonicalId), sourceName);
   }
 
@@ -214,15 +221,22 @@ export function createSourceNameToCanonicalIdLedger(
     kind: LedgerEntityKind,
     sourceName: string,
   ): Promise<string | undefined> {
+    const key = cacheKey(namespace, kind, sourceName);
+    const cached = forwardCache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
     const filePath = await ledgerRecordPath(
       directoryFor(namespace, kind),
       sourceName,
       "SourceNameToCanonicalId",
     );
-    if (!(await mappingRecordExists(filePath))) {
-      return undefined;
-    }
-    return SourceNameToCanonicalId.readRecord(filePath, { namespace, kind });
+    const canonicalId = await SourceNameToCanonicalId.readRecord(filePath, {
+      namespace,
+      kind,
+    });
+    if (canonicalId !== undefined) forwardCache.set(key, canonicalId);
+    return canonicalId;
   }
 
   async function readReverse(
@@ -239,12 +253,10 @@ export function createSourceNameToCanonicalIdLedger(
       canonicalId,
       "CanonicalIdToSourceName",
     );
-    if (!(await mappingRecordExists(filePath))) {
+    const envelope = await readReverseRecord(filePath, namespace);
+    if (envelope === undefined) {
       return undefined;
     }
-    const envelope = await CanonicalIdToSourceName.read(filePath, {
-      expectedNamespace: namespace,
-    });
     if (envelope.spec.kind !== kind) {
       throw new Error(
         `CanonicalIdToSourceName kind ${envelope.spec.kind} does not match expected kind ${kind}: ${filePath}`,

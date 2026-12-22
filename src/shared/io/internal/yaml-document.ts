@@ -216,15 +216,21 @@ export async function readYamlDocumentFile(
     contents = await readFile(filePath, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EISDIR") {
-      throw new Error(`${label} is not a file: ${filePath}`);
+      throw new Error(`${label} is not a file: ${filePath}`, { cause: error });
     }
-    throw new Error(`${label} is not readable: ${filePath}`);
+    throw new Error(`${label} is not readable: ${filePath}`, { cause: error });
   }
 
   return {
     contents,
     document: await parseYamlDocumentConcurrently(filePath, contents, label),
   };
+}
+
+/** The file-system error code behind a failed `readYamlDocumentFile`, if any. */
+export function readErrorCode(error: unknown): string | undefined {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return (cause as NodeJS.ErrnoException | undefined)?.code;
 }
 
 export async function writeYamlDocumentFile(
