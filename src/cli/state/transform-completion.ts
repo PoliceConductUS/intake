@@ -75,13 +75,16 @@ export async function snapshotInput(
   const directory = path.resolve(workspace, input);
   return { directory, digest: await directoryDigest(directory) };
 }
+/** Inside `data reset` the input is hashed once, when the transform starts. */
 export async function completeTransform(
   state: string,
   artifactsPath: string,
   input: z.infer<typeof Snapshot> | null,
+  { insideReset }: { insideReset?: true } = {},
 ): Promise<void> {
   if (
     input !== null &&
+    insideReset !== true &&
     (await directoryDigest(input.directory)) !== input.digest
   )
     throw new Error("Acquired input changed during transform.");
@@ -138,11 +141,17 @@ async function completedTransform(
   return record;
 }
 
-/** Single handoff gate shared by generation and its internal import entry point. */
+/**
+ * Single handoff gate shared by generation and its internal import entry point.
+ * Inside `data reset` it checks that the recorded transform read the latest
+ * acquisition, without hashing it or digesting the Artifacts again: the
+ * reset's transform did both moments before (owner, 2026-12-22).
+ */
 export async function requireTransformCompletion(
   workspace: string,
   sourceId: string,
   artifactsPath?: string,
+  { insideReset }: { insideReset?: true } = {},
 ): Promise<string> {
   const record = await completedTransform(workspace, sourceId);
   const state = sourceStatePath(workspace, sourceId);
@@ -153,6 +162,19 @@ export async function requireTransformCompletion(
     throw new Error(
       `Artifacts do not match the successful transform for ${sourceId}.`,
     );
+  if (insideReset === true) {
+    if (record.input !== null) {
+      const { latest } = await readCommandPointer(state, "acquire");
+      if (
+        latest === undefined ||
+        path.resolve(workspace, latest) !== record.input.directory
+      )
+        throw new Error(
+          `Acquired input changed since successful transform for ${sourceId}.`,
+        );
+    }
+    return record.artifactsPath;
+  }
   if (record.input !== null) {
     const current = await snapshotInput(workspace, state, false);
     if (

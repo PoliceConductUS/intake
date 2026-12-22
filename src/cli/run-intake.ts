@@ -6,6 +6,12 @@ import type { CommandResult } from "../shared/cli/types.js";
 
 export type IntakeCliDependencies = {
   keepCachedCallResults?: boolean;
+  /**
+   * `data reset`: the command is one step of a reset, which hashes each
+   * source's acquired input and digests its Artifacts once, when transform
+   * records them (owner, 2026-12-22).
+   */
+  insideReset?: true;
   runImportArtifactsCommand?: (
     artifactsRef: string,
     dependencies?: { dryImport?: boolean },

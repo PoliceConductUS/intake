@@ -86,6 +86,7 @@ test("data transform passes --acquisition on and refuses it without a source", a
     process.stderr,
     undefined,
     folder,
+    { insideReset: undefined },
   ]);
   expect(
     await runIntake(["data", "transform", "--acquisition", folder]),

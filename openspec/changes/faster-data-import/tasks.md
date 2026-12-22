@@ -48,8 +48,8 @@
 
 ## 10. Checks once per reset (decision 9)
 
-- [ ] 10.1 Test first: inside a reset, transform hashes the acquired input once and generate neither hashes it nor digests the Artifacts; `data transform` and `data generate` on their own still fail on a changed input or changed Artifacts.
-- [ ] 10.2 Pass the reset context to transform and generate and skip the repeated checks there.
+- [x] 10.1 Test first: inside a reset, transform hashes the acquired input once and generate neither hashes it nor digests the Artifacts; `data transform` and `data generate` on their own still fail on a changed input or changed Artifacts.
+- [x] 10.2 Pass the reset context to transform and generate and skip the repeated checks there.
 
 ## 11. Forward ledger cache (decision 10)
 

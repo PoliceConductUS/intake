@@ -407,6 +407,7 @@ export async function buildTransformSourceDeps(
     commandArgs: string[];
     terminal: TerminalStream | false;
     acquisition?: string;
+    insideReset?: true;
   },
 ): Promise<TransformSourceDeps> {
   assertValidSourceId(sourceId);
@@ -438,7 +439,9 @@ export async function buildTransformSourceDeps(
       }
     },
     complete: async (artifactsPath) =>
-      completeTransform(state, artifactsPath, input),
+      completeTransform(state, artifactsPath, input, {
+        insideReset: options.insideReset,
+      }),
     produces: await loadSourceProduces(sourceId, sourcesRoot),
     loadSourceModule,
     readXlsx,

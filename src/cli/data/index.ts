@@ -236,6 +236,7 @@ export function registerCliCommand(
               process.stderr,
               undefined,
               options.acquisition,
+              { insideReset: dependencies.insideReset },
             );
             dependencies.setResult(
               "error" in result
@@ -311,6 +312,7 @@ export function registerCliCommand(
           source,
           withParameterStoreSecrets(process.env),
           dependencies.keepCachedCallResults,
+          { insideReset: dependencies.insideReset },
         );
         dependencies.setResult(
           "error" in result

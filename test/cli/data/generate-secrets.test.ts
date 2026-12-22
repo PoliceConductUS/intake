@@ -66,7 +66,7 @@ test("generate gives the import the Parameter Store environment and ends by nami
   const result = await run(["data", "generate", "first"]);
 
   expect(vi.mocked(generateOneSource).mock.calls).toEqual([
-    ["first", secretsEnv, undefined],
+    ["first", secretsEnv, undefined, { insideReset: undefined }],
   ]);
   expect(result).toEqual({
     exitCode: 0,

@@ -40,6 +40,7 @@ export async function transformOneSource(
   terminal: TerminalStream | false = false,
   kinds?: readonly ImportArtifactKind[],
   acquisition?: string,
+  reset: { insideReset?: true } = {},
 ): Promise<{ artifactsPath: string } | { error: CommandResult }> {
   assertValidSourceId(sourceId);
   const workspace = intakeWorkspace(env);
@@ -57,6 +58,7 @@ export async function transformOneSource(
     commandArgs: ["data", "transform", sourceId, ...paths],
     terminal,
     acquisition,
+    insideReset: reset.insideReset,
   });
   if (kinds !== undefined) {
     const recordKinds = new Set<string>(
@@ -111,6 +113,7 @@ export async function generateOneSource(
   sourceId: string,
   env: Record<string, string | undefined>,
   keepCachedCallResults?: boolean,
+  reset: { insideReset?: true } = {},
 ): Promise<
   | { version?: string; mutationCount: number; serviceSkips: string[] }
   | { error: CommandResult }
@@ -133,6 +136,7 @@ export async function generateOneSource(
   const importResult = await runImportArtifactsCommand(artifactsPath, {
     dryImport: true,
     keepCachedCallResults,
+    insideReset: reset.insideReset,
     env,
     terminal: false,
     args: ["data", "generate", sourceId],
