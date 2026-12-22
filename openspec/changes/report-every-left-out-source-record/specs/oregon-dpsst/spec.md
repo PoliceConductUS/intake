@@ -154,6 +154,7 @@ When no AgencyPersonnel at the agency is open and more than one is on leave, the
 - **WHEN** no AgencyPersonnel at the agency is open, two are on leave, and a separation's rank matches neither
 - **THEN** the separation row is left out with a finding on the Oregon licensing authority
 - **AND** both AgencyPersonnel stay emitted, each ending on its leave date
+- **AND** this is not built: `src/cli/transform/employment.ts` leaves each AgencyPersonnel it could belong to out (the open `src/cli/transform/employment.ts` separation task in `tasks.md`)
 
 ### Requirement: A separation with AgencyPersonnel open
 
@@ -181,6 +182,7 @@ A change of rank or title while the officer is on leave, with no AgencyPersonnel
 
 - **WHEN** an officer on leave, with no AgencyPersonnel at the agency open, is promoted
 - **THEN** the new rank attaches to the AgencyPersonnel the leave paused, with no annotation
+- **AND** this is not built: `src/cli/transform/employment.ts` reports the change as `no-start` (the open `src/cli/transform/employment.ts` rank-change task in `tasks.md`)
 
 ### Requirement: Oregon events that change no AgencyPersonnel
 
@@ -200,6 +202,7 @@ Raw evidence SHALL remain unchanged when a scheduled hire is skipped. Other futu
 
 - **WHEN** a scheduled hire is skipped
 - **THEN** its raw evidence is unchanged
+- **AND** this is not built: the transform does not skip a scheduled hire yet (the open `net/bpl-orsnapshot/www/public-inquiry-cj` task in `tasks.md`)
 
 ### Requirement: An unmapped Oregon employment action stops the transform
 

@@ -249,3 +249,20 @@ it("stops when a release has no officer pages or a profile has no name", async (
     ),
   ).toThrow("Missing officer name on " + profilePath);
 });
+
+it("stops on a saved roster of a changed shape, naming the record and the field", async () => {
+  const { storage } = store({});
+  await storage.writeJson(
+    `builds/${release}/data/roster.json`,
+    {
+      personnel: [{ id: 7, name: "A", path: null }],
+      agencies: [],
+      assignments: [],
+      news: {},
+    },
+    null,
+  );
+  await expect(releaseRoster(storage, release)).rejects.toThrow(
+    `com/serpapi/landing-page-search: builds/${release}/data/roster.json does not have the expected shape (personnel.0.id: `,
+  );
+});

@@ -100,8 +100,10 @@ export type TransformDataContext = {
   ): Promise<PersonnelResult[][]>;
   /**
    * The source's own ID of the agency of a matched agency_personnel row,
-   * read-only: it reads the recorded ID and writes no ledger record. Optional: only a source that reports the linked row's agency
-   * needs it (owner, 2026-12-22).
+   * read-only: it reads the recorded ID and writes no ledger record.
+   * Optional: only PSV needs it, so its mapping report names the linked
+   * row's own agency (ruling P, owner, 2026-12-22). Its throws are the
+   * design's checks.
    */
   agencyOfPersonnel?(agencyPersonnelId: string): Promise<string>;
   /**
@@ -114,7 +116,9 @@ export type TransformDataContext = {
   /**
    * The text as the matcher compares it (`textKey`), so a source can tell
    * when two of its texts are one to the matcher without matching rules of
-   * its own. Optional: only submissions needs it (owner, 2026-12-22).
+   * its own. Optional: only submissions needs it, to stop on two entries at
+   * one agency with the same `textKey` (owner, 2026-12-22). That compare
+   * replaced the exact-text compare of ruling 53.
    */
   textKey?(text: string): string;
   // Resolve an agency name to an EXISTING agency's source id, or null (no unique

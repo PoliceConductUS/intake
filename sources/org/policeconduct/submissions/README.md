@@ -191,7 +191,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   - two officer entries of one approved submission at one agency whose
     names the matcher reads as one text (the same `textKey`, from
     `data.textKey`): officer matching on a submission always stops on
-    ambiguous data for a person to resolve (owner, 2026-12-22). The transform
+    ambiguous data for a person to resolve (owner, 2026-12-22). This
+    `textKey` compare replaced the exact-text compare of ruling 53 (owner,
+    2026-12-22). The transform
     throws
     `org/policeconduct/submissions: submission <ID> lists the same officer twice at agency <agency ID>: officers[<first>] and officers[<second>].`
     The message never holds the name;

@@ -80,7 +80,7 @@ Shared code used: `slugify` from
   the one that throws.
 - `acquire.ts:acquire` - every answer is checked with zod against
   `case-shape.ts`: a search page is an object with a list of `results` and a
-  `next` that is text or null; each case's `id` is text, a number, null or
+  `next` that is text, null or missing; each case's `id` is text, a number, null or
   missing, and each field the transform reads (`name`, `court`,
   `filing_date`, `filing_year`, `terminating_date`, `summary`,
   `summary_short`, `prevailing_party`, `clearinghouse_link`, and

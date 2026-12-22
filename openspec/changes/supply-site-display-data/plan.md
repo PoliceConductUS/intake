@@ -66,7 +66,7 @@ Superseded by the owner's attachment rule (D11, 2026-11-22) and task 9.11: intak
 - [ ] **Step 3:** Write the view migration; make the tests pass. The five count views are done (`site_agency_personnel_employment` in `supabase/migrations/20261122000000_site_public_counts.sql`, the others in `supabase/migrations/20261123200000_site_page_views.sql`) (task 6.3); this step covers task 6.3a.
 - [ ] **Step 4:** Run the comparison against current website counts; report differences; commit.
 
-## Task 7: Build projections (tasks 7.1-7.3)
+## Task 7: Build projections (tasks 7.2-7.3; 7.1 superseded)
 
 - [x] **Step 1:** Write failing SQL tests: write rejected, duplicate path fails the refresh, missing agency fails, place without centroid has no map point.
 - [x] **Step 2:** Write the migration and the function; make the tests pass.
@@ -81,7 +81,7 @@ Superseded by the owner's attachment rule (D11, 2026-11-22) and task 9.11: intak
 
 ## Task 9: Page-shaped views (tasks 9.1-9.15)
 
-- [x] **Step 1:** Record the owner's approval and answers to open questions 16 to 21 in `design.md`.
+- [x] **Step 1:** Record the owner's approval and answers to open questions 16, 18 and 21 in `design.md`.
 - [x] **Step 2:** Add `location_path.segment` (task 9.2): failing SQL test, migration, Census source change, regenerated envelope types.
 - [ ] **Step 3:** For each page type in the order of tasks 9.3 to 9.12: write failing SQL tests from `specs/site-page-views/spec.md`, write the migration with its indexes, add the views to `refresh_site_projections(as_of)`, make the tests pass, time one lookup by `path`, commit, and tell the website which page type can switch.
 - [ ] **Step 4:** Add the annotation columns and `data_annotation_type` (task 9.11): failing tests per scenario in `specs/annotation-page-attachment/spec.md`, migration, producer changes, manual records.

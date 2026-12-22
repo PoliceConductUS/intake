@@ -2,6 +2,8 @@ import { parse, type HTMLElement } from "node-html-parser";
 import { normalizeCoverageUrl } from "../../../../src/cli/import/artifacts/facades/coverage-resolvers.js";
 import type { ReleaseArticle, ReleaseIdentity } from "../../../lib/news.js";
 import type { NewsStorage } from "./storage.js";
+import { z } from "zod";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
 
 export type Person = {
   id: string;
@@ -235,6 +237,91 @@ async function readReleasePages(
   return roster;
 }
 
+const text = z.string();
+const nullableText = z.string().nullable();
+const identity = {
+  namespace: text.optional(),
+  sourceId: text.optional(),
+  canonicalId: text.optional(),
+};
+const occurrence = z.object({
+  namespace: text.optional(),
+  sourceId: text.optional(),
+  observedAt: text.optional(),
+  url: text,
+  title: text,
+  sourceName: nullableText,
+  publishedAt: nullableText,
+  summary: nullableText,
+  selector: text.optional(),
+  body: text.optional(),
+  paragraphs: z.array(z.object({ hash: text, text })).optional(),
+  publisherAttribution: nullableText.optional(),
+  domainRank: z.number().nullable().optional(),
+  uncertainty: text.optional(),
+  support: z
+    .array(z.object({ assignmentId: text, paragraphHashes: z.array(text) }))
+    .optional(),
+});
+// The saved roster record, checked with zod: a record of a changed shape
+// stops the command, never read as a roster (owner, 2026-12-22).
+const rosterShape: z.ZodType<Roster> = z.object({
+  personnel: z.array(
+    z.object({
+      id: text,
+      name: text,
+      path: nullableText,
+      firstName: nullableText.optional(),
+      lastName: nullableText.optional(),
+      middleName: nullableText.optional(),
+      suffix: nullableText.optional(),
+      displayName: text.optional(),
+    }),
+  ),
+  agencies: z.array(
+    z.object({ id: text, name: text, path: nullableText, state: nullableText }),
+  ),
+  assignments: z.array(
+    z.object({ id: text, agencyId: text, personnelId: text }),
+  ),
+  news: z.record(
+    text,
+    z.array(
+      z.object({
+        ...identity,
+        preferredUrl: text,
+        normalizedUrl: text,
+        notes: nullableText.optional(),
+        occurrences: z.record(text, occurrence),
+        relationships: z.array(
+          z.object({
+            ...identity,
+            agencyPersonnelId: text,
+            occurrenceUrl: nullableText,
+            confidence: text.optional(),
+            notes: nullableText,
+            needsCorrection: z.boolean().optional(),
+          }),
+        ),
+      }),
+    ),
+  ),
+});
+
+async function savedRoster(
+  store: NewsStorage,
+  key: string,
+): Promise<Roster | undefined> {
+  const saved = await store.readJson<unknown>(key);
+  if (!saved) return undefined;
+  const fits = rosterShape.safeParse(saved.value);
+  if (!fits.success)
+    throw new Error(
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}).`,
+    );
+  return fits.data;
+}
+
 /**
  * The roster of a release. The first call reads every officer page and saves
  * the result with the daily job's own records; later calls read that record.
@@ -244,9 +331,14 @@ export async function releaseRoster(
   releaseId: string,
 ): Promise<Roster> {
   const key = `builds/${releaseId}/data/roster.json`;
-  const saved = await store.readJson<Roster>(key);
-  if (saved) return saved.value;
+  const saved = await savedRoster(store, key);
+  if (saved) return saved;
   const roster = await readReleasePages(store, releaseId);
   if (await store.writeJson(key, roster, null)) return roster;
-  return (await store.readJson<Roster>(key))!.value;
+  const written = await savedRoster(store, key);
+  if (written === undefined)
+    throw new Error(
+      `com/serpapi/landing-page-search: ${key} was not saved and cannot be read (invariant broken).`,
+    );
+  return written;
 }

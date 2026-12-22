@@ -40,16 +40,21 @@ type Docket = {
   parties?: string[];
 };
 
-type AgencyDockets = {
-  // `id` is the namespace-local agency source id the acquire stamped (ADR 0023);
-  // the import resolves it back to the canonical agency.
-  agency?: {
-    id?: string;
-    name?: string;
-    state?: string;
-  };
-  dockets?: Docket[];
-};
+// The file envelope, checked with zod: a missing field is reported below, and
+// a field of another type is a changed shape that stops the transform (owner,
+// 2026-12-22). Each docket is checked against docketShape in the loop.
+// `agency.id` is the namespace-local agency source id the acquire stamped
+// (ADR 0023); the import resolves it back to the canonical agency.
+const envelopeShape = z.object({
+  agency: z
+    .object({
+      id: z.string().nullish(),
+      name: z.string().nullish(),
+      state: z.string().nullish(),
+    })
+    .nullish(),
+  dockets: z.array(z.custom<Docket>()).nullish(),
+});
 
 // The fields of a saved docket, as the acquire checked them. Any other shape
 // means the saved file is not what the acquire writes (invariant broken).
@@ -114,12 +119,18 @@ export const transform: SourceTransform = async ({
   >();
 
   for (const file of files) {
-    let envelope: AgencyDockets;
+    let raw: unknown;
     try {
-      envelope = JSON.parse(await readFile(file, "utf8")) as AgencyDockets;
+      raw = JSON.parse(await readFile(file, "utf8"));
     } catch (error) {
       throw new Error(`${SOURCE}: cannot read ${file}: ${problem(error)}`);
     }
+    const fitsEnvelope = envelopeShape.safeParse(raw);
+    if (!fitsEnvelope.success)
+      throw new Error(
+        `${SOURCE}: ${file} does not have the expected shape (${zodProblems(fitsEnvelope.error)}).`,
+      );
+    const envelope = fitsEnvelope.data;
     const agencyId = text(envelope.agency?.id);
     const agencyName = text(envelope.agency?.name);
     const state = text(envelope.agency?.state).toUpperCase();

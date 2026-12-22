@@ -617,6 +617,13 @@ describe("com/courtlistener/www/api acquire", () => {
       { status: 200, body: "not json" },
       "docket 107 (Irving Police Department (irving-1)): its docket entries could not be read (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/docket-entries/?docket=107&order_by=entry_number does not have the expected shape.)",
     ],
+    [
+      "a blank entry number (owner, 2026-12-22: a changed shape)",
+      page([
+        { entry_number: "", description: "COMPLAINT", recap_documents: [] },
+      ]),
+      "docket 107 (Irving Police Department (irving-1)): its docket entries could not be read (entry_number: Invalid string: must match pattern /^\\s*\\d+\\s*$/)",
+    ],
   ] as const)(
     "a docket-entries answer that cannot be read (%s) gets one forced request, then writes no file for the agencies that found the case, and the acquire throws naming it",
     async (_kind, answer, line) => {

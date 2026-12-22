@@ -236,15 +236,25 @@ export function inferenceClient(
 ): InferenceClient {
   return {
     async structuredAnswer(input) {
-      const result = await base.cachedCall(requestOf(input), () => ask(input));
+      const request = requestOf(input);
+      const result = await base.cachedCall(request, () => ask(input));
       if (result.status !== "succeeded") return result;
       if (result.outcome.model === undefined)
         throw new Error(
           `A succeeded ${base.service} outcome does not name the model that answered.`,
         );
+      // A fresh answer was checked against the schema when it was asked, so
+      // an answer that does not fit here is a saved one.
+      const fits = input.schema.safeParse(
+        await base.jsonResponse(result.outcome),
+      );
+      if (!fits.success)
+        throw new Error(
+          `A saved ${base.service} ${request.operation} answer does not fit the schema (${zodProblems(fits.error)}).`,
+        );
       return {
         status: "succeeded",
-        value: input.schema.parse(await base.jsonResponse(result.outcome)),
+        value: fits.data,
         model: result.outcome.model,
         outcome: result.outcome,
       };

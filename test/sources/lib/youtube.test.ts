@@ -219,17 +219,17 @@ describe("youtube api client", () => {
     ],
     [
       "a description that is a number",
-      { id: { videoId: "v1" }, snippet: { description: 7 } },
+      { id: { videoId: "v1" }, snippet: { title: "T", description: 7 } },
       "items.0.snippet.description",
     ],
     [
       "a published date that is a number",
-      { id: { videoId: "v1" }, snippet: { publishedAt: 20230501 } },
+      { id: { videoId: "v1" }, snippet: { title: "T", publishedAt: 20230501 } },
       "items.0.snippet.publishedAt",
     ],
     [
       "a channel ID that is a number",
-      { id: { videoId: "v1" }, snippet: { channelId: 7 } },
+      { id: { videoId: "v1" }, snippet: { title: "T", channelId: 7 } },
       "items.0.snippet.channelId",
     ],
   ])(
@@ -243,6 +243,36 @@ describe("youtube api client", () => {
       );
     },
   );
+
+  it.each([
+    [
+      "no title",
+      { id: { videoId: "v1" }, snippet: {} },
+      "items.0.snippet.title",
+    ],
+    ["no snippet", { id: { videoId: "v1" } }, "items.0.snippet"],
+  ])(
+    "throws on a search hit with %s: a missing title is a changed shape, never saved as blank (owner, 2026-12-22)",
+    async (_kind, item, field) => {
+      const { api } = apiWith({ "channelId=UCpa123": { items: [item] } });
+      await expect(
+        api.searchChannelVideos("UCpa123", "Irving Police"),
+      ).rejects.toThrow(
+        `YouTube search for "Irving Police" in channel UCpa123 does not have the expected shape (${field}: `,
+      );
+    },
+  );
+
+  it("throws when a search answer repeats a next-page token, so a loop of pages cannot use up the quota", async () => {
+    const { api } = apiWith({
+      "channelId=UCpa123": { items: [], nextPageToken: "PT2" },
+    });
+    await expect(
+      api.searchChannelVideos("UCpa123", "Irving Police"),
+    ).rejects.toThrow(
+      'YouTube search for "Irving Police" in channel UCpa123 gave the next-page token "PT2" twice.',
+    );
+  });
 
   it("throws on a search answer whose next-page token is a number", async () => {
     const { api } = apiWith({

@@ -20,10 +20,19 @@ import { zodProblems } from "../../../../src/shared/zod-problems.js";
 
 const SOURCE = "com/youtube/policeactivity";
 
-type VideoEnvelope = {
-  agency?: { id?: string; name?: string; state?: string };
-  videos?: unknown[];
-};
+// The file envelope, checked with zod: a missing field is reported below, and
+// a field of another type is a changed shape that stops the transform (owner,
+// 2026-12-22). Each video is checked against videoShape in the loop.
+const envelopeShape = z.object({
+  agency: z
+    .object({
+      id: z.string().nullish(),
+      name: z.string().nullish(),
+      state: z.string().nullish(),
+    })
+    .nullish(),
+  videos: z.array(z.unknown()).nullish(),
+});
 
 // Every field of a video read here. The acquire checks the search answer with
 // zod (sources/lib/youtube.ts), so a video of another shape means that check
@@ -106,7 +115,14 @@ export const transform: SourceTransform = async ({
   }[] = [];
 
   for (const file of files) {
-    const envelope = JSON.parse(await readFile(file, "utf8")) as VideoEnvelope;
+    const fitsEnvelope = envelopeShape.safeParse(
+      JSON.parse(await readFile(file, "utf8")),
+    );
+    if (!fitsEnvelope.success)
+      throw new Error(
+        `${SOURCE}: ${file} does not have the expected shape (${zodProblems(fitsEnvelope.error)}).`,
+      );
+    const envelope = fitsEnvelope.data;
     const agencyId = text(envelope.agency?.id);
     const agencyName = text(envelope.agency?.name);
     if (agencyId === "" || agencyName === "") {

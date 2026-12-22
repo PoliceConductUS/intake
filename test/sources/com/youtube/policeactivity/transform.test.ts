@@ -254,6 +254,22 @@ describe("com/youtube/policeactivity run", () => {
     ).rejects.toThrow(/x\.videos\.json has no agency ID or name/);
   });
 
+  it.each([
+    [
+      "an agency ID that is a number",
+      { ...envelope, agency: { id: 7, name: "Irving PD" } },
+      "agency.id",
+    ],
+    ["videos that are not a list", { ...envelope, videos: "none" }, "videos"],
+  ])(
+    "throws naming the field on a file with %s",
+    async (_kind, file, field) => {
+      await expect(transformFiles({ "x.videos.json": file })).rejects.toThrow(
+        `x.videos.json does not have the expected shape (${field}: `,
+      );
+    },
+  );
+
   it("throws on a file with no agency name", async () => {
     await expect(
       transformFiles({

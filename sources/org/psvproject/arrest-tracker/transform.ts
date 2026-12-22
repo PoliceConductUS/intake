@@ -26,44 +26,39 @@ import {
 import type { SourceRow } from "./spreadsheet.js";
 import { zodProblems } from "../../../../src/shared/zod-problems.js";
 
-// The saved acquisition files, checked with zod: a field that is missing or
-// null holds no data, and a field of another type is a changed shape that
-// stops the transform (owner, 2026-12-22).
-const text = z.string().nullish();
-const articlesShape = z.array(
-  z
-    .object({
-      url: z.string(),
-      retrievedAt: text,
-      status: z.number().int().nullish(),
-      finalUrl: text,
-      bodyFile: text,
-      sha256: text,
-      textFile: text,
-      title: text,
-      error: text,
-    })
-    .passthrough(),
+// The saved acquisition files, checked with zod against the types the
+// acquire writes: a field that is missing, or of another type, is a changed
+// shape that stops the transform (owner, 2026-12-22).
+const nullableText = z.string().nullable();
+const articlesShape: z.ZodType<Article[]> = z.array(
+  z.object({
+    url: z.string(),
+    retrievedAt: z.string(),
+    status: z.number().int().nullable(),
+    finalUrl: nullableText,
+    bodyFile: nullableText,
+    sha256: nullableText,
+    textFile: nullableText,
+    title: nullableText,
+    error: nullableText,
+  }),
 );
-const spreadsheetShape = z
-  .object({
+const spreadsheetShape: z.ZodType<{ url: string; rows: SourceRow[] }> =
+  z.object({
     url: z.string(),
     rows: z.array(
-      z
-        .object({
-          row: z.number().int(),
-          name: text,
-          title: text,
-          state: text,
-          category: text,
-          outcome: text,
-          linkText: text,
-          url: text,
-        })
-        .passthrough(),
+      z.object({
+        row: z.number().int(),
+        name: z.string(),
+        title: z.string(),
+        state: z.string(),
+        category: z.string(),
+        outcome: z.string(),
+        linkText: z.string(),
+        url: nullableText,
+      }),
     ),
-  })
-  .passthrough();
+  });
 
 function savedFile<T extends z.ZodType>(
   schema: T,
@@ -131,14 +126,14 @@ export const transform: SourceTransform = async ({
     articlesShape,
     articleFile,
     await readFile(articleFile, "utf8"),
-  ) as Article[];
+  );
   const workbooks = await Promise.all(
     sheets.sort().map(async (file) => {
       const sheet = savedFile(
         spreadsheetShape,
         file,
         await readFile(file, "utf8"),
-      ) as { url: string; rows: SourceRow[] };
+      );
       if (!sheet.url) throw new Error("Missing spreadsheet URL");
       return {
         ...sheet,

@@ -205,7 +205,7 @@ Daily SHALL use each occurrence’s normalized publisher URL as its source ID in
 #### Scenario: The release has no aliases yet
 
 - **WHEN** `builds/<release-id>/data/alias.json` does not exist
-- **THEN** Daily starts from `{"CoverageLink":{}}` and writes the file when it saves the release
+- **THEN** Daily starts from no aliases and writes the file only when it records a new alias
 
 #### Scenario: Two record kinds use the same source ID
 

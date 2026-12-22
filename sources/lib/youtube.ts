@@ -28,15 +28,16 @@ const searchAnswer = z
             .object({ videoId: z.string().nullish() })
             .passthrough()
             .nullish(),
+          // A hit with no title does not fit (owner, 2026-12-22); the other
+          // snippet fields may be missing and then hold no data.
           snippet: z
             .object({
-              title: z.string().nullish(),
+              title: z.string(),
               description: z.string().nullish(),
               publishedAt: z.string().nullish(),
               channelId: z.string().nullish(),
             })
-            .passthrough()
-            .nullish(),
+            .passthrough(),
         })
         .passthrough(),
     ),
@@ -211,6 +212,7 @@ export function createYoutubeApi(deps: {
       const seen = new Set<string>();
       let received = 0;
       let pageToken = "";
+      const tokens = new Set<string>();
       do {
         if (pageToken !== "") params.set("pageToken", pageToken);
         const fits = searchAnswer.safeParse(
@@ -237,14 +239,21 @@ export function createYoutubeApi(deps: {
           const snippet = item.snippet;
           hits.push({
             videoId,
-            title: snippet?.title ?? "",
-            description: snippet?.description ?? "",
-            publishedAt: snippet?.publishedAt ?? "",
-            channelId: snippet?.channelId || channelId,
+            title: snippet.title,
+            description: snippet.description ?? "",
+            publishedAt: snippet.publishedAt ?? "",
+            channelId: snippet.channelId ?? channelId,
             url: videoUrl(videoId),
           });
         }
         pageToken = body.nextPageToken ?? "";
+        // A repeated token would page forever and use up the quota for
+        // every later search, so it fails this search.
+        if (pageToken !== "" && tokens.has(pageToken))
+          throw new YoutubeShapeError(
+            `YouTube search for ${JSON.stringify(query)} in channel ${channelId} gave the next-page token ${JSON.stringify(pageToken)} twice.`,
+          );
+        tokens.add(pageToken);
         // Only a search with more pages past the limit is cut off.
         if (received >= CHANNEL_SEARCH_VIDEO_LIMIT && pageToken !== "")
           return { kind: "limit", hits };

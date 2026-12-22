@@ -5,6 +5,7 @@ import { callRequestFingerprint } from "../../../src/shared/io/CallResult.js";
 import { ServiceUnavailableError } from "../../../src/shared/services/client-base.js";
 import {
   createInferenceClient,
+  inferenceClient,
   structuredAnswerRequest,
 } from "../../../src/shared/services/inference-client.js";
 import { fakeFetch, harness, type FakeAnswer } from "./harness.js";
@@ -348,6 +349,27 @@ describe("InferenceClient", () => {
       build(h.deps, web, "").structuredAnswer(input),
     ).rejects.toThrow("ANTHROPIC_API_KEY is not set");
     expect(web.calls).toEqual([]);
+  });
+
+  test("a saved answer that no longer fits the schema throws naming the service and the operation", async () => {
+    const client = inferenceClient(
+      {
+        service: "anthropic",
+        cachedCall: async () => ({
+          status: "succeeded",
+          outcome: { model: "claude-opus-5-5" },
+        }),
+        jsonResponse: async () => ({ summary: 7 }),
+        skips: () => undefined,
+      } as never,
+      () => ({ operation: "messages" }) as never,
+      async () => {
+        throw new Error("not asked");
+      },
+    );
+    await expect(client.structuredAnswer(input)).rejects.toThrow(
+      /^A saved anthropic messages answer does not fit the schema \(summary: /,
+    );
   });
 
   test("the key is not read while every answer is cached", async () => {

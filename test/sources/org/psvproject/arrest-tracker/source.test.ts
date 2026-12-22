@@ -93,14 +93,96 @@ it("preserves every named entry, investigation-only link, and actual hyperlink",
 it.each([
   [
     "articles.json",
-    [{ url: "https://example.com/article", status: "200" }],
+    [
+      {
+        url: "https://example.com/article",
+        retrievedAt: "2026-01-01T00:00:00Z",
+        status: "200",
+        finalUrl: null,
+        bodyFile: null,
+        sha256: null,
+        textFile: null,
+        title: null,
+        error: null,
+      },
+    ],
     { url: "https://example.com/sheet", rows: [] },
     /articles\.json does not have the expected shape \(0\.status: /,
   ],
   [
+    "articles.json",
+    [
+      {
+        url: "https://example.com/article",
+        retrievedAt: "2026-01-01T00:00:00Z",
+        status: 200,
+        finalUrl: null,
+        bodyFile: null,
+        sha256: null,
+        title: null,
+        error: null,
+      },
+    ],
+    { url: "https://example.com/sheet", rows: [] },
+    /articles\.json does not have the expected shape \(0\.textFile: /,
+  ],
+  [
     "spreadsheet.json",
     [],
-    { url: "https://example.com/sheet", rows: [{ row: "4", name: "A" }] },
+    {
+      url: "https://example.com/sheet",
+      rows: [
+        {
+          row: 4,
+          name: "A",
+          title: "",
+          category: "",
+          outcome: "",
+          linkText: "",
+          url: null,
+        },
+      ],
+    },
+    /spreadsheet\.json does not have the expected shape \(rows\.0\.state: /,
+  ],
+  [
+    "spreadsheet.json",
+    [],
+    {
+      url: "https://example.com/sheet",
+      rows: [
+        {
+          row: 4,
+          name: null,
+          state: "TX",
+          title: "",
+          category: "",
+          outcome: "",
+          linkText: "",
+          url: null,
+        },
+      ],
+    },
+    /spreadsheet\.json does not have the expected shape \(rows\.0\.name: /,
+  ],
+  [
+    "spreadsheet.json",
+    [],
+    {
+      url: "https://example.com/sheet",
+      rows: [
+        {
+          row: "4",
+          name: "A",
+          state: "TX",
+          title: "",
+          category: "",
+          outcome: "",
+          linkText: "",
+          url: null,
+        },
+      ],
+    },
     /spreadsheet\.json does not have the expected shape \(rows\.0\.row: /,
   ],
 ])(
@@ -140,6 +222,8 @@ it("links only article-supported identities and reports unresolved officers", as
     JSON.stringify([
       {
         url: "https://example.com/article",
+        retrievedAt: "2026-01-01T00:00:00Z",
+        finalUrl: null,
         status: 200,
         error: null,
         title: "Report",
@@ -156,6 +240,10 @@ it("links only article-supported identities and reports unresolved officers", as
       rows: [
         {
           row: 4,
+          title: "Officer",
+          category: "SA",
+          outcome: "Arrest",
+          linkText: "",
           name: "John Smith",
           state: "TX",
           url: "https://example.com/article",
@@ -202,7 +290,18 @@ it("links only article-supported identities and reports unresolved officers", as
     older,
     JSON.stringify({
       url: spreadsheets[0].url,
-      rows: [{ row: 9, state: "TX", url: "https://example.com/article" }],
+      rows: [
+        {
+          row: 9,
+          name: "",
+          title: "",
+          category: "",
+          outcome: "",
+          linkText: "",
+          state: "TX",
+          url: "https://example.com/article",
+        },
+      ],
     }),
   );
   expect(
@@ -688,6 +787,8 @@ async function trackerFixture(input: {
           if (body === null)
             return {
               url,
+              retrievedAt: "2026-01-01T00:00:00Z",
+              finalUrl: null,
               status: 404,
               error: "HTTP 404",
               title: null,
@@ -698,6 +799,8 @@ async function trackerFixture(input: {
           await writeFile(path.join(dir, `${index}.html`), body);
           return {
             url,
+            retrievedAt: "2026-01-01T00:00:00Z",
+            finalUrl: null,
             status: 200,
             error: null,
             title: "Report",
@@ -1117,6 +1220,8 @@ it("links an officer at a Minnesota agency to the MN POST roster agency_personne
       JSON.stringify([
         {
           url,
+          retrievedAt: "2026-01-01T00:00:00Z",
+          finalUrl: null,
           status: 200,
           error: null,
           title: "Report",
@@ -1130,7 +1235,18 @@ it("links an officer at a Minnesota agency to the MN POST roster agency_personne
       path.join(dir, "spreadsheet.json"),
       JSON.stringify({
         url: spreadsheets[1].url,
-        rows: [{ row: 4, name: "John Smith", state: "MN", url }],
+        rows: [
+          {
+            row: 4,
+            title: "Officer",
+            category: "SA",
+            outcome: "Arrest",
+            linkText: "",
+            name: "John Smith",
+            state: "MN",
+            url,
+          },
+        ],
       }),
     );
     await writeFile(
@@ -1185,6 +1301,8 @@ it.each(brokenAnswerCounts)(
       JSON.stringify([
         {
           url: "https://example.com/article",
+          retrievedAt: "2026-01-01T00:00:00Z",
+          finalUrl: null,
           status: 200,
           error: null,
           title: "Report",
@@ -1201,6 +1319,10 @@ it.each(brokenAnswerCounts)(
         rows: [
           {
             row: 4,
+            title: "Officer",
+            category: "SA",
+            outcome: "Arrest",
+            linkText: "",
             name: "John Smith",
             state: "TX",
             url: "https://example.com/article",

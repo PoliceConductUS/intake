@@ -52,7 +52,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `publication.ts:publishPage` - `(storage, releaseId, path, roster, update, publicationKey?, aliases?) => Promise<void>`; merges the update into the page data, writes the HTML over the page, and makes the page visible.
 - `publication.ts:publishDestinations` - `(storage, key, initial, roster) => Promise<Record<string, string>>`; publishes a batch under a checkpoint that a later run resumes; returns path to first-visible time.
 - Types: `publication.ts:ReleaseArticle`, `publication.ts:Roster`, `publication.ts:Ranking`, `publication.ts:PageObject`, `publication.ts:PageUpdate`, `publication.ts:PublicationBatch`.
-- `providers.ts:required` - `(name) => string`; a non-blank environment variable, trimmed; throws `<NAME> is required` otherwise. `daily.ts` and `storage.ts` both read their environment variables through it.
+- `providers.ts:required` - `(name, env) => string`; a non-blank environment variable, trimmed; throws `<NAME> is required` otherwise. `daily.ts` and `storage.ts` both read their environment variables through it.
 - `providers.ts:searchConsole` - `(property, credentials) => { latestWindow, rows, position }`; Search Console client.
 - `providers.ts:newsResults` - `(query, start, apiKey) => Promise<{ response, urls, nextStart }>`; one SerpApi results page for the past week.
 - `providers.ts:ProviderAllowance` - error class; the search allowance is unavailable or exhausted.
@@ -106,7 +106,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `storage.ts:createNewsStorage` - reads `NEWS_PRIVATE_BUCKET`, `NEWS_SITE_BUCKET`, `NEWS_RELEASE_FUNCTION` and `NEWS_DISTRIBUTION_ID` from the environment.
 - `publication.ts:publishPage` - through `NewsStorage`: writes the page data JSON and the page HTML, then calls `makeVisible`.
 - `publication.ts:publishDestinations` - through `NewsStorage`: creates and updates the checkpoint at the batch key, saves the release aliases, and reads the roster of the checkpoint's release when it differs from `initial.releaseId`.
-- `release-pages.ts:releaseRoster` - through `NewsStorage`: reads every officer page and the homepage, then writes `builds/<release>/data/roster.json`; reads only that file once it exists.
+- `release-pages.ts:releaseRoster` - through `NewsStorage`: reads every officer page and the homepage, then writes `builds/<release>/data/roster.json`; reads only that file once it exists. A saved roster of a changed shape throws `com/serpapi/landing-page-search: builds/<release>/data/roster.json does not have the expected shape (<problems>).`
 - `storage.ts:eachPage` (on `NewsStorage`) - runs `aws s3 sync` of a release's pages into a temporary directory (about 7 GB for all officer pages) and deletes it.
 - `aliases.ts:saveNewsAliases` - reads and conditionally writes `builds/<release>/data/alias.json`.
 

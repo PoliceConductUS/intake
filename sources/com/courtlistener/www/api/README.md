@@ -252,7 +252,9 @@ number`, `... has a document ID that is not a whole number`), or
 - `transform.ts:transform` - every throw below starts with
   `com/courtlistener/www/api: `. It throws
   `<file> has no agency ID, name or state.` and
-  `<file> has no list of dockets.`
+  `<file> has no list of dockets.` A file whose `agency` or `dockets` is of
+  another type throws
+  `<file> does not have the expected shape (<problems>).`
 - `transform.ts:transform` - throws `<file> docket <position> has no ID.`
   (`<position>` counts from 1) and `<file> docket <ID> has no address.` for
   any docket, and

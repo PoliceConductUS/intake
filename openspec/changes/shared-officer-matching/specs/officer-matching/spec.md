@@ -708,7 +708,7 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, fo
 #### Scenario: Irving blank officer name
 
 - **WHEN** an Irving booking has an officer name that is blank
-- **THEN** the name is skipped and logged, naming the booking, and is not counted in `unresolvedNameCount` (owner, 2026-12-22)
+- **THEN** the name is skipped and logged, naming the booking (owner, 2026-12-22), and is not counted in `unresolvedNameCount` (the design's choice)
 
 #### Scenario: CourtListener party with no name
 

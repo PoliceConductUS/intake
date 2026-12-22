@@ -472,6 +472,28 @@ describe("com/courtlistener/www/api transform", () => {
     );
   });
 
+  it.each([
+    [
+      "an agency ID that is a number",
+      { agency: { ...irving, id: 7 }, dockets: [] },
+      "agency.id",
+    ],
+    [
+      "dockets that are not a list",
+      { agency: irving, dockets: "none" },
+      "dockets",
+    ],
+  ])(
+    "throws naming the field on a file with %s",
+    async (_kind, file, field) => {
+      await expect(run({ "a1.dockets.json": file as never })).rejects.toThrow(
+        new RegExp(
+          String.raw`a1\.dockets\.json does not have the expected shape \(${field.replace(".", "\\.")}: `,
+        ),
+      );
+    },
+  );
+
   it("throws on a file with no agency and on a file with no list of dockets", async () => {
     await expect(run({ "a1.dockets.json": { dockets: [] } })).rejects.toThrow(
       /a1\.dockets\.json has no agency ID, name or state\.$/,

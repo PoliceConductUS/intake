@@ -204,9 +204,11 @@ transform access to personnel and agencies in the database.
     unknown), and, every time, the number of texts not asked because AI was
     not reached, 0 included.
   - `agencyOfPersonnel` gives the source's own ID of the agency of a matched
-    agency_personnel row. It writes no ledger record: it throws for a source
-    ID with no agency_personnel row in the ledger or the database, and for an
-    agency the source has no recorded ID for (owner, 2026-12-22).
+    agency_personnel row, so the PSV mapping report names the linked row's own
+    agency (ruling P, owner, 2026-12-22). It writes no ledger record. It
+    throws for a source ID with no agency_personnel row in the ledger or the
+    database, and for an agency the source has no recorded ID for (the
+    design's checks).
   - `personOfPersonnel` gives the database `personnel_id` of a matched
     agency_personnel row, to tell whether two rows are one person. It writes
     no ledger record and has the same first two errors. Only submissions uses

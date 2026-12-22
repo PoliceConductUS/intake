@@ -25,7 +25,9 @@ Every client method returns one of three results:
   it for a bad item (owner, 2026-12-22). An item failure that `cachedCall` records is
   cached for 24 hours; after that the call is made again. A failure found
   while reading a saved answer (a file that is not JSON or does not fit) is
-  not recorded; the caller may force one request at once.
+  not recorded. What follows it differs by client: for CourtListener the
+  caller may force one request at once; the PDF text client reads the PDF
+  again once; the inference and claude-code clients throw.
 - `{ status: "skipped", service, retryAfter }` - the service is down. The
   caller leaves alone whatever the call would have filled.
 

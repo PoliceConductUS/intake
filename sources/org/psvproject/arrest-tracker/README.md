@@ -165,6 +165,11 @@ counted as emitted, reported or not selected under a reason.
   `data.resolveAgency`, `Missing acquired spreadsheet.json` and
   `Missing acquired articles.json` when `paths` lacks those files, and
   `Missing spreadsheet URL` when a `spreadsheet.json` has no `url`.
+- `transform.ts:transform` checks `articles.json` and each `spreadsheet.json`
+  with zod against the types the acquire writes. A missing field, or one of
+  another type, throws
+  `org/psvproject/arrest-tracker: <file> does not have the expected shape (<problems>).`
+  (owner, 2026-12-22: a changed shape never fails silently).
 - `read-articles.ts:ArticleFacts` rejects unknown keys, a state that is not a
   two-letter upper-case code or `null` (a federal agency), and an entry with no
   passage.
