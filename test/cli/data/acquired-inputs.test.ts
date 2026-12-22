@@ -4,7 +4,10 @@ import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { Command } from "../../../src/shared/io/Command.js";
 import { writeCommandPointer } from "../../../src/cli/state/command-pointer.js";
-import { retainedAcquiredInputs } from "../../../src/cli/data/acquired-inputs.js";
+import {
+  latestAcquiredInput,
+  retainedAcquiredInputs,
+} from "../../../src/cli/data/acquired-inputs.js";
 const roots: string[] = [];
 afterEach(async () => {
   for (const root of roots.splice(0))
@@ -84,4 +87,25 @@ it("finds completed acquisitions without a latest pointer", async () => {
     f.latest,
     f.later,
   ]);
+});
+
+it("names the latest completed acquisition, not an older or a later one", async () => {
+  const f = await fixture();
+  expect(await latestAcquiredInput(f.root, "org/example")).toBe(f.latest);
+});
+
+it("fails for the latest acquisition without a latest pointer", async () => {
+  const f = await fixture();
+  await rm(path.join(f.root, "state/org/example/acquire.yaml"));
+  await expect(latestAcquiredInput(f.root, "org/example")).rejects.toThrow(
+    "org/example: no latest completed acquisition is recorded.",
+  );
+});
+
+it("fails for the latest acquisition when its output is missing", async () => {
+  const f = await fixture();
+  await rm(path.join(f.root, f.latest), { recursive: true });
+  await expect(latestAcquiredInput(f.root, "org/example")).rejects.toThrow(
+    /latest.*missing/i,
+  );
 });

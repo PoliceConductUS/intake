@@ -101,7 +101,7 @@ Reset clears the database first. It does not check acquired files beforehand. It
 loads current migrations into the database identified by `DATABASE_URL`, deleting
 everything in it, and moves the old mutation chain into the reset command's
 output. It then runs transform → generate → apply for each source in dependency
-order, once for each completed acquisition, oldest first. Manual locations, location
+order, on its latest completed acquisition only; older acquisitions are not read. Manual locations, location
 aliases, state filing periods and licensing authorities load right after the last
 source that produces location paths; the complete manual source runs at the end.
 

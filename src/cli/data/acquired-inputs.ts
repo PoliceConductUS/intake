@@ -92,3 +92,18 @@ export async function retainedAcquiredInputs(
   if (!inputs.length) throw Error(`${source}: no completed acquisition.`);
   return inputs;
 }
+
+/** The latest completed acquisition output, as the acquire pointer names it. */
+export async function latestAcquiredInput(
+  workspace: string,
+  source: string,
+): Promise<string> {
+  await retainedAcquiredInputs(workspace, source);
+  const { latest } = await readCommandPointer(
+    sourceStatePath(workspace, source),
+    "acquire",
+  );
+  if (latest === undefined)
+    throw Error(`${source}: no latest completed acquisition is recorded.`);
+  return latest;
+}

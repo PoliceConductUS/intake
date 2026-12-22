@@ -208,7 +208,7 @@ describe("data reset against disposable Postgres", () => {
         "gov/census/www2/gazetteer",
         "fixture-agencies",
       ],
-      acquiredInputs: async (): Promise<string[] | null> => null,
+      latestAcquiredInput: async (): Promise<string | null> => null,
       sourceProduces: async (source: string): Promise<"LocationPaths"[]> =>
         source === "gov/census/www2/gazetteer" ? ["LocationPaths"] : [],
     };
@@ -317,7 +317,7 @@ describe("data reset against disposable Postgres", () => {
     ).toEqual(first);
   }, 180000);
 
-  test("replays history into Postgres: older-only records survive and newer supplied fields update", async () => {
+  test("replays only the latest acquisition into Postgres: older-only records are not imported", async () => {
     const deps = await fixture();
     const { readCommandPointer, writeCommandPointer } =
       await import("../../../src/cli/state/command-pointer.js");
@@ -331,8 +331,8 @@ describe("data reset against disposable Postgres", () => {
       { acquire: false },
       {
         ...deps,
-        acquiredInputs: async (source) =>
-          source === "fixture-agencies" ? ["older", "newer"] : null,
+        latestAcquiredInput: async (source) =>
+          source === "fixture-agencies" ? "newer" : null,
         runDataCommand: async (args, context) => {
           if (args[1] === "transform" && args[2] === "fixture-agencies") {
             const { latest } = await readCommandPointer(state, "acquire");
@@ -364,10 +364,7 @@ describe("data reset against disposable Postgres", () => {
           "select first_name,last_name from public.personnel order by first_name",
         )
       ).rows,
-    ).toEqual([
-      { first_name: "Chris", last_name: "Updated" },
-      { first_name: "Sam", last_name: "Original" },
-    ]);
+    ).toEqual([{ first_name: "Chris", last_name: "Updated" }]);
     expect(await readCommandPointer(state, "acquire")).toMatchObject({
       latest: "newer",
     });

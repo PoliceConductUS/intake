@@ -38,8 +38,8 @@
 
 ## 8. Latest acquisition only (decision 7)
 
-- [ ] 8.1 Test first, `test/cli/data/reset.test.ts`: reset transforms, generates and applies each source once, against its latest acquisition, and leaves the acquire pointer unchanged; a source with no latest acquisition fails the reset.
-- [ ] 8.2 Reset replays the latest acquisition only and no longer rewrites the acquire pointer.
+- [x] 8.1 Test first, `test/cli/data/reset.test.ts`: reset transforms, generates and applies each source once, against its latest acquisition, and leaves the acquire pointer unchanged; a source with no latest acquisition fails the reset.
+- [x] 8.2 Reset replays the latest acquisition only and no longer rewrites the acquire pointer.
 
 ## 9. No schema check of dropped updates (decision 8)
 
