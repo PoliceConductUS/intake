@@ -1,8 +1,8 @@
 ## 1. Before starting
 
 - [ ] 1.1 Confirm that `cache-call-results-and-files`' Implementation Plan steps 1 to 6 are merged, including its open tasks that write `CallResult` and `BinaryFile` through a temporary name of their own writer, and that `keep-state-under-one-root`'s code is merged. The owner's design decisions of 2026-11-18 are in the design's "Owner decisions" section.
-- [ ] 1.2 Confirm the owner's answer to `cache-call-results-and-files`' open question 12 (stable cache keys), since this change writes thousands of entries under today's fingerprint.
-- [ ] 1.3 Confirm the owner's answers to the design's open questions 1 to 12, among them `cache-call-results-and-files`' open questions 3 (a standing item failure) and 6 (an answer kept as a file that no URL served, which Oregon and the Minnesota CSV need), and fold them into the design, the specs and these tasks.
+- [ ] 1.2 Confirm that the fingerprint-pinning tests are merged, since this change writes thousands of entries under today's fingerprint: `cache-call-results-and-files` keeps `typedInputFingerprint` as it is (its Alternatives considered: "Change `typedInputFingerprint` to a code-point sort or RFC 8785", rejected) and pins it with a test (its risks table and its task "Add tests that pin the fingerprint of a known request").
+- [ ] 1.3 Confirm the owner's answers to the design's open questions 2 to 18 (1 is answered), and fold them into the design, the specs and these tasks.
 - [ ] 1.4 Before Oregon is built, fetch one prefix in two live Oregon sessions and compare the officer links (`RecID`, `RecNum`); record the result in the design and choose the officer request as design section 3 says.
 
 ## 2. Client options
