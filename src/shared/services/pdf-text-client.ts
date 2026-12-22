@@ -3,6 +3,8 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { z } from "zod";
+import { zodProblems } from "../zod-problems.js";
 import type { StoredBinaryFile } from "../io/BinaryFile.js";
 import type { CallOutcome, CallRequest } from "../io/CallResult.js";
 import {
@@ -28,6 +30,34 @@ export type DocumentPage = {
 export type DocumentText = { pages: DocumentPage[] };
 
 const MIN_TEXT_LAYER_CHARS = 40;
+
+// An answer is read back with these. A saved answer, from an earlier command,
+// of the wrong shape, not JSON, or the text of another page, makes the client
+// read the PDF again once and save the fresh answer; a fresh answer that
+// cannot be used stops the run (owner, 2026-12-21).
+const pageCountSchema = z.object({ pages: z.number().int().nonnegative() });
+const pageSchema = z.object({
+  page: z.number().int().positive(),
+  method: z.enum(["text", "ocr"]),
+  text: z.string(),
+});
+
+/** A saved answer as read, or why it cannot be used. */
+type Read<T> = { ok: true; value: T } | { ok: false; problem: string };
+
+function readSaved<T>(
+  schema: z.ZodType<T>,
+  value: unknown,
+  what: string,
+): Read<T> {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success)
+    return {
+      ok: false,
+      problem: `pdf-text: the ${what} cannot be read (${zodProblems(parsed.error)}).`,
+    };
+  return { ok: true, value: parsed.data };
+}
 // The header a federal court's filing system stamps on every page of a filed
 // PDF, e.g. "Case 3:25-cv-03329-S-BN Document 3 Filed 12/04/25 Page 1 of 32
 // PageID 5". A scanned complaint's text layer holds only this line, so it does
@@ -213,6 +243,12 @@ export function createPdfTextClient(
       return { kind: "response", response: await work(tracked) };
     } catch (error) {
       if (!exitedWithStatus(error)) throw error;
+      // Only a program the runner ran can exit with a status.
+      if (program === "")
+        throw new Error(
+          "pdf-text: a program exited with a status, but no program was run (invariant broken).",
+          { cause: error },
+        );
       return {
         kind: "item-failure",
         message: `${program} could not read the file: ${error.message}`,
@@ -220,22 +256,64 @@ export function createPdfTextClient(
     }
   }
 
+  // The answer of a request, read with `use`. A saved answer, from an
+  // earlier command, that cannot be used (bytes that are not JSON too) is
+  // asked for again once and the fresh answer is used; a fresh answer that
+  // cannot be used stops the run (owner, 2026-12-21).
+  async function usable<T>(
+    request: CallRequest,
+    call: () => Promise<CallAttempt>,
+    use: (response: unknown) => Read<T>,
+    what: string,
+  ): Promise<
+    | { status: "succeeded"; value: T; outcome: CallOutcome }
+    | Exclude<PdfTextResult, { status: "succeeded" }>
+  > {
+    let answer = await base.cachedCall(request, call);
+    for (;;) {
+      if (answer.status !== "succeeded") return answer;
+      let read: Read<T>;
+      try {
+        read = use(await base.jsonResponse(answer.outcome));
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        read = {
+          ok: false,
+          problem: `pdf-text: the ${what} cannot be read (${error.message}).`,
+        };
+      }
+      if (read.ok)
+        return {
+          status: "succeeded",
+          value: read.value,
+          outcome: answer.outcome,
+        };
+      if (answer.outcome.commandId === deps.commandId)
+        throw new Error(read.problem);
+      answer = await base.cachedCall(request, call, { force: true });
+    }
+  }
+
   return {
     async extractText(file) {
       const sha256 = file.envelope.spec.sha256;
-      const counted = await base.cachedCall(pdfPageCountRequest(sha256), () =>
-        attempt(async (tracked) => ({
-          pages: parsePageCount(await tracked("pdfinfo", [file.filePath])),
-        })),
+      const countWhat = `page count of ${sha256}`;
+      const counted = await usable(
+        pdfPageCountRequest(sha256),
+        () =>
+          attempt(async (tracked) => ({
+            pages: parsePageCount(await tracked("pdfinfo", [file.filePath])),
+          })),
+        (response) => readSaved(pageCountSchema, response, countWhat),
+        countWhat,
       );
       if (counted.status !== "succeeded") return counted;
-      const { pages: pageCount } = (await base.jsonResponse(
-        counted.outcome,
-      )) as { pages: number };
+      const pageCount = counted.value.pages;
       const pages: DocumentPage[] = [];
       let outcome = counted.outcome;
       for (let page = 1; page <= pageCount; page += 1) {
-        const read = await base.cachedCall(
+        const what = `text of page ${page} of ${sha256}`;
+        const read = await usable(
           pdfPageTextRequest(sha256, page),
           () =>
             attempt(async (tracked) => {
@@ -246,9 +324,18 @@ export function createPdfTextClient(
                 await rm(workDir, { recursive: true, force: true });
               }
             }),
+          (response) => {
+            const saved = readSaved(pageSchema, response, what);
+            if (!saved.ok || saved.value.page === page) return saved;
+            return {
+              ok: false,
+              problem: `pdf-text: the text of page ${page} of ${sha256} is the text of page ${saved.value.page}.`,
+            };
+          },
+          what,
         );
         if (read.status !== "succeeded") return read;
-        pages.push((await base.jsonResponse(read.outcome)) as DocumentPage);
+        pages.push(read.value);
         outcome = read.outcome;
       }
       return { status: "succeeded", text: { pages }, outcome };

@@ -241,17 +241,29 @@ describe("com/courtlistener/www/api transform", () => {
   });
 
   it("leaves out a docket with no officer linked, logs the docket, its URL and the reason, and counts it", async () => {
-    const { byKind, lines, manifest } = await run({
-      "a1.dockets.json": {
-        agency: irving,
-        dockets: [
-          docket(123),
-          docket(124, { parties: ["City of Irving", "Jane Roe"] }),
-          docket(125, { parties: [] }),
-        ],
+    const data = fakeData();
+    const { byKind, lines, manifest } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            docket(123),
+            // A party text repeated in one case is counted once.
+            docket(124, {
+              parties: ["City of Irving", "Jane Roe", "City of Irving"],
+            }),
+            docket(125, { parties: [] }),
+          ],
+        },
       },
-    });
+      data,
+    );
 
+    expect(
+      data.calls
+        .filter(({ record }) => record === "124")
+        .map(({ text }) => text),
+    ).toEqual(["City of Irving", "Jane Roe"]);
     expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
     expect(lines).toContain(
       `${SOURCE}: docket 124 (https://www.courtlistener.com/docket/124/doe-v-city/) left out: no officer linked: no-officer 2.`,
@@ -283,6 +295,8 @@ describe("com/courtlistener/www/api transform", () => {
           docket(202, { case_name: "  " }),
           docket(203, { case_name: "", date_filed: "April 2023" }),
           docket(204, { date_filed: null, parties: ["Jane Roe"] }),
+          docket(205, { date_filed: "2023-02-30" }),
+          docket(206, { date_filed: "2023-13-01" }),
         ],
       },
     });
@@ -321,10 +335,30 @@ describe("com/courtlistener/www/api transform", () => {
               case_name: "  ",
               date_filed: "2023-04-01",
             }),
-            finding(203, "a title and a filing date", {
-              case_name: "",
-              date_filed: "April 2023",
-            }),
+            finding(
+              203,
+              'a title and a filing date that is a real day (it gives "April 2023")',
+              {
+                case_name: "",
+                date_filed: "April 2023",
+              },
+            ),
+            finding(
+              205,
+              'a filing date that is a real day (it gives "2023-02-30")',
+              {
+                case_name: "Doe 205 v. City",
+                date_filed: "2023-02-30",
+              },
+            ),
+            finding(
+              206,
+              'a filing date that is a real day (it gives "2023-13-01")',
+              {
+                case_name: "Doe 206 v. City",
+                date_filed: "2023-13-01",
+              },
+            ),
           ],
         },
         spec: {},
@@ -333,12 +367,21 @@ describe("com/courtlistener/www/api transform", () => {
     expect(lines).toContain(
       `${SOURCE}: docket 201 (https://www.courtlistener.com/docket/201/doe-v-city/) left out: names an officer (ao-1) but has no filing date; reported on the licensing authority of TX.`,
     );
+    expect(lines).toContain(
+      `${SOURCE}: docket 205 (https://www.courtlistener.com/docket/205/doe-v-city/) left out: names an officer (ao-1) but has no filing date that is a real day (it gives "2023-02-30"); reported on the licensing authority of TX.`,
+    );
+    expect(lines).toContain(
+      `${SOURCE}: docket 202 (https://www.courtlistener.com/docket/202/doe-v-city/) left out: names an officer (ao-1) but has no title; reported on the licensing authority of TX.`,
+    );
+    expect(lines).toContain(
+      `${SOURCE}: docket 203 (https://www.courtlistener.com/docket/203/doe-v-city/) left out: names an officer (ao-1) but has no title and filing date that is a real day (it gives "April 2023"); reported on the licensing authority of TX.`,
+    );
     expect(manifest.accounting).toEqual([
       {
         input: "dockets",
-        read: 5,
+        read: 7,
         emitted: 1,
-        reported: 3,
+        reported: 5,
         notSelected: { "no officer linked": 1 },
       },
     ]);
@@ -429,6 +472,28 @@ describe("com/courtlistener/www/api transform", () => {
     );
   });
 
+  it.each([
+    [
+      "an agency ID that is a number",
+      { agency: { ...irving, id: 7 }, dockets: [] },
+      "agency.id",
+    ],
+    [
+      "dockets that are not a list",
+      { agency: irving, dockets: "none" },
+      "dockets",
+    ],
+  ])(
+    "throws naming the field on a file with %s",
+    async (_kind, file, field) => {
+      await expect(run({ "a1.dockets.json": file as never })).rejects.toThrow(
+        new RegExp(
+          String.raw`a1\.dockets\.json does not have the expected shape \(${field.replace(".", "\\.")}: `,
+        ),
+      );
+    },
+  );
+
   it("throws on a file with no agency and on a file with no list of dockets", async () => {
     await expect(run({ "a1.dockets.json": { dockets: [] } })).rejects.toThrow(
       /a1\.dockets\.json has no agency ID, name or state\.$/,
@@ -460,16 +525,61 @@ describe("com/courtlistener/www/api transform", () => {
       { date_terminated: "pending" },
       /a1\.dockets\.json docket 123 has a termination date that is not a date: "pending"\.$/,
     ],
-  ])("throws on a docket with %s", async (_problem, overrides, message) => {
-    await expect(
-      run({
-        "a1.dockets.json": {
-          agency: irving,
-          dockets: [docket(123, overrides)],
-        },
-      }),
-    ).rejects.toThrow(message);
-  });
+    [
+      "parties that are a string",
+      { parties: "John Smith" as unknown as string[] },
+      /a1\.dockets\.json docket 123 has parties that are not a list of names: "John Smith"\.$/,
+    ],
+    [
+      "a party that is not a name",
+      { parties: ["John Smith", 5] as unknown as string[] },
+      /a1\.dockets\.json docket 123 has parties that are not a list of names: \["John Smith",5\]\.$/,
+    ],
+    [
+      "a termination date that is not a real day",
+      { date_terminated: "2023-02-30" },
+      /a1\.dockets\.json docket 123 has a termination date that is not a date: "2023-02-30"\.$/,
+    ],
+    ...(
+      [
+        ["an ID that is an object", { id: { n: 1 } }],
+        ["a case name that is a number", { case_name: 5 }],
+        ["a docket number that is a number", { docket_number: 123 }],
+        ["a court that is a list", { court: ["txnd"] }],
+        ["a filing date that is a number", { date_filed: 20230401 }],
+        ["a termination date that is a number", { date_terminated: 20231120 }],
+        ["a cause that is an object", { cause: {} }],
+        ["an address that is a number", { absolute_url: 5 }],
+      ] as const
+    ).map(
+      ([kind, fields]) =>
+        [
+          kind,
+          fields as unknown as Docket,
+          // The message names the field of the wrong type.
+          new RegExp(
+            String.raw`a1\.dockets\.json docket 1 does not have the expected shape \(.*\b${Object.keys(fields)[0]}\b.*\) \(invariant broken\)\.$`,
+          ),
+        ] as const,
+    ),
+    [
+      "a termination date in month 13",
+      { date_terminated: "2023-13-01" },
+      /a1\.dockets\.json docket 123 has a termination date that is not a date: "2023-13-01"\.$/,
+    ],
+  ] as [string, Docket, RegExp][])(
+    "throws on a docket with %s",
+    async (_problem, overrides, message) => {
+      await expect(
+        run({
+          "a1.dockets.json": {
+            agency: irving,
+            dockets: [docket(123, overrides)],
+          },
+        }),
+      ).rejects.toThrow(message);
+    },
+  );
 
   it("passes the filing date as it is, with a time or blank", async () => {
     const data = fakeData();
@@ -554,7 +664,8 @@ describe("com/courtlistener/www/api transform", () => {
     });
   });
 
-  const federal = { id: "d1", name: "Federal Protective Service", state: "DC" };
+  // A second Texas agency: a docket's agencies are all in one state.
+  const federal = { id: "d1", name: "Federal Protective Service", state: "TX" };
 
   it("matches a case in several files once, with every agency whose file has it", async () => {
     const data = fakeData();
@@ -617,36 +728,69 @@ describe("com/courtlistener/www/api transform", () => {
     ]);
   });
 
-  it("says so when a later file has a different record of the same docket", async () => {
-    const { byKind, lines } = await run({
-      "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
-      "d1.dockets.json": {
-        agency: federal,
-        dockets: [docket(123, { cause: "Other" })],
-      },
-    });
-    expect(byKind.CivilCases["txnd:3:23-cv-123"].spec).toMatchObject({
-      claims_summary: "Other",
-    });
-    expect(lines).toContainEqual(
-      expect.stringMatching(
-        /^com\/courtlistener\/www\/api: docket 123 in .*\/d1\.dockets\.json replaces a different record of the same docket in .*\/a1\.dockets\.json\.$/,
-      ),
+  it("stops when a later file has a different record of the same docket, naming both files (owner, 2026-12-21)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+        "d1.dockets.json": {
+          agency: federal,
+          dockets: [docket(123, { cause: "Other" })],
+        },
+      }),
+    ).rejects.toThrow(
+      /^com\/courtlistener\/www\/api: docket 123 in .*\/d1\.dockets\.json is different from the same docket in .*\/a1\.dockets\.json\.$/,
     );
   });
 
-  it("says so when a later docket replaces a different record of the same case", async () => {
-    const { byKind, lines } = await run({
+  it("stops when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+        "d1.dockets.json": {
+          agency: { ...federal, state: "DC" },
+          dockets: [docket(123)],
+        },
+      }),
+    ).rejects.toThrow(
+      "com/courtlistener/www/api: docket 123 is in the files of agencies in different states: TX, DC.",
+    );
+  });
+
+  it("keeps one case, with the first docket's link, when two dockets give the same record apart from their own page (owner, 2026-12-22)", async () => {
+    const { byKind } = await run({
       "a1.dockets.json": {
         agency: irving,
-        dockets: [docket(123), docket(124, { docket_number: "3:23-cv-123" })],
+        dockets: [
+          docket(123),
+          docket(124, {
+            case_name: "Doe 123 v. City",
+            docket_number: "3:23-cv-123",
+          }),
+        ],
       },
     });
-    expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
-    expect(lines).toContainEqual(
-      expect.stringMatching(
-        /^com\/courtlistener\/www\/api: case txnd:3:23-cv-123 from docket 124 in .*\/a1\.dockets\.json replaces a different record of the same case from docket 123 in .*\/a1\.dockets\.json\.$/,
+    const cases = Object.values(byKind.CivilCases ?? {}).map(
+      (record) => (record as { spec: { primary_source_url: string } }).spec,
+    );
+    expect(cases).toHaveLength(1);
+    expect(cases[0]!.primary_source_url).toMatch(/\/docket\/123\//);
+    expect(
+      Object.values(byKind.CivilCaseLinks ?? {}).map(
+        (record) => (record as { spec: { url: string } }).spec.url,
       ),
+    ).toEqual([expect.stringMatching(/\/docket\/123\//)]);
+  });
+
+  it("stops when a later docket gives a different record of the same case, naming both dockets and files (owner, 2026-12-22)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [docket(123), docket(124, { docket_number: "3:23-cv-123" })],
+        },
+      }),
+    ).rejects.toThrow(
+      /^com\/courtlistener\/www\/api: case txnd:3:23-cv-123 from docket 124 in .*\/a1\.dockets\.json is different from the same case from docket 123 in .*\/a1\.dockets\.json\.$/,
     );
   });
 });

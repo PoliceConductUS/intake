@@ -3,7 +3,9 @@
 Intake loads public records about police officers into the database that
 [policeconduct.org](https://policeconduct.org) is built from. The Institute for
 Police Conduct, Inc. runs it as a zero-human company: no person reviews or
-approves records before they are loaded. Every decision a person would make is a
+approves records before they are loaded, except submissions: a submission is
+published only with a status a person set, and ambiguous submission officer
+matching stops for a person to resolve (owner, 2026-12-22). Every decision a person would make is a
 rule in code. Every correction, and every record the owner leaves out with
 `data exclude`, is workspace data written through the CLI.
 
@@ -85,7 +87,8 @@ the working rules for agents.
 10. A source is a module that follows one contract; it gets no special case.
     (ADR 0044)
 11. Submitter prose is stored verbatim. The AI gate decides publish or hold and
-    never rewrites. (ADR 0030)
+    never rewrites; a submission is published only with a status a person set.
+    (ADR 0030)
 12. Personal data of submitters and arrestees never persists. (ADR 0029,
     ADR 0030, ADR 0032)
 13. Third-party content (news, video, a submitter's account) is an attributed

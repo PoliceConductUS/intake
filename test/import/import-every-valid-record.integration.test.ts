@@ -72,7 +72,7 @@ describe("import loads every valid record", () => {
               kind: "AgencyPersonnel",
               spec: {
                 records: {
-                  "former-job": {
+                  "former-agency-personnel": {
                     spec: {
                       agency_id: "ended",
                       personnel_id: "former",
@@ -129,7 +129,7 @@ describe("import loads every valid record", () => {
       "insert into public.personnel (id,first_name,slug) values ('p-close','Stored','person-close')",
     );
     await db.query(
-      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title,labels) values ('job-close','a-close','p-close','2020-01-01',null,'Officer','[]')",
+      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title,labels) values ('agency-personnel-close','a-close','p-close','2020-01-01',null,'Officer','[]')",
     );
     await persistSourceNameToCanonicalIds(
       "graph-close",
@@ -138,7 +138,10 @@ describe("import loads every valid record", () => {
         agencies: { agency: { kind: "Agency", canonicalId: "a-close" } },
         personnel: { person: { kind: "Personnel", canonicalId: "p-close" } },
         agencyPersonnel: {
-          job: { kind: "AgencyPersonnel", canonicalId: "job-close" },
+          agencyPersonnelRow: {
+            kind: "AgencyPersonnel",
+            canonicalId: "agency-personnel-close",
+          },
         },
       },
       { rootDir: root },
@@ -167,7 +170,7 @@ describe("import loads every valid record", () => {
               kind: "AgencyPersonnel",
               spec: {
                 records: {
-                  job: {
+                  agencyPersonnelRow: {
                     spec: {
                       agency_id: "agency",
                       personnel_id: "person",
@@ -194,12 +197,12 @@ describe("import loads every valid record", () => {
     expect(
       (
         await db.query(
-          "select ap.id, ap.end_date::text, a.slug as agency_slug, p.slug as personnel_slug from public.agency_personnel ap join public.agency a on a.id=ap.agency_id join public.personnel p on p.id=ap.personnel_id where ap.id='job-close'",
+          "select ap.id, ap.end_date::text, a.slug as agency_slug, p.slug as personnel_slug from public.agency_personnel ap join public.agency a on a.id=ap.agency_id join public.personnel p on p.id=ap.personnel_id where ap.id='agency-personnel-close'",
         )
       ).rows,
     ).toEqual([
       {
-        id: "job-close",
+        id: "agency-personnel-close",
         end_date: "2026-09-01",
         agency_slug: "agency-close",
         personnel_slug: "person-close",
@@ -278,7 +281,7 @@ describe("import loads every valid record", () => {
       "insert into public.personnel (id,first_name,slug) values ('former-federal-person','Former','former-federal-person')",
     );
     await db.query(
-      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title,labels) values ('ended-federal-job','stored-office','former-federal-person','2020-01-01','2021-01-01','Agent','[]')",
+      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title,labels) values ('ended-federal-agency-personnel','stored-office','former-federal-person','2020-01-01','2021-01-01','Agent','[]')",
     );
     await persistSourceNameToCanonicalIds(
       namespace,

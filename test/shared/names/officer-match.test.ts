@@ -81,6 +81,8 @@ describe("a text that is only a name", () => {
     ["John Smith, Jr.", "John||Smith|Jr."],
     ["John Smith, Jr.", "John||Smith"],
     ["John Smith", "John||Smith|Sr."],
+    // A stored suffix the matcher does not know (F) does not stop a fit, even
+    // when the text has a suffix of its own.
     ["John Smith III", "John||Smith|F"],
     ["John Smith", "John||Smith Jr"],
     ["Smith, John V", "John|Victor|Smith"],
@@ -281,9 +283,26 @@ describe("no AI and no match", () => {
     ["Does 1-10", "John||Doe"],
     ["John Roe 1", "John||Roe"],
     ["Roes 1-5", "John||Roe"],
+    ["1 John Doe", "John||Doe"],
+    ["#2 John Doe", "John||Doe"],
+    ["3 Jane Doe", "Jane||Doe"],
   ])("%s names nobody", (text, stored) => {
     expect(match(text, [stored])).toEqual(["not-a-person"]);
   });
+});
+
+describe("Suffix before the last name (spec scenario)", () => {
+  it.each(["Smith, John, Jr.", "Smith Jr., John", "JOHN JR. SMITH"])(
+    "%s matches no John Smith Sr.",
+    (text) => {
+      // The text is read as John Smith Jr., as in "Different suffixes".
+      expect(match(text, ["John||Smith|Sr"], ["John Smith Jr"])).toEqual([
+        "no-officer",
+      ]);
+      expect(match(text, ["John||Smith"])).toEqual(["John||Smith"]);
+      expect(match(text, ["John||Smith|Jr"])).toEqual(["John||Smith|Jr"]);
+    },
+  );
 });
 
 describe("a text that goes to AI", () => {
@@ -421,10 +440,24 @@ describe("a text that goes to AI", () => {
   });
 });
 
+describe("an officer whose stored first name is one letter (spec: Stored initial and only the last name in the text)", () => {
+  it("is not a candidate when the only word that starts with it is the last name", () => {
+    expect(match("Smith", ["S||Smith"])).toEqual(["no-officer"]);
+  });
+});
+
 describe("an officer whose first name has no letters or digits", () => {
-  it("stops with an error that names the officer", () => {
-    expect(() => match("John Smith", [".||Smith"])).toThrow(
-      'The officer ". Smith" has a first name with no letters or digits.',
-    );
+  it("is never a candidate (owner, 2026-12-21)", () => {
+    expect(match("John Smith", [".||Smith"])).toEqual(["no-officer"]);
+    expect(match("John Smith", ["-||Smith"])).toEqual(["no-officer"]);
+    expect(match("John Smith", [".||Smith", "John||Smith"])).toEqual([
+      "John||Smith",
+    ]);
+  });
+
+  it("is never fitted to a name", () => {
+    const name = matcher.readName("John Smith");
+    if ("reason" in name) throw new Error("not a name");
+    expect(matcher.fitting(name, [officer(".||Smith")])).toEqual([]);
   });
 });

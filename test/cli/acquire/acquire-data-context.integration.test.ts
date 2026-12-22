@@ -122,19 +122,6 @@ test("states narrows the selected agencies", async () => {
   expect(page.items.map((item) => item.agencyId)).toEqual(["src:mn-old"]);
 });
 
-test("earliestCurrentStart is the earliest start of the current officers, ignoring those who left, read from data_source_values when start_date is null and the value is a real date, and null with none", async () => {
-  const page = await context().agencies({ selectedOn: "2026-12-03" });
-  expect(
-    page.items.map((item) => [item.agencyId, item.earliestCurrentStart]),
-  ).toEqual([
-    ["src:tx-current", "1990-02-03"],
-    ["src:tx-leap-before", null],
-    ["src:tx-leap", null],
-    ["src:tx-cutoff", null],
-    ["src:mn-old", null],
-  ]);
-});
-
 test("alternate names do not change the count of officers or the order of a page", async () => {
   const page = await context().agencies({ selectedOn: "2026-12-03" });
   expect(
@@ -151,9 +138,11 @@ test("alternate names do not change the count of officers or the order of a page
     limit: 1,
   });
   expect(first.items.map((item) => item.agencyId)).toEqual(["src:tx-current"]);
-  // The cursor carries the count of officers: five, not one per alternate name.
+  // The cursor carries the count of officers (five, not one per alternate
+  // name) and the agency's source ID, never its canonical ID (owner,
+  // 2026-12-22).
   expect(Buffer.from(first.nextCursor!, "base64").toString("utf8")).toBe(
-    "5:tx-current",
+    "5:src:tx-current",
   );
   const rest = await context().agencies({
     selectedOn: "2026-12-03",
@@ -378,7 +367,6 @@ const agencyRow = {
   county: null,
   place: null,
   officer_count: 1,
-  earliest_current_start: null,
   earliest_start: null,
   alternate_names: [],
 };
@@ -436,6 +424,15 @@ test.each([
     context().agencies({ selectedOn: "2026-12-03", cursor }),
   ).rejects.toThrow(
     `Cannot read the cursor ${JSON.stringify(cursor)}: it is not an officer count and an agency id.`,
+  );
+});
+
+test("agencies stops on a cursor whose agency source ID has no agency in the namespace, naming it", async () => {
+  const cursor = Buffer.from("5:src-unknown").toString("base64");
+  await expect(
+    context().agencies({ selectedOn: "2026-12-03", cursor }),
+  ).rejects.toThrow(
+    'The cursor names the agency source ID "src-unknown", which has no agency in test/namespace.',
   );
 });
 

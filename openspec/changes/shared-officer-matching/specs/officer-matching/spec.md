@@ -16,21 +16,71 @@ Every source whose transform links a record to an officer by name SHALL link off
 
 ### Requirement: One result for each person
 
-Results SHALL come back in the order of the texts, with one for each person a text names, and one for a text that names nobody or has no candidate.
+Results SHALL come back in the order of the texts, with one for each person a text names, and one for a text that names nobody or has no candidate. A text with a saved match SHALL get the results the first run gave it: a link for each person matched and the reason of each person not matched (owner, 2026-12-22).
 
 #### Scenario: Two people in one text
 
 - **WHEN** the text is `Robert and Mary Smith` and both are officers of the agency
 - **THEN** that text has two results, one link for each
 
+#### Scenario: Two names for one officer
+
+- **WHEN** AI reads `Robert Jones aka Bob Jones` as `Robert Jones` and `Bob Jones`, and both fit the same officer
+- **THEN** the text has two results, each a link to that officer, and every later run gives the same two from the saved match (owner, 2026-12-22)
+
+#### Scenario: Only Doe names from AI
+
+- **WHEN** AI reads a text as `John Doe` and `Jane Doe`
+- **THEN** the text has one result, `not-a-person`
+
+#### Scenario: One record and text at two agencies
+
+- **WHEN** one call has two queries with the same record and text, one for agency A and one for agency B, as for a PSV person at two agencies when the conduct happened
+- **THEN** the text is matched once, against the officers of A and B, and both queries get that result
+
+#### Scenario: One person matched and one not, on a later run
+
+- **WHEN** `Robert Jones as next friend of Mary Smith` linked Robert Jones and found no officer for Mary Smith, and a later run has the same record and text
+- **THEN** the later run gives the same two results, the link and `no-officer` for Mary Smith, with no AI call (owner, 2026-12-22)
+
+#### Scenario: Submission entries at two departments
+
+- **WHEN** a submission has two officer entries with the same name, one at department A and one at department B
+- **THEN** each entry is matched with its own department's officers and saved under the submission ID and that department's agency ID, a key the design chose from the owner's answer that a submission can be edited after import and each entry is matched against its own department (2026-12-22)
+
+#### Scenario: Submission entries with one name at one department
+
+- **WHEN** a submission has two officer entries at the same department whose names the matcher reads as one text, such as `James Markham` and `james  MARKHAM`
+- **THEN** the transform stops, naming the submission and the two entries by position, never the name: officer matching on a submission always stops on ambiguous data for a person to resolve (owner, 2026-12-22)
+
+#### Scenario: Two submission entries that link one officer
+
+- **WHEN** two officer entries of one submission, with different names such as `Bob Smith` and `Robert Smith`, link the same agency_personnel row
+- **THEN** the transform stops, naming the submission and both entries by position, never the names (owner, 2026-12-22: officer matching on a submission always stops on ambiguous data for a person to resolve)
+
+#### Scenario: One submission entry whose names link one officer twice
+
+- **WHEN** one officer entry names two people, such as `Bob Smith and Robert Smith`, and both link the same agency_personnel row
+- **THEN** the transform stops, naming the submission and the entry by position, never the names (owner, 2026-12-22)
+
+#### Scenario: Two submission entries that link two rows of one person
+
+- **WHEN** two officer entries of one submission link two agency_personnel rows of the same person, at one department or two
+- **THEN** the transform stops, naming the submission and both entries by position, never the names (owner, 2026-12-22)
+
 ### Requirement: An officer hired after the record does not match
 
-An officer SHALL be left out when the job certainly started after the record's date. The date SHALL be read as a full date, also with a time after it, a year and month, or a year; a year or a month counts as its last day when compared with a start, and as its first day when compared with an end. Any other value SHALL count as no date, and SHALL be logged when it is not blank.
+An officer SHALL be left out when the agency_personnel row certainly started after the record's date. The date SHALL be read as a full date, also with a time after it, a year and month, or a year; a year or a month counts as its last day when compared with a start, and as its first day when compared with an end. Any other value SHALL count as no date, and SHALL be logged when it is not blank.
 
 #### Scenario: Date with a time
 
 - **WHEN** a report's incident date is `2023-12-04T08:00:00Z`
 - **THEN** the record's date is 2023-12-04
+
+#### Scenario: Submission date with a time and no time zone
+
+- **WHEN** an approved submission's incident date is `2023-12-04T08:30`
+- **THEN** the transform stops, naming the submission and the date as typed (owner, 2026-12-22)
 
 #### Scenario: Date with only a month
 
@@ -59,8 +109,8 @@ An officer SHALL be left out when the job certainly started after the record's d
 
 #### Scenario: Clearinghouse case with no filing day
 
-- **WHEN** a Clearinghouse case that fits an officer has no filing date, only a filing year (`2022`), or a filing date that is not a real day (`2023-02-30`, `2023-13-01`)
-- **THEN** the source passes the year, if any, to the matcher, writes no case, logs the case as left out, and reports `civil-case-not-buildable` naming which of the three it is; no filing date is made up (owner's ruling, 2026-12-20)
+- **WHEN** a Clearinghouse case that fits an officer has no filing date, only a filing year (`2022`), a filing date that is a year alone (`2023`) or has no day (`2023-05`), a filing date that is not a real day (`2023-02-30`, `2023-13-01`), or one that is not a date (`unknown`)
+- **THEN** the source passes the year or the readable date, if any, to the matcher, writes no case, logs the case as left out, and reports `civil-case-not-buildable` naming which of these it is; no filing date is made up (owner's ruling, 2026-12-20)
 
 #### Scenario: Irving arrests
 
@@ -72,49 +122,58 @@ An officer SHALL be left out when the job certainly started after the record's d
 - **WHEN** a source's record has no date
 - **THEN** the source passes `null` and no officer is left out for a later start date
 
-#### Scenario: Job without a start date
+#### Scenario: Agency_personnel row without a start date
 
-- **WHEN** the officer's job has no start date
+- **WHEN** the officer's agency_personnel row has no start date
 - **THEN** that officer can match a record of any date
 
 #### Scenario: Date with only a year
 
-- **WHEN** the record's date is 2022 and the officer's job started on 2022-05-01
+- **WHEN** the record's date is 2022 and the officer's agency_personnel row started on 2022-05-01
 - **THEN** that officer can match
 
-#### Scenario: Job started later
+#### Scenario: Agency_personnel row started later
 
-- **WHEN** the record's date is 2021-05-06 and the officer's job started on 2022-10-14
+- **WHEN** the record's date is 2021-05-06 and the officer's agency_personnel row started on 2022-10-14
 - **THEN** that officer does not match
 
-### Requirement: A case filed long after the job ended does not match
+### Requirement: No filing period stops the transform
 
-For a `filed` date, an officer SHALL be left out when the job certainly ended more than the filing period of the agency's state before the date. A job with no end SHALL have no upper limit. A job that ended exactly one filing period before the date SHALL be in range. When a `filed` text reaches a job with a known end at an agency for which no filing period is found, the transform SHALL stop and name the agency and its location path. For an `event` date, the end SHALL NOT count.
+With no filing period for the agency, a `filed` text with no saved match SHALL stop the transform, naming the agency and its location path, when an officer there has a row with a known end. The check SHALL run before any name is read.
+
+#### Scenario: Agency with no filing period
+
+- **WHEN** a `filed` text with no saved match goes to an agency whose state has no row in `state_filing_period`, and an officer there has a row with a known end
+- **THEN** the transform stops, naming the agency and its location path, before any name is read
+
+### Requirement: A case filed long after the agency_personnel row ended does not match
+
+For a `filed` date, an officer SHALL be left out when the agency_personnel row certainly ended more than the filing period of the agency's state before the date. A row with no end SHALL have no upper limit. A row that ended exactly one filing period before the date SHALL be in range. For an `event` date, the end SHALL NOT count.
 
 #### Scenario: Ended exactly one period before
 
-- **WHEN** a Texas case is filed on 2022-03-01 and the officer's job ended on 2020-03-01
+- **WHEN** a Texas case is filed on 2022-03-01 and the officer's agency_personnel row ended on 2020-03-01
 - **THEN** that officer can match
 
 #### Scenario: Agency with no state
 
-- **WHEN** a case is filed for an agency with no state ancestor, and one of its officers' jobs has an end date
+- **WHEN** a case is filed for an agency with no state ancestor, and one of its officers' agency_personnel rows has an end date
 - **THEN** the transform stops and names the agency and its location path
 
 #### Scenario: Within the filing period
 
-- **WHEN** a Texas case was filed on 2023-06-01, Texas has a filing period of 2 years, and the officer's job ended on 2022-01-15
+- **WHEN** a Texas case was filed on 2023-06-01, Texas has a filing period of 2 years, and the officer's agency_personnel row ended on 2022-01-15
 - **THEN** the officer can match
 
 #### Scenario: After the filing period
 
-- **WHEN** a Texas case was filed on 2023-06-01 and the officer's job ended on 2021-03-01
+- **WHEN** a Texas case was filed on 2023-06-01 and the officer's agency_personnel row ended on 2021-03-01
 - **THEN** the officer does not match
 
 #### Scenario: State with no filing period
 
 - **WHEN** a case is filed for an agency in a state that has no row in `state_filing_period`
-- **THEN** the transform stops when a job with a known end is checked, and names the agency and its location path
+- **THEN** the transform stops for a `filed` text with no saved match, before any name is read, when an officer there has a row with a known end, and names the agency and its location path
 
 ### Requirement: The person's name is split with the officer's stored name
 
@@ -290,12 +349,22 @@ Directly after a name, "Senior" SHALL be read as Sr, "Junior" as Jr, and "2nd", 
 
 ### Requirement: Candidates
 
-An officer who can match by date SHALL be a candidate when the text has their last name and a form of their first name: the name or one of its variants. When the stored first name is one letter, any word that starts with it is a form. An officer with no stored last name is never a candidate. With no candidate, AI SHALL NOT be asked.
+An officer who can match by date SHALL be a candidate when the text has their last name and a form of their first name: the name or one of its variants. When the stored first name is one letter, any word other than the words that matched the last name that starts with it is a form (owner, 2026-12-21). An officer with no stored last name, or whose stored first name has no letters or digits, is never a candidate, and nothing is thrown (owner, 2026-12-21). With no candidate, AI SHALL NOT be asked.
 
 #### Scenario: Stored initial
 
 - **WHEN** the text is `John Smith` and the agency has an officer stored as J Smith
 - **THEN** AI is asked and returns `John Smith`, and that officer matches
+
+#### Scenario: Stored initial and only the last name in the text
+
+- **WHEN** the text is `Smith` and the agency has an officer stored as S Smith
+- **THEN** the word `Smith` matched the last name, so it is not a form of the first name: there is no candidate, and AI is not asked
+
+#### Scenario: Stored first name with no letters or digits
+
+- **WHEN** the agency has an officer whose stored first name is `-` and last name is Smith, and the text is `John Smith`
+- **THEN** that officer is not a candidate, and the transform goes on
 
 #### Scenario: Only officer with the name was hired later
 
@@ -427,7 +496,7 @@ When there are candidates and the text is not a plain name that matches one of t
 - **WHEN** the text is `John Doe and Robert Smith` and the agency has officers of both names
 - **THEN** Robert Smith matches and John Doe does not
 
-#### Scenario: Last name first and a job
+#### Scenario: Last name first and a job title
 
 - **WHEN** the text is `Smith, Robert A., Regional Director` and the agency has Robert A Smith
 - **THEN** AI returns `Robert A. Smith`, and Robert A Smith matches
@@ -440,7 +509,7 @@ When there are candidates and the text is not a plain name that matches one of t
 #### Scenario: Name not clear
 
 - **WHEN** AI is not sure which words of a text are the name
-- **THEN** it returns type `unknown` with a reason, no officer matches, the log gives the reason, and the next run asks again
+- **THEN** it returns type `unknown` with a reason, no officer matches, the log gives the reason, and the next run asks again, except for a submission entry, which stops the transform
 
 ### Requirement: The AI answer has three types
 
@@ -453,7 +522,7 @@ The answer SHALL be JSON that fits a schema: type `name` with the full name of e
 
 ### Requirement: One bad text does not lose the others
 
-When the client gives a batch the result `failed`, for example because Claude rejects the request (status 400) or gives no answer that fits the schema, its texts SHALL be asked again in halves, down to one. A single text that still fails SHALL count as `unknown`. After an outage that lasts through the client's retries, the texts SHALL be `ai-not-reached`.
+When the client gives a batch the result `failed`, for example because Claude rejects the request (status 400), its texts SHALL be asked again in halves, down to one. A single text that still fails SHALL count as `unknown`. After an outage that lasts through the client's retries, the texts SHALL be `ai-not-reached`.
 
 #### Scenario: Claude rejects a batch
 
@@ -463,7 +532,26 @@ When the client gives a batch the result `failed`, for example because Claude re
 #### Scenario: A batch times out
 
 - **WHEN** a batch times out through every retry
-- **THEN** its texts, and those not asked yet, are `ai-not-reached`, and the next run asks again
+- **THEN** its texts, and those not asked yet, are `ai-not-reached`, and the next run asks again, except for a submission entry, which stops the transform
+
+### Requirement: A changed answer shape stops the run
+
+An answer that does not fit the schema is a changed shape, not a bad text: the run SHALL stop with the schema's problems, and no halves SHALL be asked (owner, 2026-12-22: a changed shape never fails silently).
+
+#### Scenario: Claude's answer does not fit the schema
+
+- **WHEN** Claude's answer for a batch does not fit the schema
+- **THEN** the run stops, naming the source and the schema's problems, and no text is counted as `unknown` (owner, 2026-12-22)
+
+#### Scenario: Login check answer of a changed shape
+
+- **WHEN** `claude auth status` gives an answer that does not fit its shape
+- **THEN** the run stops with `claude auth status gave an answer of a changed shape (<problems>).`; a logged-out status still reads as not logged in (owner, 2026-12-22)
+
+#### Scenario: A model response that names no model
+
+- **WHEN** a Claude answer, from the Claude subscription or the Anthropic API, names no model
+- **THEN** it is a changed shape and the run stops (the design's reading of the 2026-12-22 zod rule)
 
 ### Requirement: A clear answer is saved and not asked for again
 
@@ -482,11 +570,11 @@ The matcher SHALL save each `name` and `not-name` answer under the text, prompt 
 #### Scenario: AI not available
 
 - **WHEN** a text has no saved answer and AI cannot be reached
-- **THEN** the reason is `ai-not-reached`: no answer is saved, it has no match in this run, the log lists it, and the next run asks again
+- **THEN** the reason is `ai-not-reached`: no answer is saved, it has no match in this run, the log lists it, and the next run asks again, except for a submission entry, which stops the transform
 
 ### Requirement: The first officer that fits is linked
 
-When two or more officers of one agency match one person named in a text, the matcher SHALL link the first in the order of design decision 23: the closest name fit (first name, then middle name, then suffix), then the longest service at the agency, counted from the person's earliest start there by the record's date, then the lowest ID of the linked job.
+When two or more officers of one agency match one person named in a text, the matcher SHALL link the first in the order of design decision 23: the closest name fit (first name, then middle name, then suffix), then the longest service at the agency, counted from the person's earliest start there by the record's date, then the lowest ID of the linked agency_personnel row.
 
 #### Scenario: Two officers share the name
 
@@ -533,12 +621,18 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 
 ### Requirement: A match is saved
 
-`data transform` SHALL save each match under the source, the record, the text and the person's name as read, with capitals, accents, punctuation and spaces ignored, with the source's own ID of the job. A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing.
+`data transform` SHALL save the match of a text under the source, the record and the text (with capitals, accents and spaces ignored, but the marks that can separate people or add a nickname kept), with the results it gave (owner, 2026-12-22). A text with no match, `name-unknown` or `ai-not-reached` SHALL save nothing. A later run SHALL look up the saved match before it reads names or asks AI, SHALL use it as is, and SHALL NOT match that text again.
 
-#### Scenario: Agency no longer has the case
+#### Scenario: Saved match in another agency's file
 
 - **WHEN** a party was matched to an officer of agency A, and in a later run the case is in agency B's file only
-- **THEN** the saved match is not used, and the party is matched at agency B
+- **THEN** the later run returns the saved match as is, with no new outcome (owner, 2026-12-20); a record found in several agency files in one run is matched once against all of their agencies, and that saved match is used by every file (owner, 2026-12-22)
+
+#### Scenario: Saved match whose agency_personnel row is gone
+
+- **WHEN** a party was matched, and the database no longer has the saved agency_personnel row
+- **THEN** the matcher (`resolvePersonnel`) returns the saved match as is and logs nothing
+- **AND** a source that then reads the row through `agencyOfPersonnel` or `personOfPersonnel` (submissions with two or more links, and PSV) stops, naming the row
 
 #### Scenario: New officer after a match
 
@@ -547,47 +641,52 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 
 #### Scenario: Name read differently
 
-- **WHEN** a party was matched under the name AI read, and after a change of prompt AI reads another name from the same text
-- **THEN** the new name is matched again
+- **WHEN** a party was matched under the name AI read, and after a change of prompt AI would read another name from the same text
+- **THEN** the later run returns the saved match and does not ask AI (owner, 2026-12-20)
+
+#### Scenario: No candidate today
+
+- **WHEN** a party was matched, and a later run has no officer at the record's agencies who could fit
+- **THEN** the later run returns the saved match
 
 #### Scenario: No match yet
 
 - **WHEN** a party matched nobody, and a later run has an officer who fits
 - **THEN** the later run links that officer
 
-### Requirement: A person with several jobs is linked to one
+### Requirement: A person with several agency_personnel rows is linked to one
 
-When the matched person has more than one job at the agency, the matcher SHALL link, among the person's jobs in range, the job that started most recently on or before the record's date, or the job that started last when the record has no date. When several of those started on the same day, it SHALL link the Peace Officer job, else one that is not Jailer or Telecommunications Operator, else the first by ID (design decision 16). A job with a start date comes before one without.
+When the matched person has more than one agency_personnel row at the agency, the matcher SHALL link, among those rows in range, the one that started most recently on or before the record's date, or the one that started last when the record has no date. When several of those started on the same day, it SHALL link the Peace Officer row, else one that is not Jailer or Telecommunications Operator, else the first by ID (design decision 16). A row with a start date comes before one without.
 
-#### Scenario: Latest job out of range
+#### Scenario: Latest agency_personnel row out of range
 
-- **WHEN** a Texas case is filed in 2020, and the person has job A, started 2000 with no end, and job B, from 2010 to 2012
-- **THEN** job A is linked, because job B ended more than two years before the filing
+- **WHEN** a Texas case is filed in 2020, and the person has agency_personnel row A, started 2000 with no end, and agency_personnel row B, from 2010 to 2012
+- **THEN** agency_personnel row A is linked, because agency_personnel row B ended more than two years before the filing
 
-#### Scenario: Two jobs of the same kind on one day
+#### Scenario: Two agency_personnel rows of the same kind on one day
 
-- **WHEN** a person's two latest jobs at the agency started on the same day, and both are Peace Officer jobs or both are Jailer jobs
+- **WHEN** a person's two latest agency_personnel rows at the agency started on the same day, and both are Peace Officer agency_personnel rows or both are Jailer agency_personnel rows
 - **THEN** the one whose `agency_personnel` ID is first in order is linked
 
-#### Scenario: No start date on the jobs left
+#### Scenario: No start date on the agency_personnel rows left
 
-- **WHEN** the person has a job that started after the record's date and two jobs with no start date, one of them Peace Officer
-- **THEN** the Peace Officer job is linked: the order for jobs that started on the same day holds here too
+- **WHEN** the person has an agency_personnel row that started after the record's date and two agency_personnel rows with no start date, one of them Peace Officer
+- **THEN** the Peace Officer agency_personnel row is linked: the order for agency_personnel rows that started on the same day holds here too
 
-#### Scenario: Two jobs
+#### Scenario: Two agency_personnel rows
 
-- **WHEN** the record's date is 2012-03-01 and the person's jobs at the agency started on 2001-09-17 and 2010-07-01
-- **THEN** the job that started on 2010-07-01 is linked
+- **WHEN** the record's date is 2012-03-01 and the person's agency_personnel rows at the agency started on 2001-09-17 and 2010-07-01
+- **THEN** the agency_personnel row that started on 2010-07-01 is linked
 
 #### Scenario: Same start day
 
-- **WHEN** the person's latest jobs at the agency, Jailer and Peace Officer, both started on 1994-10-04
-- **THEN** the Peace Officer job is linked
+- **WHEN** the person's latest agency_personnel rows at the agency, Jailer and Peace Officer, both started on 1994-10-04
+- **THEN** the Peace Officer agency_personnel row is linked
 
-#### Scenario: Same start day without a Peace Officer job
+#### Scenario: Same start day without a Peace Officer agency_personnel row
 
-- **WHEN** the person's latest jobs, Jailer and Sheriff, started on the same day
-- **THEN** the Sheriff job is linked
+- **WHEN** the person's latest agency_personnel rows, Jailer and Sheriff, started on the same day
+- **THEN** the Sheriff agency_personnel row is linked
 
 ### Requirement: No match has a reason
 
@@ -600,7 +699,62 @@ The matcher SHALL give one reason for each person it does not match: `no-officer
 
 ### Requirement: The log shows why there is no link
 
-The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and the number that are `ai-not-reached`. Each source but Irving SHALL write one line for each record in which it looked for names and that has no link: the count of each reason, and why a name did not go to the matcher. A record left out before that, for a reason of the source's own, SHALL keep its present count and log.
+The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, for each call, the number that are `ai-not-reached`, also when it is 0 (decision 20). Each source but Irving SHALL write one line for each record in which it looked for names and that has no link: the count of each reason, and why a name did not go to the matcher. A record left out before that, for a reason of the source's own, SHALL keep its present count and log.
+
+#### Scenario: AI reached for every text
+
+- **WHEN** a call has no text that is `ai-not-reached`
+- **THEN** the log says that 0 texts were not asked because AI was not reached
+
+#### Scenario: Irving blank officer name
+
+- **WHEN** an Irving booking has an officer name that is blank
+- **THEN** the name is skipped and logged, naming the booking (owner, 2026-12-22), and is not counted in `unresolvedNameCount` (the design's choice)
+
+#### Scenario: CourtListener party with no name
+
+- **WHEN** a CourtListener party has a missing, null or blank name
+- **THEN** that party is skipped and logged, and the case stays with its other parties (owner, 2026-12-22)
+
+#### Scenario: Clearinghouse answer of the wrong shape
+
+- **WHEN** a Clearinghouse search or dockets answer has a field the transform reads of the wrong type (for example a case ID that is not text or a number, a filing date that is a number, or a filing year that is text), or is not an object with a list of results
+- **THEN** that agency's search fails, the other searches run, and the acquire fails at its end (owner, 2026-12-22: response shapes are validated with zod; a changed shape never fails silently)
+
+#### Scenario: Clearinghouse dockets on several pages
+
+- **WHEN** a case's dockets list has a `next` page
+- **THEN** the acquire reads every page and keeps the dockets of all of them; a next link that repeats a page or leaves the API fails that agency's search, and the acquire fails at its end (reading every page: owner, 2026-12-22; the failure: the design's reading of rulings G and K)
+
+#### Scenario: Wrong-type field in a transform's input
+
+- **WHEN** a Clearinghouse case, a YouTube video or a CourtListener docket in a transform's input has a field of the wrong type
+- **THEN** the transform throws, naming the file, the record's position and the field (invariant broken); the data never becomes a skip, a null or "no filed date" (owner, 2026-12-22)
+
+#### Scenario: YouTube answer of the wrong shape
+
+- **WHEN** a YouTube search answer has a field the acquire reads of the wrong type, or no list of items
+- **THEN** that agency's search fails, naming the search and the field, the other agencies are still searched, and the acquire fails at its end (owner, 2026-12-22)
+
+#### Scenario: YouTube search at the 500-video limit
+
+- **WHEN** a YouTube search reaches the API's limit of 500 videos
+- **THEN** the search stops paging, keeps the videos it read, logs one line naming the agency-year and that the limit was reached, and is a successful search (owner, 2026-12-22)
+
+#### Scenario: Saved CourtListener docket of the wrong shape
+
+- **WHEN** a saved CourtListener docket answer has a field intake reads of the wrong type
+- **THEN** the client returns it as an answer that cannot be read, and the acquire makes one forced request (ruling M; owner, 2026-12-22)
+
+#### Scenario: Complaint docket entries skipped during import
+
+- **WHEN** `data import` builds a complaint summary and CourtListener's docket entries come back skipped
+- **THEN** the import stops, naming the case, and the stored complaint fields are not kept (owner, 2026-12-22)
+
+#### Scenario: Complaint docket entries of a changed shape during import
+
+- **WHEN** `data import` builds a complaint summary and CourtListener's docket entries have a changed shape, after the one forced request for a saved answer
+- **THEN** the import stops, naming the case and the problem, and no `complaint-entries` finding is made (owner, 2026-12-22)
 
 #### Scenario: Irving arrest with two people in one name
 
@@ -619,8 +773,8 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and the
 
 #### Scenario: Case that cannot be shown
 
-- **WHEN** a CourtListener or Clearinghouse case fits an officer but has no title or no filing date
-- **THEN** it makes no link, keeps the finding it makes today, and its line in the log has the source's own ID of each such officer's job (`agencyPersonnelId`)
+- **WHEN** a CourtListener or Clearinghouse case fits an officer but has no title or no filing date that is a real day
+- **THEN** it makes no link, keeps the finding it makes today, and its line in the log has the source's own ID of each such officer's agency_personnel row (`agencyPersonnelId`)
 
 #### Scenario: Report held for its location
 
@@ -647,6 +801,7 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and the
 - **WHEN** an article names an officer who is not matched
 - **THEN** `mapping-report.json` has an entry with the status `officer-unresolved`, the `reason` and the name in the article
 - **AND** when the name did not go to the matcher, the article's line in the log says "agency not found" or "state unknown"
+- **AND** an officer name of only spaces has the status `name-blank`, does not go to the matcher, and is not counted in the log line (ruling I, owner, 2026-12-22)
 
 ### Requirement: The log shows AI answers that linked nobody
 
@@ -664,7 +819,17 @@ For every source, the matcher SHALL log one line for each text that AI answered 
 
 ### Requirement: Findings on a published submission
 
-A submission with a linked officer SHALL get one finding for each officer entry and each reason why a person in it is not linked, except `ai-not-reached`. An earlier finding on an entry that is now `ai-not-reached` SHALL be marked resolved, and come back when AI answers.
+A submission with a linked officer SHALL get one finding for each officer entry and each reason why a person in it is not linked. An entry that is `name-unknown` or `ai-not-reached` SHALL stop the transform instead (owner, 2026-12-22).
+
+#### Scenario: Submission entry AI is unsure of
+
+- **WHEN** AI answers `unknown` for an officer entry of an approved submission
+- **THEN** the transform stops, naming the submission and the entry's position, never the text (owner, 2026-12-22)
+
+#### Scenario: AI not reached for a submission
+
+- **WHEN** AI is not reached for an officer entry of an approved submission
+- **THEN** the transform stops, naming the submission and the entry's position (`officers[<index>]`); there is no retry in a later run without the stop (owner, 2026-12-22)
 
 #### Scenario: One of two people linked
 
@@ -684,11 +849,11 @@ A submission with a linked officer SHALL get one finding for each officer entry 
 #### Scenario: AI not reached
 
 - **WHEN** a submitted report names two officers, one is linked, and AI cannot be reached for the other
-- **THEN** the report has no finding for the other, and the log lists it
+- **THEN** the transform stops, naming the submission and the entry's position (owner, 2026-12-22)
 
 ### Requirement: Messages of the findings
 
-Each reason except `ai-not-reached` SHALL have its own code. The message for `no-officer` depends on whether the report has a date.
+Each reason a published submission can have SHALL have its own code. The message for `no-officer` depends on whether the report has a date.
 
 #### Scenario: Codes and messages
 
@@ -700,15 +865,18 @@ Each reason except `ai-not-reached` SHALL have its own code. The message for `no
 | `no-officer`, report with a date | `officer-not-on-agency-roster` | for a name in the entry, no officer was found who had started at the agency given by the date of the incident |
 | `no-officer`, no date            | `officer-not-on-agency-roster` | for a name in the entry, no officer was found on the roster of the agency given                               |
 | `not-a-person`                   | `officer-name-not-a-person`    | the entry, or a part of it, does not name a particular person                                                 |
-| `name-unknown`                   | `officer-name-unclear`         | an officer's name could not be read from the entry                                                            |
-| `ai-not-reached`                 | None (ADR 0039, section 5)     | The log only; the next run asks again                                                                         |
 
 #### Scenario: Entry that does not reach the matcher
 
-- **WHEN** an officer entry has a blank name or agency, or its agency is not found
-- **THEN** its finding keeps the code `officer-name-or-agency-blank` with the reason "the entry gives no name or no agency", or `officer-agency-not-found` with the reason "the agency the entry gives is not one this site lists", after the opening for an entry where nobody is linked
+- **WHEN** an officer entry has a blank name or agency
+- **THEN** its finding keeps the code `officer-name-or-agency-blank` with the reason "the entry gives no name or no agency", after the opening for an entry where nobody is linked
+
+#### Scenario: Submission department not found
+
+- **WHEN** an approved submission's officer entry gives a department that is not found
+- **THEN** the transform stops, naming the submission and the department (owner, 2026-12-22)
 
 #### Scenario: Officer hired after the incident
 
-- **WHEN** a published report names a second officer whose job at the agency started after the incident
+- **WHEN** a published report names a second officer whose agency_personnel row at the agency started after the incident
 - **THEN** the finding has the code `officer-not-on-agency-roster` and its message ends "for a name in the entry, no officer was found who had started at the agency given by the date of the incident"

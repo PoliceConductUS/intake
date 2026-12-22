@@ -7,7 +7,14 @@ import {
   createPersonNameReader,
   personNameAnswers,
 } from "../../../src/shared/names/person-name-reader.js";
-import { ServiceUnavailableError } from "../../../src/shared/services/client-base.js";
+import type {
+  CallOutcome,
+  CallRequest,
+} from "../../../src/shared/io/CallResult.js";
+import {
+  ServiceUnavailableError,
+  type CallCache,
+} from "../../../src/shared/services/client-base.js";
 
 let rootDir: string;
 beforeEach(async () => {
@@ -15,13 +22,21 @@ beforeEach(async () => {
 });
 afterEach(() => rm(rootDir, { recursive: true, force: true }));
 
-type Reply = { answers: unknown[] } | "skipped" | "failed" | "unavailable";
+type Reply =
+  { answers: unknown[] } | "skipped" | "failed" | "misfit" | "unavailable";
 
-function run(commandId: string, reply: (texts: string[]) => Reply) {
+function run(
+  commandId: string,
+  reply: (texts: string[]) => Reply,
+  cache: CallCache = createCallCache({
+    rootDir,
+    namespace: "org.example/source",
+  }),
+) {
   const asked: string[][] = [];
   const log: string[] = [];
   const read = createPersonNameReader({
-    cache: createCallCache({ rootDir, namespace: "org.example/source" }),
+    cache,
     inference: {
       structuredAnswer: async (input: { text: string }) => {
         const texts = input.text.split("\n");
@@ -34,7 +49,16 @@ function run(commandId: string, reply: (texts: string[]) => Reply) {
         if (value === "failed")
           return {
             status: "failed",
-            error: { kind: "item", message: "no fit" },
+            error: { kind: "item", message: "HTTP 400 from Anthropic: no fit" },
+          };
+        if (value === "misfit")
+          return {
+            status: "failed",
+            error: {
+              kind: "shape",
+              message:
+                "The model's answer does not fit the schema: answers.0.type: Invalid input.",
+            },
           };
         return {
           status: "succeeded",
@@ -43,6 +67,7 @@ function run(commandId: string, reply: (texts: string[]) => Reply) {
         };
       },
     } as never,
+    namespace: "org.example/source",
     commandId,
     intakeVersion: () => "test",
     now: () => new Date("2026-12-20T00:00:00Z"),
@@ -58,6 +83,30 @@ const numbered = (count: number) =>
   Array.from({ length: count }, (_, index) => `Firm ${index}`);
 
 describe("createPersonNameReader", () => {
+  it("stops on a saved answer it cannot read, naming the source and the text's hash", async () => {
+    const cache = createCallCache({ rootDir, namespace: "org.example/source" });
+    const requests: CallRequest[] = [];
+    const recording = {
+      ...cache,
+      appendOutcome: (request: CallRequest, outcome: CallOutcome) => {
+        requests.push(request);
+        return cache.appendOutcome(request, outcome);
+      },
+    };
+    await run("c1", notNames, recording).read(["Smith & Jones LLC"]);
+    const [request] = requests;
+    const envelope = await cache.readCallResult(request!);
+    await cache.appendOutcome(request!, {
+      ...envelope!.spec.outcomes[0]!,
+      response: { type: "nonsense" },
+    });
+    await expect(
+      run("c2", notNames).read(["Smith & Jones LLC"]),
+    ).rejects.toThrow(
+      /^org\.example\/source: the saved AI answer about the text with SHA-256 [0-9a-f]{64} cannot be read \(.+\)\.$/,
+    );
+  });
+
   it("saves names and not-name, and asks about each text once", async () => {
     const first = run("one", () => ({
       answers: [
@@ -101,7 +150,7 @@ describe("createPersonNameReader", () => {
     ],
     ["AI is not logged in", "unavailable", "ai-not-reached", /not logged in/],
     ["AI is down", "skipped", "ai-not-reached", /stopped answering/],
-    ["the answer does not fit the schema", "failed", "unknown", /no fit/],
+    ["Claude rejects the text", "failed", "unknown", /no fit/],
     ["the text has no answer", { answers: [] }, "unknown", /0 answers/],
     [
       "the text has two answers",
@@ -140,6 +189,28 @@ describe("createPersonNameReader", () => {
     ]);
   });
 
+  it("stops when Claude's answer gives a line number outside the batch: a changed shape (the design's reading of the 2026-12-22 zod rule)", async () => {
+    const one = run("one", () => ({
+      answers: [
+        { line: 1, type: "not-name" },
+        { line: 3, type: "not-name" },
+      ],
+    }));
+    await expect(one.read(["Miller Company"])).rejects.toThrow(
+      "org.example/source: Claude's person-name answer has a changed shape, so the run stops: it gives line 3, outside the batch of 1.",
+    );
+  });
+
+  it("stops with the zod problems when Claude's answer does not fit the schema, asking no halves (owner, 2026-12-22)", async () => {
+    const one = run("one", () => "misfit");
+    await expect(
+      one.read(["Director Joe Longway", "Miller Company"]),
+    ).rejects.toThrow(
+      `org.example/source: Claude's person-name answer has a changed shape, so the run stops: The model's answer does not fit the schema: answers.0.type: Invalid input.`,
+    );
+    expect(one.asked).toHaveLength(1);
+  });
+
   it("takes the words of a name in any order", async () => {
     const one = run("one", () => ({
       answers: [{ line: 1, type: "name", names: ["Steven Nix"] }],
@@ -163,7 +234,10 @@ describe("createPersonNameReader", () => {
     );
     const answers = await one.read(numbered(50));
     expect(answers.filter(({ type }) => type === "not-name")).toHaveLength(49);
-    expect(answers[7]).toEqual({ type: "unknown", reason: "no fit" });
+    expect(answers[7]).toEqual({
+      type: "unknown",
+      reason: "HTTP 400 from Anthropic: no fit",
+    });
     // 50, then both halves at each step down to the one text.
     expect(one.asked.map((texts) => texts.length)).toEqual([
       50, 25, 13, 7, 6, 3, 2, 1, 1, 1, 3, 12, 25,

@@ -562,7 +562,7 @@ describe("page_path rows", () => {
     );
   });
 
-  test("an agency with only cases from staff members' other jobs has a civil-cases/ row", async () => {
+  test("an agency with only cases from staff members' other agency_personnel rows has a civil-cases/ row", async () => {
     expect(
       await rows(
         "select agency_id, civil_case_id from public.site_agency_staff_other_civil_case order by 1, 2",

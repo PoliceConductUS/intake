@@ -132,13 +132,13 @@ describe("which documents are complaints", () => {
 });
 
 describe("the latest complaint", () => {
-  test("a malformed complaint that is not chosen does not stop the chosen one", () => {
-    expect(
-      pickedId([
+  test("a malformed complaint that is not chosen makes the answer unreadable", () => {
+    expect(() =>
+      latestComplaint([
         entry(14, "AMENDED COMPLAINT", [{ id: 2, plain_text: TEXT }]),
         entry(1, "COMPLAINT", [{ id: 1, document_number: null }]),
       ]),
-    ).toBe(2);
+    ).toThrow(z.ZodError);
   });
 
   test("a malformed chosen complaint makes the answer unreadable", () => {
@@ -202,7 +202,77 @@ describe("the latest complaint", () => {
     ).toBe(99);
   });
 
-  test("a missing document number is a complaint all the same", () => {
+  test("an amended complaint is known by its entry despite a generic document label", () => {
+    expect(
+      pickedId([
+        entry(1, "COMPLAINT", [{ plain_text: TEXT }]),
+        entry(12, "FIRST AMENDED COMPLAINT by Plaintiff", [
+          {
+            id: 124,
+            document_number: "12",
+            description: "Amended Document (NOT Motion)",
+            plain_text: TEXT,
+          },
+        ]),
+      ]),
+    ).toBe(124);
+  });
+
+  test('an attachment labelled "Additional Page(s)" and a complaint name is picked, not the generic main document or a parties list', () => {
+    expect(
+      pickedId([
+        entry(7, "AMENDED COMPLAINT filed by Plaintiff", [
+          {
+            id: 200,
+            description: "Amended Document (NOT Motion)",
+            plain_text: TEXT,
+          },
+          {
+            id: 201,
+            attachment_number: 2,
+            description:
+              "Additional Page(s) Plaintiff's First Amended Complaint - Parties to Suit",
+            plain_text: TEXT,
+          },
+          {
+            id: 202,
+            attachment_number: 1,
+            description:
+              "Additional Page(s) Plaintiff's First Amended Complaint",
+            plain_text: TEXT,
+          },
+        ]),
+      ]),
+    ).toBe(202);
+  });
+
+  test("an exhibit attachment does not take the complaint entry's label", () => {
+    expect(
+      latestComplaint([
+        entry(7, "COMPLAINT", [
+          { attachment_number: 1, description: "Exhibit A", plain_text: TEXT },
+        ]),
+      ]),
+    ).toBeUndefined();
+  });
+
+  test("a proposed amended complaint attached to a motion for leave is not picked", () => {
+    expect(
+      pickedId([
+        entry(1, "COMPLAINT", [{ plain_text: TEXT }]),
+        entry(7, "MOTION for Leave to File Amended Complaint", [
+          {
+            id: 202,
+            attachment_number: 1,
+            description: "Amended Complaint",
+            plain_text: TEXT,
+          },
+        ]),
+      ]),
+    ).toBe(123);
+  });
+
+  test("a blank document number is a complaint all the same", () => {
     expect(
       latestComplaint([
         entry(1, "COMPLAINT", [{ document_number: "", plain_text: TEXT }]),
@@ -219,6 +289,37 @@ describe("the latest complaint", () => {
       latestComplaint([entry(1, "COMPLAINT", [{ plain_text: TEXT }])]),
     ).toMatchObject({ date: "2025-01-01" });
   });
+
+  test.each([
+    ["entry_number", { entry_number: 1.5 }],
+    ["entry_number", { entry_number: true }],
+    ["entry_number", { entry_number: { n: 1 } }],
+    ["date_filed", { date_filed: 20250101 }],
+    ["description", { description: { text: "COMPLAINT" } }],
+  ])(
+    "an entry whose %s has the wrong type throws a ZodError (owner, 2026-12-22)",
+    (_field, change) => {
+      expect(() =>
+        latestComplaint([
+          { ...entry(1, "COMPLAINT", [{ plain_text: TEXT }]), ...change },
+        ]),
+      ).toThrow(z.ZodError);
+    },
+  );
+
+  test.each([
+    ["attachment_number", { attachment_number: "1" }],
+    ["description", { description: 7 }],
+  ])(
+    "a document whose %s has the wrong type throws a ZodError (owner, 2026-12-22)",
+    (_field, change) => {
+      expect(() =>
+        latestComplaint([
+          entry(1, "COMPLAINT", [{ plain_text: TEXT, ...change }]),
+        ]),
+      ).toThrow(z.ZodError);
+    },
+  );
 
   test("entries without the expected shape throw a ZodError", () => {
     expect(() =>
@@ -263,6 +364,31 @@ describe("the latest complaint", () => {
     expect(
       pickedId([duplicateStub, { ...numbered, recap_documents: [doc] }]),
     ).toBe(123);
+  });
+
+  test.each([[""], ["abc"], [" "]])(
+    "an entry number %j that is not digits is a changed shape and throws a ZodError (owner, 2026-12-22)",
+    (entryNumber) => {
+      expect(() =>
+        pickedId([
+          { ...duplicateStub, entry_number: entryNumber },
+          { ...numbered, recap_documents: [doc] },
+        ]),
+      ).toThrow(z.ZodError);
+    },
+  );
+
+  test("an entry number that is a digit string is read as that number", () => {
+    expect(
+      pickedId([
+        {
+          ...numbered,
+          entry_number: "2",
+          recap_documents: [{ ...doc, id: 9, plain_text: TEXT }],
+        },
+        { ...numbered, recap_documents: [{ ...doc, plain_text: TEXT }] },
+      ]),
+    ).toBe(9);
   });
 
   test.each([

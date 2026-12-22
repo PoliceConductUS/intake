@@ -26,11 +26,16 @@ The CourtListener acquire SHALL search the text of complaint documents for the a
 
 ### Requirement: A failed request
 
-A search that fails or is skipped SHALL write no file for the agencies that share it, and the acquire SHALL throw. A per-case request that is skipped, or a `parties`, `dockets/<id>/` or forced `docket-entries` request that fails, SHALL write no file for the agencies whose search returned the case, and the acquire SHALL throw at its end naming the case. A 200 answer that cannot be read SHALL count as failed. A failed `docket-entries` result SHALL first fire one forced request.
+A search that fails or is skipped SHALL write no file for the agencies that share it, and the acquire SHALL throw. A per-case request that is skipped, or a `parties`, `dockets/<id>/` or forced `docket-entries` request that fails, SHALL write no file for the agencies whose search returned the case, and the acquire SHALL throw at its end naming the case. An answer that cannot be read SHALL count as failed. A failed or unreadable `docket-entries` result SHALL first fire one forced request.
 
 #### Scenario: Parties or docket answer that cannot be read
 
 - **WHEN** a case's `parties` or `dockets/<id>/` request answers 200 with a body that cannot be read (not JSON, not an object, or not a page of objects)
+- **THEN** no file is written for the agencies whose search returned the case, and the acquire throws at its end naming the case (owner's ruling, 2026-12-20)
+
+#### Scenario: Docket entries that cannot be read
+
+- **WHEN** a case's `docket-entries` answer, after its forced request, is not JSON, is not a page, or has entries of the wrong shape
 - **THEN** no file is written for the agencies whose search returned the case, and the acquire throws at its end naming the case (owner's ruling, 2026-12-20)
 
 #### Scenario: Refused search
@@ -47,6 +52,77 @@ A search that fails or is skipped SHALL write no file for the agencies that shar
 
 - **WHEN** the `parties` request of one case fails for that case
 - **THEN** no file is written for the agencies whose search returned the case, and the acquire throws naming the case
+
+### Requirement: A readable answer that lacks data
+
+Only a readable answer that lacks data SHALL leave a case out; the acquire SHALL log the case and SHALL NOT fail for it.
+
+#### Scenario: Readable answer that lacks data
+
+- **WHEN** a case's answers can be read, but the docket has no address, court or docket number (missing or blank), no complaint has text, the latest complaint with text does not name the agency, or the case has no date
+- **THEN** the case is left out and logged, and the acquire does not fail for it (a party with a missing, null or blank name only skips that party, the next scenario: owner, 2026-12-21 and 2026-12-22)
+
+#### Scenario: Party with a blank name
+
+- **WHEN** a case's party has a name that is blank text
+- **THEN** only that party is left out of the case, and it is logged; the case's other parties are still matched (owner, 2026-12-21)
+
+#### Scenario: Answer of the wrong type
+
+- **WHEN** a party's name is present but not text, a `parties` answer is not a list of objects, or a docket answer has a field of the wrong type or a termination date that is not a real day, in an answer made in this acquire or in the answer after the one forced request; or a `docket-entries` answer, saved or made in this acquire, is not a list of objects in the answer after its one forced request
+- **THEN** the lookup counts as failed: no file is written for the agencies whose search returned the case, and the acquire throws at its end naming the case (owner's ruling, 2026-12-20; the termination date, owner, 2026-12-21)
+
+### Requirement: An answer that cannot be read is asked for again once
+
+A saved `parties`, docket (owner, 2026-12-22) or search answer, from an earlier acquire, that cannot be read SHALL fire one forced request before the case or the search fails. A fresh answer that cannot be read SHALL fail the case or the search with no forced request (owner, 2026-12-21) and no time to try again (ruling A, 2026-12-20). An answer that cannot be read SHALL be one that came back (HTTP 2xx) with a body that is not JSON, is not a page of objects, or does not fit.
+
+#### Scenario: Parties answer that cannot be read gets one forced request
+
+- **WHEN** a case's saved `parties` answer cannot be read
+- **THEN** one forced request is made; a fresh answer that can be read is used and the case goes on, and one that cannot fails the case, naming it, with no time to try again (forced request: owner, 2026-12-21; no time to try again: ruling A, 2026-12-20)
+
+#### Scenario: Saved docket answer that cannot be read gets one forced request
+
+- **WHEN** a docket answer saved by an earlier acquire is not JSON
+- **THEN** one forced request is made, a fresh answer that can be read is used, and the case fails with no time to try again only when the fresh answer cannot be read either (owner, 2026-12-22)
+
+#### Scenario: Fresh parties answer that cannot be read gets no forced request
+
+- **WHEN** a case's `parties` answer made in this acquire cannot be read
+- **THEN** no forced request is made (owner, 2026-12-21), and the case fails, naming it, with no time to try again (ruling A, 2026-12-20)
+
+#### Scenario: Search answer that cannot be read gets one forced request
+
+- **WHEN** a saved search answer cannot be read, or has a result with no docket or document ID
+- **THEN** one forced request is made; a fresh answer that can be read is used, and one that cannot fails that search: its agencies get no file, the other searches still run, and the acquire throws at its end naming the agencies of the search and the result (owner, 2026-12-21)
+
+#### Scenario: Fresh search answer that cannot be read gets no forced request
+
+- **WHEN** a search answer made in this acquire cannot be read, or has a result with no docket or document ID
+- **THEN** no forced request is made, and that search fails: its agencies get no file, the other searches still run, and the acquire throws at its end naming the agencies of the search and the result (owner, 2026-12-21)
+
+### Requirement: A saved docket answer that cannot be read is asked for again once
+
+A saved docket answer that cannot be read SHALL get at most one forced `dockets/<id>/` request in an acquire (owner, 2026-12-22).
+
+#### Scenario: Saved docket answer forced once
+
+- **WHEN** a saved docket answer cannot be read
+- **THEN** one `dockets/<id>/` request is made, and no other for that case in the acquire
+
+### Requirement: One docket in several files is the same
+
+The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21). It SHALL stop when two dockets give different records of the same case, naming both; each docket's own page SHALL NOT be compared, and the first docket's page SHALL be kept (owner, 2026-12-22).
+
+#### Scenario: Different copies of one docket
+
+- **WHEN** docket 123 is in the files of two agencies, and the two copies differ
+- **THEN** the transform stops, naming both files
+
+#### Scenario: Agencies in different states
+
+- **WHEN** docket 123 is in the files of a Texas agency and a District of Columbia agency
+- **THEN** the transform stops, naming the docket and the states
 
 ### Requirement: Which documents are complaints
 
@@ -74,7 +150,7 @@ The acquire and `data generate` SHALL use one rule for which documents are compl
 
 ### Requirement: The latest complaint
 
-The latest complaint SHALL be, among the documents that count as complaints and whose `plain_text` is not blank, the one with the highest entry number, then an attachment before its main document, then the highest document ID. An entry with no number SHALL come after every numbered one. When none has text, the same rule SHALL give the latest complaint without text, which `data generate` downloads, or reports as `complaint-no-copy` when it has no PDF.
+The latest complaint SHALL be, among the documents that count as complaints and whose `plain_text` is not blank, the one with the highest entry number, then an attachment before its main document, then the highest document ID. An entry with no number (a missing or null `entry_number`) SHALL come after every numbered one. When none has text, the same rule SHALL give the latest complaint without text, which `data generate` downloads, or reports as `complaint-no-copy` when it has no PDF.
 
 #### Scenario: Newer complaint without text
 
@@ -85,6 +161,15 @@ The latest complaint SHALL be, among the documents that count as complaints and 
 
 - **WHEN** two complaints with text are in entries 12 and 14
 - **THEN** the one in entry 14 is used
+
+### Requirement: An entry number of the wrong kind makes the answer unreadable
+
+An `entry_number` that is not an integer or a digit string, blank text included, SHALL be a changed shape: the `docket-entries` answer cannot be read (owner, 2026-12-22).
+
+#### Scenario: Blank entry number
+
+- **WHEN** a docket entry's `entry_number` is `""`
+- **THEN** the `docket-entries` answer cannot be read, and it gets the forced request of an answer that cannot be read
 
 ### Requirement: Spelling of an agency's name
 
@@ -104,9 +189,18 @@ Agencies with the same list of names and the same courts SHALL share one search,
 - **WHEN** two agencies share a search, from 2001 and from 2015, and it returns a case filed in 2005
 - **THEN** only the agency with the date in 2001 gets the case
 
+### Requirement: Forced requests for answers that cannot be read
+
+An acquire SHALL make at most one forced request of each kind: `docket-entries`, when a returned document is missing or blank in the saved answer or the result is a failure; `parties` and search, when the saved answer cannot be read (owner, 2026-12-21); and `dockets/<id>/`, when the saved answer cannot be read (owner, 2026-12-22).
+
+#### Scenario: Saved docket answer that cannot be read
+
+- **WHEN** the saved `dockets/<id>/` answer of a case does not fit its shape
+- **THEN** the docket is asked for once more, skipping the saved answer, and the case fails only when the fresh answer cannot be read either
+
 ### Requirement: One request for each case
 
-The complaints and the parties of a case SHALL be asked for once in an acquire, whatever agencies found it, plus at most one forced `docket-entries` request when a document the search returned is missing or blank in the saved answer, or the `docket-entries` result is a failure. The saved file SHALL list the names searched, and SHALL NOT have its county or city.
+The complaints, the parties and the docket of a case SHALL be asked for once in an acquire, whatever agencies found it, plus the forced requests of the requirement "Forced requests for answers that cannot be read". The saved file SHALL list the names searched, and SHALL NOT have its county or city.
 
 #### Scenario: Returned document missing from the saved answer
 

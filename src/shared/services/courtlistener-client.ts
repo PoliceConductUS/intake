@@ -1,4 +1,7 @@
+import { z } from "zod";
 import type { CallOutcome, CallRequest } from "../io/CallResult.js";
+import { zodProblems } from "../zod-problems.js";
+import { isRealDay } from "../names/agency-personnel-on-date.js";
 import {
   createServiceClientBase,
   httpFailure,
@@ -13,6 +16,35 @@ const ORIGIN = "https://www.courtlistener.com";
 const API = `${ORIGIN}/api/rest/v4`;
 
 type Records = Record<string, unknown>[];
+
+// A saved list answer as every page put together. A fresh answer is checked
+// page by page; a saved one is checked here, as it is read back.
+const savedRecords = z.object({
+  results: z.array(z.record(z.string(), z.unknown())),
+});
+// The docket fields intake reads. A field of the wrong type is an answer that
+// cannot be read, so a saved one gets one forced request (owner, 2026-12-22);
+// a blank or missing address, court or docket number is a readable answer
+// that lacks data (owner's rulings, 2026-12-20).
+const docketShape = z
+  .object({
+    absolute_url: z.string().nullish(),
+    court_id: z.string().nullish(),
+    docket_number: z.string().nullish(),
+    case_name: z.string().nullish(),
+    cause: z.string().nullish(),
+    date_filed: z.string().nullish(),
+    // Blank, or only spaces, means no date, as null does.
+    date_terminated: z
+      .string()
+      .refine(
+        (value) => value.trim() === "" || isRealDay(value.trim()),
+        "is not a real day",
+      )
+      .nullish(),
+  })
+  .passthrough();
+export type CourtListenerDocket = z.infer<typeof docketShape>;
 type Failed = { status: "failed"; error: ItemFailure; outcome: CallOutcome };
 type Skipped = { status: "skipped"; service: string; retryAfter: string };
 
@@ -32,8 +64,7 @@ export type CourtListenerPartiesResult =
   | Skipped;
 
 export type CourtListenerDocketResult =
-  // The saved answer as it is; the caller reads it.
-  | { status: "succeeded"; docket: unknown; outcome: CallOutcome }
+  | { status: "succeeded"; docket: CourtListenerDocket; outcome: CallOutcome }
   | Failed
   | Skipped;
 
@@ -47,25 +78,34 @@ export type ComplaintSearch = {
 type CallOptions = { refreshAfterMs?: number };
 
 export type CourtListenerClient = {
-  /** Complaint documents whose text has one of the names (`type=rd`). */
+  /**
+   * Complaint documents whose text has one of the names (`type=rd`).
+   * `force: true` skips the saved answer and any running call for it.
+   */
   searchComplaints(
     input: ComplaintSearch,
-    options?: CallOptions,
+    options?: CallOptions & { force?: true },
   ): Promise<CourtListenerSearchResult>;
   /** `force: true` skips the saved answer and any running call for it. */
   docketEntries(
     docketId: string,
     options?: CallOptions & { force?: true },
   ): Promise<CourtListenerEntriesResult>;
-  /** Every party of the docket, not only those in its caption. */
+  /**
+   * Every party of the docket, not only those in its caption. `force: true`
+   * skips the saved answer and any running call for it.
+   */
   docketParties(
     docketId: string,
-    options?: CallOptions,
+    options?: CallOptions & { force?: true },
   ): Promise<CourtListenerPartiesResult>;
+  /** `force: true` skips the saved answer and any running call for it. */
   docket(
     docketId: string,
-    options?: CallOptions,
+    options?: CallOptions & { force?: true },
   ): Promise<CourtListenerDocketResult>;
+  /** Whether the outcome was saved by an earlier command, not made by this one. */
+  saved(outcome: CallOutcome): boolean;
   skips(): ServiceSkips[];
 };
 
@@ -166,7 +206,8 @@ export function docketEntriesRequest(docketId: string): UrlRequest {
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** A JSON object: not null and not a list. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -231,10 +272,13 @@ export function createCourtListenerClient(
       let httpStatus = 200;
       let progressed = false;
       while (url !== null) {
+        // A next link that repeats or leaves the API is an answer that
+        // cannot be read, with the status of the page that gave it.
         if (seen.has(url) || !url.startsWith(`${API}/`))
           return {
             kind: "item-failure",
             message: `CourtListener gave an unusable next page for ${firstUrl}: ${url}`,
+            httpStatus,
           };
         const answer = await get(url);
         if (answer.kind === "outage") return { ...answer, progressed };
@@ -294,6 +338,28 @@ export function createCourtListenerClient(
     };
   }
 
+  // The JSON of a succeeded call, or, when its saved file is not JSON, an item
+  // failure the acquire treats as an answer that cannot be read (owner,
+  // 2026-12-21).
+  async function savedJson(
+    request: UrlRequest,
+    outcome: CallOutcome,
+  ): Promise<{ ok: true; json: unknown } | Failed> {
+    try {
+      return { ok: true, json: await base.jsonResponse(outcome) };
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      return {
+        status: "failed",
+        error: {
+          kind: "item",
+          message: `CourtListener's answer for ${request.url} is not JSON (${error.message}).`,
+        },
+        outcome,
+      };
+    }
+  }
+
   async function records(
     request: UrlRequest,
     options: CallOptions & { force?: true },
@@ -308,12 +374,21 @@ export function createCourtListenerClient(
       options,
     );
     if (result.status !== "succeeded") return result;
-    const response = (await base.jsonResponse(result.outcome)) as {
-      results: Records;
-    };
+    const read = await savedJson(request, result.outcome);
+    if (!("ok" in read)) return read;
+    const saved = savedRecords.safeParse(read.json);
+    if (!saved.success)
+      return {
+        status: "failed",
+        error: {
+          kind: "item",
+          message: `CourtListener's answer for ${request.url} does not have the expected shape (${zodProblems(saved.error)}).`,
+        },
+        outcome: result.outcome,
+      };
     return {
       status: "succeeded",
-      records: response.results,
+      records: saved.data.results,
       outcome: result.outcome,
     };
   }
@@ -354,12 +429,25 @@ export function createCourtListenerClient(
         options,
       );
       if (result.status !== "succeeded") return result;
+      const read = await savedJson(request, result.outcome);
+      if (!("ok" in read)) return read;
+      const fits = docketShape.safeParse(read.json);
+      if (!fits.success)
+        return {
+          status: "failed",
+          error: {
+            kind: "item",
+            message: `CourtListener's answer for ${request.url} does not have the expected shape (${zodProblems(fits.error)}).`,
+          },
+          outcome: result.outcome,
+        };
       return {
         status: "succeeded",
-        docket: await base.jsonResponse(result.outcome),
+        docket: fits.data,
         outcome: result.outcome,
       };
     },
+    saved: (outcome) => outcome.commandId !== deps.commandId,
     skips: () => {
       const skips = base.skips();
       return skips === undefined ? [] : [skips];

@@ -98,7 +98,7 @@ export const transform: SourceTransform = async ({
   }
 
   // The officers each distinct text names. An officer has one arrest profile for
-  // all arrests, on the job that started last, so no arrest date is given.
+  // all arrests, on the agency_personnel row that started last, so no arrest date is given.
   const { agencyId } = agency;
   const names = [
     ...new Set(arrests.flatMap((arrest) => arrest.officerNames)),
@@ -127,6 +127,15 @@ export const transform: SourceTransform = async ({
   for (const arrest of arrests) {
     let linked = false;
     const assignments = new Set<string>();
+    // A blank name is skipped and logged, once for each booking (owner,
+    // 2026-12-22), and not counted (the design's choice).
+    const blanks = arrest.officerNames.filter((name) => name.trim() === "");
+    if (blanks.length > 0)
+      logger?.info(
+        blanks.length === 1
+          ? `gov/irvingtx/arrests: booking ${arrest.bookingNo} has a blank officer name; it is skipped.`
+          : `gov/irvingtx/arrests: booking ${arrest.bookingNo} has ${blanks.length} blank officer names; they are skipped.`,
+      );
     for (const name of arrest.officerNames) {
       if (name.trim() === "") continue;
       const officerIds = officersByName.get(name) ?? [];

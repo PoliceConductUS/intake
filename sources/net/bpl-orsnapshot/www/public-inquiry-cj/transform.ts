@@ -12,8 +12,9 @@ import { AgencySpec } from "../../../../../src/shared/io/index.js";
 import { canonicalLicenseType } from "../../../../../src/shared/license.js";
 import { waitLabels, type Label } from "../../../../../src/shared/labels.js";
 
-// Adverse actions (owner, 2026-12-13): revocation, suspensions, denial and
-// relinquishment, as DPSST spells them.
+// Adverse actions (the design the owner approved on 2026-12-13,
+// archive/2026-12-17-source-set-labels, "Labels"): revocation, suspensions,
+// denial and relinquishment, as DPSST spells them.
 const ADVERSE_ACTION_TEXTS: ReadonlySet<string> = new Set([
   "REVOKED",
   "Suspended",

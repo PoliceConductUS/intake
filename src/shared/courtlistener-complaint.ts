@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isRealDay } from "./names/agency-personnel-on-date.js";
 
 // One rule, for the CourtListener acquire and for the complaint summary of
 // `data generate`, of which documents in a `docket-entries` answer are
@@ -7,7 +8,7 @@ import { z } from "zod";
 const documentSchema = z.object({
   id: z.number().int().positive(),
   document_number: z.string(),
-  attachment_number: z.unknown().optional(),
+  attachment_number: z.number().int().nullish(),
   description: z.string().nullish(),
   is_available: z.boolean(),
   filepath_local: z.string().nullish(),
@@ -25,11 +26,34 @@ export type Complaint = {
   hasText: boolean;
 };
 
-const records = z.array(z.record(z.string(), z.unknown()));
+// Each field the ranking reads is checked before ranking: a field of the
+// wrong type is a changed shape, never a null or "[object Object]" (owner,
+// 2026-12-22).
+const entryShape = z
+  .object({
+    // An integer or a digit string. Blank text is a changed shape (owner,
+    // 2026-12-22); any other non-digit text too (the design's reading of the 2026-12-22 zod rule).
+    entry_number: z
+      .union([z.number().int(), z.string().regex(/^\s*\d+\s*$/)])
+      .nullish(),
+    date_filed: z.string().nullish(),
+    description: z.string().nullish(),
+    recap_documents: z.array(
+      z
+        .object({
+          attachment_number: z.number().int().nullish(),
+          description: z.string().nullish(),
+        })
+        .passthrough(),
+    ),
+  })
+  .passthrough();
 // "Plaintiff", "Plaintiff's" or "Plaintiffs'", then an optional ordinal and
 // any of amended, corrected or supplemental, then "complaint".
 const COMPLAINT_NAME = String.raw`(?:Plaintiff(?:['’]s|s['’])?\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+)?(?:(?:amended|corrected|supplemental)\s+)*complaint`;
 const COMPLAINT_LABEL = new RegExp(String.raw`^${COMPLAINT_NAME}\b`, "i");
+// The "Additional Page(s)" prefix predates this branch: main has it in
+// `complaint-summary-resolvers.ts` (28f6ddd).
 const COMPLAINT_ATTACHMENT_LABEL = new RegExp(
   String.raw`^(?:Additional Page\(s\)\s+)?${COMPLAINT_NAME}\s*$`,
   "i",
@@ -54,11 +78,9 @@ function label(value: unknown): string {
 
 /** The value when it is a real calendar date in `YYYY-MM-DD` form. */
 export function calendarDate(value: unknown): string | undefined {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    return undefined;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) &&
-    date.toISOString().slice(0, 10) === value
+  return typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    isRealDay(value)
     ? value
     : undefined;
 }
@@ -76,11 +98,6 @@ function entryNumber(value: unknown): number | null {
   return null;
 }
 
-const rankSchema = z.object({
-  id: z.number(),
-  plain_text: z.string().nullish(),
-});
-
 /**
  * The latest complaint whose text CourtListener has: the highest entry number
  * (an entry with no number after every numbered one), then a labelled
@@ -92,10 +109,13 @@ const rankSchema = z.object({
 export function latestComplaint(
   entries: Record<string, unknown>[],
 ): Complaint | undefined {
-  const parsed = entries.map((entry) => ({
-    entry,
-    documents: records.parse(entry.recap_documents),
-  }));
+  const parsed = entries.map((raw) => {
+    const entry: Record<string, unknown> = entryShape.parse(raw);
+    return {
+      entry,
+      documents: entry.recap_documents as Record<string, unknown>[],
+    };
+  });
   const candidates = parsed.flatMap(({ entry, documents }) =>
     documents.flatMap((raw) => {
       const explicitAttachment =
@@ -113,7 +133,7 @@ export function latestComplaint(
       // Some RECAP events keep an empty, unnumbered duplicate beside the
       // numbered complaint. Only a proven exact-event stub is left out.
       const isDuplicateStub =
-        entry.entry_number === null &&
+        entryNumber(entry.entry_number) === null &&
         raw.attachment_number == null &&
         raw.is_available === false &&
         STUB_KEYS.every((key) => raw[key] == null || raw[key] === "") &&
@@ -133,17 +153,16 @@ export function latestComplaint(
             ),
         );
       if (isDuplicateStub) return [];
-      // Every complaint must have the ID and text used to rank it. Only the
-      // chosen complaint is checked in full, so a complaint that is not
-      // chosen and is malformed only in its other fields does not make the
-      // answer unreadable.
-      const ranked = rankSchema.parse(raw);
+      // Every complaint is checked in full: one of the wrong shape makes the
+      // answer unreadable, chosen or not (courtlistener-agency-search,
+      // "Docket entries that cannot be read").
+      const doc = documentSchema.parse(raw);
       return [
         {
-          raw,
-          id: ranked.id,
+          doc,
+          id: doc.id,
           date: calendarDate(entry.date_filed) ?? null,
-          hasText: isComplaintText(ranked.plain_text),
+          hasText: isComplaintText(doc.plain_text),
           number: entryNumber(entry.entry_number),
           explicitAttachment,
         },
@@ -160,7 +179,7 @@ export function latestComplaint(
   return latest === undefined
     ? undefined
     : {
-        doc: documentSchema.parse(latest.raw),
+        doc: latest.doc,
         date: latest.date,
         hasText: latest.hasText,
       };

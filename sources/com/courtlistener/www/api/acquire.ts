@@ -14,12 +14,19 @@ import {
   type Complaint,
 } from "../../../../../src/shared/courtlistener-complaint.js";
 import { zodProblems } from "../../../../../src/shared/zod-problems.js";
-import { formatServiceSkips } from "../../../../../src/shared/services/client-base.js";
+import {
+  formatServiceSkips,
+  incompleteAcquire,
+} from "../../../../../src/shared/services/client-base.js";
 import {
   complaintSearchPhrases,
+  isRecord,
   REFRESH_ENTRIES_MS,
   type CourtListenerClient,
+  type CourtListenerDocketResult,
   type CourtListenerEntriesResult,
+  type CourtListenerPartiesResult,
+  type CourtListenerSearchResult,
 } from "../../../../../src/shared/services/courtlistener-client.js";
 
 const SOURCE = "com/courtlistener/www/api";
@@ -105,10 +112,6 @@ type Docket = {
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : value == null ? "" : String(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The usual short forms of a stored name (decision 2). */
@@ -227,6 +230,9 @@ type CaseResult =
       docket: Docket;
       // The 1-based places of the parties whose name is blank, left out.
       blankParties: number[];
+      // A docket filing date that is not a real day, when an entry's date was
+      // used in its place.
+      unreadDate: string | null;
       // The complaint's text is kept only when an agency needs the name check.
       complaint: { id: number; text?: string };
     }
@@ -234,6 +240,10 @@ type CaseResult =
   // A lookup of the case that failed: the agencies that found it get no file,
   // and the acquire throws at its end.
   | { kind: "failed"; reason: string; retryAfter: string }
+  // A lookup whose answer came but cannot be read, even after a forced
+  // request: it fails like a failed lookup, and may be run again at any time
+  // (owner's ruling, 2026-12-20).
+  | { kind: "unreadable"; reason: string }
   | { kind: "skipped" };
 
 function agencySearch(
@@ -305,6 +315,24 @@ function retryAfterOf(
   return outcome.retryAfter;
 }
 
+type Answer =
+  | CourtListenerPartiesResult
+  | CourtListenerSearchResult
+  | CourtListenerEntriesResult
+  | CourtListenerDocketResult;
+
+// An answer that came back but cannot be read: a saved one that does not fit,
+// or one that answered with a body that is not a page (HTTP 2xx). It fails
+// with no time to try again (ruling A, 2026-12-20).
+function unreadable(result: Answer): boolean {
+  if (result.status !== "failed") return false;
+  const { status, httpStatus } = result.outcome;
+  return (
+    status === "succeeded" ||
+    (httpStatus !== undefined && httpStatus >= 200 && httpStatus < 300)
+  );
+}
+
 export async function findCase(
   client: CourtListenerClient,
   docketId: string,
@@ -323,6 +351,11 @@ export async function findCase(
   ) {
     answer = await client.docketEntries(docketId, { ...CALL, force: true });
     if (answer.status === "skipped") return { kind: "skipped" };
+    if (answer.status === "failed" && unreadable(answer))
+      return {
+        kind: "unreadable",
+        reason: `its docket entries could not be read (${answer.error.message})`,
+      };
     if (answer.status === "failed")
       return {
         kind: "failed",
@@ -336,7 +369,7 @@ export async function findCase(
       );
     if ("unreadable" in read)
       return {
-        kind: "left-out",
+        kind: "unreadable",
         reason: `its docket entries could not be read (${read.unreadable})`,
       };
   }
@@ -354,49 +387,112 @@ export async function findCase(
       reason: `its latest complaint with text (document ${complaint.doc.id}) does not name the agency${note}`,
     };
 
-  const parties = await client.docketParties(docketId, CALL);
+  // A name of the wrong type is an answer that cannot be read; a missing or
+  // null name is a blank one.
+  const wrongNameOf = (answer: { parties: Record<string, unknown>[] }) =>
+    answer.parties.findIndex(
+      ({ name }) =>
+        name !== undefined && name !== null && typeof name !== "string",
+    );
+  // A saved answer that cannot be read gets one forced request; a fresh one
+  // fails with none (owner, 2026-12-21).
+  let parties = await client.docketParties(docketId, CALL);
+  if (
+    (parties.status === "failed" &&
+      unreadable(parties) &&
+      client.saved(parties.outcome)) ||
+    (parties.status === "succeeded" &&
+      client.saved(parties.outcome) &&
+      wrongNameOf(parties) !== -1)
+  )
+    parties = await client.docketParties(docketId, { ...CALL, force: true });
   if (parties.status === "skipped") return { kind: "skipped" };
   if (parties.status === "failed")
+    return unreadable(parties)
+      ? {
+          kind: "unreadable",
+          reason: `its parties could not be read (${parties.error.message})`,
+        }
+      : {
+          kind: "failed",
+          reason: `its parties could not be had (${parties.error.message})`,
+          retryAfter: retryAfterOf(parties.outcome, docketId),
+        };
+  const wrongName = wrongNameOf(parties);
+  if (wrongName !== -1)
     return {
-      kind: "failed",
-      reason: `its parties could not be had (${parties.error.message})`,
-      retryAfter: retryAfterOf(parties.outcome, docketId),
+      kind: "unreadable",
+      reason: `its parties could not be read (party ${wrongName + 1} has a name that is not text: ${JSON.stringify(parties.parties[wrongName]?.name)})`,
     };
-  const unnamed = parties.parties.findIndex(
-    (party) => typeof party.name !== "string",
-  );
-  if (unnamed !== -1)
-    return {
-      kind: "left-out",
-      reason: `its parties could not be read (party ${unnamed + 1} has no name)`,
-    };
-  const docket = await client.docket(docketId, CALL);
-  if (docket.status === "skipped") return { kind: "skipped" };
-  if (docket.status === "failed")
-    return {
-      kind: "failed",
-      reason: `its docket could not be had (${docket.error.message})`,
-      retryAfter: retryAfterOf(docket.outcome, docketId),
-    };
-  // The client fails a docket answer that is not an object.
-  if (!isRecord(docket.docket))
-    throw new Error(
-      `${SOURCE}: docket ${docketId}: a succeeded docket answer is not an object (invariant broken).`,
+  // A party with a missing, null or blank name is skipped and logged; the
+  // case stays (owner, 2026-12-22).
+  // The docket, or why it cannot be had. An answer that cannot be read fails
+  // with no time to try again (ruling A); a saved one first gets one forced
+  // request (owner, 2026-12-22).
+  const readDocket = async (force: boolean) => {
+    const docket = await client.docket(
+      docketId,
+      force ? { ...CALL, force: true } : CALL,
     );
-  const about = docket.docket;
+    if (docket.status === "skipped") return { kind: "skipped" as const };
+    if (docket.status === "failed" && unreadable(docket))
+      return {
+        kind: "unreadable" as const,
+        reason: `its docket could not be read (${docket.error.message})`,
+        saved: client.saved(docket.outcome),
+      };
+    if (docket.status === "failed")
+      return {
+        kind: "failed" as const,
+        reason: `its docket could not be had (${docket.error.message})`,
+        retryAfter: retryAfterOf(docket.outcome, docketId),
+      };
+    // The client checks the docket's shape (courtlistener-client.ts).
+    return { kind: "read" as const, about: docket.docket };
+  };
+  let docket = await readDocket(false);
+  if (docket.kind === "unreadable" && docket.saved)
+    docket = await readDocket(true);
+  if (docket.kind === "unreadable")
+    return { kind: "unreadable", reason: docket.reason };
+  if (docket.kind !== "read") return docket;
+  const { about } = docket;
+  const absoluteUrl = (about.absolute_url ?? "").trim();
+  const court = (about.court_id ?? "").trim();
+  const docketNumber = (about.docket_number ?? "").trim();
+  const fields: { name: string; value: string }[] = [
+    { name: "address", value: absoluteUrl },
+    { name: "court", value: court },
+    { name: "docket number", value: docketNumber },
+  ];
+  const lacking = fields.find(({ value }) => value === "");
+  if (lacking !== undefined)
+    return { kind: "left-out", reason: `its docket has no ${lacking.name}` };
 
   // Decision 6: the docket's date, else the earliest dated docket entry.
+  const docketDate = calendarDate(about.date_filed);
   const date =
-    calendarDate(about.date_filed) ??
+    docketDate ??
     read.entries
       .map((entry) => calendarDate(entry.date_filed))
       .filter((value) => value !== undefined)
       .sort()[0];
-  if (date === undefined) return { kind: "left-out", reason: "no-date" };
+  if (date === undefined)
+    return {
+      kind: "left-out",
+      reason:
+        (about.date_filed ?? "").trim() === ""
+          ? "no-date"
+          : `no-date (its filing date ${JSON.stringify(about.date_filed)} is not a real day, and no docket entry has a date)`,
+    };
 
   const names = parties.parties.map((party) => str(party.name).trim());
   return {
     kind: "found",
+    unreadDate:
+      docketDate === undefined && (about.date_filed ?? "").trim() !== ""
+        ? (about.date_filed ?? null)
+        : null,
     blankParties: names.flatMap((name, index) =>
       name === "" ? [index + 1] : [],
     ),
@@ -406,13 +502,13 @@ export async function findCase(
     },
     docket: {
       id: docketId,
-      case_name: str(about.case_name),
-      docket_number: str(about.docket_number),
-      court: str(about.court_id),
+      case_name: about.case_name ?? "",
+      docket_number: docketNumber,
+      court,
       date_filed: date,
-      date_terminated: str(about.date_terminated) || null,
-      cause: str(about.cause),
-      absolute_url: str(about.absolute_url),
+      date_terminated: about.date_terminated?.trim() || null,
+      cause: about.cause ?? "",
+      absolute_url: absoluteUrl,
       parties: names.filter((name) => name !== ""),
       complaint: {
         document_number: complaint.doc.document_number,
@@ -482,15 +578,67 @@ export const acquire: SourceAcquire = async ({
   }
 
   const missing: string[] = [];
+  // Searches with a result that has no docket or document ID: the search
+  // fails, and its agencies get no file (owner, 2026-12-21).
+  const unreadSearches: string[] = [];
   for (const group of groups.values()) {
-    const search = await client.searchComplaints(
-      {
-        names: group.phrases,
-        courts: group.courts,
-        filedAfter: group.filedAfter,
-      },
-      CALL,
-    );
+    const input = {
+      names: group.phrases,
+      courts: group.courts,
+      filedAfter: group.filedAfter,
+    };
+    const read = (
+      results: Record<string, unknown>[],
+    ): { unread: string } | { cases: Map<string, Set<number>> } => {
+      const cases = new Map<string, Set<number>>();
+      for (const hit of results) {
+        const docketId = str(hit.docket_id).trim();
+        const documentId = hit.id;
+        const unread = (fault: string) => ({
+          unread: `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: search result ${JSON.stringify({ docket_id: hit.docket_id ?? null, id: hit.id ?? null })} has ${fault}`,
+        });
+        if (!/^\d+$/.test(docketId))
+          return unread(
+            hit.docket_id == null || docketId === ""
+              ? "no docket ID"
+              : "a docket ID that is not a whole number",
+          );
+        if (typeof documentId !== "number" || !Number.isInteger(documentId))
+          return unread(
+            documentId == null
+              ? "no document ID"
+              : "a document ID that is not a whole number",
+          );
+        const documents = cases.get(docketId) ?? new Set<number>();
+        documents.add(documentId);
+        cases.set(docketId, documents);
+      }
+      return { cases };
+    };
+    // A saved answer that cannot be read gets one forced request; a fresh one
+    // fails with none (owner, 2026-12-21).
+    let search = await client.searchComplaints(input, CALL);
+    let found =
+      search.status === "succeeded" ? read(search.results) : undefined;
+    if (
+      (search.status === "failed" &&
+        unreadable(search) &&
+        client.saved(search.outcome)) ||
+      (search.status === "succeeded" &&
+        client.saved(search.outcome) &&
+        found !== undefined &&
+        "unread" in found)
+    ) {
+      search = await client.searchComplaints(input, { ...CALL, force: true });
+      found = search.status === "succeeded" ? read(search.results) : undefined;
+    }
+    if (search.status === "failed" && unreadable(search)) {
+      unreadSearches.push(
+        `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: ${search.error.message}`,
+      );
+      log.info(`${SOURCE}: ${unreadSearches.at(-1)}`);
+      continue;
+    }
     if (search.status !== "succeeded") {
       missing.push(
         `${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")}: ${
@@ -502,22 +650,16 @@ export const acquire: SourceAcquire = async ({
       log.info(`${SOURCE}: ${missing.at(-1)}`);
       continue;
     }
-    group.cases = new Map();
-    for (const hit of search.results) {
-      const docketId = str(hit.docket_id).trim();
-      const documentId = hit.id;
-      if (
-        !/^\d+$/.test(docketId) ||
-        typeof documentId !== "number" ||
-        !Number.isInteger(documentId)
-      )
-        throw new Error(
-          `${SOURCE}: a search result for ${group.agencies.length === 1 ? "agency" : "agencies"} ${group.agencies.map(({ name, record }) => `${name} (${record.agencyId})`).join(", ")} has no ${/^\d+$/.test(docketId) ? "document ID" : "docket ID"}.`,
-        );
-      const documents = group.cases.get(docketId) ?? new Set<number>();
-      documents.add(documentId);
-      group.cases.set(docketId, documents);
+    if (found === undefined)
+      throw new Error(
+        `${SOURCE}: a search that succeeded was not read (invariant broken).`,
+      );
+    if ("unread" in found) {
+      unreadSearches.push(found.unread);
+      log.info(`${SOURCE}: ${found.unread}`);
+      continue;
     }
+    group.cases = found.cases;
   }
 
   // Each case is asked for once, whatever agencies found it (decision 5).
@@ -547,11 +689,18 @@ export const acquire: SourceAcquire = async ({
       log.info(
         `${SOURCE}: docket ${docketId}: ${result.reason}; try again after ${result.retryAfter}.`,
       );
-    if (result.kind === "found")
+    if (result.kind === "unreadable")
+      log.info(`${SOURCE}: docket ${docketId}: ${result.reason}.`);
+    if (result.kind === "found") {
+      if (result.unreadDate !== null)
+        log.info(
+          `${SOURCE}: docket ${docketId}: its filing date ${JSON.stringify(result.unreadDate)} is not a real day, so the earliest dated docket entry gives the date.`,
+        );
       for (const place of result.blankParties)
         log.info(
           `${SOURCE}: docket ${docketId}: party ${place} has a blank name and is left out.`,
         );
+    }
   }
 
   let written = 0;
@@ -567,7 +716,10 @@ export const acquire: SourceAcquire = async ({
     });
     if (
       found.some(
-        ([, , result]) => result.kind === "skipped" || result.kind === "failed",
+        ([, , result]) =>
+          result.kind === "skipped" ||
+          result.kind === "failed" ||
+          result.kind === "unreadable",
       )
     )
       continue;
@@ -632,7 +784,12 @@ export const acquire: SourceAcquire = async ({
   const failedLookups: string[] = [];
   const skippedLookups: string[] = [];
   for (const [docketId, result] of cases) {
-    if (result.kind !== "failed" && result.kind !== "skipped") continue;
+    if (
+      result.kind !== "failed" &&
+      result.kind !== "unreadable" &&
+      result.kind !== "skipped"
+    )
+      continue;
     const finders = [...groups.values()]
       .filter((group) => group.cases?.has(docketId) === true)
       .flatMap((group) => group.agencies)
@@ -642,6 +799,8 @@ export const acquire: SourceAcquire = async ({
       failedLookups.push(
         `docket ${docketId} (${finders}): ${result.reason}; try again after ${result.retryAfter}`,
       );
+    else if (result.kind === "unreadable")
+      failedLookups.push(`docket ${docketId} (${finders}): ${result.reason}`);
     else
       skippedLookups.push(
         `docket ${docketId} (${finders}): skipped, because CourtListener is down`,
@@ -651,6 +810,9 @@ export const acquire: SourceAcquire = async ({
   const parts = [
     ...(missing.length > 0
       ? [`${missing.length} search(es) gave no answer`]
+      : []),
+    ...(unreadSearches.length > 0
+      ? [`${unreadSearches.length} search(es) could not be read`]
       : []),
     ...(failedLookups.length > 0
       ? [`${failedLookups.length} case lookup(s) failed`]
@@ -663,11 +825,12 @@ export const acquire: SourceAcquire = async ({
         ? what[0]
         : `${what.slice(0, -1).join(", ")}, and ${what.at(-1)}`;
     throw new Error(
-      `${SOURCE}: ${said}. Running the acquire again after the time given makes ${skips.length > 0 ? "these and the skipped calls" : "only these"}:\n${[...missing, ...failedLookups, ...skippedLookups, ...formatServiceSkips(skips)].join("\n")}`,
+      `${SOURCE}: ${said}. Running the acquire again, after any time given below, makes ${skips.length > 0 ? "these and the skipped calls" : "only these"}:\n${[...missing, ...unreadSearches, ...failedLookups, ...skippedLookups, ...formatServiceSkips(skips)].join("\n")}`,
     );
   }
   if (skips.length > 0)
-    throw new Error(
-      `${SOURCE}: the acquire is not complete. Run it again to make the skipped calls.\n${[...skippedLookups, ...formatServiceSkips(skips)].join("\n")}`,
-    );
+    throw incompleteAcquire(SOURCE, [
+      ...skippedLookups,
+      ...formatServiceSkips(skips),
+    ]);
 };

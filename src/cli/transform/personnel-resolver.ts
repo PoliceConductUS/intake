@@ -8,7 +8,6 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { CallRequest } from "../../shared/io/CallResult.js";
 import type { CallCache } from "../../shared/services/client-base.js";
-import { nameWords } from "../../shared/names/name-variants.js";
 import {
   compareFit,
   createOfficerMatcher,
@@ -17,13 +16,14 @@ import {
 } from "../../shared/names/officer-match.js";
 import {
   inRange,
-  jobOnDate,
+  agencyPersonnelOnDate,
   readRecordDate,
   serviceStart,
-  type Job,
+  type AgencyPersonnel,
   type RecordDay,
-} from "../../shared/names/job-on-date.js";
+} from "../../shared/names/agency-personnel-on-date.js";
 import { textKey } from "../../shared/names/text-marks.js";
+import { zodProblems } from "../../shared/zod-problems.js";
 import type {
   PersonNameReader,
   PersonNames,
@@ -71,19 +71,18 @@ function agencyLocation(
   return { address, city, state, zipCode };
 }
 
-type RosterOfficer = Officer & { jobs: Job[] };
+type RosterOfficer = Officer & { agencyPersonnel: AgencyPersonnel[] };
 
 /** An agency of a query, with its officers and what orders it among others. */
 type Agency = {
   id: string;
   size: number;
   officers: RosterOfficer[];
-  jobIds: Set<string>;
   /** The filing period of the agency's state; throws when there is none. */
   filingYears: () => number;
 };
 
-/** One officer for each person at the agency, with all their jobs there. */
+/** One officer for each person at the agency, with all their agency_personnel rows there. */
 function groupByPerson(rows: Record<string, unknown>[]): RosterOfficer[] {
   const people = new Map<string, RosterOfficer>();
   const text = (value: unknown) => (value == null ? null : String(value));
@@ -98,11 +97,11 @@ function groupByPerson(rows: Record<string, unknown>[]): RosterOfficer[] {
           last: text(row.last_name) ?? "",
           suffix: text(row.suffix),
         },
-        jobs: [],
+        agencyPersonnel: [],
       };
       people.set(id, officer);
     }
-    officer.jobs.push({
+    officer.agencyPersonnel.push({
       id: String(row.agency_personnel_id),
       title: text(row.title),
       startDate: text(row.start_date),
@@ -121,18 +120,45 @@ export type SavedMatchCache = Pick<
   "readCallResult" | "appendOutcome"
 >;
 
-const savedMatch = z.object({ agencyPersonnelId: z.string().min(1) }).strict();
+// The results of a text as the first run gave them: a link for each person
+// matched and, for each person not matched, the reason (owner, 2026-12-22)
+// and, when known, the name (the design's choice). A
+// value of the earlier shape (`agencyPersonnelIds`) cannot be read.
+const savedMatch = z
+  .object({
+    results: z
+      .array(
+        z.union([
+          z.object({ agencyPersonnelId: z.string().min(1) }).strict(),
+          z
+            .object({
+              reason: z.enum([
+                "no-officer",
+                "not-a-person",
+                "name-unknown",
+                "ai-not-reached",
+              ]),
+              name: z.string().optional(),
+            })
+            .strict(),
+        ]),
+      )
+      .refine((results) =>
+        results.some((result) => "agencyPersonnelId" in result),
+      ),
+  })
+  .strict();
 
 /**
- * The request a match is saved under: the source is the cache's namespace,
- * then the record, the text without the marks that make no difference, and
- * the person's name without capitals, accents, punctuation or spaces.
+ * The request a text's match is saved under (owner, 2026-12-20): the source is
+ * the cache's namespace, then the record and the text without the marks that
+ * make no difference.
  */
-function matchRequest(record: string, text: string, name: string): CallRequest {
+function matchRequest(record: string, text: string): CallRequest {
   return {
     service: "intake",
     operation: "officer-match",
-    parameters: { record, name: nameWords(name).join("") },
+    parameters: { record },
     inputs: [
       {
         name: "text",
@@ -212,22 +238,22 @@ export function createTransformDataContext({
     const officers = groupByPerson(
       rowsFromResult(
         await client.query(
-          `select ao.id as agency_personnel_id, ao.title,
+          `select ap.id as agency_personnel_id, ap.title,
                   coalesce(
-                    to_char(ao.start_date, 'YYYY-MM-DD'),
+                    to_char(ap.start_date, 'YYYY-MM-DD'),
                     case
-                      when ao.data_source_values -> 'start_date' ->> 'effective_value' ~ '^\\d{4}-\\d{2}-\\d{2}$'
-                       and pg_input_is_valid(ao.data_source_values -> 'start_date' ->> 'effective_value', 'date')
-                        then ao.data_source_values -> 'start_date' ->> 'effective_value'
+                      when ap.data_source_values -> 'start_date' ->> 'effective_value' ~ '^\\d{4}-\\d{2}-\\d{2}$'
+                       and pg_input_is_valid(ap.data_source_values -> 'start_date' ->> 'effective_value', 'date')
+                        then ap.data_source_values -> 'start_date' ->> 'effective_value'
                     end
                   ) as start_date,
-                  to_char(public.employment_end(ao), 'YYYY-MM-DD') as end_date,
+                  to_char(public.employment_end(ap), 'YYYY-MM-DD') as end_date,
                   o.id as personnel_id, o.first_name, o.middle_name,
                   o.last_name, o.suffix
-             from agency_personnel ao
-             join personnel o on o.id = ao.personnel_id
-            where ao.agency_id = $1
-            order by ao.id`,
+             from agency_personnel ap
+             join personnel o on o.id = ap.personnel_id
+            where ap.agency_id = $1
+            order by ap.id`,
           [id],
         ),
       ),
@@ -238,9 +264,6 @@ export function createTransformDataContext({
       id: String(about.id),
       size: Number(about.size),
       officers,
-      jobIds: new Set(
-        officers.flatMap(({ jobs }) => jobs.map((job) => job.id)),
-      ),
       filingYears: () => {
         if (years !== null) return years;
         throw new Error(
@@ -264,14 +287,26 @@ export function createTransformDataContext({
     return known;
   }
 
-  // Officers of the agency with a job in range on the date (design decision 2).
+  // Officers of the agency with an agency_personnel row in range on the date (design decision 2).
   const inRangeOfficers = new Map<string, RosterOfficer[]>();
   function officersOn(at: Agency, on: RecordDay | null): RosterOfficer[] {
     const key = `${at.id}\n${on?.kind ?? ""}\n${on?.first ?? ""}\n${on?.last ?? ""}`;
     const known = inRangeOfficers.get(key);
     if (known !== undefined) return known;
-    const found = at.officers.filter(({ jobs }) =>
-      jobs.some((job) => inRange(job, on, at.filingYears)),
+    // For a `filed` date, an agency with no filing period stops the transform
+    // whenever any of its rows has an end, whatever the order or start of the
+    // rows (officer-matching spec, "No filing period stops the transform").
+    if (
+      on?.kind === "filed" &&
+      at.officers.some(({ agencyPersonnel }) =>
+        agencyPersonnel.some(({ endDate }) => endDate !== null),
+      )
+    )
+      at.filingYears();
+    const found = at.officers.filter(({ agencyPersonnel }) =>
+      agencyPersonnel.some((agencyPersonnelRow) =>
+        inRange(agencyPersonnelRow, on, at.filingYears),
+      ),
     );
     inRangeOfficers.set(key, found);
     return found;
@@ -304,79 +339,72 @@ export function createTransformDataContext({
     );
   }
 
-  // The saved match of a name when it can be used: its job is at one of the
-  // query's agencies. A match to a job the database no longer has is logged.
-  async function usableSavedMatch(
+  // The saved match of a text in a record: the newest succeeded outcome of its
+  // request, the results the first run gave for every person in it.
+  // Once a text is matched, the match is used as is and never checked again
+  // (owner, 2026-12-20).
+  async function savedMatchOf(
     request: CallRequest,
     record: string,
-    of: readonly Agency[],
-  ): Promise<
-    | { saved: string; usable: true }
-    | { saved: string | undefined; usable: false }
-  > {
-    const name = request.parameters?.name;
-    if (name === undefined)
-      throw new Error(
-        `${namespace}: the officer-match request of record ${record} has no name (invariant broken).`,
-      );
+  ): Promise<PersonnelResult[] | undefined> {
     const envelope = await cache.readCallResult(request);
     const outcome = [...(envelope?.spec.outcomes ?? [])]
       .reverse()
       .find(({ status }) => status === "succeeded");
-    if (outcome === undefined) return { saved: undefined, usable: false };
+    if (outcome === undefined) return undefined;
     const parsed = savedMatch.safeParse(outcome.response);
     if (!parsed.success)
       throw new Error(
-        `${namespace}: the saved match of ${JSON.stringify(name)} in record ${record} cannot be read: ${parsed.error.message}`,
+        `${namespace}: the saved match of record ${record} cannot be read: ${zodProblems(parsed.error)}`,
         { cause: parsed.error },
       );
-    const saved = parsed.data.agencyPersonnelId;
-    const id = await ledger.read(namespace, "AgencyPersonnel", saved);
-    if (id !== undefined && of.some(({ jobIds }) => jobIds.has(id)))
-      return { saved, usable: true };
-    const exists =
-      id !== undefined &&
-      rowsFromResult(
-        await client.query(
-          `select agency_id from agency_personnel where id = $1`,
-          [id],
-        ),
-      ).length > 0;
-    if (!exists)
-      logger.info(
-        `${namespace}: the saved match of ${JSON.stringify(name)} in record ${record} is to ${saved}, a job the database no longer has; matched again.`,
-      );
-    return { saved, usable: false };
+    return parsed.data.results;
   }
 
-  // Links one person: the saved match, or the first officer that fits at the
-  // first agency where one fits (design decisions 23 to 25).
+  // Saves the results of a text in which at least one person matched. A
+  // record and text is matched once per call, so it is saved once.
+  async function saveMatch(
+    request: CallRequest,
+    startedAt: string,
+    results: PersonnelResult[],
+  ): Promise<void> {
+    await cache.appendOutcome(request, {
+      status: "succeeded",
+      startedAt,
+      completedAt: now().toISOString(),
+      response: { results },
+      commandId,
+      intakeVersion: intakeVersion(),
+    });
+  }
+
+  // Links one person: the first officer that fits at the first agency where
+  // one fits (design decisions 23 and 24).
   async function matchPerson(
     query: PersonnelQuery,
     name: PersonName,
     of: readonly { agency: Agency; candidates: RosterOfficer[] }[],
     on: RecordDay | null,
   ): Promise<PersonnelResult> {
-    const startedAt = now().toISOString();
-    const request = matchRequest(query.record, query.text, name.shown);
-    const match = await usableSavedMatch(
-      request,
-      query.record,
-      of.map(({ agency: at }) => at),
-    );
-    if (match.usable) return { agencyPersonnelId: match.saved };
-    const { saved } = match;
     for (const { agency: at, candidates } of of) {
       const ranked = matcher
         .fitting(name, candidates)
         .map(({ officer, fit }) => {
-          // Candidates come from officersOn, so each has a job on the date.
-          const job = jobOnDate(officer.jobs, on, at.filingYears);
-          if (job === undefined)
+          // Candidates come from officersOn, so each has an agency_personnel row on the date.
+          const agencyPersonnelRow = agencyPersonnelOnDate(
+            officer.agencyPersonnel,
+            on,
+            at.filingYears,
+          );
+          if (agencyPersonnelRow === undefined)
             throw new Error(
-              `${namespace}: an officer fit for record ${query.record} has no job on its date (invariant broken).`,
+              `${namespace}: an officer fit for record ${query.record} has no agency_personnel row on its date (invariant broken).`,
             );
-          return { fit, service: serviceStart(officer.jobs, on), job };
+          return {
+            fit,
+            service: serviceStart(officer.agencyPersonnel, on),
+            agencyPersonnelRow,
+          };
         })
         .sort(
           (left, right) =>
@@ -388,30 +416,68 @@ export function createTransformDataContext({
                 : right.service === undefined
                   ? -1
                   : byId(left.service, right.service)) ||
-            byId(left.job.id, right.job.id),
+            byId(left.agencyPersonnelRow.id, right.agencyPersonnelRow.id),
         );
       const first = ranked[0];
       if (first === undefined) continue;
       const agencyPersonnelId = await ledger.sourceIdFor(
         namespace,
         "AgencyPersonnel",
-        first.job.id,
+        first.agencyPersonnelRow.id,
       );
-      if (agencyPersonnelId !== saved)
-        await cache.appendOutcome(request, {
-          status: "succeeded",
-          startedAt,
-          completedAt: now().toISOString(),
-          response: { agencyPersonnelId },
-          commandId,
-          intakeVersion: intakeVersion(),
-        });
       return { agencyPersonnelId };
     }
     return { reason: "no-officer", name: name.shown };
   }
 
+  // The database ID of the agency or the person of a matched agency_personnel
+  // row. Read-only: no ledger record is written.
+  async function columnOf(
+    agencyPersonnelId: string,
+    column: "agency_id" | "personnel_id",
+  ): Promise<{ id: string; value: string }> {
+    const id = await ledger.read(
+      namespace,
+      "AgencyPersonnel",
+      agencyPersonnelId,
+    );
+    if (id === undefined)
+      throw new Error(
+        `AgencyPersonnel source id ${agencyPersonnelId} resolves to no canonical agency_personnel row in ${namespace} (ADR 0023).`,
+      );
+    const [row] = rowsFromResult(
+      await client.query(
+        `select ${column}::text as ${column} from agency_personnel where id = $1`,
+        [id],
+      ),
+    );
+    if (row === undefined)
+      throw new Error(
+        `agency_personnel row ${id} (source id ${agencyPersonnelId} in ${namespace}) is not in the database.`,
+      );
+    return { id, value: String(row[column]) };
+  }
+
   return {
+    textKey,
+    async agencyOfPersonnel(agencyPersonnelId) {
+      const { id, value } = await columnOf(agencyPersonnelId, "agency_id");
+      const sourceId = await ledger.readSourceName(namespace, "Agency", value);
+      if (sourceId === undefined)
+        throw new Error(
+          `agency ${value} of agency_personnel row ${id} has no source ID in ${namespace}.`,
+        );
+      return sourceId;
+    },
+    // An opaque value, the same for every row of one person: the SHA-256 of
+    // the namespace and the person's ID, so no canonical ID reaches the
+    // source (ADR 0023).
+    async personOfPersonnel(agencyPersonnelId) {
+      const { value } = await columnOf(agencyPersonnelId, "personnel_id");
+      return createHash("sha256")
+        .update(`${namespace}\n${value}`)
+        .digest("hex");
+    },
     async resolvePersonnel(queries) {
       const results: PersonnelResult[][] = new Array(queries.length);
       const read: {
@@ -420,7 +486,49 @@ export function createTransformDataContext({
         of: { agency: Agency; candidates: RosterOfficer[] }[];
         names?: PersonName[];
       }[] = [];
+      const startedAt = now().toISOString();
+      // Queries of one call with the same record and text are one query:
+      // matched once, against the agencies of all of them, and each gets that
+      // result.
+      const firstOf = new Map<string, number>();
+      const sameAs = new Map<number, number>();
+      const agenciesOf = new Map<number, string[]>();
       for (const [index, query] of queries.entries()) {
+        const key = JSON.stringify([query.record, textKey(query.text)]);
+        const first = firstOf.get(key);
+        if (first === undefined) {
+          firstOf.set(key, index);
+          agenciesOf.set(index, [...query.agencyIds]);
+        } else {
+          const date = query.recordDate;
+          const firstDate = queries[first]!.recordDate;
+          if (
+            date?.value !== firstDate?.value ||
+            date?.kind !== firstDate?.kind
+          )
+            throw new Error(
+              `${namespace}: record ${query.record} has the text with SHA-256 ${createHash("sha256").update(textKey(query.text)).digest("hex")} with two record dates, ${JSON.stringify(firstDate)} and ${JSON.stringify(date)} (invariant broken).`,
+            );
+          sameAs.set(index, first);
+          agenciesOf.get(first)!.push(...query.agencyIds);
+        }
+      }
+      // Texts are compared as `textKey` gives them.
+      const linked = new Set<string>();
+      for (const [index, original] of queries.entries()) {
+        if (sameAs.has(index)) continue;
+        const query = { ...original, agencyIds: agenciesOf.get(index)! };
+        // A saved match comes first: no officer lookup, no reading of names,
+        // no AI (design decision 25).
+        const saved = await savedMatchOf(
+          matchRequest(query.record, query.text),
+          query.record,
+        );
+        if (saved !== undefined) {
+          results[index] = saved;
+          linked.add(textKey(query.text));
+          continue;
+        }
         const on = dayOf(query);
         const ordered = (
           await Promise.all([...new Set(query.agencyIds)].map(agency))
@@ -453,16 +561,16 @@ export function createTransformDataContext({
       }
 
       const open = read.filter(({ names }) => names === undefined);
-      const answers = await readNames(
-        open.map(({ index }) => queries[index]!.text),
-      );
+      const answers =
+        open.length === 0
+          ? []
+          : await readNames(open.map(({ index }) => queries[index]!.text));
       if (answers.length !== open.length)
         throw new Error(
           `${namespace}: AI gave ${answers.length} answer(s) for ${open.length} text(s).`,
         );
       const answerOf = new Map(open.map((entry, at) => [entry, answers[at]!]));
-      const linked = new Set<string>();
-      const answered = new Map<string, PersonNames>();
+      const answered = new Map<string, { text: string; answer: PersonNames }>();
       const notReached = new Set<string>();
       for (const entry of read) {
         const query = queries[entry.index]!;
@@ -485,6 +593,8 @@ export function createTransformDataContext({
                         : "ai-not-reached",
                 },
               ]);
+        // One result for each person (spec "One result for each person"); a
+        // text that names nobody gives one result (design decision 1).
         const found: PersonnelResult[] = [];
         for (const person of people)
           found.push(
@@ -492,22 +602,40 @@ export function createTransformDataContext({
               ? await matchPerson(query, person, entry.of, entry.on)
               : person,
           );
-        results[entry.index] = found;
+        results[entry.index] =
+          found.length > 1 &&
+          found.every(
+            (result) => "reason" in result && result.reason === "not-a-person",
+          )
+            ? [{ reason: "not-a-person" }]
+            : found;
+        // A text linked in any record, as a plain name or through AI, gets no
+        // "AI read ... no officer linked" line.
+        if (found.some((result) => "agencyPersonnelId" in result)) {
+          await saveMatch(
+            matchRequest(query.record, query.text),
+            startedAt,
+            results[entry.index]!,
+          );
+          linked.add(textKey(query.text));
+          continue;
+        }
         if (answer === undefined) continue;
-        if (found.some((result) => "agencyPersonnelId" in result))
-          linked.add(query.text);
-        else if (answer.type === "name" || answer.type === "not-name")
-          answered.set(query.text, answer);
-        else if (answer.type === "ai-not-reached") notReached.add(query.text);
+        if (answer.type === "name" || answer.type === "not-name")
+          answered.set(textKey(query.text), { text: query.text, answer });
+        else if (answer.type === "ai-not-reached")
+          notReached.add(textKey(query.text));
       }
-      for (const [text, answer] of answered)
-        if (!linked.has(text))
+      for (const [key, { text, answer }] of answered)
+        if (!linked.has(key))
           logger.info(
             `${namespace}: AI read ${JSON.stringify(text)} as ${answer.type === "name" ? answer.names.map((name) => JSON.stringify(name)).join(", ") : "no person"}; no officer linked.`,
           );
       logger.info(
         `${namespace}: ${notReached.size} text(s) not asked because AI was not reached.`,
       );
+      for (const [index, first] of sameAs)
+        results[index] = [...results[first]!];
       return results;
     },
 

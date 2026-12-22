@@ -44,6 +44,9 @@ export type CallAttempt =
       httpStatus: number;
     } & ServiceFacts)
   | ({ kind: "item-failure"; message: string } & ServiceFacts)
+  // An answer that does not fit its schema: a changed shape. Every caller
+  // that gets kind `shape` stops the run (owner, 2026-12-22).
+  | ({ kind: "shape-failure"; message: string } & ServiceFacts)
   | {
       kind: "outage";
       message: string;
@@ -56,7 +59,7 @@ export type CallAttempt =
 
 export type ServiceCheck = { ok: true } | { ok: false; reason: string };
 
-export type ItemFailure = { kind: "item"; message: string };
+export type ItemFailure = { kind: "item" | "shape"; message: string };
 
 export type CachedCallResult =
   | { status: "succeeded"; outcome: CallOutcome }
@@ -135,10 +138,10 @@ export function createServiceClientBase(
       throw new Error(
         `A ${deps.service} failed outcome has no error (invariant broken).`,
       );
-    if (error.kind === "item")
+    if (error.kind === "item" || error.kind === "shape")
       return {
         status: "failed",
-        error: { kind: "item", message: error.message },
+        error: { kind: error.kind, message: error.message },
         outcome,
       };
     if (outcome.retryAfter === undefined)
@@ -221,11 +224,17 @@ export function createServiceClientBase(
             : HOUR_MS,
         ),
       };
-    } else if (result.kind === "item-failure") {
+    } else if (
+      result.kind === "item-failure" ||
+      result.kind === "shape-failure"
+    ) {
       outcome = {
         ...common,
         status: "failed",
-        error: { kind: "item", message: result.message },
+        error: {
+          kind: result.kind === "item-failure" ? "item" : "shape",
+          message: result.message,
+        },
         retryAfter: after(DAY_MS),
       };
     } else {
@@ -452,13 +461,21 @@ export function formatServiceSkips(skips: readonly ServiceSkips[]): string[] {
   );
 }
 
-/** An acquire that skipped calls is not complete. */
+/** The error of an acquire that skipped calls, one line for each. */
+export function incompleteAcquire(
+  sourceId: string,
+  lines: readonly string[],
+): Error {
+  return new Error(
+    `${sourceId}: the acquire is not complete. Run it again to make the skipped calls.\n${lines.join("\n")}`,
+  );
+}
+
+/** Throws when calls were skipped: an acquire that skipped calls is not complete. */
 export function requireNoSkips(
   sourceId: string,
   skips: readonly ServiceSkips[],
 ): void {
   if (skips.length > 0)
-    throw new Error(
-      `${sourceId}: the acquire is not complete. Run it again to make the skipped calls.\n${formatServiceSkips(skips).join("\n")}`,
-    );
+    throw incompleteAcquire(sourceId, formatServiceSkips(skips));
 }

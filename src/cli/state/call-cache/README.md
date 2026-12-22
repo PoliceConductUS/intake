@@ -59,17 +59,22 @@ the AI answers about names, and the saved matches (operation `officer-match`).
 - `index.ts:writeBinaryFile` - the same bytes are stored once: a second write
   returns the first envelope unchanged, whatever origin, content type or
   extension it was given. It throws
-  `BinaryFile name is taken by different bytes: <path>` and writes nothing
-  when the name is held by other bytes.
+  `BinaryFile name is taken by different bytes: <path> holds a file with SHA-256 <x>, not <sha256>.`
+  and writes nothing when a file of that name has no envelope and holds other
+  bytes. When that file holds the same bytes, it keeps the file and writes
+  only the envelope.
 
 ## Side Effects
 
 - `index.ts:readCallResult`, `index.ts:readBinaryFile` - read files under the
   two directories above.
 - `index.ts:appendOutcome` - reads the envelope and writes it back with the
-  new outcome.
+  new outcome. The write throws
+  `CallResult write would drop or change earlier outcomes: <path>` when the
+  file's outcomes are not the first outcomes of the new envelope.
 - `index.ts:writeBinaryFile` - writes the file, then its envelope, each to a
-  `.tmp` name that is then renamed.
+  `.tmp` name that is then renamed. A file or envelope already there is left
+  as it is.
 
 ## Verification
 

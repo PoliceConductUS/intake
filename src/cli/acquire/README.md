@@ -12,8 +12,8 @@ adds it to the `data` group as `data acquire [glob]` with
 `--from-local <path...>`. The glob defaults to `*`.
 
 `acquire-data-context.ts` gives a source read-only access to agencies, the
-names of the other agencies in a state, and a search over imported records. `agencies`, and `search` on `Agency` and
-`AgencyPersonnel`, return the calling namespace's own source IDs, not
+names of the other agencies in a state, and a search over imported records.
+`agencies`, and `search` on `Agency` and `AgencyPersonnel`, return the calling namespace's own source IDs, not
 canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
 `Review` and `CivilCase` it returns the database `id`. `agencies` returns
 100 agencies per page unless `limit` is given, and `search` returns at most
@@ -83,8 +83,13 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
   `CivilCase`.
 - `acquire-data-context.ts:createAcquireDataContext` - `agencies` throws
   `Cannot read the cursor "<cursor>": it is not an officer count and an agency id.`
-  for a `cursor` it did not give out, including one whose officer count is
-  above 2,147,483,647, the largest Postgres `int4`.
+  for a `cursor` that does not decode to `<officer count>:<agency id>`, or
+  whose officer count is above 2,147,483,647, the largest Postgres `int4`.
+  The cursor's agency id is the agency's source ID in the calling namespace,
+  never its canonical ID (owner, 2026-12-22); `agencies` reads the canonical
+  ID with `ledger.read`, writing no ledger record, and throws
+  `The cursor names the agency source ID "<id>", which has no agency in <namespace>.`
+  for a source ID the namespace has no agency for.
 - `acquisition-completion.ts:recordCompletedAcquisition` - writes with flag
   `wx`, so it fails when the receipt already exists.
 - `acquisition-completion.ts:hasCompletedAcquisition` - returns `false` when

@@ -22,7 +22,7 @@ slug allocator, and text helpers.
 
 - `index.ts:runImportArtifactsCommand` - `(artifactsRef, dependencies?)`
   returns a `CommandResult` with `databaseMutationsPath`. Options:
-  `importArtifacts`, `env`, `terminal`, `dryImport`, `excludedRecords`, `keepCachedCallResults`, `args`, `now`,
+  `importArtifacts`, `env`, `terminal`, `dryImport`, `excludedRecords` (accepted but not used; the transform applies exclusions), `keepCachedCallResults`, `args`, `now`,
   `createCommandName`. `env` defaults to `process.env`. The result also has
   `serviceSkips`: one line for each service that went down during the import,
   which are also the last lines of `stdout`.
@@ -32,7 +32,7 @@ slug allocator, and text helpers.
   `{ ok: false, error }`.
 - `config.ts:ImportArtifactsCommandInput` - `artifactsPath`, `env`,
   `dryImport`, `logger`, `resolveAgencyCoordinates`,
-  `excludedRecords`, `commandDirectory`, `commandName`, `clientFactory`,
+  `excludedRecords` (accepted but not used), `commandDirectory`, `commandName`, `clientFactory`,
   `keepCachedCallResults`, `serviceClients`. Without `serviceClients` the
   import builds them with `buildServiceClients` for the `Artifacts`
   namespace and its own command name.
@@ -75,15 +75,16 @@ slug allocator, and text helpers.
 - `resolver-kit.ts:valueAsString` - `(value)` returns a non-blank string, or
   `undefined`.
 - `resolver-kit.ts:titleCaseResolver`, `resolver-kit.ts:nameCaseResolver`,
-  `resolver-kit.ts:agencyNameResolver`,
-  `resolver-kit.ts:textWhitespaceResolver` - text resolvers for a required
+  `resolver-kit.ts:agencyNameResolver` - text resolvers for a required
   column.
+- `resolver-kit.ts:textWhitespaceResolver` - a text resolver that passes null
+  and omission through; the registry applies it to every
+  `STRUCTURED_TEXT_PROPERTIES` column, nullable ones included.
 - `resolver-kit.ts:titleCaseResolverNullable`,
   `resolver-kit.ts:nameCaseResolverNullable`,
   `resolver-kit.ts:nameSuffixResolverNullable`,
   `resolver-kit.ts:lowerCaseEmailResolverNullable` - text resolvers for a
-  nullable column. `agencyNameResolver` and `textWhitespaceResolver` have no
-  nullable variant; the suffix and email resolvers have no required variant.
+  nullable column. `agencyNameResolver` has no nullable variant; the suffix and email resolvers have no required variant.
 - `agency-coordinate-resolver.ts:createCensusAgencyCoordinateResolver` -
   `(fetchFn = fetch, options?)` returns a function from
   `AgencyCoordinateRequest[]` to `AgencyCoordinateResolution[]`.
@@ -281,8 +282,10 @@ slug allocator, and text helpers.
   `ledger.findOrCreate("intake", kind, key, resolve)`: the mapping is written
   under the fixed namespace `intake`.
 - `data-context.ts:DataContext.visitMutations` - when a source's agency name
-  differs from the stored name in more than case, punctuation and spacing, it
-  also emits an `AgencyAlternateName` holding the source's name, title-cased.
+  differs, in more than case, punctuation and spacing, from the name this
+  import writes for the agency (after its title-casing and spelling out of
+  abbreviations), it also emits an `AgencyAlternateName` holding the source's
+  name, title-cased.
 - `data-context.ts:DataContext.visitMutations` - with a database client it
   reads the `DataAnnotation` rows where `producer_namespace = 'intake'`. It
   builds `DataAnnotation` facades in namespace `intake` and emits their

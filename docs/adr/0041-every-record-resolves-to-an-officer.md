@@ -57,34 +57,43 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   initial, or a middle name left out. Spaces in a last name do not count
   ("McCann" fits "Mc Cann"). Two different suffixes (Jr, Sr, I to V) do
   not fit.
-- An officer whose job at the agency started after the record's date cannot
-  match. A job with no start date can. For the date a case was filed, a job that
+- An officer whose agency_personnel row at the agency started after the record's date cannot
+  match. An agency_personnel row with no start date can. For the date a case was filed, an agency_personnel row that
   ended more than the state's filing period before it cannot match either. With
-  several jobs, the link goes to the job in range that started last by that date;
-  among jobs that started the same day, the Peace Officer job, then a title other
+  several agency_personnel rows, the link goes to the agency_personnel row in range that started last by that date;
+  among agency_personnel rows that started the same day, the Peace Officer agency_personnel row, then a title other
   than Jailer or Telecommunications Operator, then the first by ID.
 - When a record gives more than one agency, the agency with the most
   `agency_personnel` rows is tried first, and the person is matched at the first
   agency where an officer fits.
 - AI is asked who a text names when the text is more than a plain name. It sees
-  only the text. The names it returns are matched by the same rules. Its answer
-  is saved, so each text is asked about once. When AI cannot be reached, nothing
-  is linked and the next `data transform` asks again.
-- Each match is saved. A later `data transform`, a reset too, links the same
-  officer, even when the officers in the database have changed. A saved match is
-  not used when its job's agency is not among the record's agencies, or the
-  database no longer has the job; the name is then matched again. A saved match
-  is used only when the name still reads as a person who could be an officer at
-  one of the record's agencies on its date; the saved job itself is not checked
-  against the date.
+  only the text. The names it returns are matched by the same rules. A name or
+  no-person answer is saved, so the text is not asked about again. When AI is
+  unsure, or cannot be reached, nothing is linked and the next `data transform`
+  asks again, unless another person in the same text matched: then the result
+  list, reasons included, is saved and final. For `org/policeconduct/submissions`, either case stops the
+  transform: either names the submission (owner, 2026-12-22); the "AI answers unknown" stop also names the entry's position (owner, 2026-12-22), and the "AI cannot be reached" stop names it too (the design's choice). An answer that does not
+  fit the schema stops the run for every source (owner, 2026-12-22).
+- Each match is saved, under the record and the text, as each person's
+  result: a link, or the reason (owner, 2026-12-22) and, when known, the name (the design's choice). A later `data transform`, a reset too, looks
+  it up first and links the same officers, even when the officers in the
+  database have changed: once a text is matched, the saved match is used as is
+  and never checked again, with no officer lookup and no AI call (key and
+  reuse: owner, 2026-12-20). Only a text with no saved match is read and
+  matched. A text where nobody matched saves nothing (owner, 2026-12-21).
 
 **4. Several officers fit: the first in a set order is linked.** When the name
 matches more than one officer at the agency, the officer with the closest name
 fit is linked; among equal fits, the longest service at the agency by the
 record's date (the earliest start at the agency; no start date sorts last), then
-the first job by ID (owner, 2026-12-20). When the agency name matches no agency,
+the first agency_personnel row by ID (order: owner, 2026-12-20; how service is
+measured: owner accepted, 2026-12-21). When the agency name matches no agency,
 or more than one in the state, nothing is linked and the row is left out as an
-agency that does not resolve; the Irving arrests transform throws instead.
+agency that does not resolve; the Irving arrests transform and the
+submissions transform throw instead (submissions: owner, 2026-12-22). For
+submissions this covers both a department that matches no agency and one that
+matches more than one, since officer matching on a submission stops on
+ambiguous data (owner, 2026-12-22).
 
 **5. The officer link is the only fact.** Article, video and submitter text
 stays an attributed claim. The website shows the passage that names the

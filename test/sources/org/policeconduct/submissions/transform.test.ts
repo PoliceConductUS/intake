@@ -1,3 +1,4 @@
+import { textKey } from "../../../../../src/shared/names/text-marks.js";
 import {
   mkdir,
   mkdtemp,
@@ -13,6 +14,7 @@ import { transform } from "../../../../../sources/org/policeconduct/submissions/
 import { Artifacts } from "../../../../../src/shared/io/Artifacts.js";
 import { buildArtifactsEnvelope } from "../../../../../src/cli/transform/source-transform.js";
 import type {
+  PersonnelQuery,
   PersonnelResult,
   TransformDataContext,
   SourceManifest,
@@ -56,6 +58,9 @@ async function verifiedReport(
 // everything else is unresolved, so an approved report naming only unknown
 // officers is held, not published.
 const data: TransformDataContext = {
+  textKey,
+  // Each agency_personnel row is its own person.
+  personOfPersonnel: async (agencyPersonnelId) => agencyPersonnelId,
   async resolveAgency({ agencyName }) {
     return agencyName === "Irving Police Department"
       ? {
@@ -140,7 +145,7 @@ describe("submissions run", () => {
       description: "Named officer is not in the roster.",
       location: "Somewhere, TX 70000",
       "officers[0][name]": "Nobody Known",
-      "officers[0][department]": "Nowhere Police Department",
+      "officers[0][department]": "Irving Police Department",
     });
     await verifiedReport(submissions, "no-verdict", {
       title: "Awaiting review",
@@ -192,9 +197,8 @@ describe("submissions run", () => {
       "The submitter's account, stored verbatim.",
     );
     expect(review.submitter_relationship).toBe("Directly involved");
-    expect(review.incident_date).toBe("2023-12-04");
-    // Raw submitted evidence is preserved; canonical IO requires its timezone
-    // before this timestamp can be filed.
+    // A date with no time gets midnight (owner, 2026-12-21).
+    expect(review.incident_date).toBe("2023-12-04T00:00:00Z");
     expect(() =>
       Artifacts.new(
         buildArtifactsEnvelope(
@@ -203,7 +207,7 @@ describe("submissions run", () => {
           manifest,
         ),
       ),
-    ).toThrow(/incident_date/);
+    ).not.toThrow();
     // The free-text location yields geocode hints for the Review facade.
     expect(review.address).toBe("5910 N MacArthur Blvd, Irving, TX 75039");
     expect(review.city).toBe("Irving");
@@ -335,7 +339,13 @@ function run(
     state,
     emit: async () => {},
     env: { SUBMISSIONS_BUCKET_DIR: dir },
-    data: context,
+    // Unless a test says otherwise, each agency_personnel row is its own
+    // person.
+    data: {
+      textKey,
+      personOfPersonnel: async (agencyPersonnelId: string) => agencyPersonnelId,
+      ...context,
+    },
     logger: { info: (line: string) => logged.push(line) } as never,
   });
 }
@@ -375,7 +385,7 @@ describe("submissions row accounting", () => {
       title: "Unmatched officer",
       location: "Somewhere, TX 70000",
       "officers[0][name]": "Nobody Known",
-      "officers[0][department]": "Nowhere Police Department",
+      "officers[0][department]": "Irving Police Department",
     });
     await approve(submissions, "approved-no-officer");
     await verifiedReport(submissions, "no-verdict", { title: "Waiting" });
@@ -534,10 +544,8 @@ describe("submissions findings", () => {
       "officers[0][department]": "Irving Police Department",
       "officers[1][name]": "James Markham",
       "officers[1][department]": "Irving Police Department",
-      "officers[2][name]": "Hezekiah Thistlewood",
-      "officers[2][department]": "Xanadu Marshal Office",
-      "officers[3][name]": "Ignatius Farthingale",
-      "officers[3][department]": "",
+      "officers[2][name]": "Ignatius Farthingale",
+      "officers[2][department]": "",
     });
     await approve(submissions, "two-officers");
     const logged: string[] = [];
@@ -566,19 +574,11 @@ describe("submissions findings", () => {
         },
         {
           ...finding,
-          code: "officer-agency-not-found",
+          code: "officer-name-or-agency-blank",
           field: "officers[2]",
           message:
-            "An officer entry in this report is not linked to an officer, because the agency the entry gives is not one this site lists.",
-          evidence: [{ file, officer: 3 }],
-        },
-        {
-          ...finding,
-          code: "officer-name-or-agency-blank",
-          field: "officers[3]",
-          message:
             "An officer entry in this report is not linked to an officer, because the entry gives no name or no agency.",
-          evidence: [{ file, officer: 4 }],
+          evidence: [{ file, officer: 3 }],
         },
       ],
     });
@@ -603,15 +603,9 @@ describe("submissions findings", () => {
     });
   });
 
-  it("gives one finding for each entry and reason, says when an entry is partly linked, and none when AI was not reached", async () => {
+  it("gives one finding for each entry and reason, and says when an entry is partly linked", async () => {
     const { dir, submissions, state } = await bucket();
-    const names = [
-      "Markham and others",
-      "Bob Smith",
-      "???",
-      "John Doe",
-      "Late Reply",
-    ];
+    const names = ["Markham and others", "Bob Smith", "John Doe"];
     await verifiedReport(submissions, "reasons", {
       title: "Reasons",
       location: "5910 N MacArthur Blvd, Irving, TX 75039",
@@ -631,11 +625,11 @@ describe("submissions findings", () => {
         { reason: "no-officer", name: "Ann Lee" },
         { reason: "no-officer", name: "Bo Diaz" },
       ],
-      // Two officers fit Bob Smith: the resolver links one (design decision 23).
+      // Two officers fit Bob Smith: the matcher links the first in its order
+      // (closest name fit, longest service, then ID), with no stop (owner,
+      // 2026-12-22: keep the order). This fake gives that one link.
       [{ agencyPersonnelId: "ap-smith" }],
-      [{ reason: "name-unknown" }],
       [{ reason: "not-a-person" }],
-      [{ reason: "ai-not-reached" }],
     ];
     const manifest = await run(dir, state, {
       resolveAgency: data.resolveAgency,
@@ -645,7 +639,7 @@ describe("submissions findings", () => {
       },
     });
     expect(asked[0]).toEqual({
-      record: "reasons",
+      record: "reasons|irving-pd",
       agencyIds: ["irving-pd"],
       text: "Markham and others",
       recordDate: { value: "2023-12-04", kind: "event" },
@@ -663,15 +657,278 @@ describe("submissions findings", () => {
         "An officer entry in this report is only partly linked, because for a name in the entry, no officer was found who had started at the agency given by the date of the incident.",
       ],
       [
-        "officer-name-unclear",
-        "officers[2]",
-        `${whole}an officer's name could not be read from the entry.`,
-      ],
-      [
         "officer-name-not-a-person",
-        "officers[3]",
+        "officers[2]",
         `${whole}the entry, or a part of it, does not name a particular person.`,
       ],
+    ]);
+  });
+
+  it.each([
+    [
+      "AI cannot tell who an entry names",
+      { reason: "name-unknown" as const },
+      "org/policeconduct/submissions: submission unclear officers[1]: AI could not tell who the entry names, so a person must resolve it.",
+    ],
+    [
+      "AI is not reached",
+      { reason: "ai-not-reached" as const },
+      "org/policeconduct/submissions: submission unclear officers[1]: AI was not reached for the entry, so it cannot be matched in this run.",
+    ],
+  ])(
+    "stops when %s, naming the submission and never the text (owner, 2026-12-22)",
+    async (_kind, second, message) => {
+      const { dir, submissions, state } = await bucket();
+      await verifiedReport(submissions, "unclear", {
+        title: "Unclear",
+        location: "5910 N MacArthur Blvd, Irving, TX 75039",
+        incidentDate: "2023-12-04",
+        "officers[0][name]": "James Markham",
+        "officers[0][department]": "Irving Police Department",
+        "officers[1][name]": "Unclear Name",
+        "officers[1][department]": "Irving Police Department",
+      });
+      await approve(submissions, "unclear");
+      const thrown = await run(dir, state, {
+        resolveAgency: data.resolveAgency,
+        resolvePersonnel: async () => [
+          [{ agencyPersonnelId: "ap-markham" }],
+          [second],
+        ],
+      }).then(
+        () => undefined,
+        (error: Error) => error,
+      );
+      expect(thrown?.message).toBe(message);
+      expect(thrown?.message).not.toMatch(/Unclear Name/);
+    },
+  );
+
+  it("gives each entry its own record, the submission and the entry's agency (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "two-departments", {
+      title: "Two departments",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "James Markham",
+      "officers[1][department]": "Dallas Police Department",
+    });
+    await approve(submissions, "two-departments");
+    const asked: PersonnelQuery[] = [];
+    await run(dir, state, {
+      resolveAgency: async ({ agencyName }) =>
+        (await data.resolveAgency!({ agencyName })) ?? {
+          agencyId: "dallas-pd",
+          location: undefined,
+        },
+      resolvePersonnel: async (queries) => {
+        asked.push(...queries);
+        // Each agency has its own agency_personnel row.
+        return queries.map((query) => [
+          { agencyPersonnelId: `ap-markham-${query.agencyIds[0]}` },
+        ]);
+      },
+    });
+    expect(asked.map(({ record, agencyIds }) => [record, agencyIds])).toEqual([
+      ["two-departments|irving-pd", ["irving-pd"]],
+      ["two-departments|dallas-pd", ["dallas-pd"]],
+    ]);
+  });
+
+  it("stops for two entries with one name at one agency, naming the submission and both entries by position, not the name (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "twice", {
+      title: "Twice",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "James Markham",
+      "officers[1][department]": "Irving Police Department",
+    });
+    await approve(submissions, "twice");
+    await expect(
+      run(dir, state, {
+        resolveAgency: data.resolveAgency,
+        resolvePersonnel: async (queries) =>
+          queries.map(() => [{ agencyPersonnelId: "ap-markham" }]),
+      }),
+    ).rejects.toThrow(
+      "org/policeconduct/submissions: submission twice lists the same officer twice at agency irving-pd: officers[0] and officers[1].",
+    );
+  });
+
+  it("stops for two entries at one agency whose names the matcher reads as one text, naming the entries by position, not the names (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "spaced", {
+      title: "Spaced",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "Ann Lee",
+      "officers[1][department]": "Irving Police Department",
+      "officers[2][name]": "james  MARKHAM",
+      "officers[2][department]": "Irving Police Department",
+    });
+    await approve(submissions, "spaced");
+    const thrown = await run(dir, state).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(thrown?.message).toBe(
+      "org/policeconduct/submissions: submission spaced lists the same officer twice at agency irving-pd: officers[0] and officers[2].",
+    );
+    expect(thrown?.message).not.toMatch(/markham/i);
+  });
+
+  it("stops for two entries with different names that link the same officer, naming the submission and both entries by position, not the names (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "pair", {
+      title: "Bob and Robert",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "Bob Smith",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "Ann Lee",
+      "officers[1][department]": "Irving Police Department",
+      "officers[2][name]": "Robert Smith",
+      "officers[2][department]": "Irving Police Department",
+    });
+    await approve(submissions, "pair");
+    const thrown = await run(dir, state, {
+      resolveAgency: data.resolveAgency,
+      resolvePersonnel: async (queries) =>
+        queries.map((query) => [
+          {
+            agencyPersonnelId: query.text.includes("Smith")
+              ? "ap-smith"
+              : "ap-lee",
+          },
+        ]),
+    }).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(thrown?.message).toBe(
+      "org/policeconduct/submissions: submission pair links one officer from two entries: officers[0] and officers[2]. A person must resolve it.",
+    );
+    expect(thrown?.message).not.toMatch(/smith|bob|robert/i);
+  });
+
+  it("stops for one entry whose two names link the same officer, naming the submission and the entry by position, not the names (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "one-entry", {
+      title: "One entry",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "Ann Lee",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "Bob Smith and Robert Smith",
+      "officers[1][department]": "Irving Police Department",
+    });
+    await approve(submissions, "one-entry");
+    const thrown = await run(dir, state, {
+      resolveAgency: data.resolveAgency,
+      resolvePersonnel: async (queries) =>
+        queries.map((query) =>
+          query.text.includes("Smith")
+            ? [
+                { agencyPersonnelId: "ap-smith" },
+                { agencyPersonnelId: "ap-smith" },
+              ]
+            : [{ agencyPersonnelId: "ap-lee" }],
+        ),
+    }).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(thrown?.message).toBe(
+      "org/policeconduct/submissions: submission one-entry officers[1] links one officer from two names. A person must resolve it.",
+    );
+    expect(thrown?.message).not.toMatch(/smith|bob|robert/i);
+  });
+
+  it("stops for two entries that link two agency_personnel rows of one person, naming the submission and both entries by position, not the names (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "two-jobs", {
+      title: "Two jobs",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "Ann Lee",
+      "officers[1][department]": "Irving Police Department",
+      "officers[2][name]": "James Markham",
+      "officers[2][department]": "Dallas Police Department",
+    });
+    await approve(submissions, "two-jobs");
+    const thrown = await run(dir, state, {
+      resolveAgency: async ({ agencyName }) =>
+        (await data.resolveAgency!({ agencyName })) ?? {
+          agencyId: "dallas-pd",
+          location: undefined,
+        },
+      resolvePersonnel: async (queries) =>
+        queries.map((query) => [
+          {
+            agencyPersonnelId: query.text.includes("Markham")
+              ? `ap-markham-${query.agencyIds[0]}`
+              : "ap-lee",
+          },
+        ]),
+      personOfPersonnel: async (agencyPersonnelId) =>
+        agencyPersonnelId.startsWith("ap-markham") ? "p-markham" : "p-lee",
+    }).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(thrown?.message).toBe(
+      "org/policeconduct/submissions: submission two-jobs links one person from two entries: officers[0] and officers[2]. A person must resolve it.",
+    );
+    expect(thrown?.message).not.toMatch(/markham/i);
+  });
+
+  it("does not look up the person of a submission with one link", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "single", {
+      title: "Single",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+    });
+    await approve(submissions, "single");
+    await run(dir, state, {
+      ...data,
+      personOfPersonnel: async () => {
+        throw new Error("looked up a person");
+      },
+    });
+  });
+
+  it("gives the matcher the incident date without spaces around it", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "spaced", {
+      title: "Spaced",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: " 2023-12-04 ",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+    });
+    await approve(submissions, "spaced");
+    const asked: PersonnelQuery[] = [];
+    await run(dir, state, {
+      resolveAgency: data.resolveAgency,
+      resolvePersonnel: async (queries) => {
+        asked.push(...queries);
+        return queries.map(() => [{ agencyPersonnelId: "ap-markham" }]);
+      },
+    });
+    expect(asked.map(({ recordDate }) => recordDate)).toEqual([
+      { value: "2023-12-04", kind: "event" },
     ]);
   });
 
@@ -704,11 +961,28 @@ describe("submissions findings", () => {
     ]);
   });
 
+  it("stops for an approved report whose department is not found, naming the submission and the department (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "elsewhere", {
+      title: "Elsewhere",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Nowhere Police Department",
+    });
+    await approve(submissions, "elsewhere");
+    await expect(
+      run(dir, state, {
+        resolveAgency: data.resolveAgency,
+        resolvePersonnel: data.resolvePersonnel,
+      }),
+    ).rejects.toThrow(
+      'org/policeconduct/submissions: submission elsewhere gives a department that is not found: "Nowhere Police Department".',
+    );
+  });
+
   it("logs why an approved report has no link", async () => {
     const { dir, submissions, state } = await bucket();
     for (const [id, name, department] of [
       ["blank", "", "Irving Police Department"],
-      ["elsewhere", "James Markham", "Nowhere Police Department"],
     ] as const) {
       await verifiedReport(submissions, id, {
         title: id,
@@ -721,7 +995,21 @@ describe("submissions findings", () => {
     }
     await verifiedReport(submissions, "waiting", { title: "Waiting" });
     const logged: string[] = [];
-    await run(dir, state, data, logged);
+    const texts: string[] = [];
+    await run(
+      dir,
+      state,
+      {
+        ...data,
+        resolvePersonnel: async (queries) => {
+          texts.push(...queries.map(({ text }) => text));
+          return data.resolvePersonnel(queries);
+        },
+      },
+      logged,
+    );
+    // Spec "Blank text": a blank name never reaches the matcher.
+    expect(texts.filter((text) => text.trim() === "")).toEqual([]);
     const { heldOrRejected } = JSON.parse(
       await readFile(path.join(state, "review-report.json"), "utf8"),
     ) as { heldOrRejected: { submissionId: string }[] };
@@ -729,13 +1017,9 @@ describe("submissions findings", () => {
     expect(heldOrRejected.map(({ submissionId }) => submissionId)).toEqual([
       "blank",
       "waiting",
-      "elsewhere",
     ]);
     expect(logged).toContain(
       "org/policeconduct/submissions: report blank held: no officer linked: name or agency blank 1.",
-    );
-    expect(logged).toContain(
-      "org/policeconduct/submissions: report elsewhere held: no officer linked: agency not found 1.",
     );
     // Spec "Left out before names are looked for": the report that waits for
     // review gets no line.
@@ -846,6 +1130,101 @@ describe("submissions inputs that good data cannot have", () => {
     await approve(made.submissions, "one");
     return made;
   }
+
+  it("stores the incident date without surrounding spaces", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "spaced-date", {
+      title: "Spaced date",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: " 2023-12-04 ",
+      ...OFFICER_MARKHAM,
+    });
+    await approve(submissions, "spaced-date");
+    const manifest = await run(dir, state, {
+      resolveAgency: data.resolveAgency,
+      resolvePersonnel: data.resolvePersonnel,
+    });
+    expect(
+      (
+        records(manifest, "Reviews")["spaced-date"]!.spec as {
+          incident_date: unknown;
+        }
+      ).incident_date,
+    ).toBe("2023-12-04T00:00:00Z");
+  });
+
+  it("stores an incident date with a time as given, and passes it to the matcher as an event date", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "timed", {
+      title: "Timed",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04T08:30:00Z",
+      ...OFFICER_MARKHAM,
+    });
+    await approve(submissions, "timed");
+    const dates: unknown[] = [];
+    const manifest = await run(dir, state, {
+      resolveAgency: data.resolveAgency,
+      resolvePersonnel: async (queries) => {
+        dates.push(...queries.map(({ recordDate }) => recordDate));
+        return data.resolvePersonnel(queries);
+      },
+    });
+    expect(
+      (
+        records(manifest, "Reviews")["timed"]!.spec as {
+          incident_date: unknown;
+        }
+      ).incident_date,
+    ).toBe("2023-12-04T08:30:00Z");
+    expect(dates).toEqual([{ kind: "event", value: "2023-12-04T08:30:00Z" }]);
+  });
+
+  // A short time-zone offset (`+05`) is read as the date reader reads it: not
+  // a date (src/shared/names/agency-personnel-on-date.ts:TIME_ZONE).
+  it.each(["2023-02-30", "2023-05", "unknown", "2023-12-04T08:30+05"])(
+    "stops on an approved report whose incident date %s is not a real day, naming the submission and the date",
+    async (incidentDate) => {
+      const { dir, submissions, state } = await bucket();
+      await verifiedReport(submissions, "odd-date", {
+        title: "Odd date",
+        location: "5910 N MacArthur Blvd, Irving, TX 75039",
+        incidentDate,
+        ...OFFICER_MARKHAM,
+      });
+      await approve(submissions, "odd-date");
+      await expect(
+        run(dir, state, {
+          resolveAgency: data.resolveAgency,
+          resolvePersonnel: data.resolvePersonnel,
+        }),
+      ).rejects.toThrow(
+        `org/policeconduct/submissions: submission odd-date has an incident date that is not a real day: ${JSON.stringify(incidentDate)}.`,
+      );
+    },
+  );
+
+  it.each(["2023-12-04T08:30", "2023-12-04 08:30:00"])(
+    "stops on an approved report whose incident date %s has a time but no time zone, naming the submission and the date as typed (owner, 2026-12-22)",
+    async (incidentDate) => {
+      const { dir, submissions, state } = await bucket();
+      await verifiedReport(submissions, "no-zone", {
+        title: "No zone",
+        location: "5910 N MacArthur Blvd, Irving, TX 75039",
+        incidentDate,
+        ...OFFICER_MARKHAM,
+      });
+      await approve(submissions, "no-zone");
+      await expect(
+        run(dir, state, {
+          resolveAgency: data.resolveAgency,
+          resolvePersonnel: data.resolvePersonnel,
+        }),
+      ).rejects.toThrow(
+        `org/policeconduct/submissions: submission no-zone has an incident date with a time but no time zone: ${JSON.stringify(incidentDate)}.`,
+      );
+    },
+  );
 
   it("fails when the data context cannot resolve an agency", async () => {
     const { dir, state } = await oneReport();

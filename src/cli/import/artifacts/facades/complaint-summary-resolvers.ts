@@ -1,3 +1,4 @@
+import { zodProblems } from "../../../../shared/zod-problems.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
@@ -47,6 +48,7 @@ const analysisSchema = z
 type ComplaintCode =
   | "complaint-entries"
   | "complaint-not-found"
+  | "complaint-no-date"
   | "complaint-no-copy"
   | "complaint-download"
   | "complaint-no-check"
@@ -58,6 +60,7 @@ type ComplaintCode =
 const FINDING_TYPE: Record<ComplaintCode, Finding["type"]> = {
   "complaint-entries": "error",
   "complaint-not-found": "warning",
+  "complaint-no-date": "warning",
   "complaint-no-copy": "warning",
   "complaint-download": "warning",
   "complaint-no-check": "error",
@@ -73,6 +76,7 @@ const REASON: Record<
 > = {
   "complaint-entries": "retrieval_failed",
   "complaint-not-found": "pending",
+  "complaint-no-date": "retrieval_failed",
   "complaint-no-copy": "missing_copy",
   "complaint-download": "retrieval_failed",
   "complaint-no-check": "retrieval_failed",
@@ -103,6 +107,11 @@ function complaintMessage(
     case "complaint-not-found":
       return because(
         "we could not find it among the documents filed",
+        "docket",
+      );
+    case "complaint-no-date":
+      return because(
+        "the list of documents filed in it gives no date for the complaint",
         "docket",
       );
     case "complaint-no-copy": {
@@ -174,7 +183,8 @@ export type ComplaintSummaryResult =
 /**
  * Work out one docket's complaint summary through the service clients (ADR 0039,
  * design of `move-complaint-summaries-to-generate`). A problem with the one
- * complaint is a finding; a service that went down is `skipped`.
+ * complaint is a finding. Docket entries that were skipped throw, naming the
+ * case (owner, 2026-12-22); another service that went down is `skipped`.
  */
 export async function summarizeComplaint(input: {
   docketUrl: string;
@@ -223,26 +233,69 @@ export async function summarizeComplaint(input: {
     };
   };
 
-  const entries = await clients.courtListener.docketEntries(docketId, {
-    refreshAfterMs: REFRESH_ENTRIES_MS,
-  });
-  if (entries.status === "skipped") return { status: "skipped" };
+  // The entries and the complaint chosen from them, or undefined when the
+  // answer came back but cannot be read.
+  const read = async (force: boolean) => {
+    const entries = await clients.courtListener.docketEntries(docketId, {
+      refreshAfterMs: REFRESH_ENTRIES_MS,
+      ...(force ? { force: true as const } : {}),
+    });
+    if (entries.status !== "succeeded") {
+      const { status, httpStatus } =
+        entries.status === "failed" ? entries.outcome : { status: "" };
+      const unreadable =
+        entries.status === "failed" &&
+        (status === "succeeded" ||
+          (httpStatus !== undefined && httpStatus >= 200 && httpStatus < 300));
+      return {
+        entries,
+        selected: undefined,
+        unreadable: unreadable ? entries.error.message : undefined,
+      };
+    }
+    try {
+      return {
+        entries,
+        selected: latestComplaint(entries.entries),
+        unreadable: undefined,
+      };
+    } catch (error) {
+      if (!(error instanceof z.ZodError)) throw error;
+      return { entries, selected: undefined, unreadable: zodProblems(error) };
+    }
+  };
+  let listed = await read(false);
+  // A saved answer that cannot be read gets one forced request; the finding
+  // is made only when the fresh answer cannot be read either (owner,
+  // 2026-12-22).
+  if (
+    listed.unreadable !== undefined &&
+    listed.entries.status !== "skipped" &&
+    clients.courtListener.saved(listed.entries.outcome)
+  )
+    listed = await read(true);
+  const { entries } = listed;
+  // Docket entries that were skipped stop the import, naming the case; the
+  // stored complaint fields are not kept (owner, 2026-12-22).
+  if (entries.status === "skipped")
+    throw new Error(
+      `complaint summary of ${docketUrl}: CourtListener's docket entries were skipped, so the import stops (owner, 2026-12-22).`,
+    );
+  // Entries still of a changed shape, after the one forced request when the
+  // answer was saved, stop generate, naming the case (owner, 2026-12-22).
+  if (listed.unreadable !== undefined)
+    throw new Error(
+      `complaint summary of ${docketUrl}: CourtListener's docket entries do not have the expected shape (${listed.unreadable}), so generate stops (owner, 2026-12-22).`,
+    );
   if (entries.status === "failed")
     return unavailable("complaint-entries", null, entries.outcome);
-
-  let selected: ReturnType<typeof latestComplaint>;
-  try {
-    selected = latestComplaint(entries.entries);
-  } catch (error) {
-    if (!(error instanceof z.ZodError)) throw error;
-    return unavailable("complaint-entries", null, entries.outcome);
-  }
+  const { selected } = listed;
   if (selected === undefined)
     return unavailable("complaint-not-found", null, entries.outcome);
-  // The summary gives the complaint's filing date: an entry without a calendar
-  // date means CourtListener gave the entries in a shape we cannot use.
+  // The summary gives the complaint's filing date: with no calendar date on
+  // the chosen entry, no summary is made (owner, 2026-12-21).
   if (selected.date === null)
-    return unavailable("complaint-entries", null, entries.outcome);
+    return unavailable("complaint-no-date", null, entries.outcome);
 
   const { doc, date } = selected;
   address.complaint = complaintPage(doc, docketUrl);
@@ -328,6 +381,13 @@ export async function summarizeComplaint(input: {
     maxTokens: 4096,
   });
   if (answer.status === "skipped") return { status: "skipped" };
+  // An answer that does not fit the schema is a changed shape: it stops the
+  // run, never a complaint-no-summary warning (the owner's zod rule,
+  // 2026-12-22: a changed shape never fails silently).
+  if (answer.status === "failed" && answer.error.kind === "shape")
+    throw new Error(
+      `The complaint summary for document ${doc.document_number} got an answer of a changed shape: ${answer.error.message}`,
+    );
   if (
     answer.status === "failed" ||
     answer.value.paragraphs.length === 0 ||

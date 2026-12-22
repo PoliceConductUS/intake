@@ -361,6 +361,34 @@ describe("CourtListenerClient", () => {
     });
   });
 
+  test.each([
+    ["leaves the API", "https://example.org/next/"],
+    ["repeats", PARTIES],
+  ])(
+    "a parties next link that %s is a failed item with its page's status, fresh and saved",
+    async (_kind, next) => {
+      const h = await harness();
+      const web = api({
+        [PARTIES]: json({ results: [{ name: "Ann Lee" }], next }),
+      });
+      const fresh = await build(h.deps, web).docketParties("123");
+      expect(fresh).toMatchObject({
+        status: "failed",
+        error: {
+          kind: "item",
+          message: `CourtListener gave an unusable next page for ${PARTIES}: ${next}`,
+        },
+        outcome: { httpStatus: 200 },
+      });
+      // Saved by this command: a later command gets the same failure, saved.
+      const saved = await build(h.nextCommand(), api({})).docketParties("123");
+      expect(saved).toMatchObject({
+        status: "failed",
+        outcome: { httpStatus: 200 },
+      });
+    },
+  );
+
   test("lists every page of a docket's parties", async () => {
     const h = await harness();
     const second = `${API}/parties/?cursor=2&docket=123`;
@@ -419,8 +447,206 @@ describe("CourtListenerClient", () => {
     expect((await client.docketEntries("124")).status).toBe("succeeded");
   });
 
+  test("a saved parties file that is not JSON is that case's failure, naming the address, for which the acquire makes one forced request (owner, 2026-12-21)", async () => {
+    const h = await harness();
+    await build(
+      h.deps,
+      api({ [PARTIES]: json({ results: [], next: null }) }),
+    ).docketParties("123");
+    const request = docketPartiesRequest("123");
+    const saved = (await h.deps.cache.readCallResult(request))?.spec
+      .outcomes[0];
+    const bytes = await h.deps.cache.writeBinaryFile({
+      bytes: Buffer.from("not json"),
+      contentType: "application/json",
+      extension: "json",
+      origin: {
+        kind: "download",
+        url: PARTIES,
+        retrievedAt: "2026-11-17T12:00:00.000Z",
+        httpStatus: 200,
+      },
+    });
+    const { response: _response, ...rest } = saved!;
+    await h.deps.cache.appendOutcome(request, {
+      ...rest,
+      file: bytes.envelope.spec.sha256,
+    });
+    const result = await build(h.nextCommand(), api({})).docketParties("123");
+    expect(result).toMatchObject({
+      status: "failed",
+      error: { kind: "item" },
+      outcome: { status: "succeeded" },
+    });
+    expect(result.status === "failed" && result.error.message).toMatch(
+      new RegExp(
+        `^CourtListener's answer for ${PARTIES.replace(/[.?]/g, "\\$&")} is not JSON \\(`,
+      ),
+    );
+  });
+
+  test.each([
+    [
+      "parties",
+      PARTIES,
+      { results: {} },
+      "results: Invalid input: expected array, received object",
+    ],
+    [
+      "docket entries",
+      ENTRIES,
+      { results: [null] },
+      "results.0: Invalid input: expected record, received null",
+    ],
+  ] as const)(
+    "a saved %s answer that does not fit is that case's failure, naming the address",
+    async (kind, url, response, problem) => {
+      const h = await harness();
+      const web = api({ [url]: json({ results: [], next: null }) });
+      const ask = (client: ReturnType<typeof build>) =>
+        kind === "parties"
+          ? client.docketParties("123")
+          : client.docketEntries("123");
+      await ask(build(h.deps, web));
+      const request =
+        kind === "parties"
+          ? docketPartiesRequest("123")
+          : docketEntriesRequest("123");
+      const saved = (await h.deps.cache.readCallResult(request))?.spec
+        .outcomes[0];
+      await h.deps.cache.appendOutcome(request, { ...saved!, response });
+      const again = api({});
+      expect(await ask(build(h.nextCommand(), again))).toMatchObject({
+        status: "failed",
+        error: {
+          kind: "item",
+          message: `CourtListener's answer for ${url} does not have the expected shape (${problem}).`,
+        },
+      });
+      expect(again.calls).toEqual([]);
+    },
+  );
+
+  // Every method, with its address, a fresh answer that can be read, and a
+  // saved answer that does not fit.
+  const methods = [
+    {
+      kind: "search",
+      url: SEARCH,
+      request: () => searchComplaintsRequest(search),
+      ask: (client: ReturnType<typeof build>, force?: true) =>
+        client.searchComplaints(search, force ? { force } : {}),
+      fresh: { results: [], next: null },
+      misfit: { results: "none" },
+    },
+    {
+      kind: "docket entries",
+      url: ENTRIES,
+      request: () => docketEntriesRequest("123"),
+      ask: (client: ReturnType<typeof build>, force?: true) =>
+        client.docketEntries("123", force ? { force } : {}),
+      fresh: { results: [], next: null },
+      misfit: { results: [null] },
+    },
+    {
+      kind: "parties",
+      url: PARTIES,
+      request: () => docketPartiesRequest("123"),
+      ask: (client: ReturnType<typeof build>, force?: true) =>
+        client.docketParties("123", force ? { force } : {}),
+      fresh: { results: [], next: null },
+      misfit: { results: {} },
+    },
+    {
+      kind: "docket",
+      url: DOCKET,
+      request: () => docketRequest("123"),
+      ask: (client: ReturnType<typeof build>, force?: true) =>
+        client.docket("123", force ? { force } : {}),
+      fresh: { id: 123, case_name: "Doe v. Roe" },
+      misfit: { id: 123, case_name: 7 },
+    },
+  ] as const;
+
+  test.each(methods)(
+    "a saved $kind answer that is not JSON is an item failure naming the address",
+    async ({ url, request, ask, fresh }) => {
+      const h = await harness();
+      await ask(build(h.deps, api({ [url]: json(fresh) })));
+      const saved = (await h.deps.cache.readCallResult(request()))?.spec
+        .outcomes[0];
+      const bytes = await h.deps.cache.writeBinaryFile({
+        bytes: Buffer.from("not json"),
+        contentType: "application/json",
+        extension: "json",
+        origin: {
+          kind: "download",
+          url,
+          retrievedAt: "2026-11-17T12:00:00.000Z",
+          httpStatus: 200,
+        },
+      });
+      const { response: _response, ...rest } = saved!;
+      await h.deps.cache.appendOutcome(request(), {
+        ...rest,
+        file: bytes.envelope.spec.sha256,
+      });
+      const result = await ask(build(h.nextCommand(), api({})));
+      expect(result).toMatchObject({
+        status: "failed",
+        error: { kind: "item" },
+      });
+      expect(result.status === "failed" && result.error.message).toContain(
+        `CourtListener's answer for ${url} is not JSON (`,
+      );
+    },
+  );
+
+  test.each(methods)(
+    "a saved $kind answer that does not fit is an item failure naming the address, so the acquire can force one request (owner, 2026-12-22)",
+    async ({ url, request, ask, fresh, misfit }) => {
+      const h = await harness();
+      await ask(build(h.deps, api({ [url]: json(fresh) })));
+      const saved = (await h.deps.cache.readCallResult(request()))?.spec
+        .outcomes[0];
+      await h.deps.cache.appendOutcome(request(), {
+        ...saved!,
+        response: misfit,
+      });
+      const again = api({});
+      const result = await ask(build(h.nextCommand(), again));
+      expect(result).toMatchObject({
+        status: "failed",
+        error: { kind: "item" },
+      });
+      expect(result.status === "failed" && result.error.message).toContain(
+        `CourtListener's answer for ${url} does not have the expected shape (`,
+      );
+      expect(again.calls).toEqual([]);
+    },
+  );
+
+  test.each(methods)(
+    "a forced $kind request reaches CourtListener and replaces the saved answer",
+    async ({ url, ask, fresh }) => {
+      const h = await harness();
+      const web = api({ [url]: json(fresh) });
+      const client = build(h.deps, web);
+      await ask(client);
+      const forced = await ask(client, true);
+      await ask(client);
+      expect(forced.status).toBe("succeeded");
+      expect(web.calls.map((call) => call.url)).toEqual([CHECK, url, url]);
+    },
+  );
+
   test("an answer without the expected shape is an item failure, not a thrown error", async () => {
-    for (const body of ["<html>", JSON.stringify({ results: "none" })]) {
+    for (const body of [
+      "<html>",
+      JSON.stringify({ results: "none" }),
+      // A page is an object; a bare JSON list is not one.
+      JSON.stringify([{ entry_number: 1 }]),
+    ]) {
       const h = await harness();
       const web = api({ [ENTRIES]: { status: 200, body } });
       expect(await build(h.deps, web).docketEntries("123")).toMatchObject({

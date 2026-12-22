@@ -124,7 +124,7 @@ are the examples cited here; every other kind repeats them with its own name.
 Interface:
 
 - `index.ts:importMutationEnvelopeTypes` - the only export
-  of `index.ts`: an object holding all 90 envelope-type objects, keyed by
+  of `index.ts`: an object holding all 93 envelope-type objects, keyed by
   envelope kind.
 - `AgencyCreate.ts:AgencyCreate` -
   `{ kind, schema, new(input), read(pathOrRef, options?), write(directory, envelope) }`.

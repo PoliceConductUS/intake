@@ -61,7 +61,6 @@ function agency(
     name,
     state,
     county: null,
-    earliestCurrentStart: null,
     earliestStart: null,
     alternateNames: [],
     place,
@@ -405,20 +404,111 @@ describe("com/youtube/policeactivity acquire", () => {
     expect(logs.at(-1)).toContain("1 not searched after the quota stop");
   });
 
-  it("stops at once on a search answer that is not a JSON object, and asks nothing for the next agency", async () => {
-    const searches = stubFetch({
-      search: () => ({ status: 200, body: "not an object" }),
+  it("stops the acquire at once, searching nothing, when the channel lookup answer has a changed shape: every search needs the channel (owner's zod rule, 2026-12-22)", async () => {
+    const searches: URL[] = [];
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith("/channels"))
+        return Response.json({ items: [{ id: 7 }] });
+      searches.push(url);
+      return Response.json({ items: [searchItem("vB")] });
     });
-    const { result } = await run([
+    const { result, files } = await run([
+      agency("sa-a", "Alpha Police Department", "TX", ""),
+    ]);
+    await expect(result).rejects.toThrow(
+      /YouTube channel lookup for "@PoliceActivity" does not have the expected shape \(items\.0\.id: /,
+    );
+    expect(searches).toEqual([]);
+    expect(await files()).toEqual([]);
+  });
+
+  it("fails only the search whose answer is not a JSON object; the next agency is searched and the acquire fails at its end (owner, 2026-12-22)", async () => {
+    const searches: URL[] = [];
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith("/channels"))
+        return Response.json({ items: [{ id: "UCpa" }] });
+      searches.push(url);
+      if (url.searchParams.get("q") === "Alpha Police Department")
+        return new Response(JSON.stringify("not an object"));
+      return Response.json({ items: [searchItem("vB")] });
+    });
+    const { result, files } = await run([
       agency("sa-a", "Alpha Police Department", "TX", ""),
       agency("sa-b", "Bravo Police Department", "TX", ""),
     ]);
-    await expect(result).rejects.toThrow(
-      /^com\/youtube\/policeactivity: 200 for \S+ is not a JSON object\.$/,
+    const error = await result.then(
+      () => undefined,
+      (thrown: Error) => thrown,
     );
-    expect(searches.map((url) => url.searchParams.get("q"))).toEqual([
-      "Alpha Police Department",
+    const failed = new URL(searches[0]!);
+    failed.searchParams.delete("key");
+    expect(error?.message).toBe(
+      [
+        "com/youtube/policeactivity: 1 agency search(es) failed, so those agency-years were not searched. Running the acquire again searches them:",
+        `Alpha Police Department (sa-a) 2026: com/youtube/policeactivity: 200 for ${failed} is not a JSON object.`,
+      ].join("\n"),
+    );
+    expect(await files()).toEqual(["sa-b.videos.json"]);
+  });
+
+  it.each([
+    ["has no items list", { kind: "other" }],
+    [
+      "has a hit whose title is a number",
+      { items: [{ id: { videoId: "vA" }, snippet: { title: 7 } }] },
+    ],
+  ])(
+    "fails only the search whose answer %s, naming the field; the next agency is searched and the acquire fails at its end (owner, 2026-12-22)",
+    async (_kind, answer) => {
+      vi.stubGlobal("fetch", async (input: string) => {
+        const url = new URL(input);
+        if (url.pathname.endsWith("/channels"))
+          return Response.json({ items: [{ id: "UCpa" }] });
+        if (url.searchParams.get("q") === "Alpha Police Department")
+          return Response.json(answer);
+        return Response.json({ items: [searchItem("vB")] });
+      });
+      const { result, files } = await run([
+        agency("sa-a", "Alpha Police Department", "TX", ""),
+        agency("sa-b", "Bravo Police Department", "TX", ""),
+      ]);
+      const error = await result.then(
+        () => undefined,
+        (thrown: Error) => thrown,
+      );
+      expect(error?.message).toMatch(
+        /^com\/youtube\/policeactivity: 1 agency search\(es\) failed, so those agency-years were not searched\. Running the acquire again searches them:\nAlpha Police Department \(sa-a\) 2026: YouTube search for "Alpha Police Department" in channel UCpa does not have the expected shape \(items/,
+      );
+      expect(await files()).toEqual(["sa-b.videos.json"]);
+    },
+  );
+
+  it("fails only the search whose answer has a hit with no video ID; the next agency is searched and the acquire fails at its end (owner, 2026-12-22)", async () => {
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith("/channels"))
+        return Response.json({ items: [{ id: "UCpa" }] });
+      if (url.searchParams.get("q") === "Alpha Police Department")
+        return Response.json({ items: [{ id: {}, snippet: { title: "x" } }] });
+      return Response.json({ items: [searchItem("vB")] });
+    });
+    const { result, files } = await run([
+      agency("sa-a", "Alpha Police Department", "TX", ""),
+      agency("sa-b", "Bravo Police Department", "TX", ""),
     ]);
+    const error = await result.then(
+      () => undefined,
+      (thrown: Error) => thrown,
+    );
+    expect(error?.message).toBe(
+      [
+        "com/youtube/policeactivity: 1 agency search(es) failed, so those agency-years were not searched. Running the acquire again searches them:",
+        'Alpha Police Department (sa-a) 2026: YouTube search for "Alpha Police Department" in channel UCpa returned a hit with no video ID.',
+      ].join("\n"),
+    );
+    expect(await files()).toEqual(["sa-b.videos.json"]);
   });
 
   it("goes on after a failed search call, then names both the failed and the quota-stopped agency-years", async () => {
@@ -458,29 +548,31 @@ describe("com/youtube/policeactivity acquire", () => {
     expect(await files()).toEqual(["sa-b.videos.json"]);
   });
 
-  it("stops at once on a search that reaches 500 videos, and asks nothing for the next agency", async () => {
-    const searches = stubFetch({
-      search: (_url, call) => ({
-        status: 200,
-        body: {
-          items: Array.from({ length: 50 }, (_, index) =>
-            searchItem(`v${call}-${index}`),
-          ),
-          nextPageToken: `page-${call + 1}`,
-        },
-      }),
+  it("stops a search at the 500-video limit, keeps the videos it read and succeeds (owner, 2026-12-22)", async () => {
+    stubFetch({
+      search: (url, call) =>
+        url.searchParams.get("q") === "Alpha Police Department"
+          ? {
+              status: 200,
+              body: {
+                items: Array.from({ length: 50 }, (_, index) =>
+                  searchItem(`v${call}-${index}`),
+                ),
+                nextPageToken: `page-${call + 1}`,
+              },
+            }
+          : { status: 200, body: { items: [searchItem("vB")] } },
     });
-    const { result } = await run([
+    const { result, files, file, logs } = await run([
       agency("sa-a", "Alpha Police Department", "TX", ""),
       agency("sa-b", "Bravo Police Department", "TX", ""),
     ]);
-    await expect(result).rejects.toThrow(
-      'YouTube search for "Alpha Police Department" in channel UCpa reached the API limit of 500 videos; the videos past the limit cannot be read. Search a shorter date window.',
-    );
-    expect(searches).toHaveLength(10);
-    expect(new Set(searches.map((url) => url.searchParams.get("q")))).toEqual(
-      new Set(["Alpha Police Department"]),
-    );
+    await result;
+    expect(await files()).toEqual(["sa-a.videos.json", "sa-b.videos.json"]);
+    expect((await file("sa-a.videos.json")).videos).toHaveLength(500);
+    expect(logs.filter((line) => line.includes("500-video limit"))).toEqual([
+      "com/youtube/policeactivity: Alpha Police Department (sa-a) 2026 — reached the YouTube API's 500-video limit; kept the 500 video(s) read.",
+    ]);
   });
 
   it("stops at once when the call log cannot be written, and asks nothing for the next agency", async () => {

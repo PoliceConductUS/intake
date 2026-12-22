@@ -20,14 +20,16 @@ CourtListener that name an officer of a known agency.
   `src/cli/import/artifacts/facades/complaint-summary-resolvers.ts`, from the
   docket address the case carries as `primary_source_url`.
 
-Every docket row the transform reads ends in one of four outcomes:
+Every docket row the transform reads ends in one of these outcomes:
 
-| The docket                                                                                                                                           | Outcome                                                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Names an officer and has a title and a filing date                                                                                                   | A case is emitted.                                                                          |
-| Names no officer of the agency                                                                                                                       | Left out, logged, and counted as not selected under `no officer linked`.                    |
-| Names an officer but has no title or no valid filing date                                                                                            | No case; a `docket-not-buildable` warning on the licensing authority of the agency's state. |
-| Has no ID, no address, or names an officer, has a title and filing date, and has no court, no docket number or a termination date that is not a date | The transform throws, naming the file and the docket.                                       |
+| The docket                                                                                                                                           | Outcome                                                                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Names an officer and has a title and a filing date                                                                                                   | A case is emitted.                                                                                                                                                             |
+| Names no officer of the agency                                                                                                                       | Left out, logged, and counted as not selected under `no officer linked`.                                                                                                       |
+| Names an officer but has no title or no valid filing date                                                                                            | No case; a `docket-not-buildable` warning on the licensing authority of the agency's state.                                                                                    |
+| Has no ID, no address, or names an officer, has a title and filing date, and has no court, no docket number or a termination date that is not a date | The transform throws, naming the file and the docket. The acquire leaves out a case with no address, court or docket number, so only an older acquisition's file can hold one. |
+| Has a field of the wrong type, or parties that are not a list of names                                                                               | The transform throws, naming the file and the docket.                                                                                                                          |
+| Is in several agency files with different copies, or in files of agencies in different states                                                        | The transform throws, naming both files, or the docket and the states.                                                                                                         |
 
 ## Interface
 
@@ -44,7 +46,8 @@ Every docket row the transform reads ends in one of four outcomes:
   of every party of the docket, plaintiffs and defendants, not only those in the
   caption; a blank party name is left out and logged as
   `com/courtlistener/www/api: docket <ID>: party <n> has a blank name and is left out.`,
-  where `<n>` counts from 1), and `complaint` (`document_number` and `absolute_url` of the
+  where `<n>` counts from 1 (owner, 2026-12-21); a party with a missing or
+  null name is a blank one, and the case stays (owner, 2026-12-22)), and `complaint` (`document_number` and `absolute_url` of the
   complaint that kept the case).
 - `acquire.ts:shortForms` - the short forms of a stored agency name: `X Police`
   and `X PD` for `X Police Department`; `X Sheriff` and `X Sheriff's Department`
@@ -98,26 +101,79 @@ Every docket row the transform reads ends in one of four outcomes:
   read, or a document the search returned is missing from it or has blank text,
   it asks once more with `force: true`, which skips the saved answer. A forced
   request that fails is a failed lookup with the reason
-  `its docket entries could not be had (<error>)`. A forced answer that cannot
-  be read leaves the case out with the reason
-  `its docket entries could not be read (<problems>)`.
+  `its docket entries could not be had (<error>)` and a time to try again. A
+  forced answer that is not JSON or not a page of results (a 2xx body) is a
+  failed lookup with the reason `its docket entries could not be read
+(CourtListener's answer for <url> does not have the expected shape.)` and no
+  time to try again (ruling A, 2026-12-20). A forced answer whose entries have the wrong
+  shape is a failed lookup too, with the reason
+  `its docket entries could not be read (<problems>)` and no time to try again
+  (owner's ruling, 2026-12-20).
+- `src/shared/services/courtlistener-client.ts` - a saved search,
+  `docket-entries` or `parties` answer that does not fit (`results` must be a
+  list of objects) is a failed call with the error
+  `CourtListener's answer for <url> does not have the expected shape (<problems>).`
+  A saved search, `docket-entries`, `parties` or docket answer whose file is
+  not JSON is a failed call with the error
+  `CourtListener's answer for <url> is not JSON (<SyntaxError message>).`
+  Either fires the one forced request: for a search or `parties` answer
+  (ruling d), a `docket-entries` answer (ADR 0039, 3a) or a docket answer
+  (owner, 2026-12-22); the case
+  fails with no time to try again only when the fresh answer cannot be read
+  either.
+- `acquire.ts:findCase` - a saved `parties` answer from an earlier acquire
+  that cannot be read (a 2xx body that is not JSON or not a page, one that
+  does not fit, or a party name that is not text) gets one forced request; a fresh answer that can be read is used. A
+  fresh answer that cannot be read gets none: the lookup fails with the reason
+  `its parties could not be read (<problem>)` and no time to try again
+  (owner, 2026-12-21).
 - `acquire.ts:findCase` - the complaint is the one
   `src/shared/courtlistener-complaint.ts:latestComplaint` picks, the latest
   complaint with text. A case whose complaints all have no text, or whose latest
   complaint with text is not among the documents the search returned, is left
   out. A failed parties or docket call is a failed lookup, with the reason
   `its parties could not be had (<error>)` or
-  `its docket could not be had (<error>)`. A parties or docket answer that
-  cannot be read leaves the case out: `its parties could not be read (party <n> has no name)`
-  or `its docket could not be read (the answer is not an object)`.
+  `its docket could not be had (<error>)` and a time to try again (owner's
+  ruling, 2026-12-20). A 2xx docket answer that is not a JSON object is
+  `its docket could not be read (CourtListener's answer for <url> does not have the expected shape.)`,
+  with no time to try again (ruling A, 2026-12-20); a saved one first gets one forced
+  request (owner, 2026-12-22); a 2xx parties answer that is not JSON or not a page is `its parties could not be
+read (<that error>)`, with no time to try again (owner, 2026-12-21). A party
+  whose name is not text is a failed lookup with the reason
+  `its parties could not be read (party <n> has a name that is not text: <name as JSON>)`,
+  and a docket answer that does not fit the docket schema is one with the
+  reason
+  `its docket could not be read (CourtListener's answer for <url> does not have the expected shape (<problems>).)`;
+  neither has a time to try again, and a saved docket first gets one forced
+  request. The client checks the docket schema
+  (`src/shared/services/courtlistener-client.ts`, not exported): `absolute_url`,
+  `court_id`, `docket_number`, `case_name`, `cause` and `date_filed` may be text,
+  null or missing; `date_terminated` may be null, missing, blank or a real day (else
+  `is not a real day`). A field of another type fails the lookup. A blank or
+  missing `absolute_url`, `court_id` or `docket_number` leaves the case out
+  with the reason `its docket has no address`, `its docket has no court` or
+  `its docket has no docket number` (owner's ruling, 2026-12-20). A party with a missing, null or blank name is only skipped and logged; the
+  case stays (owner, 2026-12-21 and 2026-12-22). Only a readable answer
+  that lacks data leaves a case out: no complaint with
+  text, a complaint that does not name the agency, a docket with no address,
+  court or docket number, or no date.
 - `acquire.ts:acquire` - each failed lookup is logged as
-  `com/courtlistener/www/api: docket <ID>: <reason>; try again after <time>.`
-  The agencies whose search returned that case get no file, and the acquire
-  fails at its end naming the case (owner's ruling, 2026-12-20).
+  `com/courtlistener/www/api: docket <ID>: <reason>; try again after <time>.`,
+  or `com/courtlistener/www/api: docket <ID>: <reason>.` when it has no time to
+  try again. The agencies whose search returned that case get no file, and the
+  acquire fails at its end naming the case
+  (`docket <ID> (<agency name> (<agency ID>), ...): <reason>`, with
+  `; try again after <time>` when there is one) (owner's ruling, 2026-12-20).
 - `acquire.ts:findCase` - the case's date, saved as `date_filed`, is the
   docket's `date_filed` when it is a calendar date in `YYYY-MM-DD` form, else
-  the earliest such `date_filed` among its docket entries. A case with no date
-  either way is left out with the reason `no-date`.
+  the earliest such `date_filed` among its docket entries. When the docket's
+  `date_filed` is given but is not such a date and an entry gives the date, it
+  logs
+  `com/courtlistener/www/api: docket <ID>: its filing date "<date_filed>" is not a real day, so the earliest dated docket entry gives the date.`
+  A case with no date either way is left out with the reason `no-date`, or,
+  when the docket's `date_filed` is given but is not a real day,
+  `no-date (its filing date "<date_filed>" is not a real day, and no docket entry has a date)`.
+  The saved `absolute_url`, `court` and `docket_number` are trimmed.
 - `acquire.ts:acquire` - a case is kept for an agency only when its latest
   complaint with text was returned by that agency's search. When a phrase of the
   agency is part of a longer name of another agency in the same state
@@ -135,33 +191,54 @@ Every docket row the transform reads ends in one of four outcomes:
   that shares it. Every other search is made. A per-case request skipped in an
   outage writes no file for any agency whose search returned the case. When a
   search gave no answer or a case lookup failed, the acquire throws
-  `com/courtlistener/www/api: <parts>. Running the acquire again after the time given makes only these:`,
+  `com/courtlistener/www/api: <parts>. Running the acquire again, after any time given below, makes only these:`,
   or `... makes these and the skipped calls:` when calls were skipped. `<parts>`
-  joins `<n> search(es) gave no answer`, `<m> case lookup(s) failed` and, when
-  calls were skipped, `calls were skipped`, with commas and a last `and`. The
-  lines that follow are, in order: each search that gave no answer
+  joins `<n> search(es) gave no answer`, `<n> search(es) could not be read`,
+  `<m> case lookup(s) failed` and, when calls were skipped, `calls were
+skipped`, each only when it has any, with commas and a last `and`. The lines
+  that follow are, in order: each search that gave no answer
   (`<agency name> (<agency ID>), ...: failed (<error>); try again after <time>`
   or `...: skipped, because CourtListener is down; try again after <time>`),
+  each search that could not be read, with no time
+  (`<agency name> (<agency ID>), ...: <error>` or
+  `<agency name> (<agency ID>), ...: search result {"docket_id":…,"id":…} has <fault>`),
   each failed lookup
-  (`docket <ID> (<agency name> (<agency ID>), ...): <reason>; try again after <time>`),
-  and the `formatServiceSkips` line of each skipped service. Otherwise, when a
-  call was skipped, `requireNoSkips` throws
-  `com/courtlistener/www/api: the acquire is not complete. ...`, naming each
-  skipped service. Either way the acquire is not recorded as completed. Files
+  (`docket <ID> (<agency name> (<agency ID>), ...): <reason>; try again after <time>`,
+  or with no time for an answer that cannot be read),
+  each skipped case
+  (`docket <ID> (<agency name> (<agency ID>), ...): skipped, because CourtListener is down`),
+  and the `formatServiceSkips` line of each skipped service. Otherwise, when
+  calls were only skipped, it throws
+  `com/courtlistener/www/api: the acquire is not complete. Run it again to make the skipped calls.`
+  followed by the skipped-case lines and the `formatServiceSkips` lines. Either way the acquire is not recorded as completed. Files
   already written stay. The CourtListener client throws
   `ServiceUnavailableError` when the service is down, or
   `COURTLISTENER_API_TOKEN` is not set, before the first search.
+- `acquire.ts:acquire` - a saved search answer, from an earlier acquire, that
+  cannot be read (a 2xx body that is not JSON or not a page, or one that does
+  not fit), or one with a result that has no docket or document ID, gets
+  one forced request; a fresh answer gets none. When the fresh answer cannot be
+  used, that search fails: its
+  agencies get no file, the other searches still run, and the acquire throws
+  at its end with `<n> search(es) could not be read` and the line
+  `<name> (<agency ID>), ...: search result {"docket_id":...,"id":...} has no docket ID`
+  (or `... has no document ID`, `... has a docket ID that is not a whole
+number`, `... has a document ID that is not a whole number`), or
+  `<name> (<agency ID>), ...: <the client's error>` for a body that cannot be
+  read (owner, 2026-12-21).
 - `acquire.ts:acquire` - throws
-  `com/courtlistener/www/api: a search result for agency <name> (<agency ID>) has no docket ID.`
-  or `... has no document ID.`; when agencies share the search, it reads
-  `agencies <name> (<agency ID>), ...`.
-- `acquire.ts:acquire`, `transform.ts:transform` - throw
-  `... (invariant broken).` when their own bookkeeping fails:
+  `... (invariant broken).` when its own bookkeeping fails:
   `docket <ID>: a succeeded docket-entries answer was not read`,
+  `docket <ID>: a failed lookup has no time to try again`,
   `an entry's recap_documents is not a list after latestComplaint read it`,
   `docket <ID> was not asked for`,
   `docket <ID>: the complaint's text was not kept for <agency name> (<agency ID>), whose search needs the name check`,
-  and `<file> docket <ID> has no agency`.
+  and `a search that succeeded was not read`.
+- `transform.ts:transform` - checks each saved docket's fields with zod (`id`
+  text or a number; `case_name`, `docket_number`, `court`, `date_filed`,
+  `date_terminated`, `cause` and `absolute_url` text or null) and throws
+  `com/courtlistener/www/api: <file> docket <position> does not have the expected shape (<problems>) (invariant broken).`
+  for any other type (owner, 2026-12-22).
 - `transform.ts:transform` - throws
   `com/courtlistener/www/api: transform requires a data context (DATABASE_URL) to resolve officers (ADR 0023).`
   when `data` is undefined.
@@ -172,30 +249,48 @@ Every docket row the transform reads ends in one of four outcomes:
   cannot be read or is not JSON. The directories in `paths` are scanned
   (`transform.ts:collectEnvelopePaths`, not exported) only when no path in
   `paths` ends with `.dockets.json`.
-- `transform.ts:transform` - throws `<file> has no agency ID, name or state.`
-  and `<file> has no list of dockets.`
-- `transform.ts:transform` - throws `<file> docket <position> has no ID.` and
-  `<file> docket <ID> has no address.` for any docket, and
+- `transform.ts:transform` - every throw below starts with
+  `com/courtlistener/www/api: `. It throws
+  `<file> has no agency ID, name or state.` and
+  `<file> has no list of dockets.` A file whose `agency` or `dockets` is of
+  another type throws
+  `<file> does not have the expected shape (<problems>).`
+- `transform.ts:transform` - throws `<file> docket <position> has no ID.`
+  (`<position>` counts from 1) and `<file> docket <ID> has no address.` for
+  any docket, and
   `<file> docket <ID> names an officer but has no court or no docket number.`
+  (the acquire now leaves such a case out, so only an older acquisition's file
+  can hold one)
   and `<file> docket <ID> has a termination date that is not a date: <value>.`
-  for a docket that would build a case.
+  (the value as JSON, so text is in double quotes; a `YYYY-MM-DD` value that
+  is not a real day, such as `2023-02-30`, throws too) for a docket that would
+  build a case. It throws
+  `<file> docket <ID> has parties that are not a list of names: <value as JSON>.`
+  for any docket whose `parties` is present and not a list of strings.
 - `transform.ts:transform` - reads the files in the order of their names sorted.
   A docket in several agencies' files is one record: its parties are matched
   once, each with every agency whose file has the docket, the docket ID as
   `record`, and the docket's `date_filed` as a `filed` date, or no date when
-  `date_filed` is blank. A docket whose records differ between files is logged
-  as
-  `docket <ID> in <file> replaces a different record of the same docket in <file>.`,
-  and the later file's record is used.
+  `date_filed` is blank. A docket whose records differ between files stops the
+  transform with
+  `docket <ID> in <file> is different from the same docket in <file>.`, and a
+  docket whose agencies are in different states stops it with
+  `docket <ID> is in the files of agencies in different states: <states>.`
+  (owner, 2026-12-21).
 - `transform.ts:transform` - a docket with no party linked to agency personnel
   is left out; the log line is
   `com/courtlistener/www/api: docket <ID> (<URL>) left out: no officer linked: <how many parties have each reason>.`
 - `transform.ts:transform` - officer matching runs before the title and date
   check. A docket that names an officer but has no `case_name`, or no
-  `date_filed` that starts with `YYYY-MM-DD`, writes no case and adds one
+  `date_filed` that is a real `YYYY-MM-DD` day, writes no case and adds one
   `docket-not-buildable` warning, with the docket ID as its source record ID, to
-  the findings of each state whose agency's file has the docket. The message is
-  `A court case naming an officer of <agency name> is not shown on this site because CourtListener, a free website of court records, lists it without <a title | a filing date | a title and a filing date>. You can see the case here: <docket URL>`.
+  the findings of the one state of the docket's agencies (a docket in agencies
+  of different states stops the transform). The message is
+  `A court case naming an officer of <agency name> is not shown on this site because CourtListener, a free website of court records, lists it without <what>. You can see the case here: <docket URL>`,
+  where `<what>` is `a title`, `a filing date` (blank `date_filed`),
+  `a filing date that is a real day (it gives "<date_filed>")`, or the title
+  and one of those joined by `and`. The log line is
+  `com/courtlistener/www/api: docket <ID> (<URL>) left out: names an officer (<agencyPersonnelId>, ...) but has no <title | filing date | filing date that is a real day (it gives "<date_filed>") | both joined by and>; reported on the licensing authority of <STATE>.`
   The same docket found for two agencies of one state is reported once.
 - `transform.ts:transform` - emits one `LicensingAuthorities` record for each
   state it read a file for, through
@@ -207,12 +302,16 @@ Every docket row the transform reads ends in one of four outcomes:
   `civilCaseNaturalId(court, docketNumber)`. `claims_summary` is the docket's
   `cause`, else the case name. `location_path_id` is the lower-cased state of
   the agency in the last file that has the docket. `primary_source_url` and the
-  `CivilCaseLinks` record carry the docket's address on
-  `https://www.courtlistener.com`.
+  `CivilCaseLinks` record carry the docket's `absolute_url`, with
+  `https://www.courtlistener.com` added in front when it does not start with
+  `http`.
 - `transform.ts:transform` - when a later docket gives a case that is already
   written different content (two CourtListener dockets with one court and docket
-  number), the later one replaces it and the log says
-  `case <case ID> from docket <ID> in <file> replaces a different record of the same case from docket <ID> in <file>.`
+  number), the transform stops. Each docket's own page (`primary_source_url`)
+  is left out of the compare; when the rest is the same, the case is written
+  once, with the first docket's page and `CivilCaseLinks` link. The stop is
+  `case <case ID> from docket <ID> in <file> is different from the same case from docket <ID> in <file>.`
+  (owner, 2026-12-22).
 - `transform.ts:transform` - `accounting` has one entry, `dockets`: every
   docket, counted once however many files have it, is emitted, reported, or not
   selected under `no officer linked`. The last log line of the transform counts

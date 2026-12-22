@@ -12,7 +12,7 @@
 
 ## Risks / Trade-offs
 
-- A case about a former officer can still be linked to a current officer of the same name who started before it was filed, when the former officer's job is not recorded. Minnesota gives no agency for most former officers. (Replaced by `courtlistener-agency-search`, which dates the search from current and former officers.)
+- A case about a former officer can still be linked to a current officer of the same name who started before it was filed, when the former officer's agency_personnel row is not recorded. Minnesota gives no agency for most former officers. (Replaced by `courtlistener-agency-search`, which dates the search from current and former officers.)
 - 478 agencies have active officers who all joined after 2022. Their search starts later than before, so a case filed between 2022 and that date that names only former officers is no longer returned. Four cases now in the database are in that group. (Replaced by `courtlistener-agency-search`, which dates the search from current and former officers.)
 - When an agency's longest-serving officer leaves, its date moves forward and its searches are asked again. (Replaced by `courtlistener-agency-search`, which dates the search from current and former officers.)
 - A source's placeholder start date widens one agency's search: Oregon State Police has an active officer with a start date of 1901-01-01.

@@ -220,6 +220,151 @@ describe("PdfTextClient", () => {
     },
   );
 
+  it.each([
+    [
+      "page count",
+      (sha256: string) => pdfPageCountRequest(sha256),
+      { pages: "two" },
+      { pages: 2 },
+      [["pdfinfo"]],
+    ],
+    [
+      "page text, for another page",
+      (sha256: string) => pdfPageTextRequest(sha256, 2),
+      { page: 1, method: "ocr", text: "x" },
+      { page: 2, method: "ocr", text: "OCR of page 2" },
+      [["pdftotext"], ["pdftoppm"], ["tesseract"]],
+    ],
+    [
+      "page text",
+      (sha256: string) => pdfPageTextRequest(sha256, 2),
+      { page: 2, method: "scan", text: "x" },
+      { page: 2, method: "ocr", text: "OCR of page 2" },
+      [["pdftotext"], ["pdftoppm"], ["tesseract"]],
+    ],
+  ])(
+    "reads the PDF again once for a saved %s that cannot be used, saves the fresh answer and uses it (owner, 2026-12-21)",
+    async (_kind, requestOf, broken, fresh, programs) => {
+      const h = await harness();
+      const file = await stored(h);
+      await createPdfTextClient({
+        ...h.deps,
+        runCommand: tools(),
+      }).extractText(file);
+      const request = requestOf(file.envelope.spec.sha256);
+      const saved = (await h.deps.cache.readCallResult(request))?.spec
+        .outcomes[0];
+      await h.deps.cache.appendOutcome(request, {
+        ...saved!,
+        response: broken,
+      });
+      const again = tools();
+      const result = await createPdfTextClient({
+        ...h.nextCommand(),
+        runCommand: again,
+      }).extractText(file);
+      expect(result).toMatchObject({
+        status: "succeeded",
+        text: {
+          pages: [
+            { page: 1, method: "text", text: LAYERS["1"] },
+            { page: 2, method: "ocr", text: "OCR of page 2" },
+          ],
+        },
+      });
+      expect(work(again).map(([program]) => [program])).toEqual(programs);
+      expect(
+        (await h.outcomes(request)).map(({ response }) => response),
+      ).toEqual([expect.anything(), broken, fresh]);
+    },
+  );
+
+  it("a saved page count whose bytes are not JSON is read again once (owner, 2026-12-21)", async () => {
+    const h = await harness();
+    const file = await stored(h);
+    await createPdfTextClient({ ...h.deps, runCommand: tools() }).extractText(
+      file,
+    );
+    const request = pdfPageCountRequest(file.envelope.spec.sha256);
+    const saved = (await h.deps.cache.readCallResult(request))?.spec
+      .outcomes[0];
+    const bytes = await h.deps.cache.writeBinaryFile({
+      bytes: Buffer.from("not json"),
+      contentType: "application/json",
+      extension: "json",
+      origin: {
+        kind: "download",
+        url: "https://example.org/answer.json",
+        retrievedAt: "2026-11-17T12:00:00.000Z",
+        httpStatus: 200,
+      },
+    });
+    const { response: _response, ...rest } = saved!;
+    await h.deps.cache.appendOutcome(request, {
+      ...rest,
+      file: bytes.envelope.spec.sha256,
+    });
+    const again = tools();
+    const result = await createPdfTextClient({
+      ...h.nextCommand(),
+      runCommand: again,
+    }).extractText(file);
+    expect(result.status).toBe("succeeded");
+    expect(
+      work(again).filter(([program]) => program === "pdfinfo"),
+    ).toHaveLength(1);
+  });
+
+  it("a broken saved page count whose fresh answer cannot be read either stops the run after one re-read", async () => {
+    const h = await harness();
+    const file = await stored(h);
+    await createPdfTextClient({ ...h.deps, runCommand: tools() }).extractText(
+      file,
+    );
+    const request = pdfPageCountRequest(file.envelope.spec.sha256);
+    const saved = (await h.deps.cache.readCallResult(request))?.spec
+      .outcomes[0];
+    await h.deps.cache.appendOutcome(request, {
+      ...saved!,
+      response: { pages: "two" },
+    });
+    const broken = vi.fn(async (command: string, args: readonly string[]) =>
+      command === "pdfinfo" && args[0] !== "-v" ? "Pages:           two" : "",
+    );
+    await expect(
+      createPdfTextClient({
+        ...h.nextCommand(),
+        runCommand: broken,
+      }).extractText(file),
+    ).rejects.toThrow("pdfinfo did not report a page count");
+    expect(work(broken).map(([program]) => program)).toEqual(["pdfinfo"]);
+    expect((await h.outcomes(request)).map(({ response }) => response)).toEqual(
+      [{ pages: 2 }, { pages: "two" }],
+    );
+  });
+
+  it("a fresh answer that cannot be used is not read again", async () => {
+    const h = await harness();
+    const file = await stored(h);
+    const run = tools();
+    const client = createPdfTextClient({ ...h.deps, runCommand: run });
+    await client.extractText(file);
+    const request = pdfPageCountRequest(file.envelope.spec.sha256);
+    const saved = (await h.deps.cache.readCallResult(request))?.spec
+      .outcomes[0];
+    // An answer of this command that cannot be used.
+    await h.deps.cache.appendOutcome(request, {
+      ...saved!,
+      response: { pages: "two" },
+    });
+    await expect(client.extractText(file)).rejects.toThrow(
+      /^pdf-text: the page count of [0-9a-f]{64} cannot be read \(pages: .*\)\.$/,
+    );
+    expect(work(run).filter(([program]) => program === "pdfinfo")).toHaveLength(
+      1,
+    );
+  });
+
   it("a file the tools cannot read is a failure of that file, kept in the cache", async () => {
     const h = await harness();
     const file = await stored(h);

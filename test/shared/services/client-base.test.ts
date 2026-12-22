@@ -332,6 +332,30 @@ describe("item failures and outages (design section 4)", () => {
     expect(base.skips()).toBeUndefined();
   });
 
+  test("a shape failure is saved as kind shape, and the next command gets it back without calling (owner, 2026-12-22)", async () => {
+    const h = await harness();
+    const changed = scripted({
+      kind: "shape-failure",
+      message: "The answer does not fit the schema.",
+    });
+    const failed = await client(h.deps).base.cachedCall(request, changed.call);
+    expect(failed).toMatchObject({
+      status: "failed",
+      error: { kind: "shape", message: "The answer does not fit the schema." },
+    });
+    expect(await h.outcomes(request)).toMatchObject([
+      { status: "failed", error: { kind: "shape" } },
+    ]);
+
+    const later = scripted(answer);
+    const again = await client(h.nextCommand()).base.cachedCall(
+      request,
+      later.call,
+    );
+    expect(again).toMatchObject({ status: "failed", error: { kind: "shape" } });
+    expect(later.calls()).toBe(0);
+  });
+
   test("a model's unusable answer is an item failure that keeps the service's facts", async () => {
     const h = await harness();
     const { base } = client(h.deps);

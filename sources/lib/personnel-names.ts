@@ -15,7 +15,7 @@ export function personnelSearchNames(person: PersonnelNameFields) {
     ? person.lastName.slice(0, embedded.index).trim()
     : person.lastName;
   const suffix = person.suffix || embedded?.[1];
-  const middle = person.middleName?.trim();
+  const middle = person.middleName?.trim() || undefined;
   const initials = middle
     ?.split(/\s+/)
     .map((word) => word[0] + ".")

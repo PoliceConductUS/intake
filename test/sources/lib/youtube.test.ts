@@ -115,10 +115,14 @@ describe("youtube api client", () => {
       },
     });
 
-    const hits = await api.searchChannelVideos("UCpa123", "Irving Police", {
-      publishedAfter: "2024-01-01T00:00:00Z",
-      publishedBefore: "2025-01-01T00:00:00Z",
-    });
+    const { kind, hits } = await api.searchChannelVideos(
+      "UCpa123",
+      "Irving Police",
+      {
+        publishedAfter: "2024-01-01T00:00:00Z",
+        publishedBefore: "2025-01-01T00:00:00Z",
+      },
+    );
 
     const searchCalls = jsonCalls.filter((u) => u.includes("/search?"));
     expect(searchCalls).toHaveLength(3);
@@ -130,6 +134,7 @@ describe("youtube api client", () => {
       expect(call).toContain("publishedAfter=2024-01-01T00%3A00%3A00Z");
       expect(call).toContain("publishedBefore=2025-01-01T00%3A00%3A00Z");
     }
+    expect(kind).toBe("complete");
     expect(hits.map((h) => h.videoId)).toEqual(["v1", "v2", "v3", "v4"]);
     expect(hits[0]).toEqual({
       videoId: "v1",
@@ -141,7 +146,24 @@ describe("youtube api client", () => {
     });
   });
 
-  it("throws when a search reaches the API limit of 500 videos", async () => {
+  it("stops paging at the API limit of 500 videos and keeps the videos it read (owner, 2026-12-22)", async () => {
+    let page = 0;
+    const api = createYoutubeApi({
+      fetchJson: async () => {
+        page += 1;
+        return {
+          items: Array.from({ length: 50 }, (_, i) => hit(`p${page}-${i}`)),
+          nextPageToken: `PT${page + 1}`,
+        };
+      },
+    });
+
+    const result = await api.searchChannelVideos("UCpa123", "Houston Police");
+    expect(result.kind).toBe("limit");
+    expect(result.hits).toHaveLength(500);
+    expect(page).toBe(10);
+  });
+  it("a search that ends at exactly 500 videos is complete", async () => {
     let page = 0;
     const api = createYoutubeApi({
       fetchJson: async () => {
@@ -152,11 +174,18 @@ describe("youtube api client", () => {
         };
       },
     });
+    const result = await api.searchChannelVideos("UCpa123", "Houston Police");
+    expect(result.kind).toBe("complete");
+    expect(result.hits).toHaveLength(500);
+  });
 
+  it("a hit whose video ID is only spaces has no video ID", async () => {
+    const api = createYoutubeApi({
+      fetchJson: async () => ({ items: [hit("   ")] }),
+    });
     await expect(
-      api.searchChannelVideos("UCpa123", "Houston Police"),
-    ).rejects.toThrow(/Houston Police.*500 videos/);
-    expect(page).toBe(10);
+      api.searchChannelVideos("UCpa123", "Irving Police"),
+    ).rejects.toThrow(/no video ID/);
   });
 
   it("throws on a search hit with no video id", async () => {
@@ -172,7 +201,105 @@ describe("youtube api client", () => {
     const { api } = apiWith({ "channelId=UCpa123": { kind: "other" } });
     await expect(
       api.searchChannelVideos("UCpa123", "Irving Police"),
-    ).rejects.toThrow(/Irving Police.*no items list/);
+    ).rejects.toThrow(
+      /Irving Police.*does not have the expected shape \(items: /,
+    );
+  });
+
+  it.each([
+    [
+      "a video ID that is a number",
+      { id: { videoId: 7 } },
+      "items.0.id.videoId",
+    ],
+    [
+      "a title that is a number",
+      { id: { videoId: "v1" }, snippet: { title: 7 } },
+      "items.0.snippet.title",
+    ],
+    [
+      "a description that is a number",
+      { id: { videoId: "v1" }, snippet: { title: "T", description: 7 } },
+      "items.0.snippet.description",
+    ],
+    [
+      "a published date that is a number",
+      { id: { videoId: "v1" }, snippet: { title: "T", publishedAt: 20230501 } },
+      "items.0.snippet.publishedAt",
+    ],
+    [
+      "a channel ID that is a number",
+      { id: { videoId: "v1" }, snippet: { title: "T", channelId: 7 } },
+      "items.0.snippet.channelId",
+    ],
+  ])(
+    "throws naming the field on a search hit with %s (owner, 2026-12-22)",
+    async (_kind, item, field) => {
+      const { api } = apiWith({ "channelId=UCpa123": { items: [item] } });
+      await expect(
+        api.searchChannelVideos("UCpa123", "Irving Police"),
+      ).rejects.toThrow(
+        `YouTube search for "Irving Police" in channel UCpa123 does not have the expected shape (${field}: `,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "no title",
+      { id: { videoId: "v1" }, snippet: {} },
+      "items.0.snippet.title",
+    ],
+    ["no snippet", { id: { videoId: "v1" } }, "items.0.snippet"],
+    [
+      "a blank title",
+      { id: { videoId: "v1" }, snippet: { title: "" } },
+      "items.0.snippet.title",
+    ],
+    [
+      "a title of spaces",
+      { id: { videoId: "v1" }, snippet: { title: "   " } },
+      "items.0.snippet.title",
+    ],
+  ])(
+    "throws on a search hit with %s: a missing title is a changed shape, never saved as blank (owner, 2026-12-22)",
+    async (_kind, item, field) => {
+      const { api } = apiWith({ "channelId=UCpa123": { items: [item] } });
+      await expect(
+        api.searchChannelVideos("UCpa123", "Irving Police"),
+      ).rejects.toThrow(
+        `YouTube search for "Irving Police" in channel UCpa123 does not have the expected shape (${field}: `,
+      );
+    },
+  );
+
+  it("throws when a search answer repeats a next-page token, so a loop of pages cannot use up the quota", async () => {
+    const { api } = apiWith({
+      "channelId=UCpa123": { items: [], nextPageToken: "PT2" },
+    });
+    await expect(
+      api.searchChannelVideos("UCpa123", "Irving Police"),
+    ).rejects.toThrow(
+      'YouTube search for "Irving Police" in channel UCpa123 gave the next-page token "PT2" twice.',
+    );
+  });
+
+  it("throws on a search answer whose next-page token is a number", async () => {
+    const { api } = apiWith({
+      "channelId=UCpa123": { items: [], nextPageToken: 7 },
+    });
+    await expect(
+      api.searchChannelVideos("UCpa123", "Irving Police"),
+    ).rejects.toThrow(/does not have the expected shape \(nextPageToken: /);
+  });
+
+  it("throws on a channel answer whose channel ID is a number", async () => {
+    const { api } = apiWith({
+      "forHandle=PoliceActivity": { items: [{ id: 7 }] },
+    });
+    await expect(api.resolveChannelId("@PoliceActivity")).rejects.toThrow(
+      'YouTube channel lookup for "@PoliceActivity" does not have the expected shape (items.0.id: ',
+    );
   });
 });
 

@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -15,7 +16,10 @@ import {
   resultsOf,
   whyNoLink,
 } from "../../../lib/officer-results.js";
-import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
+import {
+  isRealDay,
+  readRecordDate,
+} from "../../../../src/shared/names/agency-personnel-on-date.js";
 import { stateAuthorityRecords } from "../../../lib/state-authority-findings.js";
 import type { Finding } from "../../../../src/shared/data-annotations.js";
 import {
@@ -23,6 +27,8 @@ import {
   courtTokenFromName,
   normalizeDocketNumber,
 } from "../../../lib/civil-case-id.js";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
+import { caseShape, type Case, type Defendant } from "./case-shape.js";
 
 const SOURCE = "net/clearinghouse/api";
 const AGENCY_NOT_NAMED = "no defendant names the agency";
@@ -46,42 +52,25 @@ const AGENCY_STOPWORDS = new Set([
   "safety",
 ]);
 
-type Defendant = {
-  name?: string;
-  institution?: string;
-  institution_city?: string;
-  institution_county?: string;
-};
-
-type Case = {
-  id?: number | string;
-  name?: string;
-  court?: string;
-  filing_date?: string | null;
-  filing_year?: number | null;
-  terminating_date?: string | null;
-  non_docket_case_number?: string;
-  summary?: string;
-  summary_short?: string;
-  prevailing_party?: string;
-  clearinghouse_link?: string;
-  case_defendants?: Defendant[];
-  dockets?: Docket[];
-};
-
-// A case's dockets (acquired from cases/<id>/dockets/). The main docket carries
-// the court-assigned number the CivilCase is keyed on (ADR 0028).
-type Docket = {
-  court?: string;
-  is_main_docket?: boolean;
-  docket_number_manual?: string;
-  recap_docket_number?: string;
-};
-
 type AgencyCases = {
   agency?: { id?: string; name?: string; state?: string };
-  cases?: Case[];
+  cases?: unknown[];
 };
+
+// Each field the zod error names, with the value the case has there.
+function wrongValues(value: unknown, error: z.ZodError): string {
+  return error.issues
+    .map((issue) => {
+      let at: unknown = value;
+      for (const key of issue.path)
+        at =
+          typeof at === "object" && at !== null
+            ? (at as Record<PropertyKey, unknown>)[key as PropertyKey]
+            : undefined;
+      return `${issue.path.join(".") || "the case"} ${JSON.stringify(at ?? null)}`;
+    })
+    .join(", ");
+}
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -121,44 +110,63 @@ function namesAgency(
   return false;
 }
 
+// The case's filing date as given, and how it reads. Every use below reads it
+// from here, so the filing day and the matcher's date never disagree.
+function filingDate(civilCase: Case): {
+  given: string;
+  read: ReturnType<typeof readRecordDate>;
+} {
+  const given = text(civilCase.filing_date);
+  return { given, read: readRecordDate(given) };
+}
+
+const FULL_DAY = /^\d{4}-\d{2}-\d{2}/;
+
 // The case's filing day, when its filing date is a real calendar day. A year
-// alone, or an impossible date, gives none: no date is made up (owner's ruling,
-// 2026-12-20).
+// alone, a month, or an impossible date gives none: no date is made up
+// (owner's ruling, 2026-12-20, shared-officer-matching decision 26: a year
+// alone leaves the case out).
 function filedDate(civilCase: Case): string | undefined {
-  const date = text(civilCase.filing_date);
-  if (!/^\d{4}-\d{2}-\d{2}/.test(date)) return undefined;
-  return readRecordDate(date).date === null ? undefined : date.slice(0, 10);
+  const { given } = filingDate(civilCase);
+  return isRealDay(given) ? given.slice(0, 10) : undefined;
 }
 
 // Why a case has no filing day, as the finding and the log say it.
 function noFiledDate(civilCase: Case): string {
-  const date = text(civilCase.filing_date);
-  if (date !== "")
-    return `a filing date that is not a real day (${JSON.stringify(date)})`;
-  return typeof civilCase.filing_year === "number"
-    ? `only a filing year (${civilCase.filing_year})`
-    : "no filing date";
+  const { given, read } = filingDate(civilCase);
+  const quoted = JSON.stringify(given);
+  if (given === "")
+    return typeof civilCase.filing_year === "number"
+      ? `only a filing year (${civilCase.filing_year})`
+      : "no filing date";
+  if (read.date === null)
+    return FULL_DAY.test(given)
+      ? `a filing date that is not a real day (${quoted})`
+      : `a filing date that is not a date (${quoted})`;
+  return /^\d{4}$/.test(given)
+    ? `a filing date that is a year alone (${quoted})`
+    : `a filing date with no day (${quoted})`;
 }
 
-// An officer is left out only when the job certainly started after the case, so
+// An officer is left out only when the agency_personnel row certainly started after the case, so
 // a case with only a year counts as the whole year, not its 1 January.
-// A filing date that cannot be read is logged when the year replaces it.
+// A filing date that cannot be read is logged here, once, and the matcher gets
+// the filing year or no date in its place.
 function recordDate(
   civilCase: Case,
   sourceCaseId: string,
   log: { info(message: string): void },
 ): string | null {
-  const date = civilCase.filing_date ?? null;
-  const read = readRecordDate(date);
-  if (read.date !== null || typeof civilCase.filing_year !== "number") {
-    return date;
-  }
-  if (read.skipped) {
+  const { given, read } = filingDate(civilCase);
+  if (read.date !== null) return given;
+  const year = civilCase.filing_year;
+  if (read.skipped)
     log.info(
-      `${SOURCE}: the filing date ${JSON.stringify(date)} of case ${sourceCaseId} is not a date, so its filing year ${civilCase.filing_year} is used for officer matching only.`,
+      typeof year === "number"
+        ? `${SOURCE}: the filing date ${JSON.stringify(given)} of case ${sourceCaseId} is not a date, so its filing year ${year} is used for officer matching only.`
+        : `${SOURCE}: the filing date ${JSON.stringify(given)} of case ${sourceCaseId} is not a date, and the case has no filing year, so officer matching uses no date.`,
     );
-  }
-  return String(civilCase.filing_year);
+  return typeof year === "number" ? String(year) : null;
 }
 
 function caseUrl(civilCase: Case): string {
@@ -250,8 +258,18 @@ export const transform: SourceTransform = async ({
       );
     }
 
-    for (const [index, civilCase] of envelope.cases.entries()) {
+    for (const [index, rawCase] of envelope.cases.entries()) {
       read += 1;
+      // The acquire checks every field read here against the same shape
+      // (case-shape.ts), so a case that does not fit it was never acquired.
+      const fits = caseShape.safeParse(rawCase);
+      // The message names the case ID and each wrong value, as drift 10 asks
+      // for a filing date of the wrong kind.
+      if (!fits.success)
+        throw new Error(
+          `${SOURCE}: ${file} case ${index + 1}, ID ${JSON.stringify((rawCase as { id?: unknown } | null)?.id ?? null)}, does not have the expected shape (${zodProblems(fits.error)}), with ${wrongValues(rawCase, fits.error)} (invariant broken).`,
+        );
+      const civilCase = fits.data;
       const sourceCaseId = text(String(civilCase.id ?? ""));
       if (sourceCaseId === "") {
         throw new Error(`${SOURCE}: ${file} case ${index + 1} has no ID.`);
@@ -268,15 +286,18 @@ export const transform: SourceTransform = async ({
 
       const firstQuery = queries.length;
       const date = recordDate(civilCase, sourceCaseId, log);
+      // A text repeated in one case is asked, and counted, once.
+      const asked = new Set<string>();
       for (const defendant of defendants) {
         const name = text(defendant.name);
-        if (name !== "")
-          queries.push({
-            record: sourceCaseId,
-            agencyIds: [agencyId],
-            text: name,
-            recordDate: date === null ? null : { value: date, kind: "filed" },
-          });
+        if (name === "" || asked.has(name)) continue;
+        asked.add(name);
+        queries.push({
+          record: sourceCaseId,
+          agencyIds: [agencyId],
+          text: name,
+          recordDate: date === null ? null : { value: date, kind: "filed" },
+        });
       }
       found.push({
         file,
@@ -357,7 +378,14 @@ export const transform: SourceTransform = async ({
 
     // Canonical id is the natural docket key (ADR 0028), shared with CL.
     const { id: caseId, docketNumber } = caseIdentity(civilCase, title);
+    // Owner's ruling, 2026-12-20: a termination date that is given but is not
+    // a real day stops the transform; checked only for a case that is saved
+    // (owner, 2026-12-21).
     const terminated = text(civilCase.terminating_date);
+    if (terminated !== "" && !isRealDay(terminated))
+      throw new Error(
+        `${SOURCE}: ${file} case ${sourceCaseId} has a termination date that is not a real day: ${JSON.stringify(civilCase.terminating_date)}.`,
+      );
     const spec = {
       id: caseId,
       title,
@@ -371,9 +399,7 @@ export const transform: SourceTransform = async ({
       slug: slugify(`${title}-${caseId}`),
       outcome: text(civilCase.prevailing_party) || null,
       primary_source_url: url || null,
-      date_terminated: /^\d{4}-\d{2}-\d{2}/.test(terminated)
-        ? terminated.slice(0, 10)
-        : null,
+      date_terminated: terminated === "" ? null : terminated.slice(0, 10),
       location_path_id: state,
     };
     const earlier = civilCases[caseId];

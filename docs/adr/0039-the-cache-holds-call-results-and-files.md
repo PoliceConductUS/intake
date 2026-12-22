@@ -72,10 +72,26 @@ by hand.
 
 **3a. One exception: a forced call.** A client call with `force: true` skips the
 standing outcome and any call already running for the same request, and appends
-its outcome, success or failure, like any other. The CourtListener acquire makes
-one such `docket-entries` call for a case when a document its search returned is
-missing or blank in the saved answer, or when the saved or new result failed or
-cannot be read.
+its outcome, success or failure, like any other. These calls are forced, each
+at most once for one request in a command:
+
+- The CourtListener acquire makes one `docket-entries` call for a case when a
+  document its search returned is missing or blank in the saved answer, or when
+  the saved or new result failed or cannot be read.
+- The CourtListener acquire makes one `parties` call for a case when the saved
+  answer cannot be read (ruling (d), owner, 2026-12-21).
+- The CourtListener acquire makes one search call when the saved answer cannot
+  be read or has a result with no docket or document ID (ruling (d), owner,
+  2026-12-21).
+- The CourtListener acquire makes one `dockets/<id>/` call for a case when the
+  saved docket answer cannot be read (ruling M, owner, 2026-12-22).
+- `data generate` makes one `docket-entries` call for a complaint summary when
+  the saved answer cannot be read (ruling F, owner, 2026-12-22).
+- The PDF text client reads a file again once when its saved page count or page
+  text cannot be used (Drift 14, owner, 2026-12-21).
+
+A fresh `parties`, search, docket, page count or page text answer that cannot be used
+gets no forced call: it fails.
 
 **3b. A second exception: keeping successes.** With `keepSucceeded`
 (`data reset --no-acquire`), the last succeeded outcome stands whatever its
@@ -128,8 +144,10 @@ response, a connection error, throttling or server errors that outlast the
 retries), the failure is recorded with a `retryAfter` and every call that needs
 that service is skipped for the rest of the command: nothing those calls would
 have filled is changed, no finding is reported, and the command ends normally,
-naming the service, what it skipped and when to try again. A skip happens only
-for an outage.
+naming the service, what it skipped and when to try again. An acquire is the
+exception: it ends with an error naming each skipped call, so it is not taken as
+complete (owner's rulings 2026-11-19 and 2026-12-20). A skip happens only for an
+outage.
 
 **6. One client per service, used by every source.** Each outside service has
 one client in shared code: a CourtListener client, an inference client for model
@@ -147,12 +165,12 @@ passed. `data acquire` keeps the calls that list a source's own records.
 
 **7a. One exception: who a text names.** The officer matcher (ADR 0041) asks AI in
 `data transform`, because the answer decides which records the transform writes.
-It differs from this decision in four ways. The name reader uses the saved
+It differs from this decision in three ways. The name reader uses the saved
 answers directly (section 6), because one call answers for up to 50 texts and each
 answer is saved on its own. A failed check of the service does not stop the
-command (section 5): the plain names are still matched. A finding from an
-earlier run is marked resolved when AI was not reached; a later run reports it
-again. And the matcher saves each match it makes as a `CallResult` of its own
+command (section 5): the plain names are still matched; in
+`org/policeconduct/submissions`, AI not reached stops the transform (owner,
+2026-12-22). And the matcher saves each match it makes as a `CallResult` of its own
 (operation `officer-match`, with no `retryAfter`), read and written directly in
 the source's call cache (section 6). The AI answers and the saved matches are the
 only call results a transform saves.

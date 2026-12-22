@@ -228,6 +228,75 @@ describe("DataContext", () => {
     });
   });
 
+  // artifacts-database-import: the slug check queries each slug-bearing
+  // table once, however many new records of it a command has.
+  test("checks slugs with one query for each table when a command creates agencies and personnel", async () => {
+    const slugReads: string[] = [];
+    class CountingClient extends CurrentRowClient {
+      async query(
+        text = "",
+        values: readonly unknown[] = [],
+      ): Promise<{ rows: Record<string, unknown>[] }> {
+        const table = /from (public\.\w+) where slug = any/i.exec(text)?.[1];
+        if (table !== undefined) slugReads.push(table);
+        return super.query(text, values);
+      }
+    }
+    const context = new DataContext({
+      client: new CountingClient({}, { locationPaths }),
+      commandName: "command-name",
+      ledger: fakeSourceNameLedger({
+        agencies: {
+          "mn-state-patrol": { canonicalId: "agency-canonical-id" },
+          "mn-other": { canonicalId: "agency-canonical-id-2" },
+        },
+        personnel: {
+          "1000001": { canonicalId: "officer-1" },
+          "1000002": { canonicalId: "officer-2" },
+        },
+        agencyPersonnel: {},
+        locationPaths: {},
+      }),
+    });
+    const namespace = "com/site/my/mnitservices/post-license-search";
+    context
+      .facadeFromSource("Agency", {
+        apiVersion: INTAKE_API_VERSION,
+        namespace,
+        name: "mn-state-patrol",
+      })
+      .merge(resolvedAgencySpec);
+    context
+      .facadeFromSource("Agency", {
+        apiVersion: INTAKE_API_VERSION,
+        namespace,
+        name: "mn-other",
+      })
+      .merge({
+        ...resolvedAgencySpec,
+        name: "Other Patrol",
+        slug: "other-patrol",
+      });
+    for (const [name, firstName] of [
+      ["1000001", "Ada"],
+      ["1000002", "Bela"],
+    ] as const)
+      context.facadeFromSource("Personnel", {
+        apiVersion: INTAKE_API_VERSION,
+        namespace,
+        name,
+        spec: { first_name: firstName, last_name: "Officer" },
+      });
+
+    await context.toDatabaseMutations({
+      namespace,
+      name: "command-name",
+      sourceArtifactsName: "source-artifacts-name",
+    });
+
+    expect(slugReads.sort()).toEqual(["public.agency", "public.personnel"]);
+  });
+
   test("AgencyFacade fails loud at the toMutation boundary when a required address component has no source or cached value", async () => {
     // The model may hold a partial spec; completeness is enforced only at the
     // read/write/toMutation boundary. A new agency with no city/address/zip and
@@ -2329,7 +2398,7 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
     claims_summary: "Original summary.",
     slug: "doe-v-city-of-irving-txnd-3-23-cv-001",
     outcome: null,
-    primary_source_url: "https://www.courtlistener.com/docket/1/",
+    primary_source_url: "https://clearinghouse.net/case/1/",
     date_terminated: null,
     location_path_id: "tx",
   };
@@ -2340,9 +2409,9 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
     location_path_id: "tx-location-path-id",
   };
 
-  // These tests are about identity, not the complaint summary: CourtListener
-  // is down, so the complaint resolvers leave both fields as they are.
-  const courtListenerDown: ServiceClients = {
+  // These tests are about identity, not the complaint summary: the case's
+  // address is not a CourtListener docket, so no complaint call is made.
+  const noComplaintCalls: ServiceClients = {
     ...unusedServiceClients(),
     courtListener: {
       searchComplaints: async () => {
@@ -2351,14 +2420,15 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
       docketParties: async () => {
         throw new Error("No parties are asked for by an import.");
       },
+      saved: () => true,
       docket: async () => {
         throw new Error("No docket is asked for by an import.");
       },
-      docketEntries: async () => ({
-        status: "skipped",
-        service: "courtlistener",
-        retryAfter: "2026-11-17T13:00:00.000Z",
-      }),
+      docketEntries: async () => {
+        throw new Error(
+          "No docket entries are asked for a case whose address is not a CourtListener docket.",
+        );
+      },
       skips: () => [],
     },
   };
@@ -2374,7 +2444,7 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
         { locationPaths: [txLocationPath] },
       ),
       commandName: "command-name",
-      serviceClients: courtListenerDown,
+      serviceClients: noComplaintCalls,
       ledger: fakeSourceNameLedger({
         agencies: {},
         personnel: {},
@@ -2415,7 +2485,7 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
       const context = new DataContext({
         client: new CurrentRowClient({}, { locationPaths: [txLocationPath] }),
         commandName: "command-name",
-        serviceClients: courtListenerDown,
+        serviceClients: noComplaintCalls,
         ledger: createSourceNameToCanonicalIdLedger({ rootDir }),
         resolvedPropertyStore: {
           read: async ({ subject, targetProperty }) =>

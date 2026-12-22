@@ -5,6 +5,7 @@ import { callRequestFingerprint } from "../../../src/shared/io/CallResult.js";
 import { ServiceUnavailableError } from "../../../src/shared/services/client-base.js";
 import {
   createInferenceClient,
+  inferenceClient,
   structuredAnswerRequest,
 } from "../../../src/shared/services/inference-client.js";
 import { fakeFetch, harness, type FakeAnswer } from "./harness.js";
@@ -180,7 +181,7 @@ describe("InferenceClient", () => {
     ["no model", { model: undefined }],
     ["a blank model", { model: "" }],
   ])(
-    "a response that names %s is an item failure",
+    "a response that names %s is a changed shape (the design's reading of the 2026-12-22 zod rule)",
     async (_label, overrides) => {
       const h = await harness();
       const web = anthropic(() => message('{"summary":"Unnamed."}', overrides));
@@ -189,7 +190,7 @@ describe("InferenceClient", () => {
 
       expect(result).toMatchObject({
         status: "failed",
-        error: { kind: "item", message: "The response names no model." },
+        error: { kind: "shape", message: "The response names no model." },
         outcome: { requestedModel: "claude-opus-5-5", requestId: "req_123" },
       });
       if (result.status !== "failed") throw new Error(result.status);
@@ -302,6 +303,10 @@ describe("InferenceClient", () => {
 
     if (result.status !== "failed") throw new Error(result.status);
     expect(result.error.message).toMatch(expected);
+    // Only an answer that does not fit the schema is a changed shape.
+    expect(result.error.kind).toBe(
+      typeof expected === "string" ? "item" : "shape",
+    );
     expect(result.outcome.stopReason).toBe("end_turn");
   });
 
@@ -344,6 +349,27 @@ describe("InferenceClient", () => {
       build(h.deps, web, "").structuredAnswer(input),
     ).rejects.toThrow("ANTHROPIC_API_KEY is not set");
     expect(web.calls).toEqual([]);
+  });
+
+  test("a saved answer that no longer fits the schema throws naming the service and the operation", async () => {
+    const client = inferenceClient(
+      {
+        service: "anthropic",
+        cachedCall: async () => ({
+          status: "succeeded",
+          outcome: { model: "claude-opus-5-5" },
+        }),
+        jsonResponse: async () => ({ summary: 7 }),
+        skips: () => undefined,
+      } as never,
+      () => ({ operation: "messages" }) as never,
+      async () => {
+        throw new Error("not asked");
+      },
+    );
+    await expect(client.structuredAnswer(input)).rejects.toThrow(
+      /^A saved anthropic messages answer does not fit the schema \(summary: /,
+    );
   });
 
   test("the key is not read while every answer is cached", async () => {

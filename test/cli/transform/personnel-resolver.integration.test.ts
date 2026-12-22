@@ -12,7 +12,7 @@ import {
 } from "../database/intake-postgres.js";
 
 // The resolver's queries of agencies and officers against the real schema: the
-// start and end of each job, the filing period through the agency's state, and
+// start and end of each agency_personnel row, the filing period through the agency's state, and
 // the count that orders agencies (design decisions 2 and 24).
 let database: IntakeDatabase;
 let client: DatabaseClient;
@@ -86,7 +86,7 @@ function resolve(...queries: [string, string, string, "filed" | "event"][]) {
   );
 }
 
-test("reads the end of a job and the filing period of the agency's state", async () => {
+test("reads the end of an agency_personnel row and the filing period of the agency's state", async () => {
   expect(
     await resolve(
       ["John Smith", "agency-tx", "2022-03-01", "filed"],

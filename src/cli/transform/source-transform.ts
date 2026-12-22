@@ -58,7 +58,7 @@ export type PersonnelQuery = {
   recordDate: { value: string; kind: "filed" | "event" } | null;
 };
 /**
- * What became of one person a text names: the officer's job, or why nobody is
+ * What became of one person a text names: the officer's agency_personnel row, or why nobody is
  * linked. `name` is the person's name when it is known.
  */
 export type PersonnelResult =
@@ -98,6 +98,30 @@ export type TransformDataContext = {
   resolvePersonnel(
     queries: readonly PersonnelQuery[],
   ): Promise<PersonnelResult[][]>;
+  /**
+   * The source's own ID of the agency of a matched agency_personnel row,
+   * read-only: it reads the recorded ID and writes no ledger record.
+   * Optional: only PSV needs it, so its mapping report names the linked
+   * row's own agency (ruling P, owner, 2026-12-22). Its throws are the
+   * design's checks.
+   */
+  agencyOfPersonnel?(agencyPersonnelId: string): Promise<string>;
+  /**
+   * An opaque value for the person of a matched agency_personnel row, the
+   * same for every row of one person, to tell whether two rows are one
+   * person. It is never a canonical ID. Read-only: it writes no ledger record.
+   * Optional: only submissions needs it, to stop when two entries link two
+   * rows of one person (owner, 2026-12-22).
+   */
+  personOfPersonnel?(agencyPersonnelId: string): Promise<string>;
+  /**
+   * The text as the matcher compares it (`textKey`), so a source can tell
+   * when two of its texts are one to the matcher without matching rules of
+   * its own. Optional: only submissions needs it, to stop on two entries at
+   * one agency with the same `textKey` (owner, 2026-12-22). That compare
+   * replaced the exact-text compare of ruling 53.
+   */
+  textKey?(text: string): string;
   // Resolve an agency name to an EXISTING agency's source id, or null (no unique
   // match). Optional: only sources that name agencies as free text need it.
   resolveAgency?(input: {
@@ -134,9 +158,6 @@ export type AcquireAgencyRecord = {
   state: string;
   county: string | null;
   place: string | null;
-  // The earliest start_date among the agency's Current agency_personnel rows on
-  // the run date; null when it has none.
-  earliestCurrentStart: string | null;
   // The earliest start among all the agency's agency_personnel rows, current or
   // former: `start_date`, else the `start_date` value in `data_source_values`
   // when it is a full valid date; null when no row has one.

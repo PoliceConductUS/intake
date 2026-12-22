@@ -99,8 +99,10 @@ Parameter Store.
   matcher its saved matches.
 - `service-clients.ts:buildPersonNameReader` -
   `({ workspace, namespace, cache, commandId, env, logger })` returns the reader
-  that asks AI which people a text names, for `data transform`, with its saved
-  answers in `cache`. It is not a client a source gets.
+  that asks Claude, through the `claude` program and its subscription
+  (`claudeCode`), which people a text names, for `data transform`, with its
+  saved answers in `cache`; the `claude-code` call results go to the
+  namespace's call cache like any client's. It is not a client a source gets.
 - `intake-version.ts:intakeVersion` - returns the commit of intake that is
   running.
 - [acquire](./acquire/README.md) - `data acquire`: runs a source's `acquire`
@@ -210,13 +212,13 @@ Parameter Store.
   service with the global `fetch`; `claudeCode` starts the `claude` program
   and `pdfText` runs a PDF text program, both as child processes. CourtListener
   reads `COURTLISTENER_API_TOKEN` and inference reads `ANTHROPIC_API_KEY` from
-  `env` at their first call.
+  `env` when their check runs, at the first call the cache does not answer.
 - `intake-version.ts:intakeVersion` - child process `git rev-parse HEAD` in
   the intake checkout, once for each process. It throws when `git` fails.
 - `parameter-store-env.ts:readParameterWithAwsCli` (not exported) - child
   process
   `aws ssm get-parameter --region us-east-1 --name <name> --with-decryption --query Parameter.Value --output text`,
-  with `--profile` when `AWS_PROFILE` is set.
+  with `--profile` when `AWS_PROFILE` is set and not empty.
 
 ## Verification
 

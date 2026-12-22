@@ -51,19 +51,25 @@ MUST give the same result each time.
 
 ### Requirement: Source Module Contract
 
-`sources/<source-id>/intake.source.ts` MUST declare a source; it can give
-`acquire`, `transform`, `request` and `daily`. `transform`, deterministic as
-"Source modules are deterministic" defines it, MUST read the CLI-provided paths
-and **return** a `SourceManifest` of its records; it MUST NOT emit through an
-injected callback, perform the import, assign canonical ids, or write to the
-database. The runtime MUST fail before transforming when the source declares no
-`transform`.
+`sources/<source-id>/intake.source.ts` MUST declare a source, with any of
+`acquire`, `transform`, `request` and `daily`. `transform` (deterministic, see
+"Source modules are deterministic") MUST read the CLI paths and **return** its
+records in a `SourceManifest`, except `LocationPathGeometries`, which the runtime
+streams through `deps.emit`; it MUST NOT import, assign canonical ids or write to
+the database. The runtime MUST fail before transforming when the source declares
+no `transform`.
 
 #### Scenario: run returns a manifest the runtime imports
 
 - **WHEN** a source's `transform` reads its input and returns a `SourceManifest` of the
   records it generated
 - **THEN** the runtime hands that returned manifest to the existing import pipeline
+
+#### Scenario: Geometries are streamed through deps.emit
+
+- **WHEN** a source's `transform` makes `LocationPathGeometries` records
+- **THEN** it passes each one to `deps.emit`, and returns its other records in the
+  `SourceManifest`
 
 #### Scenario: Missing run export fails early
 

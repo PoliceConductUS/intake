@@ -5,6 +5,7 @@ import { ServiceUnavailableError } from "../services/client-base.js";
 import type { CallCache } from "../services/client-base.js";
 import type { InferenceClient } from "../services/inference-client.js";
 import { nameWords } from "./name-variants.js";
+import { zodProblems } from "../zod-problems.js";
 import { textKey } from "./text-marks.js";
 
 export const PERSON_NAME_MODEL = "claude-opus-5-5";
@@ -60,22 +61,25 @@ export type PersonNameReader = (
 
 type Entry = { key: string; text: string };
 
-function savedRequest(key: string): CallRequest {
+function textHash(key: string): string {
+  return createHash("sha256").update(key).digest("hex");
+}
+
+function savedRequest(hash: string): CallRequest {
   return {
     service: "claude-code",
     operation: "person-name",
     parameters: { effort: EFFORT },
     prompt: PERSON_NAME_PROMPT,
-    inputs: [
-      { name: "text", sha256: createHash("sha256").update(key).digest("hex") },
-    ],
+    inputs: [{ name: "text", sha256: hash }],
   };
 }
 
 /**
  * Reads the names of the persons in each text. A `name` or `not-name` answer is
  * saved and never asked for again. `unknown` and `ai-not-reached` are logged
- * with the reason and not saved, so the next run asks again.
+ * with the reason and not saved, so the next run asks again; a submissions
+ * transform stops on either (owner, 2026-12-22).
  */
 export function createPersonNameReader(deps: {
   cache: Pick<
@@ -83,6 +87,8 @@ export function createPersonNameReader(deps: {
     "readCallResult" | "appendOutcome" | "standingOutcome"
   >;
   inference: Pick<InferenceClient, "structuredAnswer">;
+  /** The source whose call cache holds the answers, named in errors. */
+  namespace: string;
   commandId: string;
   intakeVersion: () => string;
   now: () => Date;
@@ -100,8 +106,8 @@ export function createPersonNameReader(deps: {
     read.set(key, { type, reason });
     deps.logger?.info(
       type === "unknown"
-        ? `person name not known, no match this run: ${JSON.stringify(text)} (${reason})`
-        : `AI not reached, no match this run: ${JSON.stringify(text)} (${reason})`,
+        ? `person name not known, not matched: ${JSON.stringify(text)} (${reason})`
+        : `AI not reached, not matched: ${JSON.stringify(text)} (${reason})`,
     );
   }
 
@@ -143,6 +149,13 @@ export function createPersonNameReader(deps: {
       return;
     }
     if (result.status === "failed") {
+      // An answer that does not fit the schema is a changed shape, not a bad
+      // text: the run stops (owner, 2026-12-22: a changed shape never fails
+      // silently).
+      if (result.error.kind === "shape")
+        throw new Error(
+          `${deps.namespace}: Claude's person-name answer has a changed shape, so the run stops: ${result.error.message}`,
+        );
       // One bad text must not lose the others: ask again in halves.
       if (batch.length === 1) {
         leaveOpen(batch[0]!, "unknown", result.error.message);
@@ -153,6 +166,15 @@ export function createPersonNameReader(deps: {
       await ask(batch.slice(half));
       return;
     }
+    // A line outside the batch answers no text that was sent: a changed
+    // shape (the design's reading of the 2026-12-22 zod rule).
+    const outside = result.value.answers.find(
+      ({ line }) => line < 1 || line > batch.length,
+    );
+    if (outside !== undefined)
+      throw new Error(
+        `${deps.namespace}: Claude's person-name answer has a changed shape, so the run stops: it gives line ${outside.line}, outside the batch of ${batch.length}.`,
+      );
     for (const [index, entry] of batch.entries()) {
       const answers = result.value.answers.filter(
         ({ line }) => line === index + 1,
@@ -190,7 +212,7 @@ export function createPersonNameReader(deps: {
         answer.type === "name"
           ? { type: "name", names: answer.names }
           : { type: "not-name" };
-      await deps.cache.appendOutcome(savedRequest(entry.key), {
+      await deps.cache.appendOutcome(savedRequest(textHash(entry.key)), {
         status: "succeeded",
         startedAt,
         completedAt: deps.now().toISOString(),
@@ -209,13 +231,20 @@ export function createPersonNameReader(deps: {
     for (const text of texts) {
       const key = textKey(text);
       if (read.has(key) || missing.has(key)) continue;
+      const hash = textHash(key);
       const standing = deps.cache.standingOutcome(
-        await deps.cache.readCallResult(savedRequest(key)),
+        await deps.cache.readCallResult(savedRequest(hash)),
         deps.now(),
       );
-      if (standing?.status === "succeeded")
-        read.set(key, savedAnswer.parse(standing.response));
-      else missing.set(key, { key, text });
+      if (standing?.status === "succeeded") {
+        const saved = savedAnswer.safeParse(standing.response);
+        if (!saved.success)
+          throw new Error(
+            `${deps.namespace}: the saved AI answer about the text with SHA-256 ${hash} cannot be read (${zodProblems(saved.error)}).`,
+            { cause: saved.error },
+          );
+        read.set(key, saved.data);
+      } else missing.set(key, { key, text });
     }
     const entries = [...missing.values()];
     for (let at = 0; at < entries.length; at += TEXTS_PER_CALL)

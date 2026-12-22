@@ -53,7 +53,7 @@ branch) adds `site_*` views with their own selection,
   decision, 2026-12-05; the table in `supply-site-display-data/design.md`).
 - **Count views become materialized** so a count and its list come from one
   refresh (design §"The refresh", step 4).
-- **MN POST roster job rows** are keyed `${agency.id}|${licenseId}`; history
+- **MN POST roster agency_personnel rows** are keyed `${agency.id}|${licenseId}`; history
   rows keep their keys; the one `coverage_link_agency_personnel` row from
   `org/psvproject/arrest-tracker` points at the new key (design §"Import and
   sources").
@@ -78,7 +78,7 @@ branch) adds `site_*` views with their own selection,
   hand (owner decision, 2026-12-04).
 - [MN POST leavers stay `Current`] → accepted limit (owner decision,
   2026-12-04).
-- [Re-keying MN roster job rows changes their canonical IDs] → the rollout
+- [Re-keying MN roster agency_personnel rows changes their canonical IDs] → the rollout
   `data reset` leaves only the new keys; records that point at them are
   repointed.
 

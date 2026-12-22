@@ -1,8 +1,8 @@
 ## ADDED Requirements
 
-### Requirement: Read officers, jobs and news from the pages
+### Requirement: Read officers, agency_personnel rows and news from the pages
 
-Daily SHALL read officer names, profile paths, agencies, states, jobs and shown news from the release's own pages. It SHALL save the result in `builds/<release-id>/data/roster.json` and read that file in later runs of the release. It SHALL read no file the website build wrote for this purpose.
+Daily SHALL read officer names, profile paths, agencies, states, agency_personnel rows and shown news from the release's own pages. It SHALL save the result in `builds/<release-id>/data/roster.json` and read that file in later runs of the release. It SHALL read no file the website build wrote for this purpose.
 
 #### Scenario: The first run on a release
 
@@ -14,19 +14,19 @@ Daily SHALL read officer names, profile paths, agencies, states, jobs and shown 
 - **WHEN** the file exists
 - **THEN** Daily reads it and no officer page
 
-#### Scenario: An officer has several jobs
+#### Scenario: An officer has several agency_personnel rows
 
-- **WHEN** an officer page with several jobs shows an article
-- **THEN** Daily links the article to each job whose ID the news item carries
+- **WHEN** an officer page with several agency_personnel rows shows an article
+- **THEN** Daily links the article to each agency_personnel row whose ID the news item carries
 
-#### Scenario: A news item has no usable job ID
+#### Scenario: A news item has no usable agency_personnel row ID
 
-- **WHEN** a news item names an officer without a job ID, or a job the officer page does not list
+- **WHEN** a news item names an officer without an agency_personnel row ID, or an agency_personnel row that no officer page of the release lists
 - **THEN** the run stops and saves no roster
 
 #### Scenario: An agency has no page
 
-- **WHEN** an officer has a job at an agency without a page
+- **WHEN** an officer has an agency_personnel row at an agency without a page
 - **THEN** the search names that agency without a state
 
 #### Scenario: A page shows news only about an officer without a page
@@ -77,7 +77,7 @@ Articles SHALL count as copies at 30% or greater overlap of distinct normalized 
 - **WHEN** a result supports the officer association but lacks a source publication date
 - **THEN** retain its evidence and continue the search for a dated qualifying result
 
-#### Scenario: Recheck a personnel match from saved evidence
+#### Scenario: Rerun the news name check on saved evidence
 
 - **WHEN** identifying the target in an article body
 - **THEN** generate one distinct list of exact name variants from that personnel record, longest first, and compare case-insensitively within individual paragraphs
@@ -205,7 +205,7 @@ Daily SHALL use each occurrence’s normalized publisher URL as its source ID in
 #### Scenario: The release has no aliases yet
 
 - **WHEN** `builds/<release-id>/data/alias.json` does not exist
-- **THEN** Daily starts from `{"CoverageLink":{}}` and writes the file when it saves the release
+- **THEN** Daily starts from no aliases and writes the file only when it records a new alias
 
 #### Scenario: Two record kinds use the same source ID
 
@@ -230,7 +230,7 @@ The daily Action SHALL publish every destination of a run to the release it pinn
 #### Scenario: The pinned release is no longer current
 
 - **WHEN** the source checkpoint is pinned to a release that is no longer `current`
-- **THEN** the daily Action closes that checkpoint, re-pins to `current` and re-derives its destinations from the new release
+- **THEN** the daily Action closes that checkpoint, re-pins to `current` and re-derives its destinations from the new release (not built: `daily.ts` and `publication.ts` publish to the pinned `batch.releaseId`, and no step re-pins)
 
 ### Requirement: Replay all destinations
 

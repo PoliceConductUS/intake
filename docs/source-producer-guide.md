@@ -50,7 +50,10 @@ passes:
 - `clients`, the command's clients for the services in
   [ADR 0039](adr/0039-the-cache-holds-call-results-and-files.md)
   (CourtListener, inference, claude-code, download, PDF text). An acquire uses
-  them for those services; other sites are called with `fetch` directly;
+  them for those services; other sites are called with `fetch` directly. MN
+  POST (`com/site/my/mnitservices/post-license-search`) is the exception: it
+  extracts PDF text and calls the Anthropic API directly, and caches both in
+  its own state;
 - an optional `previousSourceDirs`, the read-only inputs of earlier
   acquisitions;
 - an optional logger.
@@ -94,9 +97,13 @@ Source acquisition owns network downloads. Transforms use saved inputs and
 explicit injected capabilities. Sources that need existing agencies, personnel,
 or cases use the supplied data context rather than direct database access.
 `data.resolvePersonnel` asks AI who a text names when the text is not a plain
-name (`src/shared/names/person-name-reader.ts`), and saves each match in the
-source's call cache. A later transform uses the saved match before it ranks
-officers, when its job is still at one of the query's agencies.
+name (`src/shared/names/person-name-reader.ts`), and saves the match of each
+text in which at least one officer matched, with the reason of each person
+not matched (owner, 2026-12-22), in the source's call cache, under the record
+and the SHA-256 of the normalized text. A later transform looks it up first and uses it as
+is, with no officer lookup or AI call, and does not match that text again. A
+text where nobody matched saves nothing and is matched again on the next
+transform (owner, 2026-12-21).
 
 ## Stable Identity And References
 
@@ -136,7 +143,8 @@ nested source-specific schema for a kind that intake already defines.
 The Clearinghouse and CourtListener transforms retain a case only
 when at least one named officer resolves through
 `data.resolvePersonnel([{ record, agencyIds, text, recordDate }])`. They emit `CivilCases`,
-`CivilCasePersonnel`, and `CivilCaseLinks` using the shared schemas. Cases with
+`CivilCasePersonnel`, and `CivilCaseLinks` using the shared schemas, and one
+`LicensingAuthorities` record for each state they processed. Cases with
 no resolved officer are left out with a reason by those transforms; their acquired source
 records remain available for inspection.
 

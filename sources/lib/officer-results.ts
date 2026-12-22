@@ -3,7 +3,7 @@ import type { PersonnelResult } from "../../src/cli/transform/source-transform.j
 /** The count of records that name nobody intake could link to an officer. */
 export const NO_OFFICER_LINKED = "no officer linked";
 
-/** The officers' jobs among the results, each once. */
+/** The officers' agency_personnel rows among the results, each once. */
 export function linkedPersonnel(results: readonly PersonnelResult[]): string[] {
   return [
     ...new Set(
@@ -43,7 +43,9 @@ export function resultsOf(
   source: string,
 ): readonly PersonnelResult[] {
   const results = matched[index];
-  if (results === undefined)
+  // Every query has at least one result, so an empty list is as broken as
+  // a missing one.
+  if (results === undefined || results.length === 0)
     throw new Error(
       `${source}: no officer results for query ${index} of ${matched.length} (invariant broken).`,
     );

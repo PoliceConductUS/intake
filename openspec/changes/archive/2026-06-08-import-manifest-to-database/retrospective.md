@@ -2,7 +2,7 @@
 
 > Written: 2026-06-08 (after verify passed)
 > Commit range: `e2ec2b5..d8cf6d1`
-> Worktree: `/Users/dalelotts/dev/PoliceConductUS/intake/.worktrees/import-manifest-to-database`
+> Worktree: `intake/.worktrees/import-manifest-to-database`
 
 ---
 

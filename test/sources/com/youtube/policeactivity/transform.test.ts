@@ -254,6 +254,22 @@ describe("com/youtube/policeactivity run", () => {
     ).rejects.toThrow(/x\.videos\.json has no agency ID or name/);
   });
 
+  it.each([
+    [
+      "an agency ID that is a number",
+      { ...envelope, agency: { id: 7, name: "Irving PD" } },
+      "agency.id",
+    ],
+    ["videos that are not a list", { ...envelope, videos: "none" }, "videos"],
+  ])(
+    "throws naming the field on a file with %s",
+    async (_kind, file, field) => {
+      await expect(transformFiles({ "x.videos.json": file })).rejects.toThrow(
+        `x.videos.json does not have the expected shape (${field}: `,
+      );
+    },
+  );
+
   it("throws on a file with no agency name", async () => {
     await expect(
       transformFiles({
@@ -292,6 +308,50 @@ describe("com/youtube/policeactivity run", () => {
     ).rejects.toThrow(/x\.videos\.json video 1 \("v1"\).*"last week"/);
   });
 
+  it.each([
+    ["video ID", { videoId: 7 }, "videoId"],
+    ["URL", { url: 7 }, "url"],
+    ["title", { title: 7 }, "title"],
+    ["description", { description: 5 }, "description"],
+    ["published date", { publishedAt: 20230501 }, "publishedAt"],
+  ])(
+    "throws on a video whose %s is of the wrong type: the acquire checks the shape (invariant broken; owner, 2026-12-22)",
+    async (_kind, fields, field) => {
+      await expect(
+        transformFiles({
+          "x.videos.json": {
+            ...envelope,
+            videos: [{ ...envelope.videos[0], ...fields }],
+          },
+        }),
+      ).rejects.toThrow(
+        new RegExp(
+          `x\\.videos\\.json video 1 does not have the expected shape \\(${field}: .+\\) \\(invariant broken\\)\\.$`,
+        ),
+      );
+    },
+  );
+
+  it("reads a video with no description", async () => {
+    const { description: _none, ...video } = envelope.videos[0]!;
+    await expect(
+      transformFiles({ "x.videos.json": { ...envelope, videos: [video] } }),
+    ).resolves.toBeDefined();
+  });
+
+  it("throws on a video whose published date has text after the day", async () => {
+    await expect(
+      transformFiles({
+        "x.videos.json": {
+          ...envelope,
+          videos: [{ ...envelope.videos[0], publishedAt: "2025-02-28garbage" }],
+        },
+      }),
+    ).rejects.toThrow(
+      /x\.videos\.json video 1 \("v1"\) has a published date that is not a real day: "2025-02-28garbage"\.$/,
+    );
+  });
+
   it("throws on a video whose published date is not a real day", async () => {
     await expect(
       transformFiles({
@@ -303,7 +363,7 @@ describe("com/youtube/policeactivity run", () => {
         },
       }),
     ).rejects.toThrow(
-      /x\.videos\.json video 1 \("v1"\) has a published date that is not a date: "2025-02-30T00:00:00Z"\.$/,
+      /x\.videos\.json video 1 \("v1"\) has a published date that is not a real day: "2025-02-30T00:00:00Z"\.$/,
     );
   });
 
@@ -346,7 +406,65 @@ describe("com/youtube/policeactivity run", () => {
     });
     const links = manifest.artifacts.find((a) => a.kind === "CoverageLinks");
     expect(Object.keys(links?.records ?? {})).toEqual(["v1"]);
-    expect(manifest.accounting[0]).toMatchObject({ read: 6, emitted: 2 });
+    // The video is one record: read, counted and linked once (decision 20).
+    expect(manifest.accounting[0]).toMatchObject({ read: 3, emitted: 1 });
+  });
+
+  // The matcher merges the two queries (one record, one text) and tries both
+  // agencies; this fake does not merge, so the test checks the queries sent.
+  it("sends the matcher a query for each agency file that holds a video (ruling B)", async () => {
+    const calls: PersonnelQuery[] = [];
+    await transformFiles(
+      {
+        "a1.videos.json": envelope,
+        "a2.videos.json": {
+          ...envelope,
+          agency: { id: "a2", name: "Dallas Police Department", state: "TX" },
+        },
+      },
+      {
+        calls,
+        resolvePersonnel: personnelResolver((query) => {
+          calls.push(query);
+          return query.text === "John Smith" && query.agencyIds.includes("a2")
+            ? "ao-2"
+            : undefined;
+        }),
+      },
+    );
+    expect(
+      calls
+        .filter((query) => query.text === "John Smith")
+        .map((query) => query.agencyIds),
+    ).toEqual(expect.arrayContaining([["a1"], ["a2"]]));
+  });
+
+  it("logs and counts once a video two agency files hold that gets no link", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "youtube-pa-"));
+    tempDirs.push(dir);
+    await writeFile(path.join(dir, "a1.videos.json"), JSON.stringify(envelope));
+    await writeFile(
+      path.join(dir, "a2.videos.json"),
+      JSON.stringify({
+        ...envelope,
+        agency: { id: "a2", name: "Dallas Police Department", state: "TX" },
+      }),
+    );
+    const lines: string[] = [];
+    const manifest = await transform({
+      paths: [dir],
+      readXlsx,
+      state: dir,
+      emit: async () => {},
+      data: fakeData({}),
+      logger: { info: (line) => lines.push(line) },
+    });
+    expect(manifest.accounting[0]).toMatchObject({
+      read: 3,
+      emitted: 0,
+      notSelected: { "no officer linked": 3 },
+    });
+    expect(lines.filter((line) => line.includes("video v1 ("))).toHaveLength(1);
   });
 
   it("throws when two agency files hold one video with different content", async () => {

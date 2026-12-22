@@ -575,6 +575,20 @@ it("uses five distinct Chicago-day slots and resumes SerpApi pagination without 
   }
 });
 
+it.each(["", "  "])(
+  "treats a blank middle name %j as no middle name",
+  (middleName) => {
+    expect(
+      personnelSearchNames({
+        name: "Example Person",
+        firstName: "Example",
+        middleName,
+        lastName: "Person",
+      }),
+    ).toEqual(["Example Person"]);
+  },
+);
+
 it("builds case-insensitive name checks from the stored profile with an embedded suffix", async () => {
   const { bodyNameMatcher } =
     await import("../../../../../sources/lib/news.js");

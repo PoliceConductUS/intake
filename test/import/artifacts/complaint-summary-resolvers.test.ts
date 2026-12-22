@@ -179,16 +179,86 @@ describe("a complaint problem is a state and a finding, one per code", () => {
     expect(world.work()).toMatchObject({ files: 0, model: 0 });
   });
 
-  test("complaint-entries: the entries do not have the expected shape", async () => {
-    const { result } = await summarize({
-      entries: entries({ entry_number: 1, description: "COMPLAINT" }),
-    });
-    expect(result.findings.map((finding) => finding.code)).toEqual([
-      "complaint-entries",
-    ]);
-    expect(result.complaint_summary_unavailability?.reason).toBe(
-      "retrieval_failed",
+  test("entries of a changed shape stop generate, naming the case and the problem (owner, 2026-12-22)", async () => {
+    await expect(
+      summarize({
+        entries: entries({ entry_number: 1, description: "COMPLAINT" }),
+      }),
+    ).rejects.toThrow(
+      `complaint summary of ${DOCKET_URL}: CourtListener's docket entries do not have the expected shape (recap_documents: `,
     );
+  });
+
+  test("a blank entry number is a changed shape and stops generate (owner, 2026-12-22)", async () => {
+    await expect(
+      summarize({
+        entries: entries({ ...complaintEntry(), entry_number: "" }),
+      }),
+    ).rejects.toThrow(
+      `complaint summary of ${DOCKET_URL}: CourtListener's docket entries do not have the expected shape (entry_number: `,
+    );
+  });
+
+  test.each([
+    ["not a page", { status: 200, body: "not json" }],
+    [
+      "entries of the wrong shape",
+      entries({ entry_number: 1, description: "COMPLAINT" }),
+    ],
+  ])(
+    "a saved entries answer that cannot be read (%s) gets one forced request, and a good answer is summarized (owner, 2026-12-22)",
+    async (_kind, broken) => {
+      const h = await harness();
+      await expect(summarize({ entries: broken }, { h })).rejects.toThrow(
+        /docket entries do not have the expected shape/,
+      );
+      const second = await summarize({}, { h, next: true });
+      expect(second.world.work()).toMatchObject({ entries: 1 });
+      expect(second.result.findings).toEqual([]);
+      expect(second.result.ai_complaint_summary).not.toBeNull();
+    },
+  );
+
+  test("a saved entries answer that cannot be read and a fresh answer still of a changed shape stop generate after one forced request (owner, 2026-12-22)", async () => {
+    const broken = entries({ entry_number: 1, description: "COMPLAINT" });
+    const h = await harness();
+    await expect(summarize({ entries: broken }, { h })).rejects.toThrow(
+      /docket entries do not have the expected shape/,
+    );
+    await expect(
+      summarize({ entries: broken }, { h, next: true }),
+    ).rejects.toThrow(
+      `complaint summary of ${DOCKET_URL}: CourtListener's docket entries do not have the expected shape (recap_documents: `,
+    );
+  });
+
+  test("a saved entries answer that failed with no answer (404) gets no forced request", async () => {
+    const first = await summarize({ entries: json({}, 404) });
+    const second = await summarize(
+      { entries: json({}, 404) },
+      { h: first.h, next: true },
+    );
+    expect(second.world.work()).toMatchObject({ entries: 0 });
+  });
+
+  test("complaint-no-date: the chosen complaint entry has no date that is a calendar date (owner, 2026-12-21)", async () => {
+    for (const date_filed of [null, "2023-02-30"]) {
+      const { result, world } = await summarize({
+        entries: entries({ ...complaintEntry(), date_filed }),
+      });
+      expectProblem(result, {
+        code: "complaint-no-date",
+        // A warning (owner, 2026-12-22).
+        type: "warning",
+        reason: "retrieval_failed",
+        value: null,
+        message: `We could not summarize the complaint in this case because the list of documents filed in it gives no date for the complaint. The case on CourtListener: ${DOCKET_URL}`,
+        url: DOCKET_URL,
+        evidence: [docketEvidence],
+      });
+      expect(result.ai_complaint_summary).toBeNull();
+      expect(world.work()).toMatchObject({ files: 0, model: 0 });
+    }
   });
 
   test("complaint-not-found: no complaint is identified in the entries", async () => {
@@ -310,6 +380,12 @@ describe("a complaint problem is a state and a finding, one per code", () => {
       evidence: [docketEvidence, documentEvidence, fileEvidence],
     });
     expect(world.work()).toMatchObject({ model: 0 });
+  });
+
+  test("a model answer of a changed shape stops, naming the problems (owner, 2026-12-22)", async () => {
+    await expect(
+      summarize({ model: modelAnswer({ paragraphs: "not a list" }) }),
+    ).rejects.toThrow(/changed shape.*does not fit the schema/);
   });
 
   test("complaint-no-summary: the model refuses", async () => {
@@ -474,8 +550,22 @@ describe("when a problem is tried again", () => {
 });
 
 describe("an outage during the run", () => {
+  test("of CourtListener's docket entries stops the import, naming the case (owner, 2026-12-22)", async () => {
+    const h = await harness();
+    const world = outside(h.deps, { entries: { status: 503 } });
+    await expect(
+      summarizeComplaint({
+        docketUrl: DOCKET_URL,
+        docketId: "12",
+        sourceNamespace: NAMESPACE,
+        clients: world.clients,
+      }),
+    ).rejects.toThrow(
+      `complaint summary of ${DOCKET_URL}: CourtListener's docket entries were skipped, so the import stops (owner, 2026-12-22).`,
+    );
+  });
+
   test.each<[string, Outside]>([
-    ["CourtListener", { entries: { status: 503 } }],
     ["the file host", { file: { status: 503 } }],
     [
       "the model service",
@@ -499,6 +589,26 @@ describe("an outage during the run", () => {
     ).toEqual({ status: "skipped" });
     expect(world.clients.skips()).toHaveLength(1);
   });
+});
+
+test("a saved entries answer that cannot be read, then an outage on the forced request, stops the import naming the case (owner, 2026-12-22)", async () => {
+  const h = await harness();
+  await expect(
+    summarize(
+      { entries: entries({ entry_number: 1, description: "COMPLAINT" }) },
+      { h },
+    ),
+  ).rejects.toThrow(/docket entries do not have the expected shape/);
+  const world = outside(h.nextCommand(), { entries: { status: 503 } });
+  await expect(
+    summarizeComplaint({
+      docketUrl: DOCKET_URL,
+      docketId: "12",
+      sourceNamespace: NAMESPACE,
+      clients: world.clients,
+    }),
+  ).rejects.toThrow(/CourtListener's docket entries were skipped/);
+  expect(world.work()).toMatchObject({ entries: 1 });
 });
 
 describe("the complaint picked for the summary", () => {
@@ -539,19 +649,6 @@ describe("the complaint picked for the summary", () => {
       documentId: 123,
       documentNumber: "1",
     });
-  });
-
-  test("a complaint entry whose date is not a calendar date gives complaint-entries", async () => {
-    for (const date_filed of [null, "2023-02-30"]) {
-      const { result, world } = await summarize({
-        entries: entries({ ...complaintEntry(), date_filed }),
-      });
-      expect(result.findings.map((finding) => finding.code)).toEqual([
-        "complaint-entries",
-      ]);
-      expect(result.ai_complaint_summary).toBeNull();
-      expect(world.work()).toMatchObject({ files: 0, model: 0 });
-    }
   });
 
   test("a complaint entry with no number does not stop the summary", async () => {
@@ -622,10 +719,16 @@ describe("the complaint-summary resolvers of a civil case", () => {
     });
   });
 
+  test("stop the import, naming the case, when CourtListener's docket entries are skipped (owner, 2026-12-22)", async () => {
+    await expect(
+      resolveBoth(DOCKET_URL, { entries: { status: 503 } }),
+    ).rejects.toThrow(/CourtListener's docket entries were skipped/);
+  });
+
   test("leave both fields unset and keep the earlier findings when the complaint is skipped", async () => {
     const { summary, unavailability, reported, kept } = await resolveBoth(
       DOCKET_URL,
-      { entries: { status: 503 } },
+      { file: { status: 503 } },
     );
     expect(summary).toBeUndefined();
     expect(unavailability).toBeUndefined();

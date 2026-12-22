@@ -29,6 +29,7 @@ Read both before starting.
 - Table names in `meta.*` and `reached_record` are schema-qualified (`public.agency`). `row_id` is the primary key as text.
 - `employment_status` returns exactly `Current`, `Former` or `Unknown`. `reported_employment` is `employed` or `not_employed` or null. `page_path.status` is `published` or `aged_out`.
 - Filing periods: `/tx/` 2 years, "Tex. Civ. Prac. & Rem. Code § 16.003"; `/mn/` 6, "Minn. Stat. § 541.05, subd. 1(5)"; `/or/` 2, "Or. Rev. Stat. § 12.110(1)"; `/wa/` 3, "Rev. Code Wash. § 4.16.080(2)"; `/dc/` 3, "D.C. Code § 12-301(8)"; `/il/` 2, "735 ILCS 5/13-202".
+  - Note added 2026-12-21, after archiving: this list has six states, while the rollout task (Task "Step 2", below), `design.md` and `proposal.md` say four `StateFilingPeriod` records were entered. This change does not record which four were entered at rollout. The six above are the ones the later work uses; on 2026-12-21 the shared local database also has `/va/` 2, "Va. Code § 8.01-243(A)". The text of this plan is left as written.
 - Single-file test command: `npx vitest run <file>`. Gate: `npm run validate`.
 
 ## Review Focus
@@ -360,7 +361,7 @@ In `test/sources/gov/texas/tcole/transform.test.ts`, add: every emitted AgencyPe
   - A person with `Current` rows at selected agencies in `/tx/` and `/mn/` counts once in each state's `site_personnel_state_count` row.
   - The place list routes: `{place}agencies/` exists for S's place and is `published`.
   - The design's case X/A/B/Q fixture gives `Q/civil-cases/` status `aged_out`.
-  - An agency with only other-job cases has a `civil-cases/` row.
+  - An agency with only cases from other agency_personnel rows has a `civil-cases/` row.
   - A place whose reached-only `reports/` list is empty (no review within) has no `{place}reports/` row.
   - Two rows with one `path`, one `aged_out`, make the refresh raise naming the path.
   - Every row in the page views has exactly one `page_path` row.
@@ -461,7 +462,7 @@ In `test/sources/gov/texas/tcole/transform.test.ts`, add: every emitted AgencyPe
 - [ ] **Step 4: Run them again.** Same command. Expected: PASS.
 - [ ] **Step 5: Commit** with `feat: Oregon keeps open-ended assignments with reported employment and every agency`. Then run `git town sync`.
 
-### Task 13: MN POST roster job rows keyed by agency and license
+### Task 13: MN POST roster agency_personnel rows keyed by agency and license
 
 **Files:**
 
@@ -479,7 +480,7 @@ In `test/sources/gov/texas/tcole/transform.test.ts`, add: every emitted AgencyPe
 - [ ] **Step 2: Run them.** `npx vitest run test/sources/com/site/my/mnitservices test/sources/org/psvproject`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Delete the `rosterIds` loop and the no-`rosterId` throw. Emit one row per license. No order change is needed: `consumesOf` in `src/cli/transform/source-order.ts` orders `org/psvproject/arrest-tracker` (produces `CoverageLinkAgencyPersonnel`, which references `AgencyPersonnel`) after every `AgencyPersonnel` producer, MN POST included.
 - [ ] **Step 4: Run them again.** Same command. Expected: PASS.
-- [ ] **Step 5: Commit** with `feat!: key MN POST roster job rows by agency and license`. Then run `git town sync`.
+- [ ] **Step 5: Commit** with `feat!: key MN POST roster job rows by agency and license` (the commit message as written; "job rows" there means agency_personnel rows). Then run `git town sync`.
 
 ### Task 14: Clearinghouse keeps pre-2022 cases
 

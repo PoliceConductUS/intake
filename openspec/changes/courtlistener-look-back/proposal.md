@@ -17,5 +17,5 @@ The CourtListener acquire stops at cases filed in 2022, so it misses earlier cas
 
 ## Impact
 
-- Code: `src/cli/acquire/acquire-data-context.ts` supplies `earliestCurrentStart`; `sources/com/courtlistener/www/api/acquire.ts` uses it. `src/cli/transform/personnel-resolver.ts` leaves out later jobs, and `sources/com/courtlistener/www/api/transform.ts` gives it the filing date.
+- Code: `src/cli/acquire/acquire-data-context.ts` supplies `earliestCurrentStart`; `sources/com/courtlistener/www/api/acquire.ts` uses it. `src/cli/transform/personnel-resolver.ts` leaves out later agency_personnel rows, and `sources/com/courtlistener/www/api/transform.ts` gives it the filing date.
 - Data: the next acquire asks every search again, because the filing date is part of the cached request. `verify.md` records how many more dockets it returns.

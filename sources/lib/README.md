@@ -2,7 +2,7 @@
 
 ## Overview
 
-Code shared by intake sources. It holds nine modules:
+Code shared by intake sources. It holds ten modules:
 
 - `body-excerpt.ts`: the excerpt of a response body for an error message.
 - `civil-case-id.ts`: the civil-case ID and court token helpers.
@@ -24,7 +24,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 ### body-excerpt.ts
 
 - `body-excerpt.ts:bodyExcerpt` - `(body) => string`. The body as text (a
-  string as it is, anything else as JSON), cut to its first 200 characters
+  string as it is, anything else as JSON; no body (`undefined`) gives the text
+  `undefined`), cut to its first 200 characters
   with `…` added when it was longer.
 
 ### civil-case-id.ts
@@ -128,7 +129,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   trimmed `name` plus the first, middle or initials, last and suffix
   combinations, without duplicates. A suffix at the end of `lastName`, after a
   space (`Jr`, `Jr.`, `Sr`, `Sr.`, `II`, `III`, `IV` or `V`, in any case), is split off the last name and
-  is used as the suffix when `suffix` is empty.
+  is used as the suffix when `suffix` is empty. A blank middle name, or one of
+  only spaces, is treated as missing.
 - `personnel-names.ts:personnelNameEvidence` -
   `(variants, paragraphs) => { name, paragraphHashes }[]`. For each name
   variant that `bodyNameMatcher` finds in at least one paragraph, the hashes
@@ -152,9 +154,27 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `{ videoId, title, description, publishedAt, channelId, url }`.
 - `youtube.ts:DateWindow` - type `{ publishedAfter?, publishedBefore? }`.
 - `youtube.ts:YoutubeApi` - type with `resolveChannelId(handle)` and
-  `searchChannelVideos(channelId, query, window?)`.
+  `searchChannelVideos(channelId, query, window?)`, which returns a
+  `YoutubeSearch`.
+- `youtube.ts:YoutubeSearch` - `{ kind: "complete", hits }` or
+  `{ kind: "limit", hits }`; `limit` is a search that reached the API limit
+  of 500 videos and stopped paging, still a successful search (owner,
+  2026-12-22).
 - `youtube.ts:createYoutubeApi` - `({ fetchJson }) => YoutubeApi`. Builds the
-  client over the injected fetcher.
+  client over the injected fetcher. Each answer is checked with zod: a channel
+  answer's `items[].id`, and a search answer's `items` list, each item's
+  `id.videoId`, `snippet` `description`, `publishedAt` and `channelId`, and
+  `nextPageToken`, are text, null or missing, and each `snippet` needs a
+  `title` that is not blank. An answer that
+  does not fit throws
+  `YouTube channel lookup for "<handle>" does not have the expected shape (<problems>).`
+  or, as a `YoutubeShapeError`,
+  `YouTube search for "<query>" in channel <channel ID> does not have the expected shape (<problems>).`
+  (owner, 2026-12-22: a changed shape never fails silently).
+- `youtube.ts:YoutubeShapeError` - `Error` subclass for a search answer that
+  does not fit its shape, has a hit with no video ID, or names a next-page
+  token it already gave; the acquire fails only
+  that search with it (owner, 2026-12-22).
 - `youtube.ts:YoutubeQuotaError` - `Error` subclass. Nothing in this folder
   throws it.
 - `youtube.ts:isQuotaExhaustedBody` - `(body) => boolean`. True for
@@ -240,7 +260,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
 - `news-inference.ts:createNewsInference` - the response is validated with a
   zod schema: `summary` is a non-empty string and each `support` entry has an
   `assignmentId` and a non-empty list of non-negative integer
-  `paragraphIndexes`. Content that is not JSON throws the `JSON.parse` error
+  `paragraphIndexes`. A response body that is not JSON throws from
+  `response.json()`. Content that is not JSON throws the `JSON.parse` error
   and content that fails the schema throws the zod error; a response with no
   `choices` list, or an empty one, is parsed as `null` and fails the schema,
   and a first choice with no `message` throws a `TypeError`.
@@ -249,7 +270,8 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `#harmonicc_pos` in field 0 and `#host_rev` in field 4, and
   `Invalid Common Crawl rank` unless the rank of a wanted domain is a safe
   integer of 1 or more. A wanted domain that is absent from the snapshot is
-  left out of the result.
+  left out of the result. Input with no lines gives an empty result, and it
+  stops reading once every wanted domain is found.
 - `news-ranks.ts` (module-level block) - when run as the entry script it
   throws `Supply a downloaded domain-ranks.txt.gz file and publisher hostnames`
   unless the arguments hold a snapshot path and at least one host name.
@@ -260,7 +282,7 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   sorted longest first.
 - `state-authority-findings.ts:stateAuthorityRecords` - a state code is read
   in any letter case and emitted once. It throws
-  `State is not a two-letter code: <value>` for a state in either argument
+  `State is not a two-letter code: <value as JSON>` for a state in either argument
   that is not two letters, and
   `Findings for a state that was not processed: <code>` when `findingsByState`
   names a state that `states` does not.
@@ -269,9 +291,11 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `type=video`, `maxResults=50` and `order=date`, and requests the next page
   with `pageToken` until a response has no `nextPageToken`. A repeated
   `videoId` is returned once.
-- `youtube.ts:createYoutubeApi` - a search throws when a response has no
-  `items` list, when a hit has no `videoId`, and when the search has received
-  500 items, repeats included (`youtube.ts:CHANNEL_SEARCH_VIDEO_LIMIT`, not
+- `youtube.ts:createYoutubeApi` - a search throws a `YoutubeShapeError` when a response has no
+  `items` list, when a hit has no `videoId` (blank or only spaces), and when
+  a response names a `nextPageToken` an earlier page already gave, and
+  stops paging with kind `limit` when the search has received 500 items,
+  repeats included, and the answer names a next page (`youtube.ts:CHANNEL_SEARCH_VIDEO_LIMIT`, not
   exported), the most
   the API returns for a search with `channelId` and `type=video`.
 - `youtube.ts:createYoutubeApi` - the client does no quota detection; errors

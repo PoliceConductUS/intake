@@ -1,5 +1,10 @@
+import { textKey } from "../../../src/shared/names/text-marks.js";
 import { createHash } from "node:crypto";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, onTestFinished } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { transform as submissionsTransform } from "../../../sources/org/policeconduct/submissions/transform.js";
 import { createTransformDataContext as createContext } from "../../../src/cli/transform/personnel-resolver.js";
 import type {
   PersonNameReader,
@@ -88,6 +93,155 @@ const createTransformDataContext = (
     intakeVersion: () => "test",
     now: () => new Date("2026-12-20T00:00:00Z"),
   });
+
+// Logged by every call, as decision 20 says, even when the count is 0.
+const NONE_NOT_REACHED =
+  "org.subs: 0 text(s) not asked because AI was not reached.";
+
+describe("createTransformDataContext.agencyOfPersonnel (owner, 2026-12-22)", () => {
+  // Reads only: a lookup that would write a ledger record fails the test.
+  const ledger = (
+    known: Record<string, string>,
+    names: Record<string, string> = {},
+  ) =>
+    ({
+      read: async (_namespace: string, kind: string, sourceId: string) =>
+        kind === "AgencyPersonnel" ? known[sourceId] : undefined,
+      readSourceName: async (_namespace: string, kind: string, id: string) =>
+        names[`${kind}:${id}`],
+      sourceIdFor: async () => {
+        throw new Error("the lookup wrote to the ledger");
+      },
+      findOrCreate: async () => {
+        throw new Error("the lookup wrote to the ledger");
+      },
+    }) as unknown as SourceNameToCanonicalIdLedger;
+  const client = (rows: { agency_id: string }[]) => {
+    const asked: unknown[][] = [];
+    return {
+      asked,
+      client: {
+        query: async (sql: string, values: unknown[]) => {
+          asked.push([sql.replace(/\s+/g, " ").trim(), values]);
+          return { rows };
+        },
+      } as unknown as DatabaseClient,
+    };
+  };
+
+  it("gives the source's own ID of the agency of an agency_personnel row", async () => {
+    const db = client([{ agency_id: "17" }]);
+    const data = createTransformDataContext(
+      db.client,
+      ledger({ "src-ap": "42" }, { "Agency:17": "src-agency" }),
+      "org.psv",
+    );
+    expect(await data.agencyOfPersonnel!("src-ap")).toBe("src-agency");
+    expect(db.asked).toEqual([
+      [
+        "select agency_id::text as agency_id from agency_personnel where id = $1",
+        ["42"],
+      ],
+    ]);
+  });
+
+  it("throws, writing nothing, for an agency the source has no ID for", async () => {
+    const data = createTransformDataContext(
+      client([{ agency_id: "17" }]).client,
+      ledger({ "src-ap": "42" }),
+      "org.psv",
+    );
+    await expect(data.agencyOfPersonnel!("src-ap")).rejects.toThrow(
+      "agency 17 of agency_personnel row 42 has no source ID in org.psv.",
+    );
+  });
+
+  it("throws for a source ID with no agency_personnel row in the ledger", async () => {
+    const data = createTransformDataContext(
+      client([]).client,
+      ledger({}),
+      "org.psv",
+    );
+    await expect(data.agencyOfPersonnel!("src-ap")).rejects.toThrow(
+      "AgencyPersonnel source id src-ap resolves to no canonical agency_personnel row in org.psv (ADR 0023).",
+    );
+  });
+
+  it("throws for an agency_personnel row that is not in the database", async () => {
+    const data = createTransformDataContext(
+      client([]).client,
+      ledger({ "src-ap": "42" }),
+      "org.psv",
+    );
+    await expect(data.agencyOfPersonnel!("src-ap")).rejects.toThrow(
+      "agency_personnel row 42 (source id src-ap in org.psv) is not in the database.",
+    );
+  });
+});
+
+describe("createTransformDataContext.personOfPersonnel (owner, 2026-12-22)", () => {
+  // Reads only: a lookup that would write a ledger record fails the test.
+  const ledger = (
+    known: Record<string, string>,
+    names: Record<string, string> = {},
+  ) =>
+    ({
+      read: async (_namespace: string, kind: string, sourceId: string) =>
+        kind === "AgencyPersonnel" ? known[sourceId] : undefined,
+      readSourceName: async (_namespace: string, kind: string, id: string) =>
+        names[`${kind}:${id}`],
+      sourceIdFor: async () => {
+        throw new Error("the lookup wrote to the ledger");
+      },
+      findOrCreate: async () => {
+        throw new Error("the lookup wrote to the ledger");
+      },
+    }) as unknown as SourceNameToCanonicalIdLedger;
+  const client = (rows: { personnel_id: string }[]) => {
+    const asked: unknown[][] = [];
+    return {
+      asked,
+      client: {
+        query: async (sql: string, values: unknown[]) => {
+          asked.push([sql.replace(/\s+/g, " ").trim(), values]);
+          return { rows };
+        },
+      } as unknown as DatabaseClient,
+    };
+  };
+
+  it("gives an opaque value for the person of an agency_personnel row, never the canonical ID, writing nothing to the ledger", async () => {
+    const db = client([{ personnel_id: "person-canonical-9" }]);
+    const data = createTransformDataContext(
+      db.client,
+      ledger({ "src-ap": "42", "src-ap2": "43" }),
+      "org.subs",
+    );
+    const person = await data.personOfPersonnel!("src-ap");
+    expect(person).not.toContain("person-canonical-9");
+    expect(person).toMatch(/^[0-9a-f]{64}$/);
+    // Two rows of one person give the same value.
+    expect(await data.personOfPersonnel!("src-ap2")).toBe(person);
+    db.asked.splice(1);
+    expect(db.asked).toEqual([
+      [
+        "select personnel_id::text as personnel_id from agency_personnel where id = $1",
+        ["42"],
+      ],
+    ]);
+  });
+
+  it("throws for an agency_personnel row that is not in the database", async () => {
+    const data = createTransformDataContext(
+      client([]).client,
+      ledger({ "src-ap": "42" }),
+      "org.subs",
+    );
+    await expect(data.personOfPersonnel!("src-ap")).rejects.toThrow(
+      "agency_personnel row 42 (source id src-ap in org.subs) is not in the database.",
+    );
+  });
+});
 
 describe("createTransformDataContext.resolveAgency", () => {
   it("resolves a unique match to a minted source id, normalizing the name", async () => {
@@ -211,7 +365,7 @@ describe("createTransformDataContext.resolveAgency", () => {
 
 describe("createTransformDataContext.resolvePersonnel", () => {
   // "First|Middle|Last|Suffix"
-  const job = (
+  const agencyPersonnelRow = (
     id: string,
     personnel_id: string,
     name: string,
@@ -242,7 +396,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     rows?: number;
   };
   function context(
-    rosters: Record<string, ReturnType<typeof job>[]>,
+    rosters: Record<string, ReturnType<typeof agencyPersonnelRow>[]>,
     answers: Record<string, PersonNames> = {},
     {
       agencies = {},
@@ -333,29 +487,29 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       );
     const resolve = async (...queries: Query[]) =>
       data.resolvePersonnel(queriesOf(queries));
-    return { resolve, lines, asked, loaded, saved };
+    return { resolve, lines, asked, loaded, saved, data };
   }
   const link = (id: string) => [{ agencyPersonnelId: `src:${id}` }];
 
-  it("leaves out an officer whose job started after the record", async () => {
+  it("leaves out an officer whose agency_personnel row started after the record", async () => {
     const { resolve } = context({
-      a1: [job("late", "p1", "John Smith", "2022-10-14")],
+      a1: [agencyPersonnelRow("late", "p1", "John Smith", "2022-10-14")],
     });
     expect(
       await resolve(
-        ["John Smith", "2021-05-06"],
-        ["John Smith", "2022-10-14"],
-        ["John Smith", "2022"],
-        ["John Smith"],
+        ["John Smith", "2021-05-06", ["a1"], "event", "r1"],
+        ["John Smith", "2022-10-14", ["a1"], "event", "r2"],
+        ["John Smith", "2022", ["a1"], "event", "r3"],
+        ["John Smith", null, ["a1"], "event", "r4"],
       ),
     ).toEqual([[{ reason: "no-officer" }], ...Array(3).fill(link("late"))]);
   });
 
-  it("links the job that started last by the record's date", async () => {
+  it("links the agency_personnel row that started last by the record's date", async () => {
     const { resolve } = context({
       a1: [
-        job("early", "p1", "John Smith", "2012-01-03"),
-        job("late", "p1", "John Smith", "2022-10-14"),
+        agencyPersonnelRow("early", "p1", "John Smith", "2012-01-03"),
+        agencyPersonnelRow("late", "p1", "John Smith", "2022-10-14"),
       ],
     });
     expect(
@@ -368,7 +522,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
 
   describe("the range of a filed case (design decision 2)", () => {
     const ended = (end: string) => ({
-      a1: [job("j", "p1", "John Smith", "2000-01-01", { end })],
+      a1: [agencyPersonnelRow("j", "p1", "John Smith", "2000-01-01", { end })],
     });
     it.each([
       ["ended exactly one period before", "2022-03-01", "2020-03-01", true],
@@ -400,8 +554,10 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     it("reads a filing year as its last day with a start and its first day with an end", async () => {
       const { resolve } = context({
         a1: [
-          job("hired", "p1", "John Smith", "2022-05-01"),
-          job("left", "p2", "Ann Jones", "2000-01-01", { end: "2020-01-01" }),
+          agencyPersonnelRow("hired", "p1", "John Smith", "2022-05-01"),
+          agencyPersonnelRow("left", "p2", "Ann Jones", "2000-01-01", {
+            end: "2020-01-01",
+          }),
         ],
       });
       expect(
@@ -412,11 +568,13 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       ).toEqual([link("hired"), link("left")]);
     });
 
-    it("links a job in range, not a later one that ended long before", async () => {
+    it("links an agency_personnel row in range, not a later one that ended long before", async () => {
       const { resolve } = context({
         a1: [
-          job("A", "p1", "John Smith", "2000-01-01"),
-          job("B", "p1", "John Smith", "2010-01-01", { end: "2012-01-01" }),
+          agencyPersonnelRow("A", "p1", "John Smith", "2000-01-01"),
+          agencyPersonnelRow("B", "p1", "John Smith", "2010-01-01", {
+            end: "2012-01-01",
+          }),
         ],
       });
       expect(await resolve(["John Smith", "2020", ["a1"], "filed"])).toEqual([
@@ -428,12 +586,14 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       ["has no state", { years: null, path: "/federal/fbi/" }],
       ["is in a state with no filing period", { years: null, path: "/zz/x/" }],
     ])(
-      "stops when a job with an end is checked at an agency that %s",
+      "stops when an agency_personnel row with an end is checked at an agency that %s",
       async (_name, agency) => {
         const { resolve } = context(
           {
             a1: [
-              job("j", "p1", "John Smith", "2000-01-01", { end: "2001-01-01" }),
+              agencyPersonnelRow("j", "p1", "John Smith", "2000-01-01", {
+                end: "2001-01-01",
+              }),
             ],
           },
           {},
@@ -450,9 +610,115 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       },
     );
 
-    it("needs no filing period for a job with no end", async () => {
+    describe("at an agency with no filing period, a `filed` text with no saved match stops whenever any row there has an end", () => {
+      const noPeriod = {
+        agencies: {
+          a1: { years: null, path: "/zz/x/", name: "Example Agency" },
+        },
+      };
+      const stop =
+        "no filing period is found for Example Agency (a1) at /zz/x/";
+
+      it("stops when an open row comes before the ended row", async () => {
+        const { resolve } = context(
+          {
+            a1: [
+              agencyPersonnelRow("a", "p1", "John Smith", "2000-01-01"),
+              agencyPersonnelRow("b", "p1", "John Smith", "1990-01-01", {
+                end: "1995-01-01",
+              }),
+            ],
+          },
+          {},
+          noPeriod,
+        );
+        await expect(
+          resolve(["John Smith", "2022-03-01", ["a1"], "filed"]),
+        ).rejects.toThrow(stop);
+      });
+
+      it("stops when the ended row started after the record's date", async () => {
+        const { resolve } = context(
+          {
+            a1: [
+              agencyPersonnelRow("a", "p1", "John Smith", "2023-01-01", {
+                end: "2024-01-01",
+              }),
+            ],
+          },
+          {},
+          noPeriod,
+        );
+        await expect(
+          resolve(["John Smith", "2022-03-01", ["a1"], "filed"]),
+        ).rejects.toThrow(stop);
+      });
+
+      it("stops before AI is asked about a text that needs it", async () => {
+        const { resolve, asked } = context(
+          {
+            a1: [
+              agencyPersonnelRow("a", "p1", "Robert Smith", "2000-01-01", {
+                end: "2001-01-01",
+              }),
+            ],
+          },
+          { "Robert (Bob) Smith": { type: "name", names: ["Robert Smith"] } },
+          noPeriod,
+        );
+        await expect(
+          resolve(["Robert (Bob) Smith", "2022-03-01", ["a1"], "filed"]),
+        ).rejects.toThrow(stop);
+        expect(asked).toEqual([]);
+      });
+
+      it("stops for a text that names nobody (John Doe)", async () => {
+        const { resolve, asked } = context(
+          {
+            a1: [
+              agencyPersonnelRow("a", "p1", "John Smith", "2000-01-01", {
+                end: "2001-01-01",
+              }),
+            ],
+          },
+          {},
+          noPeriod,
+        );
+        await expect(
+          resolve(["John Doe", "2022-03-01", ["a1"], "filed"]),
+        ).rejects.toThrow(stop);
+        expect(asked).toEqual([]);
+      });
+
+      it("returns a saved match without the stop", async () => {
+        const saved = memoryCache();
+        const roster = {
+          a1: [
+            agencyPersonnelRow("a", "p1", "John Smith", "2000-01-01", {
+              end: "2021-01-01",
+            }),
+          ],
+        };
+        await context(roster, {}, { saved }).resolve([
+          "John Smith",
+          "2022-03-01",
+          ["a1"],
+          "filed",
+        ]);
+        expect(
+          await context(roster, {}, { ...noPeriod, saved }).resolve([
+            "John Smith",
+            "2022-03-01",
+            ["a1"],
+            "filed",
+          ]),
+        ).toEqual([link("a")]);
+      });
+    });
+
+    it("needs no filing period for an agency_personnel row with no end", async () => {
       const { resolve } = context(
-        { a1: [job("j", "p1", "John Smith", "2000-01-01")] },
+        { a1: [agencyPersonnelRow("j", "p1", "John Smith", "2000-01-01")] },
         {},
         { agencies: { a1: { years: null } } },
       );
@@ -464,11 +730,11 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     it("reads the end and the filing period in the query of officers", async () => {
       const sql: string[] = [];
       await context(
-        { a1: [job("j", "p1", "John Smith")] },
+        { a1: [agencyPersonnelRow("j", "p1", "John Smith")] },
         {},
         { sql },
       ).resolve(["John Smith"]);
-      expect(sql.join("\n")).toContain("public.employment_end(ao)");
+      expect(sql.join("\n")).toContain("public.employment_end(ap)");
       expect(sql.join("\n")).toContain("site_location_ancestor");
     });
   });
@@ -477,8 +743,8 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     it("links the longer service when two officers share the name", async () => {
       const { resolve } = context({
         a1: [
-          job("later", "p2", "John Smith", "2016-04-01"),
-          job("earlier", "p1", "John Smith", "2012-01-03"),
+          agencyPersonnelRow("later", "p2", "John Smith", "2016-04-01"),
+          agencyPersonnelRow("earlier", "p1", "John Smith", "2012-01-03"),
         ],
       });
       expect(await resolve(["John Smith", "2021-05-06"])).toEqual([
@@ -489,8 +755,8 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     it("puts the same suffix before the longer service", async () => {
       const { resolve } = context({
         a1: [
-          job("plain", "p1", "John||Smith", "2001-01-01"),
-          job("jr", "p2", "John||Smith|Jr", "2010-01-01"),
+          agencyPersonnelRow("plain", "p1", "John||Smith", "2001-01-01"),
+          agencyPersonnelRow("jr", "p2", "John||Smith|Jr", "2010-01-01"),
         ],
       });
       expect(await resolve(["John Smith Jr", "2020"])).toEqual([link("jr")]);
@@ -499,8 +765,8 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     it("puts a first name as written before an initial", async () => {
       const { resolve } = context({
         a1: [
-          job("initial", "p1", "J||Taylor", "2001-01-01"),
-          job("written", "p2", "James|I|Taylor", "2010-01-01"),
+          agencyPersonnelRow("initial", "p1", "J||Taylor", "2001-01-01"),
+          agencyPersonnelRow("written", "p2", "James|I|Taylor", "2010-01-01"),
         ],
       });
       expect(await resolve(["James Taylor", "2020"])).toEqual([
@@ -511,9 +777,11 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     it("counts the service of a person hired again from the first hiring", async () => {
       const { resolve } = context({
         a1: [
-          job("a2", "p1", "John|A|Smith", "2018-01-01"),
-          job("a1", "p1", "John|A|Smith", "2000-01-01", { end: "2005-01-01" }),
-          job("b", "p2", "John|B|Smith", "2010-01-01"),
+          agencyPersonnelRow("a2", "p1", "John|A|Smith", "2018-01-01"),
+          agencyPersonnelRow("a1", "p1", "John|A|Smith", "2000-01-01", {
+            end: "2005-01-01",
+          }),
+          agencyPersonnelRow("b", "p2", "John|B|Smith", "2010-01-01"),
         ],
       });
       expect(await resolve(["John Smith", "2020"])).toEqual([link("a2")]);
@@ -522,8 +790,8 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     it("links the longer service of two who fit as short names, and the other can match other texts", async () => {
       const { resolve } = context({
         a1: [
-          job("bobby", "p2", "Bobby Smith", "2015-01-01"),
-          job("robert", "p1", "Robert Smith", "2005-01-01"),
+          agencyPersonnelRow("bobby", "p2", "Bobby Smith", "2015-01-01"),
+          agencyPersonnelRow("robert", "p1", "Robert Smith", "2005-01-01"),
         ],
       });
       expect(
@@ -531,12 +799,74 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       ).toEqual([link("robert"), link("bobby")]);
     });
 
+    it("a submission entry two officers fit links the longer service, with no finding and no stop (owner, 2026-12-22: keep the order)", async () => {
+      const { data } = context({
+        a1: [
+          agencyPersonnelRow("bobby", "p2", "Bobby Smith", "2015-01-01"),
+          agencyPersonnelRow("robert", "p1", "Robert Smith", "2005-01-01"),
+        ],
+      });
+      const dir = await mkdtemp(path.join(tmpdir(), "subs-two-fit-"));
+      onTestFinished(() => rm(dir, { recursive: true, force: true }));
+      const write = async (file: string, value: unknown) => {
+        await mkdir(path.dirname(path.join(dir, file)), { recursive: true });
+        await writeFile(path.join(dir, file), JSON.stringify(value));
+      };
+      await write("submissions/verify/v-bob.json", {
+        verificationId: "v-bob",
+        submissionId: "bob",
+        formName: "reportNew",
+        verifiedAt: "2026-01-02T00:00:00Z",
+      });
+      await write("submissions/2026-01-01/reportNew/bob.json", {
+        submissionId: "bob",
+        receivedAt: "2026-01-01T10:00:00Z",
+        payload: {
+          formName: "reportNew",
+          data: {
+            title: "Bob",
+            location: "5910 N MacArthur Blvd, Irving, TX 75039",
+            incidentDate: "2020-06-01",
+            "officers[0][name]": "Bob Smith",
+            "officers[0][department]": "Test Police Department",
+          },
+        },
+      });
+      await write("submissions/status/bob.json", {
+        submissionId: "bob",
+        status: "approved",
+      });
+      await mkdir(path.join(dir, "state"));
+      const manifest = await submissionsTransform({
+        paths: [],
+        readXlsx: (() => {
+          throw new Error("unused");
+        }) as never,
+        state: path.join(dir, "state"),
+        emit: async () => {},
+        env: { SUBMISSIONS_BUCKET_DIR: dir },
+        data: {
+          ...data,
+          resolveAgency: async () => ({ agencyId: "a1", location: undefined }),
+        },
+      });
+      const kinds = Object.fromEntries(
+        manifest.artifacts.map((artifact) => [artifact.kind, artifact.records]),
+      );
+      expect(Object.keys(kinds.ReviewPersonnel ?? {})).toEqual([
+        "bob|src:robert",
+      ]);
+      expect(
+        JSON.stringify(Object.values(kinds.Reviews ?? {})[0]),
+      ).not.toContain("officer-");
+    });
+
     it("links John Smith Sr for the longer service when AI reads John Smith", async () => {
       const { resolve } = context(
         {
           a1: [
-            job("jr", "p2", "John||Smith|Jr", "2010-01-01"),
-            job("sr", "p1", "John||Smith|Sr", "2001-01-01"),
+            agencyPersonnelRow("jr", "p2", "John||Smith|Jr", "2010-01-01"),
+            agencyPersonnelRow("sr", "p1", "John||Smith|Sr", "2001-01-01"),
           ],
         },
         {
@@ -554,14 +884,17 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     it("puts a person with no start date last, then the lowest ID", async () => {
       const { resolve } = context({
         a1: [
-          job("c", "p3", "John Smith"),
-          job("b", "p2", "John Smith"),
-          job("z", "p1", "John Smith", "2019-01-01"),
+          agencyPersonnelRow("c", "p3", "John Smith"),
+          agencyPersonnelRow("b", "p2", "John Smith"),
+          agencyPersonnelRow("z", "p1", "John Smith", "2019-01-01"),
         ],
       });
       expect(await resolve(["John Smith", "2020"])).toEqual([link("z")]);
       const undated = context({
-        a1: [job("c", "p3", "John Smith"), job("b", "p2", "John Smith")],
+        a1: [
+          agencyPersonnelRow("c", "p3", "John Smith"),
+          agencyPersonnelRow("b", "p2", "John Smith"),
+        ],
       });
       expect(await undated.resolve(["John Smith", "2020"])).toEqual([
         link("b"),
@@ -573,8 +906,12 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     it("matches at the agency with more officers", async () => {
       const { resolve } = context(
         {
-          small: [job("houston", "p1", "J Taylor", "2001-01-01")],
-          large: [job("harris", "p2", "James Taylor", "2015-01-01")],
+          small: [
+            agencyPersonnelRow("houston", "p1", "J Taylor", "2001-01-01"),
+          ],
+          large: [
+            agencyPersonnelRow("harris", "p2", "James Taylor", "2015-01-01"),
+          ],
         },
         {},
         { agencies: { small: { size: 10 }, large: { size: 20 } } },
@@ -586,8 +923,8 @@ describe("createTransformDataContext.resolvePersonnel", () => {
 
     it("takes the lowest agency ID of two the same size", async () => {
       const { resolve } = context({
-        b: [job("of-b", "p2", "John Smith", "2001-01-01")],
-        a: [job("of-a", "p1", "John Smith", "2015-01-01")],
+        b: [agencyPersonnelRow("of-b", "p2", "John Smith", "2001-01-01")],
+        a: [agencyPersonnelRow("of-a", "p1", "John Smith", "2015-01-01")],
       });
       expect(await resolve(["John Smith", null, ["b", "a"]])).toEqual([
         link("of-a"),
@@ -597,8 +934,11 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     it("goes on to the next agency when no officer fits at the first", async () => {
       const { resolve } = context(
         {
-          large: [job("x", "p1", "John Smith"), job("y", "p2", "Ann Jones")],
-          small: [job("z", "p3", "Mary Lee")],
+          large: [
+            agencyPersonnelRow("x", "p1", "John Smith"),
+            agencyPersonnelRow("y", "p2", "Ann Jones"),
+          ],
+          small: [agencyPersonnelRow("z", "p3", "Mary Lee")],
         },
         {},
       );
@@ -611,8 +951,11 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       const text = "Officer Smith, individually and as an employee of the City";
       const { resolve, asked } = context(
         {
-          first: [job("x", "p1", "I Smith"), job("y", "p2", "Ann Jones")],
-          second: [job("z", "p3", "E Smith")],
+          first: [
+            agencyPersonnelRow("x", "p1", "I Smith"),
+            agencyPersonnelRow("y", "p2", "Ann Jones"),
+          ],
+          second: [agencyPersonnelRow("z", "p3", "E Smith")],
         },
         { [text]: { type: "name", names: ["Smith"] } },
       );
@@ -641,9 +984,11 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       async (text, answer, reason) => {
         const { resolve } = context(
           {
-            a: [job("x", "p1", "Ann Jones")],
+            a: [agencyPersonnelRow("x", "p1", "Ann Jones")],
             b: [
-              job("y", "p2", "John Smith", "2020-01-01", { end: "2021-01-01" }),
+              agencyPersonnelRow("y", "p2", "John Smith", "2020-01-01", {
+                end: "2021-01-01",
+              }),
             ],
           },
           answer === undefined ? {} : { [text]: answer },
@@ -654,20 +999,24 @@ describe("createTransformDataContext.resolvePersonnel", () => {
   });
 
   describe("saved matches (design decision 25)", () => {
-    const rosterOf = (...jobs: ReturnType<typeof job>[]) => ({ a1: jobs });
+    const rosterOf = (
+      ...agencyPersonnel: ReturnType<typeof agencyPersonnelRow>[]
+    ) => ({ a1: agencyPersonnel });
 
     it("keeps the match of an earlier run when a later run has an officer who fits better", async () => {
       const saved = memoryCache();
       const first = context(
-        rosterOf(job("initial", "p1", "J||Taylor", "2001-01-01")),
+        rosterOf(
+          agencyPersonnelRow("initial", "p1", "J||Taylor", "2001-01-01"),
+        ),
         { "James Taylor": { type: "name", names: ["James Taylor"] } },
         { saved },
       );
       expect(await first.resolve(["James Taylor"])).toEqual([link("initial")]);
       const later = context(
         rosterOf(
-          job("initial", "p1", "J||Taylor", "2001-01-01"),
-          job("written", "p2", "James||Taylor", "2001-01-01"),
+          agencyPersonnelRow("initial", "p1", "J||Taylor", "2001-01-01"),
+          agencyPersonnelRow("written", "p2", "James||Taylor", "2001-01-01"),
         ),
         {},
         { saved },
@@ -675,10 +1024,10 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       expect(await later.resolve(["James Taylor"])).toEqual([link("initial")]);
     });
 
-    it("saves the match under the source, the record, the text and the name", async () => {
+    it("saves the match under the source, the record and the text", async () => {
       const saved = memoryCache();
       await context(
-        rosterOf(job("j", "p1", "John Smith")),
+        rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
         {},
         { saved },
       ).resolve(["Sgt. John Smith", null, ["a1"], "event", "case-9"]);
@@ -686,7 +1035,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       expect(envelope!.spec.request).toEqual({
         service: "intake",
         operation: "officer-match",
-        parameters: { record: "case-9", name: "johnsmith" },
+        parameters: { record: "case-9" },
         inputs: [
           {
             name: "text",
@@ -699,39 +1048,79 @@ describe("createTransformDataContext.resolvePersonnel", () => {
           status: "succeeded",
           startedAt: "2026-12-20T00:00:00.000Z",
           completedAt: "2026-12-20T00:00:00.000Z",
-          response: { agencyPersonnelId: "src:j" },
+          response: { results: [{ agencyPersonnelId: "src:j" }] },
           commandId: "transform-1",
           intakeVersion: "test",
         },
       ]);
     });
 
-    it("matches a new name that AI reads from the same text again", async () => {
+    it("returns the saved match of a text without reading its names again or asking AI", async () => {
       const saved = memoryCache();
       const text = "Robert (Bob) Smith";
-      const jobs = rosterOf(
-        job("rob", "p1", "Robert Smith", "2001-01-01"),
-        job("bob", "p2", "Bob Smith", "2010-01-01"),
+      const agencyPersonnel = rosterOf(
+        agencyPersonnelRow("rob", "p1", "Robert Smith", "2001-01-01"),
+        agencyPersonnelRow("bob", "p2", "Bob Smith", "2010-01-01"),
       );
       await context(
-        jobs,
+        agencyPersonnel,
         { [text]: { type: "name", names: ["Robert Smith"] } },
         { saved },
       ).resolve([text]);
-      expect(
-        await context(
-          jobs,
-          { [text]: { type: "name", names: ["Bob Smith"] } },
-          { saved },
-        ).resolve([text]),
-      ).toEqual([link("bob")]);
+      const later = context(
+        agencyPersonnel,
+        { [text]: { type: "name", names: ["Bob Smith"] } },
+        { saved },
+      );
+      expect(await later.resolve([text])).toEqual([link("rob")]);
+      expect(later.asked).toEqual([]);
     });
 
-    it("does not use a match whose agency is not among the agencies of this run", async () => {
+    it("returns the saved match even when today's officers give the text no candidate", async () => {
+      const saved = memoryCache();
+      await context(
+        rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
+        {},
+        { saved },
+      ).resolve(["John Smith"]);
+      const later = context(rosterOf(), {}, { saved });
+      expect(await later.resolve(["John Smith"])).toEqual([link("j")]);
+      expect(later.loaded).toEqual([]);
+    });
+
+    it("saves every person matched in a text as one list, and returns it", async () => {
+      const saved = memoryCache();
+      const text = "Robert and Mary Smith";
+      const agencyPersonnel = rosterOf(
+        agencyPersonnelRow("rob", "p1", "Robert Smith"),
+        agencyPersonnelRow("mary", "p2", "Mary Smith"),
+      );
+      await context(
+        agencyPersonnel,
+        { [text]: { type: "name", names: ["Robert Smith", "Mary Smith"] } },
+        { saved },
+      ).resolve([text]);
+      const [envelope] = [...saved.envelopes.values()];
+      expect(envelope!.spec.outcomes.map(({ response }) => response)).toEqual([
+        {
+          results: [
+            { agencyPersonnelId: "src:rob" },
+            { agencyPersonnelId: "src:mary" },
+          ],
+        },
+      ]);
+      expect(
+        await context(agencyPersonnel, {}, { saved }).resolve([text]),
+      ).toEqual([
+        [{ agencyPersonnelId: "src:rob" }, { agencyPersonnelId: "src:mary" }],
+      ]);
+    });
+
+    it("returns the saved match as is for a file of another agency, without a new outcome", async () => {
       const saved = memoryCache();
       const rosters = {
-        a: [job("of-a", "p1", "John Smith")],
-        b: [job("of-b", "p2", "John Smith")],
+        a: [agencyPersonnelRow("of-a", "p1", "John Smith")],
+        b: [agencyPersonnelRow("of-b", "p2", "John Smith")],
       };
       await context(rosters, {}, { saved }).resolve([
         "John Smith",
@@ -740,17 +1129,17 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       ]);
       const later = context(rosters, {}, { saved });
       expect(await later.resolve(["John Smith", null, ["b"]])).toEqual([
-        link("of-b"),
+        link("of-a"),
       ]);
-      expect(later.lines).toEqual([
-        "org.subs: 0 text(s) not asked because AI was not reached.",
-      ]);
+      const [envelope] = [...saved.envelopes.values()];
+      expect(envelope!.spec.outcomes).toHaveLength(1);
+      expect(later.lines).toEqual([NONE_NOT_REACHED]);
     });
 
-    it("stops on a saved match it cannot read, naming the record, the name and the source", async () => {
+    it("stops on a saved match it cannot read, naming the record and the source", async () => {
       const saved = memoryCache();
       const first = context(
-        rosterOf(job("j", "p1", "John Smith")),
+        rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
         {},
         {
           saved,
@@ -760,97 +1149,212 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       const [envelope] = [...saved.envelopes.values()];
       await saved.cache.appendOutcome(envelope!.spec.request, {
         ...envelope!.spec.outcomes[0]!,
-        response: { agencyPersonnelId: "" },
+        response: { agencyPersonnelIds: [""] },
       });
       await expect(
         context(
-          rosterOf(job("j", "p1", "John Smith")),
+          rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
           {},
           {
             saved,
           },
         ).resolve(["John Smith"]),
       ).rejects.toThrow(
-        /^org\.subs: the saved match of "johnsmith" in record r1 cannot be read: /,
+        /^org\.subs: the saved match of record r1 cannot be read: /,
       );
     });
 
-    it("matches again, and logs it, when the job of a saved match is gone", async () => {
+    it.each([
+      ["results that is not a list", { results: "src:j" }],
+      ["a link that is not text", { results: [{ agencyPersonnelId: 5 }] }],
+      [
+        "a reason it does not know",
+        { results: [{ reason: "guessed", name: "John Smith" }] },
+      ],
+    ])(
+      "stops on a saved match of the current shape with %s (decision 25)",
+      async (_name, response) => {
+        const saved = memoryCache();
+        await context(
+          rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
+          {},
+          {
+            saved,
+          },
+        ).resolve(["John Smith"]);
+        const [envelope] = [...saved.envelopes.values()];
+        await saved.cache.appendOutcome(envelope!.spec.request, {
+          ...envelope!.spec.outcomes[0]!,
+          response,
+        });
+        await expect(
+          context(
+            rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
+            {},
+            {
+              saved,
+            },
+          ).resolve(["John Smith"]),
+        ).rejects.toThrow(
+          /^org\.subs: the saved match of record r1 cannot be read: /,
+        );
+      },
+    );
+
+    it("stops on a saved match of the earlier shape (owner, 2026-12-22)", async () => {
+      const saved = memoryCache();
+      const first = context(
+        rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
+        {},
+        {
+          saved,
+        },
+      );
+      await first.resolve(["John Smith"]);
+      const [envelope] = [...saved.envelopes.values()];
+      await saved.cache.appendOutcome(envelope!.spec.request, {
+        ...envelope!.spec.outcomes[0]!,
+        response: { agencyPersonnelIds: ["src:j"] },
+      });
+      await expect(
+        context(
+          rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
+          {},
+          {
+            saved,
+          },
+        ).resolve(["John Smith"]),
+      ).rejects.toThrow(
+        /^org\.subs: the saved match of record r1 cannot be read: /,
+      );
+    });
+    it("returns the saved match as is when the database no longer has its agency_personnel row, and logs nothing", async () => {
       const saved = memoryCache();
       await context(
-        rosterOf(job("old", "p1", "John Smith")),
+        rosterOf(agencyPersonnelRow("old", "p1", "John Smith")),
         {},
         { saved },
       ).resolve(["John Smith"]);
       const later = context(
-        rosterOf(job("new", "p2", "John Smith")),
+        rosterOf(agencyPersonnelRow("new", "p2", "John Smith")),
         {},
         { saved },
       );
-      expect(await later.resolve(["John Smith"])).toEqual([link("new")]);
-      expect(later.lines).toContain(
-        'org.subs: the saved match of "johnsmith" in record r1 is to src:old, a job the database no longer has; matched again.',
-      );
+      expect(await later.resolve(["John Smith"])).toEqual([link("old")]);
+      const [envelope] = [...saved.envelopes.values()];
+      expect(envelope!.spec.outcomes).toHaveLength(1);
+      expect(later.lines).toEqual([NONE_NOT_REACHED]);
     });
 
     it("does not append the same match twice", async () => {
       const saved = memoryCache();
-      const jobs = rosterOf(job("j", "p1", "John Smith"));
-      await context(jobs, {}, { saved }).resolve(
+      const agencyPersonnel = rosterOf(
+        agencyPersonnelRow("j", "p1", "John Smith"),
+      );
+      await context(agencyPersonnel, {}, { saved }).resolve(
         ["John Smith"],
         ["John Smith"],
       );
-      await context(jobs, {}, { saved }).resolve(["John Smith"]);
+      await context(agencyPersonnel, {}, { saved }).resolve(["John Smith"]);
       const [envelope] = [...saved.envelopes.values()];
       expect(envelope!.spec.outcomes).toHaveLength(1);
-    });
-
-    it("appends a match made again to another job, and uses it", async () => {
-      const saved = memoryCache();
-      const rosters = {
-        a: [job("of-a", "p1", "John Smith")],
-        b: [job("of-b", "p2", "John Smith")],
-      };
-      await context(rosters, {}, { saved }).resolve([
-        "John Smith",
-        null,
-        ["a"],
-      ]);
-      await context(rosters, {}, { saved }).resolve([
-        "John Smith",
-        null,
-        ["b"],
-      ]);
-      const [envelope] = [...saved.envelopes.values()];
-      expect(envelope!.spec.outcomes.map(({ response }) => response)).toEqual([
-        { agencyPersonnelId: "src:of-a" },
-        { agencyPersonnelId: "src:of-b" },
-      ]);
-      expect(
-        await context(rosters, {}, { saved }).resolve([
-          "John Smith",
-          null,
-          ["a", "b"],
-        ]),
-      ).toEqual([link("of-b")]);
     });
 
     it("saves nothing for a person with no match", async () => {
       const saved = memoryCache();
       await context(
-        rosterOf(job("j", "p1", "John Smith", "2020-01-01")),
+        rosterOf(agencyPersonnelRow("j", "p1", "John Smith", "2020-01-01")),
         {},
         { saved },
       ).resolve(["John Smith", "2010"]);
       expect(saved.envelopes.size).toBe(0);
+    });
+
+    it("saves each person's result when one of two named people matches, and a later run gives the same results with no AI (owner, 2026-12-22)", async () => {
+      const saved = memoryCache();
+      const rosters = { a1: [agencyPersonnelRow("rob", "p1", "Robert Jones")] };
+      const text = "Robert Jones as next friend of Mary Smith";
+      const answers = {
+        [text]: {
+          type: "name" as const,
+          names: ["Robert Jones", "Mary Smith"],
+        },
+      };
+      expect(
+        await context(rosters, answers, { saved }).resolve([
+          text,
+          null,
+          ["a1"],
+        ]),
+      ).toEqual([
+        [link("rob")[0], { reason: "no-officer", name: "Mary Smith" }],
+      ]);
+      const [envelope] = [...saved.envelopes.values()];
+      expect(envelope!.spec.outcomes.map(({ response }) => response)).toEqual([
+        {
+          results: [
+            link("rob")[0],
+            { reason: "no-officer", name: "Mary Smith" },
+          ],
+        },
+      ]);
+      const later = context(rosters, answers, { saved });
+      expect(await later.resolve([text, null, ["a1"]])).toEqual([
+        [link("rob")[0], { reason: "no-officer", name: "Mary Smith" }],
+      ]);
+      expect(later.asked).toEqual([]);
+    });
+
+    it("saves nothing when a text names two people and neither matches", async () => {
+      const saved = memoryCache();
+      const text = "Robert Jones as next friend of Mary Smith";
+      expect(
+        await context(
+          { a1: [agencyPersonnelRow("x", "p1", "Robert Smith")] },
+          { [text]: { type: "name", names: ["Robert Jones", "Mary Smith"] } },
+          { saved },
+        ).resolve([text, null, ["a1"]]),
+      ).toEqual([
+        [
+          { reason: "no-officer", name: "Robert Jones" },
+          { reason: "no-officer", name: "Mary Smith" },
+        ],
+      ]);
+      expect(saved.envelopes.size).toBe(0);
+    });
+
+    it("gives one result for each person when two names in one text match the same officer, and a later run gives the same two (owner, 2026-12-22)", async () => {
+      const saved = memoryCache();
+      const text = "Robert Jones aka Bob Jones";
+      const first = await context(
+        { a1: [agencyPersonnelRow("rob", "p1", "Robert Jones")] },
+        { [text]: { type: "name", names: ["Robert Jones", "Bob Jones"] } },
+        { saved },
+      ).resolve([text, null, ["a1"]]);
+      // One result for each person, saved as the first run gave it.
+      expect(first).toEqual([[...link("rob"), ...link("rob")]]);
+      const [envelope] = [...saved.envelopes.values()];
+      expect(envelope!.spec.outcomes[0]!.response).toEqual({
+        results: [...link("rob"), ...link("rob")],
+      });
+      // A later run reads the saved match: the same two, and AI is not asked.
+      const later = context(
+        { a1: [agencyPersonnelRow("rob", "p1", "Robert Jones")] },
+        { [text]: { type: "not-name" } },
+        { saved },
+      );
+      expect(await later.resolve([text, null, ["a1"]])).toEqual([
+        [...link("rob"), ...link("rob")],
+      ]);
+      expect(later.asked).toEqual([]);
     });
   });
 
   it("asks AI once about all texts that are not plain names, and gives the results in the order of the queries", async () => {
     const { resolve, asked, loaded, lines } = context(
       {
-        a1: [job("smith", "p1", "Robert Smith")],
-        a2: [job("jones", "p2", "Ann Jones")],
+        a1: [agencyPersonnelRow("smith", "p1", "Robert Smith")],
+        a2: [agencyPersonnelRow("jones", "p2", "Ann Jones")],
       },
       {
         "Robert and Mary Smith": {
@@ -894,27 +1398,236 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     ]);
   });
 
+  it("matches queries with the same record and text once, against the agencies of all of them, and gives each that result", async () => {
+    const { resolve } = context({
+      a1: [agencyPersonnelRow("jones", "p1", "Ann Jones")],
+      a2: [agencyPersonnelRow("smith", "p2", "Robert Smith")],
+    });
+    expect(
+      await resolve(
+        ["Robert Smith", null, ["a1"], "event", "r1"],
+        ["Robert Smith", null, ["a2"], "event", "r1"],
+      ),
+    ).toEqual([link("smith"), link("smith")]);
+  });
+
+  it("stops when queries with the same record and text have different record dates, and gives each merged query its own result list", async () => {
+    const { resolve } = context({
+      a1: [agencyPersonnelRow("smith", "p1", "Robert Smith")],
+    });
+    await expect(
+      resolve(
+        ["Robert Smith", "2020-01-01", ["a1"], "event", "r1"],
+        ["Robert Smith", "2021-01-01", ["a1"], "event", "r1"],
+      ),
+    ).rejects.toThrow(
+      `org.subs: record r1 has the text with SHA-256 ${createHash("sha256").update(textKey("Robert Smith")).digest("hex")} with two record dates, {"value":"2020-01-01","kind":"event"} and {"value":"2021-01-01","kind":"event"} (invariant broken).`,
+    );
+    // The same value with another kind, and no date beside a date.
+    await expect(
+      resolve(
+        ["Robert Smith", "2020-01-01", ["a1"], "event", "r1"],
+        ["Robert Smith", "2020-01-01", ["a1"], "filed", "r1"],
+      ),
+    ).rejects.toThrow(
+      'with two record dates, {"value":"2020-01-01","kind":"event"} and {"value":"2020-01-01","kind":"filed"} (invariant broken).',
+    );
+    await expect(
+      resolve(
+        ["Robert Smith", null, ["a1"], "event", "r1"],
+        ["Robert Smith", "2020-01-01", ["a1"], "event", "r1"],
+      ),
+    ).rejects.toThrow(
+      'with two record dates, null and {"value":"2020-01-01","kind":"event"} (invariant broken).',
+    );
+    const [first, second] = await resolve(
+      ["Robert Smith", null, ["a1"], "event", "r1"],
+      ["Robert Smith", null, ["a1"], "event", "r1"],
+    );
+    expect(second).toEqual(first);
+    expect(second).not.toBe(first);
+  });
+
+  it("gives one not-a-person result for a text whose AI names are all Doe names (design decision 1)", async () => {
+    const text = "Robert Smith Sr. and partner";
+    const { resolve, asked } = context(
+      { a1: [agencyPersonnelRow("smith", "p1", "Robert||Smith|Jr.")] },
+      { [text]: { type: "name", names: ["John Doe", "Jane Doe"] } },
+    );
+    expect(await resolve([text, null, ["a1"]])).toEqual([
+      [{ reason: "not-a-person" }],
+    ]);
+    expect(asked).toEqual([[text]]);
+  });
+
+  it("does not log a text AI read for one record when the same text is a plain name linked in another", async () => {
+    const { resolve, lines, asked } = context(
+      {
+        a1: [agencyPersonnelRow("smith", "p1", "Robert||Smith|Sr.")],
+        a2: [agencyPersonnelRow("junior", "p2", "Robert||Smith|Jr.")],
+      },
+      { "Robert Smith Sr.": { type: "name", names: ["Robert Smith Sr."] } },
+    );
+    expect(
+      await resolve(
+        ["Robert Smith Sr.", null, ["a1"], "event", "r1"],
+        ["Robert Smith Sr.", null, ["a2"], "event", "r2"],
+      ),
+    ).toEqual([
+      link("smith"),
+      [{ reason: "no-officer", name: "Robert Smith Sr." }],
+    ]);
+    // The second record's text went to AI; the first was a plain name.
+    expect(asked).toEqual([["Robert Smith Sr."]]);
+    expect(lines.filter((line) => line.includes("AI read"))).toEqual([]);
+  });
+
+  it.each([
+    ["first", ["a1", "a2"]],
+    ["second", ["a2", "a1"]],
+  ] as const)(
+    'keeps a text out of the "no officer linked" log when it is linked in the %s of two records',
+    async (_which, [firstAgency, secondAgency]) => {
+      const text = "Robert Smith Sr.";
+      const { resolve, lines, asked } = context(
+        {
+          a1: [agencyPersonnelRow("smith", "p1", "Robert||Smith|Sr.")],
+          a2: [agencyPersonnelRow("junior", "p2", "Robert||Smith|Jr.")],
+        },
+        { [text]: { type: "name", names: [text] } },
+      );
+      const results = await resolve(
+        [text, null, [firstAgency], "event", "r1"],
+        [text, null, [secondAgency], "event", "r2"],
+      );
+      // One record links; the other went to AI and links nobody.
+      expect(
+        results.flat().filter((result) => "agencyPersonnelId" in result),
+      ).toHaveLength(1);
+      expect(asked).toEqual([[text]]);
+      expect(
+        lines.filter((line) => line.includes("no officer linked")),
+      ).toEqual([]);
+    },
+  );
+
+  it("does not log a text AI read for one record when the same text is linked in another through its saved match", async () => {
+    const saved = memoryCache();
+    const rosters = {
+      a1: [agencyPersonnelRow("smith", "p1", "Robert||Smith|Sr.")],
+      a2: [agencyPersonnelRow("junior", "p2", "Robert||Smith|Jr.")],
+    };
+    const answers = {
+      "Robert Smith Sr.": {
+        type: "name" as const,
+        names: ["Robert Smith Sr."],
+      },
+    };
+    await context(rosters, answers, { saved }).resolve([
+      "Robert Smith Sr.",
+      null,
+      ["a1"],
+      "event",
+      "r1",
+    ]);
+    const later = context(rosters, answers, { saved });
+    expect(
+      await later.resolve(
+        ["Robert Smith Sr.", null, ["a1"], "event", "r1"],
+        ["Robert Smith Sr.", null, ["a2"], "event", "r2"],
+      ),
+    ).toEqual([
+      link("smith"),
+      [{ reason: "no-officer", name: "Robert Smith Sr." }],
+    ]);
+    expect(later.lines.filter((line) => line.includes("AI read"))).toEqual([]);
+  });
+
+  it("matches one record and text once in a run, whatever agencies each query gives, and saves that match once", async () => {
+    const saved = memoryCache();
+    const rosters = {
+      a1: [agencyPersonnelRow("x", "p1", "John Smith")],
+      a2: [agencyPersonnelRow("y", "p2", "John Smith")],
+    };
+    const first = context(rosters, {}, { saved });
+    const once = await first.resolve(
+      ["John Smith", null, ["a1"], "event", "case-1"],
+      ["John Smith", null, ["a2"], "event", "case-1"],
+    );
+    expect(once).toEqual([link("x"), link("x")]);
+    const again = await context(rosters, {}, { saved }).resolve(
+      ["John Smith", null, ["a1"], "event", "case-1"],
+      ["John Smith", null, ["a2"], "event", "case-1"],
+    );
+    expect(again).toEqual(once);
+    expect([...saved.envelopes.values()][0]!.spec.outcomes).toHaveLength(1);
+  });
+
+  it("logs a saved not-name answer for a text naming an officer of the agency in each run", async () => {
+    const saved = memoryCache();
+    const rosters = { a1: [agencyPersonnelRow("smith", "p1", "John Smith")] };
+    const text = "John Smith as next friend of M.S.";
+    for (let runNumber = 1; runNumber <= 2; runNumber += 1) {
+      const { resolve, lines } = context(
+        rosters,
+        { [text]: { type: "not-name" } },
+        { saved },
+      );
+      expect(await resolve([text, null, ["a1"]])).toEqual([
+        [{ reason: "not-a-person" }],
+      ]);
+      expect(lines).toContain(
+        `org.subs: AI read "${text}" as no person; no officer linked.`,
+      );
+    }
+  });
+
+  it("links a name AI could not read in one run when the next run reads it", async () => {
+    const saved = memoryCache();
+    const rosters = { a2: [agencyPersonnelRow("jones", "p2", "Ann Jones")] };
+    const first = context(
+      rosters,
+      { "Ann Jones / late": { type: "ai-not-reached", reason: "down" } },
+      { saved },
+    );
+    expect(await first.resolve(["Ann Jones / late", null, ["a2"]])).toEqual([
+      [{ reason: "ai-not-reached" }],
+    ]);
+    const next = context(
+      rosters,
+      { "Ann Jones / late": { type: "name", names: ["Ann Jones"] } },
+      { saved },
+    );
+    expect(await next.resolve(["Ann Jones / late", null, ["a2"]])).toEqual([
+      link("jones"),
+    ]);
+    expect(next.asked).toEqual([["Ann Jones / late"]]);
+  });
+
   it("logs an AI answer only when its text linked nobody in the whole run", async () => {
     const { resolve, lines } = context(
       {
-        a1: [job("smith", "p1", "Robert Smith")],
-        a2: [job("k", "p3", "K Smith")],
+        a1: [agencyPersonnelRow("smith", "p1", "Robert Smith")],
+        a2: [agencyPersonnelRow("k", "p3", "K Smith")],
       },
       { "Bob Smith (K-9)": { type: "name", names: ["Bob Smith"] } },
     );
-    await resolve(["Bob Smith (K-9)", null, ["a2"]], ["Bob Smith (K-9)"]);
-    expect(lines).toEqual([
-      "org.subs: 0 text(s) not asked because AI was not reached.",
-    ]);
-    await resolve(["Bob Smith (K-9)", null, ["a2"]]);
-    expect(lines[1]).toBe(
-      'org.subs: AI read "Bob Smith (K-9)" as "Bob Smith"; no officer linked.',
+    await resolve(
+      ["Bob Smith (K-9)", null, ["a2"], "event", "r1"],
+      ["Bob Smith (K-9)", null, ["a1"], "event", "r1b"],
     );
+    expect(lines).toEqual([NONE_NOT_REACHED]);
+    // Another record, so it has no saved match.
+    await resolve(["Bob Smith (K-9)", null, ["a2"], "event", "r2"]);
+    expect(lines.slice(1)).toEqual([
+      'org.subs: AI read "Bob Smith (K-9)" as "Bob Smith"; no officer linked.',
+      NONE_NOT_REACHED,
+    ]);
   });
 
   it("says for each record that its record date is not a date, and then leaves nobody out by date", async () => {
     const { resolve, lines } = context({
-      a1: [job("late", "p1", "John Smith", "2022-10-14")],
+      a1: [agencyPersonnelRow("late", "p1", "John Smith", "2022-10-14")],
     });
     expect(
       await resolve(
@@ -933,8 +1646,8 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     const { resolve } = context(
       {
         a1: [
-          job("robert", "p1", "Robert Smith"),
-          job("mary", "p2", "Mary Smith"),
+          agencyPersonnelRow("robert", "p1", "Robert Smith"),
+          agencyPersonnelRow("mary", "p2", "Mary Smith"),
         ],
       },
       {
@@ -951,8 +1664,8 @@ describe("createTransformDataContext.resolvePersonnel", () => {
 
   it("links only the officer of the record's agency when another agency has an officer with the same name", async () => {
     const { resolve, loaded } = context({
-      a: [job("of-a", "p1", "John Smith")],
-      b: [job("of-b", "p2", "John Smith")],
+      a: [agencyPersonnelRow("of-a", "p1", "John Smith")],
+      b: [agencyPersonnelRow("of-b", "p2", "John Smith")],
     });
     expect(await resolve(["John Smith", null, ["b"]])).toEqual([link("of-b")]);
     expect(loaded).toEqual(["b"]);
@@ -960,12 +1673,21 @@ describe("createTransformDataContext.resolvePersonnel", () => {
 
   it("links an officer in a later run when the earlier run matched nobody", async () => {
     const saved = memoryCache();
-    const first = context({ a1: [job("x", "p1", "Ann Jones")] }, {}, { saved });
+    const first = context(
+      { a1: [agencyPersonnelRow("x", "p1", "Ann Jones")] },
+      {},
+      { saved },
+    );
     expect(await first.resolve(["John Smith"])).toEqual([
       [{ reason: "no-officer" }],
     ]);
     const later = context(
-      { a1: [job("x", "p1", "Ann Jones"), job("j", "p2", "John Smith")] },
+      {
+        a1: [
+          agencyPersonnelRow("x", "p1", "Ann Jones"),
+          agencyPersonnelRow("j", "p2", "John Smith"),
+        ],
+      },
       {},
       { saved },
     );
@@ -974,7 +1696,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
 
   it("stops when AI gives fewer answers than texts", async () => {
     const { resolve } = context(
-      { a1: [job("smith", "p1", "Robert Smith")] },
+      { a1: [agencyPersonnelRow("smith", "p1", "Robert Smith")] },
       {},
       { reader: async () => [] },
     );
@@ -985,7 +1707,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
 
   it("stops when the database has more than one row about an agency", async () => {
     const { resolve } = context(
-      { a1: [job("j", "p1", "John Smith")] },
+      { a1: [agencyPersonnelRow("j", "p1", "John Smith")] },
       {},
       { agencies: { a1: { rows: 2, name: "Example Agency" } } },
     );
@@ -997,7 +1719,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
   it("loads an agency again after a failed load", async () => {
     const agencies = { a1: { rows: 2 } };
     const { resolve } = context(
-      { a1: [job("j", "p1", "John Smith")] },
+      { a1: [agencyPersonnelRow("j", "p1", "John Smith")] },
       {},
       { agencies },
     );

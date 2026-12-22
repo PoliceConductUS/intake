@@ -2,6 +2,8 @@ import { parse, type HTMLElement } from "node-html-parser";
 import { normalizeCoverageUrl } from "../../../../src/cli/import/artifacts/facades/coverage-resolvers.js";
 import type { ReleaseArticle, ReleaseIdentity } from "../../../lib/news.js";
 import type { NewsStorage } from "./storage.js";
+import { z } from "zod";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
 
 export type Person = {
   id: string;
@@ -13,7 +15,7 @@ export type Person = {
   suffix?: string | null;
   displayName?: string;
 };
-/** What the built pages of a release say about officers, jobs and news. */
+/** What the built pages of a release say about officers, agency_personnel rows and news. */
 export type Roster = {
   personnel: Person[];
   /** `state` is null for an agency that has no page. */
@@ -34,8 +36,8 @@ type NewsItem = {
     "canonicalId" | "namespace" | "sourceId" | "notes"
   >;
   occurrence: ReleaseArticle["occurrences"][string];
-  /** The jobs the item names, each with its own source record if it has one. */
-  jobs: (ReleaseIdentity & { agencyPersonnelId: string })[];
+  /** The agency_personnel rows the item names, each with its own source record if it has one. */
+  agencyPersonnel: (ReleaseIdentity & { agencyPersonnelId: string })[];
 };
 
 function sourceOf(el: HTMLElement) {
@@ -72,11 +74,14 @@ export function parseNews(html: string): NewsItem[] {
             item.querySelector("time")?.getAttribute("datetime") ?? null,
           summary: text("[data-news-summary]"),
         },
-        jobs: item
+        agencyPersonnel: item
           .querySelectorAll("[data-news-officers] > *")
           .map((officer) => {
             const id = officer.getAttribute("data-agency-assignment-id");
-            if (!id) throw new Error("News officer without a job ID: " + url);
+            if (!id)
+              throw new Error(
+                "News officer without an agency_personnel row ID: " + url,
+              );
             return { ...sourceOf(officer), agencyPersonnelId: id };
           }),
       };
@@ -131,7 +136,7 @@ export function parseProfile(html: string, path: string) {
     suffix: suffix || null,
     displayName: [firstName, lastName].filter(Boolean).join(" "),
   };
-  const jobs = [
+  const agencyPersonnel = [
     ...html.matchAll(
       /<tr data-agency-assignment-id="([^"]+)"[^>]*>\s*<th[^>]*>(.*?)<\/th>/gs,
     ),
@@ -142,7 +147,7 @@ export function parseProfile(html: string, path: string) {
   });
   // Text cut from a page keeps the whole page in memory. Copy it, because a
   // release has more officer pages than memory can hold.
-  return structuredClone({ person, jobs, news: parseNews(html) });
+  return structuredClone({ person, agencyPersonnel, news: parseNews(html) });
 }
 
 async function readReleasePages(
@@ -161,7 +166,7 @@ async function readReleasePages(
     const profile = parseProfile(html, path);
     if (!profile) return;
     roster.personnel.push(profile.person);
-    for (const { id, agencyName, agencyPath } of profile.jobs) {
+    for (const { id, agencyName, agencyPath } of profile.agencyPersonnel) {
       const agencyId = agencyPath ?? "name:" + agencyName;
       agencies.set(agencyId, {
         id: agencyId,
@@ -181,7 +186,12 @@ async function readReleasePages(
     throw new Error("No officer pages in release " + releaseId);
   roster.agencies = [...agencies.values()];
 
-  const jobs = new Map(roster.assignments.map((job) => [job.id, job]));
+  const agencyPersonnel = new Map(
+    roster.assignments.map((agencyPersonnelRow) => [
+      agencyPersonnelRow.id,
+      agencyPersonnelRow,
+    ]),
+  );
   const articles = new Map<string, ReleaseArticle>();
   // Every page of a release shows the same copy of an article.
   function add(item: NewsItem) {
@@ -206,18 +216,18 @@ async function readReleasePages(
     for (const item of items) {
       const article = add(item);
       show(path, article);
-      for (const named of item.jobs) {
-        const job = jobs.get(named.agencyPersonnelId);
-        if (!job)
+      for (const named of item.agencyPersonnel) {
+        const agencyPersonnelRow = agencyPersonnel.get(named.agencyPersonnelId);
+        if (!agencyPersonnelRow)
           throw new Error(
-            `News on ${path} names a job the page does not list: ${named.agencyPersonnelId}`,
+            `News on ${path} names an agency_personnel row that no page of the release lists: ${named.agencyPersonnelId}`,
           );
         article.relationships.push({
           ...named,
           occurrenceUrl: item.occurrence.url,
           notes: null,
         });
-        const agencyPath = agencies.get(job.agencyId)!.path;
+        const agencyPath = agencies.get(agencyPersonnelRow.agencyId)!.path;
         if (agencyPath) show(agencyPath, article);
       }
     }
@@ -225,6 +235,91 @@ async function readReleasePages(
     (await store.readPage(releaseId, "/")).value,
   ).map(add);
   return roster;
+}
+
+const text = z.string();
+const nullableText = z.string().nullable();
+const identity = {
+  namespace: text.optional(),
+  sourceId: text.optional(),
+  canonicalId: text.optional(),
+};
+const occurrence = z.object({
+  namespace: text.optional(),
+  sourceId: text.optional(),
+  observedAt: text.optional(),
+  url: text,
+  title: text,
+  sourceName: nullableText,
+  publishedAt: nullableText,
+  summary: nullableText,
+  selector: text.optional(),
+  body: text.optional(),
+  paragraphs: z.array(z.object({ hash: text, text })).optional(),
+  publisherAttribution: nullableText.optional(),
+  domainRank: z.number().nullable().optional(),
+  uncertainty: text.optional(),
+  support: z
+    .array(z.object({ assignmentId: text, paragraphHashes: z.array(text) }))
+    .optional(),
+});
+// The saved roster record, checked with zod: a record of a changed shape
+// stops the command, never read as a roster (owner, 2026-12-22).
+const rosterShape: z.ZodType<Roster> = z.object({
+  personnel: z.array(
+    z.object({
+      id: text,
+      name: text,
+      path: nullableText,
+      firstName: nullableText.optional(),
+      lastName: nullableText.optional(),
+      middleName: nullableText.optional(),
+      suffix: nullableText.optional(),
+      displayName: text.optional(),
+    }),
+  ),
+  agencies: z.array(
+    z.object({ id: text, name: text, path: nullableText, state: nullableText }),
+  ),
+  assignments: z.array(
+    z.object({ id: text, agencyId: text, personnelId: text }),
+  ),
+  news: z.record(
+    text,
+    z.array(
+      z.object({
+        ...identity,
+        preferredUrl: text,
+        normalizedUrl: text,
+        notes: nullableText.optional(),
+        occurrences: z.record(text, occurrence),
+        relationships: z.array(
+          z.object({
+            ...identity,
+            agencyPersonnelId: text,
+            occurrenceUrl: nullableText,
+            confidence: text.optional(),
+            notes: nullableText,
+            needsCorrection: z.boolean().optional(),
+          }),
+        ),
+      }),
+    ),
+  ),
+});
+
+async function savedRoster(
+  store: NewsStorage,
+  key: string,
+): Promise<Roster | undefined> {
+  const saved = await store.readJson<unknown>(key);
+  if (!saved) return undefined;
+  const fits = rosterShape.safeParse(saved.value);
+  if (!fits.success)
+    throw new Error(
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}).`,
+    );
+  return fits.data;
 }
 
 /**
@@ -236,9 +331,14 @@ export async function releaseRoster(
   releaseId: string,
 ): Promise<Roster> {
   const key = `builds/${releaseId}/data/roster.json`;
-  const saved = await store.readJson<Roster>(key);
-  if (saved) return saved.value;
+  const saved = await savedRoster(store, key);
+  if (saved) return saved;
   const roster = await readReleasePages(store, releaseId);
   if (await store.writeJson(key, roster, null)) return roster;
-  return (await store.readJson<Roster>(key))!.value;
+  const written = await savedRoster(store, key);
+  if (written === undefined)
+    throw new Error(
+      `com/serpapi/landing-page-search: ${key} was not saved and cannot be read (invariant broken).`,
+    );
+  return written;
 }

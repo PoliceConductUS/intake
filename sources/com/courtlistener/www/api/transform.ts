@@ -1,6 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import { zodProblems } from "../../../../../src/shared/zod-problems.js";
 import type {
   EmittedRecords,
   PersonnelQuery,
@@ -20,11 +22,11 @@ import {
   resultsOf,
   whyNoLink,
 } from "../../../../lib/officer-results.js";
+import { isRealDay } from "../../../../../src/shared/names/agency-personnel-on-date.js";
 import { stateAuthorityRecords } from "../../../../lib/state-authority-findings.js";
 
 const SOURCE = "com/courtlistener/www/api";
 const COURTLISTENER = "https://www.courtlistener.com";
-const DATE = /^\d{4}-\d{2}-\d{2}/;
 
 type Docket = {
   id?: number | string;
@@ -38,16 +40,37 @@ type Docket = {
   parties?: string[];
 };
 
-type AgencyDockets = {
-  // `id` is the namespace-local agency source id the acquire stamped (ADR 0023);
-  // the import resolves it back to the canonical agency.
-  agency?: {
-    id?: string;
-    name?: string;
-    state?: string;
-  };
-  dockets?: Docket[];
-};
+// The file envelope, checked with zod: a missing field is reported below, and
+// a field of another type is a changed shape that stops the transform (owner,
+// 2026-12-22). Each docket is checked against docketShape in the loop.
+// `agency.id` is the namespace-local agency source id the acquire stamped
+// (ADR 0023); the import resolves it back to the canonical agency.
+const envelopeShape = z.object({
+  agency: z
+    .object({
+      id: z.string().nullish(),
+      name: z.string().nullish(),
+      state: z.string().nullish(),
+    })
+    .nullish(),
+  dockets: z.array(z.custom<Docket>()).nullish(),
+});
+
+// The fields of a saved docket, as the acquire checked them. Any other shape
+// means the saved file is not what the acquire writes (invariant broken).
+// `parties` is checked below, with its own message.
+const docketShape = z
+  .object({
+    id: z.union([z.string(), z.number()]).nullish(),
+    case_name: z.string().nullish(),
+    docket_number: z.string().nullish(),
+    court: z.string().nullish(),
+    date_filed: z.string().nullish(),
+    date_terminated: z.string().nullish(),
+    cause: z.string().nullish(),
+    absolute_url: z.string().nullish(),
+  })
+  .passthrough();
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -96,12 +119,18 @@ export const transform: SourceTransform = async ({
   >();
 
   for (const file of files) {
-    let envelope: AgencyDockets;
+    let raw: unknown;
     try {
-      envelope = JSON.parse(await readFile(file, "utf8")) as AgencyDockets;
+      raw = JSON.parse(await readFile(file, "utf8"));
     } catch (error) {
       throw new Error(`${SOURCE}: cannot read ${file}: ${problem(error)}`);
     }
+    const fitsEnvelope = envelopeShape.safeParse(raw);
+    if (!fitsEnvelope.success)
+      throw new Error(
+        `${SOURCE}: ${file} does not have the expected shape (${zodProblems(fitsEnvelope.error)}).`,
+      );
+    const envelope = fitsEnvelope.data;
     const agencyId = text(envelope.agency?.id);
     const agencyName = text(envelope.agency?.name);
     const state = text(envelope.agency?.state).toUpperCase();
@@ -114,9 +143,27 @@ export const transform: SourceTransform = async ({
     states.add(state);
 
     for (const [index, docket] of envelope.dockets.entries()) {
+      const shape = docketShape.safeParse(docket);
+      if (!shape.success)
+        throw new Error(
+          `${SOURCE}: ${file} docket ${index + 1} does not have the expected shape (${zodProblems(shape.error)}) (invariant broken).`,
+        );
       const docketId = text(String(docket.id ?? ""));
       if (docketId === "") {
         throw new Error(`${SOURCE}: ${file} docket ${index + 1} has no ID.`);
+      }
+      // A string would be read one letter at a time.
+      const parties: unknown = docket.parties;
+      if (
+        parties !== undefined &&
+        !(
+          Array.isArray(parties) &&
+          parties.every((party) => typeof party === "string")
+        )
+      ) {
+        throw new Error(
+          `${SOURCE}: ${file} docket ${docketId} has parties that are not a list of names: ${JSON.stringify(parties)}.`,
+        );
       }
       const address = text(docket.absolute_url);
       if (address === "") {
@@ -133,9 +180,10 @@ export const transform: SourceTransform = async ({
         cases.set(docketId, { file, url, docket, agencies: [agency] });
         continue;
       }
+      // Different copies of one docket stop the transform (owner, 2026-12-21).
       if (!isDeepStrictEqual(earlier.docket, docket))
-        log.info(
-          `${SOURCE}: docket ${docketId} in ${file} replaces a different record of the same docket in ${earlier.file}.`,
+        throw new Error(
+          `${SOURCE}: docket ${docketId} in ${file} is different from the same docket in ${earlier.file}.`,
         );
       cases.set(docketId, {
         file,
@@ -148,23 +196,35 @@ export const transform: SourceTransform = async ({
 
   const queries: PersonnelQuery[] = [];
   const found = [...cases].map(([docketId, found]) => {
+    // A docket's agencies are all in one state, the case's location
+    // (owner, 2026-12-21).
+    const states = [...new Set(found.agencies.map(({ state }) => state))];
+    if (states.length > 1)
+      throw new Error(
+        `${SOURCE}: docket ${docketId} is in the files of agencies in different states: ${states.join(", ")}.`,
+      );
     const firstQuery = queries.length;
     const agencyIds = [
       ...new Set(found.agencies.map(({ agencyId }) => agencyId)),
     ];
     const filed = text(found.docket.date_filed);
+    // A text repeated in one case is asked, and counted, once.
+    const asked = new Set<string>();
     for (const party of found.docket.parties ?? []) {
       const name = text(party);
-      if (name !== "")
-        queries.push({
-          record: docketId,
-          agencyIds,
-          text: name,
-          recordDate: filed === "" ? null : { value: filed, kind: "filed" },
-        });
+      if (name === "" || asked.has(name)) continue;
+      asked.add(name);
+      queries.push({
+        record: docketId,
+        agencyIds,
+        text: name,
+        recordDate: filed === "" ? null : { value: filed, kind: "filed" },
+      });
     }
     return {
       ...found,
+      // The case's one state.
+      state: states[0]!,
       docketId,
       firstQuery,
       queryCount: queries.length - firstQuery,
@@ -176,6 +236,7 @@ export const transform: SourceTransform = async ({
   for (const {
     file,
     agencies,
+    state,
     docketId,
     url,
     docket,
@@ -196,17 +257,24 @@ export const transform: SourceTransform = async ({
     }
 
     const title = text(docket.case_name);
-    if (title === "" || !DATE.test(filed)) {
+    if (title === "" || !isRealDay(filed)) {
+      const date =
+        filed === ""
+          ? "filing date"
+          : `filing date that is a real day (it gives ${JSON.stringify(filed)})`;
       const missing = [
         ...(title === "" ? ["a title"] : []),
-        ...(DATE.test(filed) ? [] : ["a filing date"]),
+        ...(isRealDay(filed) ? [] : [`a ${date}`]),
       ].join(" and ");
-      // The finding goes on the licensing authority of each state whose
-      // agency's file has the case, naming the first such agency there.
-      for (const { agencyName, state } of agencies) {
-        const ofState = notBuildable.get(state) ?? new Map<string, Finding>();
-        notBuildable.set(state, ofState);
-        if (ofState.has(docketId)) continue;
+      const lacks = [
+        ...(title === "" ? ["title"] : []),
+        ...(isRealDay(filed) ? [] : [date]),
+      ].join(" and ");
+      // The finding goes on the licensing authority of the case's state,
+      // naming the first agency whose file has the case.
+      const ofState = notBuildable.get(state) ?? new Map<string, Finding>();
+      notBuildable.set(state, ofState);
+      if (!ofState.has(docketId))
         ofState.set(docketId, {
           code: "docket-not-buildable",
           type: "warning",
@@ -215,15 +283,14 @@ export const transform: SourceTransform = async ({
             case_name: docket.case_name ?? null,
             date_filed: docket.date_filed ?? null,
           },
-          message: `A court case naming an officer of ${agencyName} is not shown on this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the case here: ${url}`,
+          message: `A court case naming an officer of ${agencies[0]!.agencyName} is not shown on this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the case here: ${url}`,
           evidence: [{ url }],
           source_namespace: SOURCE,
           source_record_id: docketId,
         });
-      }
       reported += 1;
       log.info(
-        `${SOURCE}: docket ${docketId} (${url}) left out: names an officer (${resolvedPersonnelIds.join(", ")}) but has no ${missing.replace(/\ba /g, "")}; reported on the licensing authority of ${[...new Set(agencies.map(({ state }) => state))].join(", ")}.`,
+        `${SOURCE}: docket ${docketId} (${url}) left out: names an officer (${resolvedPersonnelIds.join(", ")}) but has no ${lacks}; reported on the licensing authority of ${state}.`,
       );
       continue;
     }
@@ -239,18 +306,12 @@ export const transform: SourceTransform = async ({
       );
     }
     const terminated = text(docket.date_terminated);
-    if (terminated !== "" && !DATE.test(terminated)) {
+    if (terminated !== "" && !isRealDay(terminated)) {
       throw new Error(
         `${SOURCE}: ${file} docket ${docketId} has a termination date that is not a date: ${JSON.stringify(docket.date_terminated)}.`,
       );
     }
     const caseId = civilCaseNaturalId(courtToken, docketNumber);
-    // The state of the agency whose file gave the docket.
-    const lastAgency = agencies.at(-1);
-    if (lastAgency === undefined)
-      throw new Error(
-        `${SOURCE}: ${file} docket ${docketId} has no agency (invariant broken).`,
-      );
     const spec = {
       id: caseId,
       title,
@@ -262,24 +323,32 @@ export const transform: SourceTransform = async ({
       outcome: null,
       primary_source_url: url,
       date_terminated: terminated === "" ? null : terminated.slice(0, 10),
-      location_path_id: lastAgency.state.toLowerCase(),
+      location_path_id: state.toLowerCase(),
     };
     const origin = `docket ${docketId} in ${file}`;
     const earlier = civilCases[caseId];
-    if (earlier !== undefined && !isDeepStrictEqual(earlier.spec, spec)) {
-      log.info(
-        `${SOURCE}: case ${caseId} from ${origin} replaces a different record of the same case from ${originOfCase.get(caseId)}.`,
-      );
+    // Different records of one case stop the transform; each docket's own
+    // page is not compared, and the first docket's page is kept (owner,
+    // 2026-12-22).
+    if (earlier !== undefined) {
+      const { primary_source_url: _url, ...same } = spec;
+      const { primary_source_url: _earlierUrl, ...earlierSame } =
+        earlier.spec as typeof spec;
+      if (!isDeepStrictEqual(earlierSame, same))
+        throw new Error(
+          `${SOURCE}: case ${caseId} from ${origin} is different from the same case from ${originOfCase.get(caseId)}.`,
+        );
+    } else {
+      civilCases[caseId] = { spec };
+      originOfCase.set(caseId, origin);
+      links[`${caseId}|courtlistener`] = {
+        spec: {
+          civil_case_id: caseId,
+          url,
+          title: "CourtListener docket",
+        },
+      };
     }
-    civilCases[caseId] = { spec };
-    originOfCase.set(caseId, origin);
-    links[`${caseId}|courtlistener`] = {
-      spec: {
-        civil_case_id: caseId,
-        url,
-        title: "CourtListener docket",
-      },
-    };
     for (const agencyPersonnelId of resolvedPersonnelIds) {
       personnel[`${caseId}|${agencyPersonnelId}`] = {
         spec: {

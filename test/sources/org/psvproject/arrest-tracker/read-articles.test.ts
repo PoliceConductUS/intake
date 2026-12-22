@@ -185,6 +185,15 @@ describe("reading an article", () => {
     expect(log).toContain(reason);
   });
 
+  test("stops on an answer of a changed shape, naming the article (owner, 2026-12-22)", async () => {
+    await expect(
+      read({
+        status: "failed",
+        error: { kind: "shape", message: "The answer does not fit." },
+      }),
+    ).rejects.toThrow(/https?:.*changed shape.*The answer does not fit\./);
+  });
+
   test("does not ask about an article that could not be downloaded", async () => {
     const { result, ask } = await read(succeeded(), {
       article: { error: "HTTP 404", textFile: null },
@@ -264,6 +273,16 @@ describe("the officers to match", () => {
     ).toEqual(["Then"]);
   });
 
+  test("have every agency they worked for when the conduct happened", () => {
+    expect(
+      agencies(
+        job({ agency: "First", duringConduct: "yes" }),
+        job({ agency: "Possible" }),
+        job({ agency: "Second", duringConduct: "yes" }),
+      ),
+    ).toEqual(["First", "Second"]);
+  });
+
   test("never have an agency they did not work for when the conduct happened", () => {
     const later = job({ agency: "Later", duringConduct: "no" });
     expect(agencies(later, job({ agency: "Possible" }))).toEqual(["Possible"]);
@@ -298,6 +317,10 @@ describe("the officers to match", () => {
       ["2023-13"],
     ]);
     expect(dated(["2023-13"])).toEqual(["2024-06-01", ["2023-13"]]);
+    // A publication date that is not a real date is not used.
+    expect(dated([], "2024-02-30")).toEqual([null, []]);
+    expect(dated([], "2024-13")).toEqual([null, []]);
+    expect(dated([], "2024-02")).toEqual(["2024-02", []]);
     expect(dated(["2023-02-30", null])).toEqual(["2024-06-01", ["2023-02-30"]]);
     expect(dated([], null)).toEqual([null, []]);
   });

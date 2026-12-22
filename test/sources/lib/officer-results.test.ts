@@ -11,6 +11,12 @@ describe("resultsOf", () => {
     ]);
   });
 
+  it("throws a named error when the query's answer is an empty list: every query has at least one result", () => {
+    expect(() => resultsOf([[]], 0, "a/b")).toThrow(
+      "a/b: no officer results for query 0 of 1 (invariant broken).",
+    );
+  });
+
   it("throws a named error when the query has no answer", () => {
     expect(() => resultsOf([[]], 1, "a/b")).toThrow(
       "a/b: no officer results for query 1 of 1 (invariant broken).",

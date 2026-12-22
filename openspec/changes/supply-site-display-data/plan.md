@@ -1,7 +1,7 @@
 # Supply Site Display Data Implementation Plan
 
 > **For agentic workers:** Use superpowers:subagent-driven-development
-> to implement this plan task-by-task. Do not start until the owner approves this change and answers the open questions in `design.md`.
+> to implement this plan task-by-task. The owner approved this change on 2026-11-22; `tasks.md` records which tasks are done. A step is checked only when every task it covers is checked there.
 
 **Goal:** Intake fills every fact the site shows, and the database defines every page-selection rule, foreign-key chain, public count and build projection.
 
@@ -29,6 +29,8 @@ Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-pl
 
 ## Task 3: License action types (tasks 3.1-3.4)
 
+Superseded by `source-set-labels` (owner, 2026-12-13): each source sets labels on its own license actions; there are no license action type tables. The steps below are the original text.
+
 - [ ] **Step 1:** Write a script under `scripts/` that reads transform outputs and prints distinct action texts with counts and producers.
 - [ ] **Step 2:** Draft the type set; stop for owner review.
 - [ ] **Step 3:** Write a failing test: unknown text fails generation naming the text and record.
@@ -43,8 +45,10 @@ Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-pl
 
 ## Task 4a: Annotations about a person (tasks 4a.1-4a.2)
 
-- [ ] **Step 1:** Write a failing SQL test: an annotation with a person subject kind and no `licensing_authority_id` is rejected.
-- [ ] **Step 2:** Write the migration; regenerate envelope types.
+Superseded by the owner's attachment rule (D11, 2026-11-22) and task 9.11: intake derives the attachment for every annotation. The steps below are the original text.
+
+- [x] **Step 1:** Write a failing SQL test: an annotation with a person subject kind and no `licensing_authority_id` is rejected.
+- [x] **Step 2:** Write the migration; regenerate envelope types.
 - [ ] **Step 3:** Write failing producer tests; supply the authority in each producer; commit.
 
 ## Task 5: Text standardization (tasks 5.1-5.3)
@@ -59,14 +63,14 @@ Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-pl
 
 - [ ] **Step 1:** Record the website rule and count inventory in `design.md`.
 - [ ] **Step 2:** Write failing SQL tests per scenario in the selection and count specs.
-- [ ] **Step 3:** Write the view migration; make the tests pass. The five count views in `supabase/migrations/20261122000000_site_public_counts.sql` are done (task 6.3); this step covers task 6.3a.
+- [ ] **Step 3:** Write the view migration; make the tests pass. The five count views are done (`site_agency_personnel_employment` in `supabase/migrations/20261122000000_site_public_counts.sql`, the others in `supabase/migrations/20261123200000_site_page_views.sql`) (task 6.3); this step covers task 6.3a.
 - [ ] **Step 4:** Run the comparison against current website counts; report differences; commit.
 
-## Task 7: Build projections (tasks 7.1-7.3)
+## Task 7: Build projections (tasks 7.2-7.3; 7.1 superseded)
 
-- [ ] **Step 1:** Write failing SQL tests: write rejected, duplicate path fails the refresh, missing agency fails, place without centroid has no map point.
-- [ ] **Step 2:** Write the migration and the function; make the tests pass.
-- [ ] **Step 3:** Compare payloads with the script's output; report differences; commit.
+- [x] **Step 1:** Write failing SQL tests: write rejected, duplicate path fails the refresh, missing agency fails, place without centroid has no map point.
+- [x] **Step 2:** Write the migration and the function; make the tests pass.
+- [x] **Step 3:** Compare payloads with the script's output; report differences; commit.
 
 ## Task 8: Validation (tasks 8.1-8.4)
 
@@ -77,8 +81,8 @@ Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-pl
 
 ## Task 9: Page-shaped views (tasks 9.1-9.15)
 
-- [ ] **Step 1:** Record the owner's approval and answers to open questions 16 to 21 in `design.md`.
-- [ ] **Step 2:** Add `location_path.segment` (task 9.2): failing SQL test, migration, Census source change, regenerated envelope types.
+- [x] **Step 1:** Record the owner's approval and answers to open questions 16, 18 and 21 in `design.md`.
+- [x] **Step 2:** Add `location_path.segment` (task 9.2): failing SQL test, migration, Census source change, regenerated envelope types.
 - [ ] **Step 3:** For each page type in the order of tasks 9.3 to 9.12: write failing SQL tests from `specs/site-page-views/spec.md`, write the migration with its indexes, add the views to `refresh_site_projections(as_of)`, make the tests pass, time one lookup by `path`, commit, and tell the website which page type can switch.
 - [ ] **Step 4:** Add the annotation columns and `data_annotation_type` (task 9.11): failing tests per scenario in `specs/annotation-page-attachment/spec.md`, migration, producer changes, manual records.
 - [x] **Step 5:** Superseded (owner, 2026-11-22): redirects are derived by the website build from `page_path.entity_kind` and `entity_id` (task 9.13).

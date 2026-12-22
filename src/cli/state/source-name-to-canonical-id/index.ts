@@ -117,7 +117,8 @@ async function mappingRecordExists(filePath: string): Promise<boolean> {
  * A stateless accessor over the durable `SourceNameToCanonicalId` ledger (the
  * Identity Map's durable half — ADR 0017). Every lookup derives the single
  * record's file path from the in-memory `(namespace, kind, sourceName)` and reads
- * that one file — there is NO bulk directory scan and NO in-memory cache. A prior
+ * that one file — there is no bulk directory scan and no forward cache; a
+ * reverse cache over the saved records serves `sourceIdFor` (ADR 0023). A prior
  * design bulk-loaded every ledger file up front (`readdir` + parse of hundreds of
  * thousands of files); that is deliberately gone and must never return.
  *

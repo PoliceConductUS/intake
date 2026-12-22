@@ -19,8 +19,15 @@ Every client method returns one of three results:
 - `{ status: "succeeded", ..., outcome }` - the value, and the `CallOutcome`
   it came from.
 - `{ status: "failed", error: { kind: "item", message }, outcome }` - a
-  failure of the one item. It is cached for 24 hours; after that the call is
-  made again.
+  failure of the one item. A model answer that does not fit its schema has
+  kind `shape` instead: a changed shape, which stops the run: the person-name reader, the
+  complaint summary and the PSV article reader each stop on it, never taking
+  it for a bad item (owner, 2026-12-22). An item failure that `cachedCall` records is
+  cached for 24 hours; after that the call is made again. A failure found
+  while reading a saved answer (a file that is not JSON or does not fit) is
+  not recorded. What follows it differs by client: for CourtListener the
+  caller may force one request at once; the PDF text client reads the PDF
+  again once; the inference and claude-code clients throw.
 - `{ status: "skipped", service, retryAfter }` - the service is down. The
   caller leaves alone whatever the call would have filled.
 
@@ -42,18 +49,37 @@ Clients:
   `fetch`, `readToken`, optional `timeoutMs` and optional `requestIntervalMs`
   (the wait between requests, by default `Math.ceil(60_000 / 70)` ms); returns
   `courtlistener-client.ts:CourtListenerClient`:
-  - `searchComplaints({ names, courts, filedAfter }, { refreshAfterMs }?)` -
+  - `searchComplaints({ names, courts, filedAfter }, { refreshAfterMs, force }?)` -
     a search of documents (`type=rd`) whose `plain_text` has one of the
     phrases of `complaintSearchPhrases(names)`, joined by `OR`, and whose
     `description` or `short_description` has "complaint". Succeeded:
     `{ results }`, the hits of every page as CourtListener gave them.
+    `force: true` skips the saved answer and any running call for the same
+    request.
   - `docketEntries(docketId, { refreshAfterMs, force }?)` - succeeded:
     `{ entries }`, the entries of every page. `force: true` skips the saved
     answer and any running call for the same request.
-  - `docketParties(docketId, { refreshAfterMs }?)` - succeeded: `{ parties }`,
-    every party of the docket, not only those in its caption.
-  - `docket(docketId, { refreshAfterMs }?)` - succeeded: `{ docket }`, the
-    one object of `dockets/<id>/`.
+  - `docketParties(docketId, { refreshAfterMs, force }?)` - succeeded:
+    `{ parties }`, every party of the docket, not only those in its caption.
+    `force: true` skips the saved answer and any running call for the same
+    request.
+  - `docket(docketId, { refreshAfterMs, force }?)` - succeeded: `{ docket }`,
+    the one object of `dockets/<id>/`, checked with zod for the fields intake
+    reads (`absolute_url`, `court_id`, `docket_number`, `case_name`, `cause`,
+    `date_filed` as text, null or missing; `date_terminated` also blank or a
+    real day). A saved docket that does not fit is `failed` with kind `item`,
+    `CourtListener's answer for <url> does not have the expected shape (<problems>).`,
+    so the acquire's forced request runs (owner, 2026-12-22). `force: true`
+    skips the saved answer and any running call for the same request.
+  - `saved(outcome)` - true when the outcome was saved by an earlier command,
+    not made by this one. The acquire forces one `parties` or search request
+    when a saved answer cannot be read (ruling d, owner, 2026-12-21), and
+    one docket request when a saved docket answer cannot be read (ruling M,
+    owner, 2026-12-22). It forces one `docket-entries` request when the
+    answer failed or cannot be read, or a document the search returned is
+    missing or blank (ADR 0039, 3a). `data generate` forces one
+    `docket-entries` request for a complaint summary when the saved answer
+    cannot be read (ruling F, owner, 2026-12-22).
   - `skips()`.
 - `courtlistener-client.ts:searchComplaintsRequest`,
   `courtlistener-client.ts:docketEntriesRequest`,
@@ -92,7 +118,12 @@ Clients:
 - `claude-code-client.ts:createClaudeCodeClient` - `(deps)` with the optional
   `runClaude`; returns an `InferenceClient` that asks through the `claude`
   program and the Claude subscription it is logged in to. `maxTokens` is not
-  used: the program has no such option.
+  used: the program has no such option. Output that is not JSON is an
+  outage. JSON output that does not fit the program's answer shape, or a
+  `claude auth status` answer that does not fit, throws
+  `claude gave an answer of a changed shape (<problems>).` or
+  `claude auth status gave an answer of a changed shape (<problems>).`
+  (owner, 2026-12-22).
 - `claude-code-client.ts:claudeCodeRequest` - the `CallRequest`:
   `service: "claude-code"`, `operation: "print"`,
   `parameters: { effort?, runId?, outputSchema }`, `prompt`, and `inputs` as in
@@ -113,7 +144,7 @@ Clients:
   - `extractText(file)` - `file` is a `StoredBinaryFile`. Succeeded:
     `{ text }`, a `pdf-text-client.ts:DocumentText` (`{ pages }`, each page
     `{ page, method: "text" | "ocr", text }`), and the outcome of the last
-    page read.
+    page read, or of the page count when the file has no pages.
   - `skips()`.
 - `pdf-text-client.ts:pdfPageCountRequest`,
   `pdf-text-client.ts:pdfPageTextRequest` - the `CallRequest` of each
@@ -126,7 +157,7 @@ Clients:
   `DocumentText` of a file with no cache; the Minnesota POST acquire uses it.
 - `pdf-text-client.ts:needsOcr` - `(textLayer)`; true for a page with fewer
   than 40 characters that are not white space in its text layer, not counting
-  the court's header stamp line ("Case … Page N of N"); a scanned filing's
+  any line that is the court's header stamp ("Case … Page N of N"); a scanned filing's
   text layer holds only that stamp (`pdf-text-client.ts:COURT_HEADER_STAMP`, not
   exported).
 - `pdf-text-client.ts:parsePageCount` - `(pdfinfoOutput)` returns the page
@@ -143,8 +174,8 @@ The base:
     `client-base.ts:CachedCallResult`. With `force: true` it skips the standing
     outcome and any call already running for the same request, and appends
     the new outcome like any other. `call` makes one attempt and returns a
-    `client-base.ts:CallAttempt`: `response`, `file`, `item-failure` or
-    `outage`.
+    `client-base.ts:CallAttempt`: `response`, `file`, `item-failure`,
+    `shape-failure` (recorded with error kind `shape`) or `outage`.
   - `jsonResponse(outcome)` returns the response of a succeeded outcome.
   - `binaryFile(outcome)` returns the `StoredBinaryFile` an outcome names.
   - `skips()` returns `{ service, downAt?, skipped, retryAfter }`, or
@@ -217,9 +248,12 @@ The base:
   answer, is stored as a `BinaryFile` with a download origin and named in the
   outcome's `file`. That needs the request's `url` and the attempt's
   `httpStatus`; without them it throws.
-- `client-base.ts:requireNoSkips` - throws
+- `client-base.ts:incompleteAcquire(sourceId, lines)` returns the error
   `<sourceId>: the acquire is not complete. Run it again to make the skipped calls.`
-  followed by the `formatServiceSkips` lines.
+  followed by one line for each entry of `lines`. The CourtListener acquire
+  uses it with its skipped-case lines and the `formatServiceSkips` lines.
+- `client-base.ts:requireNoSkips` - throws `incompleteAcquire` with the
+  `formatServiceSkips` lines.
 - `courtlistener-client.ts:createCourtListenerClient` - the check is
   `GET /api/rest/v4/courts/?page_size=1` with the token: no token, no answer,
   401, 403 or any other status that is not 2xx reports the service down. The
@@ -234,8 +268,9 @@ The base:
 - `inference-client.ts:createInferenceClient` - the check lists one model:
   no key, no answer, 401, 403 or any other API error reports the service
   down. The SDK's own retries are off. A stop reason other than `end_turn`,
-  an answer that is not JSON, an answer that does not fit `schema`, and an
-  API error with a 4xx status other than 429 are item failures. A connection
+  an answer that is not JSON, and an API error with a 4xx status other than
+  429 are item failures. An answer that does not fit `schema` is a shape
+  failure, error kind `shape` (owner, 2026-12-22). A connection
   error, 429 and 5xx are outage attempts. An outcome for a response that
   names a model records the HTTP status, the request ID, the stop reason and
   the token counts; a response that names no model records the HTTP status and
@@ -246,17 +281,24 @@ The base:
   the second makes no call. Every outcome records `requestedModel`, the
   `model` of the input. Every outcome that had a response records `model`,
   the `model` field of that response. A response whose `model` is missing or
-  blank is an item failure (`The response names no model.`). `structuredAnswer`
+  blank is a shape failure, error kind `shape` (`The response names no
+model.`; the design's reading of the 2026-12-22 zod rule), as in the subscription client. `structuredAnswer`
   throws `A succeeded anthropic outcome does not name the model that answered.`
   for a succeeded outcome with no `model`.
 - `claude-code-client.ts:createClaudeCodeClient` - the check is
   `claude auth status`: a program that cannot run, no login, or a login that is
-  not a Claude subscription reports the service down. `ANTHROPIC_API_KEY` and
+  not a Claude subscription reports the service down. Output that is not JSON,
+  or JSON that does not fit, stops the run as a changed shape (owner,
+  2026-12-22). `ANTHROPIC_API_KEY` and
   `ANTHROPIC_AUTH_TOKEN` are taken out of the program's environment, so a key
   is never charged. Claude gets the prompt and the text with no tools, settings
-  files, MCP servers or saved session. An answer that does not fit `schema`, an
-  answer that names no model, or a text the API refuses with a 400 is an item
-  failure. Output that cannot be read, and every other error such as a usage
+  files, MCP servers or saved session. A text the API refuses with a 400, and an answer the program could not fit
+  to `schema` after its own retries (`error_max_structured_output_retries`),
+  are item failures: the model failed the schema it was given for that
+  text, which is not a changed response shape, so the name reader asks again
+  in halves and a text that still fails is `name-unknown`. An answer that
+  does not fit `schema` (owner, 2026-12-22), and an answer that names no
+  model (the design's reading of the 2026-12-22 zod rule), are shape failures, error kind `shape`, which stop the run. Output that cannot be read, and every other error such as a usage
   limit, is an outage attempt. The run-again check always reports the service
   down, so an outage attempt is never made an item failure. The model is not
   part of the request, as for the inference client.
@@ -283,7 +325,34 @@ The base:
   status other than zero is an item failure of that file, with the message
   `<program> could not read the file: <error>`, where `<program>` is the one
   that failed (`pdfinfo`, `pdftotext`, `pdftoppm` or `tesseract`); any other
-  error is thrown.
+  error is thrown. A status with no program run throws
+  `pdf-text: a program exited with a status, but no program was run (invariant broken).`
+  A saved answer of the wrong shape (a page count is a non-negative integer
+  `pages`; a page is `{ page, method: "text" | "ocr", text }`), or a saved page
+  whose `page` is not the page asked for, or a saved answer whose file is not
+  JSON, makes the client read the PDF again once and append the fresh answer,
+  which it uses (owner, 2026-12-21). A saved answer is one an earlier command
+  saved. When the fresh answer, made in this command, cannot be used, it
+  throws with no second read
+  `pdf-text: the page count of <sha256> cannot be read (<problems>).`,
+  `pdf-text: the text of page <n> of <sha256> cannot be read (<problems>).`,
+  `pdf-text: the text of page <n> of <sha256> is the text of page <saved page>.`,
+  or, when the fresh answer's file is not JSON,
+  `pdf-text: the <page count of <sha256> | text of page <n> of <sha256>> cannot be read (<SyntaxError message>).`
+- `courtlistener-client.ts` - a saved list answer (`search`,
+  `docket-entries`, `parties`) whose `results` is not a list of objects is a failed call (an
+  item failure) with
+  `CourtListener's answer for <url> does not have the expected shape (<problems>).`
+  A saved answer whose file is not JSON is a failed call (an item failure)
+  too, with
+  `CourtListener's answer for <url> is not JSON (<SyntaxError message>).`,
+  so the acquire forces one request for a search or `parties` answer
+  (ruling d), a `docket-entries` answer (ADR 0039, 3a) or a `docket` answer
+  (owner, 2026-12-22). `data generate` forces one `docket-entries` request
+  for a complaint summary when the saved answer cannot be read (owner,
+  2026-12-22).
+  `courtlistener-client.ts:isRecord` is exported (a JSON object: not null and
+  not a list).
 - `pdf-text-client.ts:parsePageCount` - throws
   `pdfinfo did not report a page count`.
 - `pdf-text-client.ts:runCommand` (not exported) - throws

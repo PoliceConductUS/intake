@@ -1,6 +1,6 @@
 ## Why
 
-Six sources (CourtListener, Clearinghouse, submissions, the Police Sexual Violence Project (PSV), YouTube and Irving arrests) link records to officers through `resolvePersonnel`, but three of them (CourtListener, Clearinghouse and YouTube) first drop texts that do not look like a person's name. The shared matcher misses common forms: "Sgt. Steve Hall" and "Bob Smith" do not match Steven Hall and Robert Smith. Only CourtListener leaves out officers whose job started after the record's date.
+Six sources (CourtListener, Clearinghouse, submissions, the Police Sexual Violence Project (PSV), YouTube and Irving arrests) link records to officers through `resolvePersonnel`, but three of them (CourtListener, Clearinghouse and YouTube) first drop texts that do not look like a person's name. The shared matcher misses common forms: "Sgt. Steve Hall" and "Bob Smith" do not match Steven Hall and Robert Smith. Only CourtListener leaves out officers whose agency_personnel row started after the record's date.
 
 ## What Changes
 
@@ -9,11 +9,13 @@ Six sources (CourtListener, Clearinghouse, submissions, the Police Sexual Violen
 - Ranks and standard wording, such as "individually" or "official capacity", are left out. When an officer of the agency could fit (a candidate, design decision 3) and the text is not just a name that matches one (a plain name, decision 4), AI reads the text and returns the name of each person in it, and intake compares them.
 - A clear AI answer, a name or not a name, is saved by the text it was asked about, and that source does not ask about it again until the prompt or the effort changes. Anything else is not saved as an answer, and the next run asks again.
 - The date is required. A source with no date says so.
-- An officer can match a court case filed from the start of the job until the end of the job plus the state's filing period (owner, 2026-12-20).
+- An officer can match a court case filed from the start of the agency_personnel row until the end of the agency_personnel row plus the state's filing period (owner, 2026-12-20).
 - When several officers fit a person, the closest name fit is linked, then the longest service, then the first by ID. When a source gives several agencies, the first where an officer fits is used. A match is saved and not made again (owner, 2026-12-20).
 - `data transform` can read an older acquisition, so that the links of every acquisition can be shown to the owner before a reset loads them. The option does not change which acquisition is the latest.
 - A link the owner does not want can be left out with the source's `excluded.yaml`, which today works only when a licensing authority (the state body that licenses officers, on whose page the exclusion is shown) can hold it.
 - The similarity score and its 0.85 limit are removed.
+- A submission's officer matching stops on ambiguous data for a person to resolve: two entries at one agency that read as one text (the same `textKey`, which replaced the exact-text compare of ruling 53; owner, 2026-12-22), two entries that link one officer, one entry whose two names link one officer, two entries that link two agency_personnel rows of one person (owner, 2026-12-22), an entry AI is unsure of, AI not reached, and a department that is not found. Each entry's saved match is keyed by the submission ID and the entry's agency ID (`submissionId|agencyId`): the design's choice from the owner's answer that each entry is matched against its own department (2026-12-22).
+- Source response shapes are checked with zod; a changed shape never fails silently (owner, 2026-12-22).
 - Not changed: the daily news search, which keeps its own matcher.
 
 ## Capabilities

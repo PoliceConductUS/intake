@@ -11,10 +11,12 @@ writer, exposed as a const object named after the kind (`Command`,
 `PropertyCorrection`, `RecordsRequest`, and the read-only source-scoped
 `ResolvedProperty`. The per-entity artifact kinds are generated into
 this folder (see [Generated Artifact IO](#generated-artifact-io) below). The envelope IO
-modules read, parse, and write files through [`./internal/`](./internal/README.md). Two
-modules do their own file work: `excluded-records.ts` uses `yaml` and
-`node:fs/promises` directly for `excluded.yaml`, which is not an envelope, and
-`RecordsRequest.ts` calls `rename` itself to replace the file it wrote.
+modules read, parse, and write files through [`./internal/`](./internal/README.md). Five
+modules also use `node:fs/promises` directly: `excluded-records.ts` uses it
+with `yaml` for `excluded.yaml`, which is not an envelope; `RecordsRequest.ts`
+calls `rename` itself to replace the file it wrote; `BinaryFile.ts` makes the
+folder, writes, renames and stats the file; `CallResult.ts` stats before every
+write; and `property-corrections.ts` reads folders and stats files.
 
 This directory also holds the import type registry (the importable artifact
 kinds, their dependency order, and the names of mutation kinds), the loaders
@@ -31,16 +33,20 @@ Module entry point:
   modules:
   - The IO objects `Reviews`, `ReviewPersonnel`, `ReviewLinks`,
     `CoverageHomepageWindows`, `CoverageHomepagePlacements`,
+    `AgencyAlternateNames`, `DataAnnotationTypes`,
+    `LicensingAuthorityExplanations`, `StateFilingPeriods`,
     `PersonnelRecord`, and `AgencyPersonnelRecord`.
   - The specs `ReviewSpec`, `ReviewPersonnelSpec`, `ReviewLinkSpec`,
-    `ArrestProfileSpec`, `CoverageHomepageWindowSpec`, and
-    `CoverageHomepagePlacementSpec`.
+    `ArrestProfileSpec`, `CoverageHomepageWindowSpec`,
+    `CoverageHomepagePlacementSpec`, `AgencyAlternateNameSpec`,
+    `DataAnnotationTypeSpec`, `LicensingAuthorityExplanationSpec`, and
+    `StateFilingPeriodSpec`.
   - The `Envelope` and `Input` types of `PersonnelRecord`,
-    `AgencyPersonnelRecord`, `PersonnelPhotos`, `Disciplines`,
-    `DisciplineAgencyPersonnel`, `CoverageHomepageWindows`,
+    `AgencyPersonnelRecord`, `PersonnelPhotos`, `CoverageHomepageWindows`,
     `CoverageHomepagePlacements`, `CoverageLinks`,
     `CoverageLinkAgencyPersonnel`, `AgencyPhoneNumbers`,
-    `AgencyAlternateNames`, `FederalAgencies`,
+    `AgencyAlternateNames`, `DataAnnotationTypes`,
+    `LicensingAuthorityExplanations`, `StateFilingPeriods`, `FederalAgencies`,
     `CivilCases`, `CivilCasePersonnel`, `CivilCaseLinks`, `Reviews`,
     `ReviewPersonnel`, `ReviewLinks`, `ArrestProfiles`, and
     `AgencyArrestProfiles`.
@@ -51,7 +57,8 @@ Envelope IO objects:
   `Artifacts.read(filePath, options)` returns the envelope with every
   `spec.artifacts` item resolved to `{ kind, spec, recordSources }` and sorted
   by `import-types.ts:compareImportArtifactKinds`; `raw: true` returns it as
-  stored and `includeKinds` filters it. `Artifacts.write(directory, envelope)`
+  stored, and then `includeKinds` has no effect; otherwise `includeKinds`
+  filters it. `Artifacts.write(directory, envelope)`
   writes each inline artifact item to per-kind files in `directory`, stores a
   `ref` (`path`, `kind`, `sha256`) to each, passes an item that is already a
   `ref` through unchanged, and returns `{ path }` only.
@@ -82,7 +89,7 @@ Envelope IO objects:
   `parameters`, `prompt`, `inputs` of `{ name, sha256 }`) and `spec.outcomes`,
   each with `status`, `startedAt`, `completedAt`, `commandId`,
   `intakeVersion` and optional `response`, `file`, `error`
-  (`{ kind: "item" | "service", message }`), `httpStatus`, `requestId`,
+  (`{ kind: "item" | "shape" | "service", message }`), `httpStatus`, `requestId`,
   `stopReason`, `requestedModel`, `model`, `usage`, `retryAfter`,
   `producedBy`. `read(filePath)`;
   `write(directory, envelope)` returns `{ path }`. Also
@@ -94,7 +101,7 @@ Envelope IO objects:
   `spec.sha256`, `spec.bytes`, `spec.contentType`, `spec.extension` and
   `spec.origin`, which is `{ kind: "download", url, retrievedAt, httpStatus }`
   or `{ kind: "local", filename, importedAt }`. `read(envelopePath)` returns
-  `BinaryFile.ts:StoredBinaryFile`: `{ envelope, bytes, filePath }`.
+  `BinaryFile.ts:StoredBinaryFile` (index): `{ envelope, bytes, filePath }`.
   `write(directory, envelope, bytes)` returns `{ path, filePath }`. Also the
   types `BinaryFile.ts:BinaryFileEnvelope`, `BinaryFile.ts:BinaryFileInput`
   and `BinaryFile.ts:BinaryFileOrigin` (all index).
@@ -140,7 +147,10 @@ getLocationPathById)` (index) reads every `PropertyCorrection` of a
     matches both `null` and `undefined`.
   - For each correction it applies, it calls the optional
     `applied(property, annotation)` with a
-    `src/shared/data-annotations.ts:CorrectionAnnotation`.
+    `src/shared/data-annotations.ts:CorrectionAnnotation`, or with `undefined`
+    for `latitude`, `longitude`, `parent_federal_agency_id` and
+    `location_path_id`, which intake fills in itself, so their corrections get
+    no public annotation (owner, 2026-12-14).
   - When `root` is `undefined` the loader reads nothing and returns a
     function that returns the spec unchanged. A missing folder yields no
     corrections.
@@ -194,7 +204,8 @@ File naming and digests:
 - `resource.ts:yamlDigest(contents)` returns the hex sha256 of a string.
 - `resource.ts:firstIssuePath(error)` returns the dotted path of the first
   zod issue, or `record` when that path is empty. For an `unrecognized_keys`
-  issue it appends the first unknown key to the path.
+  issue it appends the first unknown key to the path; for an `invalid_union`
+  issue it follows the branch with the longest path.
 
 Subdirectories:
 
@@ -213,7 +224,7 @@ Subdirectories:
   `RecordsRequest.ts:RecordsRequest` (`schema` member),
   `SourceScopedResolvedProperty.ts:SourceScopedResolvedProperty` (`read`).
 - `new`, `read`, and `write` of each IO object all validate against the
-  schema. `Command.ts:Command`, `CallResult.ts:CallResult`, `BinaryFile.ts:BinaryFile`,
+  schema, except that `Artifacts.write` validates last (see below). `Command.ts:Command`, `CallResult.ts:CallResult`, `BinaryFile.ts:BinaryFile`,
   and `PropertyCorrection.ts:PropertyCorrection` throw
   `<Kind> is malformed at <path>.`;
   `IdentityRestoration.ts:IdentityRestoration`,
@@ -229,8 +240,10 @@ Subdirectories:
   differ from `spec.originalId`.
 - `CallResult.ts:CallResult`: `metadata.name` is
   `callRequestFingerprint(spec.request)`. A request is rejected when a key
-  anywhere in `parameters` is named like a credential (`authorization`,
-  `cookie`, `x-api-key`, `api_key`, `token`, `password`, `secret`), or when
+  anywhere in `parameters` is named like a credential, in any letter case
+  (`authorization`, `proxy-authorization`, `cookie`, `set-cookie`,
+  `x-api-key`, `apikey`, `api-key`, `api_key`, `token`, `password`,
+  `secret`), or when
   its `url` has a user, a password or a query parameter with such a name. A
   succeeded outcome has exactly one of `response` and `file` and no `error`;
   a failed outcome has an `error` and neither. `spec.outcomes` has at least
@@ -264,7 +277,8 @@ Subdirectories:
   subject kind is `Agency` and the target property is `location_path_id`,
   every entry's value must pass
   `src/shared/agency-location-path.ts:requireAgencyPlaceLocationPath`, which
-  throws when no lookup is supplied.
+  throws when no lookup is supplied; an `unset` entry for it is always
+  rejected.
 - `property-corrections.ts:loadPropertyCorrections` and
   `property-corrections.ts:inspectPropertyCorrection`: `metadata.name` must
   equal `JSON.stringify([kind, name, property])`, else
@@ -466,14 +480,15 @@ same names with its own kind and entity substituted:
   `Agencies.ts:AgenciesResolvedEnvelope` (every record resolved to
   `{ metadata, spec }`).
 - `Agencies.ts:RecordMetadata` is a record's optional metadata: `action`
-  (`PUT`, `PATCH`, or `POST`), `name`, and `selector`.
+  (`PUT`, `PATCH`, or `POST`), `name`, `selector`, and `defects` (a list of
+  `Finding`).
 - `Agencies.ts:ImportArtifactWriteOptions` is
   `{ externalizeRecords, recordsDirectory }`.
 - `Agencies.ts:Agencies` is the IO object `{ kind, schema, new, read,
 write }`. `read(filePath, options)` accepts `expectedKind`,
-  `expectedSha256`, `expectedNamespace`, and `raw`. Its options type also
-  accepts `relativeTo`, which the plural read never uses: it resolves record
-  refs against the artifact file path.
+  `expectedSha256`, `expectedNamespace`, and `raw`; it resolves record refs
+  against the artifact file path, which it passes as `relativeTo` to the
+  single-record read.
   `write(directory, envelope, options)` returns `{ path, sha256 }`.
 - `Agencies.ts:read` and `Agencies.ts:write` are aliases of the plural read
   and write.
@@ -494,7 +509,7 @@ Eleven kinds also have a singular record envelope (`Agencies`,
   `<Kind>Record`: `Personnel.ts:PersonnelRecord` and
   `AgencyPersonnel.ts:AgencyPersonnelRecord`.
 
-The other nineteen kinds (for example `ReviewLinks.ts:ReviewLinks`) export
+The other twenty kinds (for example `ReviewLinks.ts:ReviewLinks`) export
 the plural names only.
 
 Other files:
@@ -509,10 +524,11 @@ Other files:
 - `artifact-modules.ts:ARTIFACT_MODULES` maps each plural kind to
   `{ envelope, recordSpec, read, write }` from that kind's file.
 - `artifact-modules.ts:RECORD_ENVELOPES` maps each singular record
-  kind to its IO object.
+  kind to its IO object; the keys for `Personnel` and `AgencyPersonnel` are
+  `PersonnelRecord` and `AgencyPersonnelRecord`.
 - `entity-specs.ts:AgencySpec` and `entity-specs.ts:AgencyCreateSpec`: the
   spec of a record and the spec of its create mutation, repeated for each of
-  the 30 entities.
+  the 31 entities.
 - `entity-specs.ts:importTypeMetadata` gives each plural kind its `kind`,
   `recordKind`, `entityName`, `targetTable`, and `dependsOn`;
   `entity-specs.ts:IMPORT_ARTIFACT_KINDS`,
@@ -544,11 +560,18 @@ Other files:
   `metadata.name` and `metadata.namespace` are required non-empty strings.
 - `Agencies.ts:Agencies`: `new`, `read`, and `write` all validate, and throw
   `Agencies is malformed at <path>.` on failure. Unless `raw: true`, `read`
-  also throws `Agencies record <key> is malformed at <path>: <file>` when a
-  resolved record's spec fails validation.
-- `Artifacts.ts:Artifacts`: `new`, `read`, and `write` all validate, and
-  throw one line for each issue:
-  `Artifacts is malformed at <path>. <message> Received: <json>.`
+  also checks each resolved record's spec, with the error
+  `Agencies record <key> is malformed at <path>: <file>`; this is a backstop,
+  because the schema check runs first and callers see its error:
+  `<Kind> is malformed at spec.records.<key>.spec...` for an inline record, or
+  `<RecordKind> is malformed at <path>.` for a record read from a ref.
+- `Artifacts.ts:Artifacts`: `new` and `read` validate, and throw one line for
+  each issue:
+  `Artifacts is malformed at <path>. <message> Received: <json>.` `write`
+  writes each inline artifact's chunk files first, each checked by its kind
+  (a bad inline item throws that kind's message, and an unknown kind throws a
+  `TypeError`), and validates the envelope only after that, with the message
+  above. Chunks written before a failure stay on disk.
 - `Agencies.ts:schema`: a record's `spec` must match the full
   `entity-specs.ts:AgencySpec`, or a strict partial of it when the record's
   `metadata.action` is `PATCH`.
@@ -556,13 +579,25 @@ Other files:
   given, and on a kind or namespace mismatch when `expectedKind` or
   `expectedNamespace` is given. A record read through a `ref` must be in the
   artifact's namespace and its `metadata.name` must equal its record key.
-- `Agencies.ts:Agency` `read` and `Artifacts.ts:Artifacts` `read` throw when
-  a ref's `kind` or `sha256` is set and does not match the file. A plain
+- `Agencies.ts:Agency` `read` throws when a ref's `kind` or `sha256` is set
+  and does not match the file (`Agencies.read` takes only a string path). It
+  also throws:
+  - `<RecordKind> namespace <ns> does not match expected namespace <expected>: <file>`
+    when `expectedNamespace` is given and the file's namespace differs;
+  - `<label> YAML is malformed: <file>: <parser message>` when the file is not
+    valid YAML;
+  - `<RecordKind> is malformed at <path>.` when it is YAML that does not fit
+    the schema.
+
+  A plain
   string path and an absolute ref path are used as given. A relative ref
   path:
-  - Needs `relativeTo`, else `Relative <kind> ref requires relativeTo.`
+  - Needs `relativeTo`, else `Relative <kind> ref requires relativeTo.`, where
+    `<kind>` is the ref's `kind`, else the plural kind (for example
+    `Relative LocationPaths ref requires relativeTo.`).
   - Must not leave the directory of the `relativeTo` file, else
     `<kind> ref.path escapes its directory: <path>`.
+
 - `ReviewLinks.ts:write` throws
   `ReviewLinks does not support externalized singular record envelopes.` when
   `externalizeRecords` is true; a kind without a singular record envelope
@@ -584,7 +619,8 @@ Other files:
   stores a `ref` with `sha256` to each. The record files go in the folder
   `<encodeURIComponent(metadata.name)>.Agencies.records/` (the artifact file
   name without `.yaml`) in the artifact file's directory, or in
-  `recordsDirectory`, which is resolved against that same directory.
+  `recordsDirectory`, which is joined (`path.join`) to that same directory, so
+  it must be relative.
 - `Agencies.ts:Agency` `read` and `write` read and write one singular
   envelope file.
 - `artifact-modules.ts`, `entity-specs.ts`: None.

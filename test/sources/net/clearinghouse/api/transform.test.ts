@@ -69,6 +69,8 @@ const envelope = {
       case_defendants: [
         { institution: "Austin Police Department" },
         { name: "Mary Jones" },
+        // A defendant text repeated in one case is counted once.
+        { name: "Mary Jones" },
       ],
     },
   ],
@@ -306,7 +308,7 @@ describe("net/clearinghouse/api run", () => {
           filing_year: null,
         },
         message:
-          'Civil case 800 (Roe v. Austin) in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it a filing date that is not a real day ("unknown").',
+          'Civil case 800 (Roe v. Austin) in the Civil Rights Litigation Clearinghouse names an officer listed here, but the case is not listed because the Clearinghouse gives it a filing date that is not a date ("unknown").',
         evidence: [{ url: "https://clearinghouse.net/case/800" }],
         source_namespace: "net/clearinghouse/api",
         source_record_id: "800",
@@ -427,6 +429,58 @@ describe("net/clearinghouse/api run", () => {
     );
   });
 
+  it("names truthfully why a filing date that is a year alone, a month, or not a date gives no filing day", async () => {
+    const data = fakeData();
+    const { byKind, logs } = await runFiles(
+      {
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(4, {
+              name: "D",
+              filing_date: "2023",
+              filing_year: 2023,
+            }),
+            austinCase(5, {
+              name: "E",
+              filing_date: "2023-05",
+              filing_year: 2023,
+            }),
+            austinCase(6, { name: "F", filing_date: "unknown" }),
+          ],
+        },
+      },
+      data,
+    );
+    expect(
+      data.calls
+        .filter(({ text }) => text === "John Smith")
+        .map(({ recordDate }) => recordDate),
+    ).toEqual([
+      { value: "2023", kind: "filed" },
+      { value: "2023-05", kind: "filed" },
+      null,
+    ]);
+    expect(byKind.CivilCases).toEqual({});
+    expect(logs).toContain(
+      'net/clearinghouse/api: the filing date "unknown" of case 6 is not a date, and the case has no filing year, so officer matching uses no date.',
+    );
+    expect(
+      (
+        byKind.LicensingAuthorities.tx.metadata?.defects as {
+          message: string;
+        }[]
+      ).map(({ message }) => message.replace(/^.* gives it /, "")),
+    ).toEqual([
+      'a filing date that is a year alone ("2023").',
+      'a filing date with no day ("2023-05").',
+      'a filing date that is not a date ("unknown").',
+    ]);
+    expect(logs).toContain(
+      'net/clearinghouse/api: case 5 (https://clearinghouse.net/case/5) left out: names an officer (ao-1) but has a filing date with no day ("2023-05"); reported on the licensing authority of TX.',
+    );
+  });
+
   it.each([
     ["too few", (answers: unknown[]) => answers.slice(1)],
     ["too many", (answers: unknown[]) => [...answers, []]],
@@ -460,6 +514,8 @@ describe("net/clearinghouse/api run", () => {
     expect(logs).toContain(
       "net/clearinghouse/api: case 600 left out: no officer linked: no-officer 1.",
     );
+    // Spec "Left out before names are looked for": no defendant of case 500
+    // names the agency, so it gets no line.
     expect(logs.join("\n")).not.toContain("case 500");
   });
 
@@ -533,6 +589,199 @@ describe("net/clearinghouse/api run", () => {
     ).rejects.toThrow(/a1\.cases\.json case 2 has no ID\./);
   });
 
+  it.each([
+    ["an ID", { id: { n: 7 } }, "id: Invalid input"],
+    ["a filing date", { filing_date: 20230501 }, "filing_date: Invalid input"],
+    ["a filing year", { filing_year: "2023" }, "filing_year: Invalid input"],
+    ["a title", { name: 7 }, "name: Invalid input"],
+    ["a court", { court: 7 }, "court: Invalid input"],
+    [
+      "a termination date",
+      { terminating_date: 20230501 },
+      "terminating_date: Invalid input",
+    ],
+    ["a summary", { summary: 7 }, "summary: Invalid input"],
+    ["a short summary", { summary_short: 7 }, "summary_short: Invalid input"],
+    [
+      "a prevailing party",
+      { prevailing_party: 7 },
+      "prevailing_party: Invalid input",
+    ],
+    [
+      "a Clearinghouse link",
+      { clearinghouse_link: 7 },
+      "clearinghouse_link: Invalid input",
+    ],
+    [
+      "a defendant list",
+      { case_defendants: "Austin" },
+      "case_defendants: Invalid input",
+    ],
+    [
+      "a defendant institution",
+      { case_defendants: [{ institution: 7 }] },
+      "case_defendants.0.institution: Invalid input",
+    ],
+    [
+      "a defendant county",
+      { case_defendants: [{ name: "Austin", institution_county: 7 }] },
+      "case_defendants.0.institution_county: Invalid input",
+    ],
+    [
+      "a main-docket flag",
+      { dockets: [{ is_main_docket: "yes" }] },
+      "dockets.0.is_main_docket: Invalid input",
+    ],
+    [
+      "a docket number",
+      { dockets: [{ docket_number_manual: 7 }] },
+      "dockets.0.docket_number_manual: Invalid input",
+    ],
+  ])(
+    "throws for a case with %s of the wrong type, saved or not: the acquire checks the shape (invariant broken; owner, 2026-12-22)",
+    async (_kind, fields, problem) => {
+      const thrown = await runFiles({
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(100, {
+              name: "Doe v. Austin",
+              filing_date: "2023-05-01",
+              case_defendants: [],
+              ...fields,
+            } as never),
+          ],
+        },
+      }).then(
+        () => undefined,
+        (error: Error) => error,
+      );
+      expect(thrown?.message).toMatch(
+        /a1\.cases\.json case 1, ID .+, does not have the expected shape \(.*\), with .* \(invariant broken\)\.$/,
+      );
+      expect(thrown?.message).toContain(problem);
+    },
+  );
+  it("names the case ID and the value of a filing date of the wrong type (drift 10)", async () => {
+    const thrown = await runFiles({
+      "a1.cases.json": {
+        agency: austin,
+        cases: [
+          austinCase(100, {
+            name: "Doe v. Austin",
+            filing_date: 20230501,
+          } as never),
+        ],
+      },
+    }).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(thrown?.message).toMatch(
+      /a1\.cases\.json case 1, ID 100, does not have the expected shape \(filing_date: .*\), with filing_date 20230501 \(invariant broken\)\.$/,
+    );
+  });
+
+  it.each([
+    [
+      "a termination date that is not a real day",
+      { filing_date: "2023-05-01", terminating_date: "2023-02-30" },
+      'net/clearinghouse/api: <file> case 100 has a termination date that is not a real day: "2023-02-30".',
+    ],
+    [
+      "a termination date that is not a date",
+      { filing_date: "2023-05-01", terminating_date: "unknown" },
+      'net/clearinghouse/api: <file> case 100 has a termination date that is not a real day: "unknown".',
+    ],
+  ])(
+    "throws naming the file, the case and the value of %s",
+    async (_kind, fields, message) => {
+      const thrown = await runFiles({
+        "a1.cases.json": {
+          agency: austin,
+          cases: [austinCase(100, { name: "Doe v. Austin", ...fields })],
+        },
+      }).then(
+        () => undefined,
+        (error: Error) => error,
+      );
+      expect(thrown?.message.replace(/ \S*a1\.cases\.json /, " <file> ")).toBe(
+        message,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "a termination date that is not a real day",
+      { terminating_date: "unknown" },
+    ],
+  ])(
+    "checks %s only in a case that is saved, not in one that names no defendant of the agency (owner, 2026-12-21)",
+    async (_kind, fields) => {
+      const { byKind } = await runFiles({
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(100, {
+              name: "Doe v. Austin",
+              filing_date: "2023-05-01",
+              ...fields,
+              case_defendants: [],
+            }),
+          ],
+        },
+      });
+      expect(byKind.CivilCases).toEqual({});
+    },
+  );
+
+  it.each([
+    [
+      "a termination date that is not a real day",
+      { terminating_date: "unknown" },
+    ],
+  ])(
+    "does not check %s in a linked case that is not written out because it has no title (owner, 2026-12-22)",
+    async (_kind, fields) => {
+      const { byKind } = await runFiles({
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(100, {
+              name: "",
+              filing_date: "2023-05-01",
+              ...fields,
+            }),
+          ],
+        },
+      });
+      expect(byKind.CivilCases).toEqual({});
+    },
+  );
+
+  it("writes a termination date that is a real day as that day", async () => {
+    const { byKind } = await runFiles({
+      "a1.cases.json": {
+        agency: austin,
+        cases: [
+          austinCase(100, {
+            name: "Doe v. Austin",
+            filing_date: "2023-05-01",
+            terminating_date: "2024-01-31T00:00:00Z",
+          }),
+        ],
+      },
+    });
+    expect(
+      Object.values(byKind.CivilCases).map(
+        (record) =>
+          (record as { spec: { date_terminated: unknown } }).spec
+            .date_terminated,
+      ),
+    ).toEqual(["2024-01-31"]);
+  });
+
   it("fails when an input folder cannot be read", async () => {
     await expect(
       transform({
@@ -559,6 +808,36 @@ describe("net/clearinghouse/api run", () => {
     });
     expect(Object.keys(byKind.CivilCases)).toEqual(["txwd:1:23-cv-100"]);
     expect(manifest.accounting[0]).toMatchObject({ read: 2, emitted: 2 });
+  });
+
+  it("matches a case in two agency files against both agencies: a link found only at the second is kept (ruling B)", async () => {
+    const shared = austinCase(100, {
+      name: "Doe v. Austin",
+      filing_date: "2023-05-01",
+    });
+    const calls: PersonnelQuery[] = [];
+    const { byKind } = await runFiles(
+      {
+        "a1.cases.json": { agency: austin, cases: [shared] },
+        "a9.cases.json": {
+          agency: { id: "a9", name: "Austin Fire Marshal", state: "TX" },
+          cases: [shared],
+        },
+      },
+      {
+        calls,
+        resolvePersonnel: personnelResolver((query) => {
+          calls.push(query);
+          return query.text === "John Smith" && query.agencyIds.includes("a9")
+            ? "ao-9"
+            : undefined;
+        }),
+      },
+    );
+    expect(calls.map((query) => query.agencyIds)).toEqual(
+      expect.arrayContaining([["a1"], ["a9"]]),
+    );
+    expect(JSON.stringify(byKind.CivilCasePersonnel ?? {})).toContain("ao-9");
   });
 
   it("throws naming the case and both files when a case is repeated with different content", async () => {

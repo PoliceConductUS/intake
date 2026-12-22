@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { zodProblems } from "../zod-problems.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
@@ -176,9 +177,11 @@ export function createInferenceClient(
       requestedModel: input.model,
       ...(requestId ? { requestId } : {}),
     };
+    // A response that names no model is a changed shape, never a bad item
+    // (the design's reading of the 2026-12-22 zod rule).
     if (typeof message.model !== "string" || message.model === "")
       return {
-        kind: "item-failure",
+        kind: "shape-failure",
         message: "The response names no model.",
         ...asked,
       };
@@ -215,8 +218,8 @@ export function createInferenceClient(
     const parsed = input.schema.safeParse(answer);
     if (!parsed.success)
       return {
-        kind: "item-failure",
-        message: `The model's answer does not fit the schema: ${parsed.error.issues[0]?.message ?? "invalid"}.`,
+        kind: "shape-failure",
+        message: `The model's answer does not fit the schema: ${zodProblems(parsed.error)}.`,
         ...facts,
       };
     return { kind: "response", response: parsed.data, ...facts };
@@ -233,15 +236,25 @@ export function inferenceClient(
 ): InferenceClient {
   return {
     async structuredAnswer(input) {
-      const result = await base.cachedCall(requestOf(input), () => ask(input));
+      const request = requestOf(input);
+      const result = await base.cachedCall(request, () => ask(input));
       if (result.status !== "succeeded") return result;
       if (result.outcome.model === undefined)
         throw new Error(
           `A succeeded ${base.service} outcome does not name the model that answered.`,
         );
+      // A fresh answer was checked against the schema when it was asked, so
+      // an answer that does not fit here is a saved one.
+      const fits = input.schema.safeParse(
+        await base.jsonResponse(result.outcome),
+      );
+      if (!fits.success)
+        throw new Error(
+          `A saved ${base.service} ${request.operation} answer does not fit the schema (${zodProblems(fits.error)}).`,
+        );
       return {
         status: "succeeded",
-        value: input.schema.parse(await base.jsonResponse(result.outcome)),
+        value: fits.data,
         model: result.outcome.model,
         outcome: result.outcome,
       };

@@ -9,15 +9,15 @@ import type { SourceNameToCanonicalIdLedger } from "../state/source-name-to-cano
 import { zodProblems } from "../../shared/zod-problems.js";
 
 const DEFAULT_LIMIT = 100;
-// A job's start: `start_date`, else the `start_date` value in
+// An agency_personnel row's start: `start_date`, else the `start_date` value in
 // `data_source_values` when it is a full valid date (shared-officer-matching
 // decision 2).
-const JOB_START = `coalesce(
-  ao.start_date,
+const AGENCY_PERSONNEL_START = `coalesce(
+  ap.start_date,
   case
-    when ao.data_source_values -> 'start_date' ->> 'effective_value' ~ '^\\d{4}-\\d{2}-\\d{2}$'
-     and pg_input_is_valid(ao.data_source_values -> 'start_date' ->> 'effective_value', 'date')
-      then (ao.data_source_values -> 'start_date' ->> 'effective_value')::date
+    when ap.data_source_values -> 'start_date' ->> 'effective_value' ~ '^\\d{4}-\\d{2}-\\d{2}$'
+     and pg_input_is_valid(ap.data_source_values -> 'start_date' ->> 'effective_value', 'date')
+      then (ap.data_source_values -> 'start_date' ->> 'effective_value')::date
   end
 )`;
 const SEARCH_LIMIT = 20;
@@ -36,7 +36,6 @@ const selectedAgencyPage = z.object({
   county: z.string().nullable(),
   place: z.string().nullable(),
   officer_count: z.number(),
-  earliest_current_start: z.string().nullable(),
   earliest_start: z.string().nullable(),
   alternate_names: alternateNames,
 });
@@ -52,6 +51,8 @@ function readRow<T>(schema: z.ZodType<T>, value: unknown, about: string): T {
   return read.data;
 }
 
+// The cursor holds the last agency's officer count and its source ID in the
+// calling namespace, never its canonical ID (owner, 2026-12-22).
 function encodeCursor(officerCount: number, id: string): string {
   return Buffer.from(`${officerCount}:${id}`, "utf8").toString("base64");
 }
@@ -122,15 +123,19 @@ export function createAcquireDataContext(
       const pageSize = Math.max(1, limit ?? DEFAULT_LIMIT);
       const params: unknown[] = [
         states !== undefined && states.length > 0 ? states : null,
-        selectedOn,
         await selectedIds(selectedOn),
       ];
       let afterCursor = "";
       if (cursor !== undefined && cursor !== "") {
-        const { officerCount, id } = decodeCursor(cursor);
+        const { officerCount, id: sourceId } = decodeCursor(cursor);
+        const id = await ledger.read(namespace, "Agency", sourceId);
+        if (id === undefined)
+          throw new Error(
+            `The cursor names the agency source ID ${JSON.stringify(sourceId)}, which has no agency in ${namespace}.`,
+          );
         params.push(officerCount, id);
         afterCursor =
-          "and (coalesce(people.officer_count, 0), a.id) < ($4::int, $5::text)";
+          "and (coalesce(people.officer_count, 0), a.id) < ($3::int, $4::text)";
       }
       params.push(pageSize + 1);
       const limitParam = `$${params.length}`;
@@ -140,8 +145,7 @@ export function createAcquireDataContext(
           `select a.id as id, a.name as name, a.state as state,
                   parent.display_name as county, lp.display_name as place,
                   coalesce(people.officer_count, 0) as officer_count,
-                  people.earliest_current_start::text as earliest_current_start,
-                  people.earliest_start::text as earliest_start,
+                  to_char(people.earliest_start, 'YYYY-MM-DD') as earliest_start,
                   (select coalesce(array_agg(an.name order by an.name), '{}')
                      from agency_alternate_name an
                     where an.agency_id = a.id) as alternate_names
@@ -153,17 +157,14 @@ export function createAcquireDataContext(
              -- Each agency's people, reduced to one narrow row per agency
              -- before the join, so the wide agency_personnel rows are never
              -- sorted.
-             select ao.agency_id,
-                    count(ao.id)::int as officer_count,
-                    min(${JOB_START}) filter (
-                      where public.employment_status(ao, $2::date) = 'Current'
-                    ) as earliest_current_start,
-                    min(${JOB_START}) as earliest_start
-               from agency_personnel ao
-              where ao.agency_id = any($3::text[])
-              group by ao.agency_id
+             select ap.agency_id,
+                    count(ap.id)::int as officer_count,
+                    min(${AGENCY_PERSONNEL_START}) as earliest_start
+               from agency_personnel ap
+              where ap.agency_id = any($2::text[])
+              group by ap.agency_id
            ) people on people.agency_id = a.id
-           where a.id = any($3::text[])
+           where a.id = any($2::text[])
              and ($1::text[] is null or a.state = any($1))
            ${afterCursor}
            order by officer_count desc, a.id desc
@@ -180,23 +181,24 @@ export function createAcquireDataContext(
         .map((row) =>
           readRow(selectedAgencyPage, row, `agency ${String(row.id)}`),
         );
+      const items = await Promise.all(
+        page.map(async (read) => ({
+          agencyId: await ledger.sourceIdFor(namespace, "Agency", read.id),
+          name: read.name,
+          state: read.state,
+          county: read.county,
+          place: read.place,
+          earliestStart: read.earliest_start,
+          alternateNames: read.alternate_names,
+        })),
+      );
       const last = page.at(-1);
+      const lastItem = items.at(-1);
       return {
-        items: await Promise.all(
-          page.map(async (read) => ({
-            agencyId: await ledger.sourceIdFor(namespace, "Agency", read.id),
-            name: read.name,
-            state: read.state,
-            county: read.county,
-            place: read.place,
-            earliestCurrentStart: read.earliest_current_start,
-            earliestStart: read.earliest_start,
-            alternateNames: read.alternate_names,
-          })),
-        ),
+        items,
         nextCursor:
-          hasMore && last !== undefined
-            ? encodeCursor(last.officer_count, last.id)
+          hasMore && last !== undefined && lastItem !== undefined
+            ? encodeCursor(last.officer_count, lastItem.agencyId)
             : undefined,
       };
     },

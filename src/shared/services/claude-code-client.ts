@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { zodProblems } from "../zod-problems.js";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { z } from "zod";
@@ -55,7 +56,11 @@ async function runClaude(
   });
 }
 
-const Login = z.object({ loggedIn: z.boolean(), authMethod: z.string() });
+// A logged-out status may have no auth method.
+const Login = z.object({
+  loggedIn: z.boolean(),
+  authMethod: z.string().nullish(),
+});
 
 const Answer = z.object({
   subtype: z.string(),
@@ -67,15 +72,26 @@ const Answer = z.object({
   modelUsage: z.record(z.string(), z.unknown()).optional(),
 });
 
+// The output as `schema` reads it, or undefined when it is not JSON (an
+// outage). JSON that does not fit is a changed shape of the `claude` program's
+// answer: it stops the run with the zod problems (owner, 2026-12-22).
 function parsed<Schema extends z.ZodType>(
   schema: Schema,
   output: string,
+  what: string,
 ): z.infer<Schema> | undefined {
+  let json: unknown;
   try {
-    return schema.safeParse(JSON.parse(output)).data;
+    json = JSON.parse(output);
   } catch {
     return undefined;
   }
+  const fits = schema.safeParse(json);
+  if (!fits.success)
+    throw new Error(
+      `${what} gave an answer of a changed shape (${zodProblems(fits.error)}).`,
+    );
+  return fits.data;
 }
 
 // Claude Code refuses a schema that names its JSON Schema version.
@@ -124,8 +140,14 @@ export function createClaudeCodeClient(
       } catch (error) {
         return { ok: false, reason: `claude cannot be run (${String(error)})` };
       }
-      const login = parsed(Login, output);
-      return login?.loggedIn && login.authMethod === "claude.ai"
+      // Output that is not JSON is a changed shape too: only a JSON status
+      // can say "logged out" (owner, 2026-12-22).
+      const login = parsed(Login, output, "claude auth status");
+      if (login === undefined)
+        throw new Error(
+          "claude auth status gave an answer of a changed shape (not JSON).",
+        );
+      return login.loggedIn && login.authMethod === "claude.ai"
         ? { ok: true }
         : {
             ok: false,
@@ -165,7 +187,7 @@ export function createClaudeCodeClient(
       ],
       input.text,
     );
-    const answer = parsed(Answer, output);
+    const answer = parsed(Answer, output, "claude");
     if (answer === undefined)
       return {
         kind: "outage",
@@ -192,13 +214,16 @@ export function createClaudeCodeClient(
     const value = input.schema.safeParse(answer.structured_output);
     if (!value.success)
       return {
-        kind: "item-failure",
-        message: `The model's answer does not fit the schema: ${value.error.issues[0]?.message ?? "invalid"}.`,
+        kind: "shape-failure",
+        message: `The model's answer does not fit the schema: ${zodProblems(value.error)}.`,
         ...facts,
       };
+    // An answer with no model in `modelUsage` is a changed shape of the
+    // program's answer, never a bad text (the design's reading of the
+    // 2026-12-22 zod rule).
     if (model === undefined)
       return {
-        kind: "item-failure",
+        kind: "shape-failure",
         message: "The response names no model.",
         ...facts,
       };

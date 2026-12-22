@@ -47,7 +47,7 @@ which supports all kinds already present in that history. No unrelated runtime
 changes were copied into this checkout. From this checkout, commands used:
 
 ```bash
-mise exec -- env INTAKE_WORKSPACE=/Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy node --max-old-space-size=12288 --import tsx /Users/dalelotts/.codex/worktrees/oregon-dpsst/intake/src/cli/index.ts data verify
+mise exec -- env INTAKE_WORKSPACE=intake-workspace/dev-copy node --max-old-space-size=12288 --import tsx intake/src/cli/index.ts data verify
 ```
 
 The same entrypoint ran `data acquire ... --from-local <preserved-output>`,

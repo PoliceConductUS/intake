@@ -1,4 +1,11 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
@@ -7,7 +14,10 @@ import { writeCommandPointer } from "../../../src/cli/state/command-pointer.js";
 import { recordCompletedAcquisition } from "../../../src/cli/acquire/acquisition-completion.js";
 import { runIntake } from "../../../src/cli/index.js";
 import { createSourceNameToCanonicalIdLedger } from "../../../src/cli/state/source-name-to-canonical-id/index.js";
-import { completeTransform } from "../../../src/cli/state/transform-completion.js";
+import {
+  completeTransform,
+  requireTransformCompletion,
+} from "../../../src/cli/state/transform-completion.js";
 import {
   buildArtifactsEnvelope,
   type SourceManifest,
@@ -21,21 +31,29 @@ import {
 const roster = "org/policeconduct/manual";
 const videos = "com/youtube/policeactivity";
 
-// Stands in for the `claude` program, so no test asks the real one.
-const claude = (loggedIn: boolean) => `#!/bin/sh
-if [ "$1" = auth ]; then
-  echo '${JSON.stringify({ loggedIn, authMethod: "claude.ai" })}'
-  exit
-fi
-cat > /dev/null
-echo '${JSON.stringify({
+// Stands in for the `claude` program, so no test asks the real one. Each
+// question (every call but `auth`) appends its input, as one JSON line, to
+// `asked`. Each line of the question gets an answer: a line with "Street" is
+// not a name, and any other is John Smith.
+const claude = (loggedIn: boolean, asked: string) => `#!/usr/bin/env node
+const fs = require("node:fs");
+if (process.argv[2] === "auth") {
+  console.log(${JSON.stringify(JSON.stringify({ loggedIn, authMethod: "claude.ai" }))});
+  process.exit(0);
+}
+const input = fs.readFileSync(0, "utf8");
+fs.appendFileSync(${JSON.stringify(asked)}, JSON.stringify(input) + "\\n");
+const answers = [...input.matchAll(/^(\\d+): (.*)$/gm)].map(([, line, text]) =>
+  text.includes("Street")
+    ? { line: Number(line), type: "not-name" }
+    : { line: Number(line), type: "name", names: ["John Smith"] },
+);
+console.log(JSON.stringify({
   subtype: "success",
   is_error: false,
-  structured_output: {
-    answers: [{ line: 1, type: "name", names: ["John Smith"] }],
-  },
+  structured_output: { answers },
   modelUsage: { "test-model": {} },
-})}'
+}));
 `;
 
 describe("officer matching through the data CLI", () => {
@@ -57,9 +75,18 @@ describe("officer matching through the data CLI", () => {
     if (workspace) await rm(workspace, { recursive: true, force: true });
   });
 
+  const askedFile = () => path.join(workspace, "bin", "asked");
+  async function questions(): Promise<number> {
+    try {
+      return (await readFile(askedFile(), "utf8")).split("\n").filter(Boolean)
+        .length;
+    } catch {
+      return 0;
+    }
+  }
   async function setClaude(loggedIn: boolean) {
     const file = path.join(workspace, "bin", "claude");
-    await writeFile(file, claude(loggedIn));
+    await writeFile(file, claude(loggedIn, askedFile()));
     await chmod(file, 0o755);
   }
   async function command(...args: string[]) {
@@ -86,6 +113,14 @@ describe("officer matching through the data CLI", () => {
     await command("generate", roster);
     await command("up");
   }
+  // The records of the latest transform of the videos source, by kind.
+  async function manifestRecords() {
+    const artifacts = await Artifacts.read(
+      await requireTransformCompletion(workspace, videos),
+    );
+    return artifacts.spec.artifacts.map(({ kind, spec }) => ({ kind, spec }));
+  }
+
   async function importVideos() {
     await command("transform", videos);
     await command("generate", videos);
@@ -96,9 +131,9 @@ describe("officer matching through the data CLI", () => {
            from public.coverage_links as link
            left join public.coverage_link_agency_personnel as named
              on named.coverage_link_id = link.id
-           left join public.agency_personnel as job
-             on job.id = named.agency_personnel_id
-           left join public.personnel as person on person.id = job.personnel_id
+           left join public.agency_personnel as agency_personnel_row
+             on agency_personnel_row.id = named.agency_personnel_id
+           left join public.personnel as person on person.id = agency_personnel_row.personnel_id
           order by link.url`,
       )
     ).rows;
@@ -117,7 +152,7 @@ describe("officer matching through the data CLI", () => {
     const person = (first_name: string, last_name: string) => ({
       spec: { first_name, last_name },
     });
-    const employment = (personnel_id: string) => ({
+    const agencyPersonnelRow = (personnel_id: string) => ({
       spec: {
         agency_id: "agency",
         personnel_id,
@@ -169,8 +204,8 @@ describe("officer matching through the data CLI", () => {
       {
         kind: "AgencyPersonnel",
         records: {
-          "job-smith": employment("smith"),
-          "job-jones": employment("jones"),
+          "agency-personnel-smith": agencyPersonnelRow("smith"),
+          "agency-personnel-jones": agencyPersonnelRow("jones"),
         },
       },
     ]);
@@ -201,6 +236,10 @@ describe("officer matching through the data CLI", () => {
         videos: [
           video("a", "Officer Ann Jones on patrol"),
           video("b", "Officer John Smith Shoots"),
+          // Read by AI with Smith as a candidate, and linked to nobody, so no
+          // match is saved for it (decision 25): only AI's saved answer
+          // keeps the third run from asking again.
+          video("c", "Officer Smith John Street"),
         ],
       }),
     );
@@ -218,9 +257,15 @@ describe("officer matching through the data CLI", () => {
     await setClaude(true);
     const both = [jones, { url: video("b", "").url, officer: "Smith" }];
     expect(await importVideos()).toEqual(both);
+    const withAi = await manifestRecords();
 
-    // The answer is saved, so AI is not needed again.
-    await setClaude(false);
+    // Claude is logged in but not asked again. Video b repeats through its
+    // saved match (decision 25); video c, which links nobody and has no saved
+    // match, repeats through AI's saved answer (spec "Names read by AI").
+    const asked = await questions();
+    expect(await readFile(askedFile(), "utf8")).toContain("Smith John Street");
     expect(await importVideos()).toEqual(both);
+    expect(await manifestRecords()).toEqual(withAi);
+    expect(await questions()).toBe(asked);
   }, 180_000);
 });

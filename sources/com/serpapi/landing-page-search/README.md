@@ -6,7 +6,7 @@ The scheduled workflow in this repository reads finalized Search Console query a
 
 ## Activation
 
-After the website release and its public/private access checks have been verified, configure the repository variables and secrets listed in `.github/workflows/discover-news.yml`. Set the release function variable last to enable the scheduled job. The workflow runs at 7 a.m. Chicago time. A manual dispatch uses the same production publication path.
+After the website release and its public/private access checks have been verified, configure the repository variables and secrets listed in `.github/workflows/discover-news.yml`. Set the release function variable last: the workflow's `discover` job runs only when `NEWS_RELEASE_FUNCTION` is set. The workflow runs at 7 a.m. Chicago time. A manual dispatch uses the same production publication path.
 
 Use a Search Console service account with read access to the configured property, a free SerpApi key, and an inference endpoint that accepts OpenAI-compatible chat completions. The website infrastructure provides the private artifact bucket, site bucket, publisher role and release function. Keep query matches, saved bodies, selectors and paragraph records in private storage.
 
@@ -44,15 +44,15 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `storage.ts:createNewsStorage` - `() => NewsStorage`; backed by the `aws` CLI.
 - `storage.ts:pageKey` - `(id, folder, path) => string`; the object key of a release page.
 - `storage.ts:Stored` - type; a value with its ETag.
-- `release-pages.ts:releaseRoster` - `(store, releaseId) => Promise<Roster>`; the officers, agencies, jobs and shown news of a release, read from its pages on the first call and from `builds/<release>/data/roster.json` after that.
-- `release-pages.ts:parseProfile` - `(html, path) => { person, jobs, news } | null`; `null` when the page is not an officer profile.
+- `release-pages.ts:releaseRoster` - `(store, releaseId) => Promise<Roster>`; the officers, agencies, agency_personnel rows and shown news of a release, read from its pages on the first call and from `builds/<release>/data/roster.json` after that.
+- `release-pages.ts:parseProfile` - `(html, path) => { person, agencyPersonnel, news } | null`; `null` when the page is not an officer profile.
 - `release-pages.ts:parseNews` - `(html) => NewsItem[]`; the news items a page shows.
 - `publication.ts:addReleaseArticle` - `(articles, incoming, aliases) => ReleaseArticle`; merges `incoming` into `articles` in place.
 - `publication.ts:renderPage` - `(html, page, path, roster, aliases = {}) => string`; replaces each saved part of the page's latest HTML.
 - `publication.ts:publishPage` - `(storage, releaseId, path, roster, update, publicationKey?, aliases?) => Promise<void>`; merges the update into the page data, writes the HTML over the page, and makes the page visible.
 - `publication.ts:publishDestinations` - `(storage, key, initial, roster) => Promise<Record<string, string>>`; publishes a batch under a checkpoint that a later run resumes; returns path to first-visible time.
 - Types: `publication.ts:ReleaseArticle`, `publication.ts:Roster`, `publication.ts:Ranking`, `publication.ts:PageObject`, `publication.ts:PageUpdate`, `publication.ts:PublicationBatch`.
-- `providers.ts:required` - `(name) => string`; a non-blank environment variable, trimmed; throws `<NAME> is required` otherwise. `daily.ts` and `storage.ts` both read their environment variables through it.
+- `providers.ts:required` - `(name, env) => string`; a non-blank environment variable, trimmed; throws `<NAME> is required` otherwise. `daily.ts` and `storage.ts` both read their environment variables through it.
 - `providers.ts:searchConsole` - `(property, credentials) => { latestWindow, rows, position }`; Search Console client.
 - `providers.ts:newsResults` - `(query, start, apiKey) => Promise<{ response, urls, nextStart }>`; one SerpApi results page for the past week.
 - `providers.ts:ProviderAllowance` - error class; the search allowance is unavailable or exhausted.
@@ -76,7 +76,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `discovery.ts:collectTraffic` - keeps a row only when its page URL has the site origin, no query string or hash, and a known path.
 - `aliases.ts:resolveNewsAliases` - throws "Expected a CoverageLink alias map" when the input is not an object; every key and value must be a normalized `https://` publisher URL; a cycle throws.
 - `aliases.ts:readNewsAliases` - returns no aliases when the release has no alias file; `saveNewsAliases` creates it.
-- `release-pages.ts:releaseRoster` - throws "No officer pages in release <release>" when no officer page exists, "Missing officer name on <path>" or "Officer name parts do not match the name on <path>" when a profile's name cannot be read, "News officer without a job ID: <url>" when a news item lacks one, and "News on <path> names a job the page does not list: <id>". It saves nothing when it throws.
+- `release-pages.ts:releaseRoster` - throws "No officer pages in release <release>" when no officer page exists, "Missing officer name on <path>" or "Officer name parts do not match the name on <path>" when a profile's name cannot be read, "News officer without an agency_personnel row ID: <url>" when a news item lacks one, and "News on <path> names an agency_personnel row that no page of the release lists: <id>". It saves nothing when it throws.
 - `aliases.ts:recordKey` - throws when the reference has neither a namespace and source id nor a canonical id.
 - `storage.ts:pageKey` - throws on an invalid release id or a page path that is not a canonical `/…/` path.
 - `storage.ts:createNewsStorage` - every write is conditional (`--if-none-match *` or `--if-match <etag>`); a path with no page, or with a redirect, throws; `makeVisible` throws when the release function fails or its result has no `invalidationId`.
@@ -102,11 +102,11 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `providers.ts:searchConsole` - POST to `https://oauth2.googleapis.com/token` and to the Search Console `searchAnalytics/query` endpoint.
 - `providers.ts:newsResults` - GET `https://serpapi.com/account.json` and `https://serpapi.com/search.json` with the API key as a query parameter.
 - `article-http.ts:readArticle` - HTTP(S) GET of the publisher URL and its redirects, with a DNS lookup.
-- `storage.ts:aws` (not exported) - runs the `aws` CLI as a subprocess: `s3api get-object`, `put-object` and `head-object` on the private and site buckets, `lambda invoke`, and `cloudfront wait invalidation-completed`; `storage.ts:withFile` (not exported) uses a temporary directory.
+- `storage.ts:aws` (not exported) - runs the `aws` CLI as a subprocess: `s3api get-object` and `put-object` on the private and site buckets, `lambda invoke`, and `cloudfront wait invalidation-completed`; `storage.ts:createNewsStorage` also runs `aws s3 sync` from the site bucket through `run`; `storage.ts:withFile` (not exported) uses a temporary directory.
 - `storage.ts:createNewsStorage` - reads `NEWS_PRIVATE_BUCKET`, `NEWS_SITE_BUCKET`, `NEWS_RELEASE_FUNCTION` and `NEWS_DISTRIBUTION_ID` from the environment.
 - `publication.ts:publishPage` - through `NewsStorage`: writes the page data JSON and the page HTML, then calls `makeVisible`.
 - `publication.ts:publishDestinations` - through `NewsStorage`: creates and updates the checkpoint at the batch key, saves the release aliases, and reads the roster of the checkpoint's release when it differs from `initial.releaseId`.
-- `release-pages.ts:releaseRoster` - through `NewsStorage`: reads every officer page and the homepage, then writes `builds/<release>/data/roster.json`; reads only that file once it exists.
+- `release-pages.ts:releaseRoster` - through `NewsStorage`: reads every officer page and the homepage, then writes `builds/<release>/data/roster.json`; reads only that file once it exists. A saved roster of a changed shape throws `com/serpapi/landing-page-search: builds/<release>/data/roster.json does not have the expected shape (<problems>).`
 - `storage.ts:eachPage` (on `NewsStorage`) - runs `aws s3 sync` of a release's pages into a temporary directory (about 7 GB for all officer pages) and deletes it.
 - `aliases.ts:saveNewsAliases` - reads and conditionally writes `builds/<release>/data/alias.json`.
 

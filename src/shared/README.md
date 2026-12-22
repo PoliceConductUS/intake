@@ -118,7 +118,10 @@ Labels, complaints and zod errors:
 - `courtlistener-complaint.ts:latestComplaint(entries)` picks the complaint
   of a CourtListener case; `calendarDate(value)` returns a real `YYYY-MM-DD`
   date or undefined, and `isComplaintText(value)` tells whether text is not
-  blank. `ComplaintDocument` and `Complaint` are its types. The full rule is
+  blank. `ComplaintDocument` and `Complaint` are its types. `latestComplaint`
+  throws a `ZodError` on an entry or document of a changed shape, a blank
+  `entry_number` included (owner, 2026-12-22) and any other non-digit one
+  (the design's reading of the 2026-12-22 zod rule). The full rule is
   in [facades](../cli/import/artifacts/facades/README.md).
 - `zod-problems.ts:zodProblems(error)` returns the problems of a `ZodError`,
   each as `<path>: <message>` (the message alone when the path is empty),
@@ -158,8 +161,9 @@ Subdirectories:
 - `timestamp-value.ts:timestampValue` discards fractional seconds before
   conversion and passes `null`, `undefined`, and non-timestamp fields through
   unchanged. For any other value of a listed timestamp field it throws a
-  `ZodError` from `timestampWithTimezone` when the value has no explicit
-  timezone or its date is not a valid calendar date.
+  `ZodError` from `timestampWithTimezone` when the value is not a string or
+  `Date`, has no explicit timezone, or has a date that is not a valid calendar
+  date.
 - `license.ts:canonicalLicenseType` must byte-match the SQL
   `canonical_license_type` function (stated in the file's comment).
 - `agency-address-schema.ts:agencyAddressText` rejects empty text and the

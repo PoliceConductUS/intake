@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { InferenceClient } from "../../../../src/shared/services/inference-client.js";
-import { readRecordDate } from "../../../../src/shared/names/job-on-date.js";
+import { readRecordDate } from "../../../../src/shared/names/agency-personnel-on-date.js";
 import type { Article } from "./acquire.js";
 import type { SourceRow } from "./spreadsheet.js";
 
@@ -273,6 +273,12 @@ export async function readArticles(
       maxTokens: 16384,
     });
     asked += 1;
+    // An answer that does not fit the schema is a changed shape: it stops the
+    // run, never "Not read" (owner, 2026-12-22).
+    if (answer.status === "failed" && answer.error.kind === "shape")
+      throw new Error(
+        `Claude's answer for ${article.url} has a changed shape: ${answer.error.message}`,
+      );
     if (answer.status === "succeeded")
       results.push({
         ...bound,
@@ -300,6 +306,8 @@ export type AccusedOfficer = {
   passages: string[];
   /** When the conduct happened, else when the article was published. */
   recordDate: string | null;
+  /** When the conduct happened, as far as it can be read. */
+  conductDate: string | null;
   /** Dates of the conduct that are not real dates. */
   skippedDates: string[];
 };
@@ -319,6 +327,13 @@ function conductDate(
       latest = { value: conductDate, last: date };
   }
   return { recordDate: latest?.value ?? null, skippedDates };
+}
+
+/** The article's publication date, when it is a real date. */
+export function publishedOn(facts: ArticleFacts): string | null {
+  return readRecordDate(facts.publishedOn).date === null
+    ? null
+    : facts.publishedOn;
 }
 
 /**
@@ -343,7 +358,8 @@ export function accusedOfficers(facts: ArticleFacts): AccusedOfficer[] {
         agency: job.agency,
         state: job.state,
         passages: [...new Set([...person.passages, ...job.passages])],
-        recordDate: conduct.recordDate ?? facts.publishedOn,
+        recordDate: conduct.recordDate ?? publishedOn(facts),
+        conductDate: conduct.recordDate,
         skippedDates: conduct.skippedDates,
       }));
     });
