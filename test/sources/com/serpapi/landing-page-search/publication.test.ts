@@ -468,3 +468,55 @@ it("saves the copy aliases before publishing and replays the batch from the pinn
         .getAttribute("data-source-id"),
     ).toBe(copy);
 });
+it("stops on saved page data written with agency_personnel database IDs, saying to delete it", async () => {
+  const { storage, records } = memory();
+  const key = "builds/" + release + "/data" + path + "index.json";
+  const old = article("old");
+  old.relationships[0].agencyPersonnelId = "cm0ab12cd0000xyz";
+  old.occurrences[old.preferredUrl].support = [
+    { assignmentId: "cm0ab12cd0000xyz", paragraphHashes: [] },
+  ] as never;
+  records.set(key, {
+    etag: "old",
+    value: {
+      news: {
+        target: "[data-page-part='news']",
+        template: { fromOriginal: "template[data-template='coverage-item']" },
+        data: { articles: [old] },
+      },
+    },
+  });
+  await expect(
+    publishPage(storage, release, path, roster, { articles: [article("new")] }),
+  ).rejects.toThrow(
+    new Error(
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (news.data.articles.0.occurrences.https://example.org/old.support.0.assignmentId: not an agency_personnel key (officer page path and agency path); news.data.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency path)). Delete it to start this page's news from what the page shows.`,
+    ),
+  );
+});
+it("stops on a saved publication checkpoint written with agency_personnel database IDs, saying to delete it", async () => {
+  const { storage, records } = memory();
+  const old = article("old");
+  old.relationships[0].agencyPersonnelId = "cm0ab12cd0000xyz";
+  records.set("batches/old.json", {
+    etag: "old",
+    value: {
+      releaseId: release,
+      destinations: [{ path, update: { articles: [old] } }],
+      visible: {},
+      complete: false,
+    },
+  });
+  await expect(
+    publishDestinations(
+      storage,
+      "batches/old.json",
+      { releaseId: release, destinations: [] },
+      roster,
+    ),
+  ).rejects.toThrow(
+    new Error(
+      "com/serpapi/landing-page-search: batches/old.json does not have the expected shape (destinations.0.update.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency path)). Delete it to publish the pending batch in state.json again.",
+    ),
+  );
+});

@@ -7,6 +7,8 @@ import {
   type ReleaseIdentity,
   type ReleaseRelationship,
 } from "../../../lib/news.js";
+import { z } from "zod";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
 import { pageKey, type NewsStorage, type Stored } from "./storage.js";
 
 import {
@@ -17,6 +19,7 @@ import {
 } from "./aliases.js";
 
 import {
+  articleShape,
   parseNews,
   releaseRoster,
   type Person,
@@ -50,6 +53,71 @@ type Checkpoint = PublicationBatch & {
   visible: Record<string, string>;
   complete: boolean;
 };
+const text = z.string();
+const placementShape = z
+  .object({
+    namespace: text.optional(),
+    sourceId: text.optional(),
+    canonicalId: text.optional(),
+    position: z.number(),
+    clicks: z.number(),
+  })
+  .strict();
+const rankingShape = z
+  .object({ windowEnd: text, placements: z.array(placementShape) })
+  .strict();
+const partShape = z
+  .object({
+    appliedPublications: z.array(text).optional(),
+    target: text,
+    template: z.union([
+      z.object({ fromOriginal: text }).strict(),
+      z.object({ html: text }).strict(),
+    ]),
+    data: z.record(text, z.unknown()),
+  })
+  .strict();
+const newsDataShape = z
+  .object({ articles: z.array(articleShape), ranking: rankingShape.optional() })
+  .strict();
+export const updateShape = z
+  .object({
+    articles: z.array(articleShape).optional(),
+    ranking: rankingShape.optional(),
+    parts: z.record(text, partShape).optional(),
+  })
+  .strict();
+const pageShape = z.record(text, partShape).superRefine((page, ctx) => {
+  if (!page.news) return;
+  const news = newsDataShape.safeParse(page.news.data);
+  for (const issue of news.error?.issues ?? [])
+    ctx.addIssue({ ...issue, path: ["news", "data", ...issue.path] } as never);
+});
+const checkpointShape = z
+  .object({
+    releaseId: text,
+    destinations: z.array(
+      z.object({ path: text, update: updateShape }).strict(),
+    ),
+    visible: z.record(text, text),
+    complete: z.boolean(),
+  })
+  .strict();
+async function readSaved<T>(
+  storage: NewsStorage,
+  key: string,
+  shape: z.ZodType,
+  recovery: string,
+): Promise<Stored<T> | null> {
+  const saved = await storage.readJson<unknown>(key);
+  if (!saved) return null;
+  const fits = shape.safeParse(saved.value);
+  if (!fits.success)
+    throw new Error(
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}). ${recovery}`,
+    );
+  return { value: fits.data as T, etag: saved.etag };
+}
 function mergeArticle(current: ReleaseArticle, incoming: ReleaseArticle) {
   const occurrences = { ...current.occurrences };
   for (const [url, copy] of Object.entries(incoming.occurrences)) {
@@ -372,7 +440,12 @@ export async function publishPage(
     value: PageObject;
     etag: string | null;
   }> {
-    const saved = await storage.readJson<PageObject>(key);
+    const saved = await readSaved<PageObject>(
+      storage,
+      key,
+      pageShape,
+      "Delete it to start this page's news from what the page shows.",
+    );
     if (!saved) {
       // The first update of a page starts from the news the page already shows.
       const known = new Set(
@@ -454,11 +527,21 @@ export async function publishDestinations(
   roster: Roster,
 ): Promise<Record<string, string>> {
   async function checkpoint(): Promise<Stored<Checkpoint>> {
-    const record = await storage.readJson<Checkpoint>(key);
+    const record = await readSaved<Checkpoint>(
+      storage,
+      key,
+      checkpointShape,
+      "Delete it to publish the pending batch in state.json again.",
+    );
     if (!record) throw new Error("Missing publication checkpoint: " + key);
     return record;
   }
-  let entry = await storage.readJson<Checkpoint>(key);
+  let entry = await readSaved<Checkpoint>(
+    storage,
+    key,
+    checkpointShape,
+    "Delete it to publish the pending batch in state.json again.",
+  );
   if (!entry) {
     await storage.writeJson(
       key,

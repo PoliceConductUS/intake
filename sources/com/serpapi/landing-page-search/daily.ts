@@ -40,6 +40,7 @@ import { domainRankFor } from "../../../lib/news-ranks.js";
 import { createNewsInference } from "../../../lib/news-inference.js";
 import { createNewsStorage } from "./storage.js";
 import { articleShape, releaseRoster } from "./release-pages.js";
+import { updateShape } from "./publication.js";
 import { z } from "zod";
 import { zodProblems } from "../../../../src/shared/zod-problems.js";
 import type { NewsStorage } from "./storage.js";
@@ -98,40 +99,6 @@ const observationShape = windowShape
   .extend({ position: z.number().nullable() })
   .strict();
 const profileShape = { term: text, path: text };
-const placementShape = z
-  .object({
-    namespace: text.optional(),
-    sourceId: text.optional(),
-    canonicalId: text.optional(),
-    position: z.number(),
-    clicks: z.number(),
-  })
-  .strict();
-const updateShape = z
-  .object({
-    articles: z.array(articleShape).optional(),
-    ranking: z
-      .object({ windowEnd: text, placements: z.array(placementShape) })
-      .strict()
-      .optional(),
-    parts: z
-      .record(
-        text,
-        z
-          .object({
-            appliedPublications: z.array(text).optional(),
-            target: text,
-            template: z.union([
-              z.object({ fromOriginal: text }).strict(),
-              z.object({ html: text }).strict(),
-            ]),
-            data: z.record(text, z.unknown()),
-          })
-          .strict(),
-      )
-      .optional(),
-  })
-  .strict();
 const stateShape: z.ZodType<State> = z
   .object({
     releaseId: text,
@@ -191,7 +158,7 @@ async function readState(store: NewsStorage, key: string) {
   const fits = stateShape.safeParse(saved.value);
   if (!fits.success)
     throw new Error(
-      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}). Delete it to start discovery again.`,
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}). Deleting it drops the pending batch, the visible and comparisons records, the matches and the termSearches wait, so first confirm its pending batch is empty or finish that batch with the code that wrote it. Then delete it to start discovery again.`,
     );
   return { value: fits.data, etag: saved.etag };
 }

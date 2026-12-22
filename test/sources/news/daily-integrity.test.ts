@@ -157,7 +157,7 @@ it("stops on a saved state written with agency_personnel database IDs, saying to
   });
   await expect(runDaily(now, deps)).rejects.toThrow(
     new Error(
-      `com/serpapi/landing-page-search: ${prefix}state.json does not have the expected shape (articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency path)). Delete it to start discovery again.`,
+      `com/serpapi/landing-page-search: ${prefix}state.json does not have the expected shape (articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency path)). Deleting it drops the pending batch, the visible and comparisons records, the matches and the termSearches wait, so first confirm its pending batch is empty or finish that batch with the code that wrote it. Then delete it to start discovery again.`,
     ),
   );
 });

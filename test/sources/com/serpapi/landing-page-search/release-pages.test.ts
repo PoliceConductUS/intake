@@ -342,6 +342,27 @@ it("stops on a page this source published when the officer has more than one age
   expect(calls.some((call) => call.startsWith("write"))).toBe(false);
 });
 
+it("stops on a page this source published when the linked officer has no agency_personnel row", async () => {
+  const { storage, calls } = store({
+    "/": news(null),
+    [profilePath]: profile(
+      [["agency-personnel-1", agencyLink]],
+      news(
+        publishedOfficer.replace(
+          `href="${profilePath}"`,
+          'href="/personnel/no-rows/"',
+        ),
+      ),
+    ),
+  });
+  await expect(releaseRoster(storage, release)).rejects.toThrow(
+    new Error(
+      `News on ${profilePath} names /personnel/no-rows/ with no agency_personnel row ID, and that officer has 0 agency_personnel rows in the release.`,
+    ),
+  );
+  expect(calls.some((call) => call.startsWith("write"))).toBe(false);
+});
+
 it("stops on a saved roster written with database IDs, saying to delete it", async () => {
   const { storage } = store({});
   await storage.writeJson(

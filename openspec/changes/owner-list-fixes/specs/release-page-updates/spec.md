@@ -21,8 +21,8 @@
 
 #### Scenario: Saved state of the old shape
 
-- **WHEN** `roster.json` or `state.json` holds an agency_personnel database ID
-- **THEN** the run stops, naming the file and the field, and the error says to delete the file
+- **WHEN** `roster.json`, `state.json`, saved page data or a publication checkpoint holds an agency_personnel database ID
+- **THEN** the run stops, naming the file and the field, and the error says to delete the file; for `state.json` it names what deleting drops and says to confirm the pending batch is empty or finish it first
 
 #### Scenario: Page this source published
 
