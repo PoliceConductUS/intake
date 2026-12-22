@@ -84,8 +84,8 @@ A client SHALL treat an empty answer as a success. A 4xx answer other than 401, 
 
 #### Scenario: The host check uses the client's own fetch
 
-- **WHEN** a caller passes its own fetch for a download
-- **THEN** the host check is made with the file download client's own fetch, not the caller's
+- **WHEN** a caller supplies its own attempt for a download
+- **THEN** the host check is made with the file download client's own fetch, not the caller's attempt
 
 ### Requirement: An outage during a command skips, and does not stop it
 
