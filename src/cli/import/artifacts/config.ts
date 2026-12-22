@@ -603,9 +603,12 @@ export async function locationPathGeometryMutations(
 
 // An applied import writes each geometry mutation to its own file in its
 // command folder and refers to it, as before this change; only the dry import
-// that `data generate` runs keeps them inline (owner, 2026-12-22).
-async function writeGeometryMutationFiles(
-  context: ImportArtifactsPipelineContext,
+// that `data generate` runs keeps them inline.
+export async function writeGeometryMutationFiles(
+  context: Pick<
+    ImportArtifactsPipelineContext,
+    "artifacts" | "commandName" | "commandInput"
+  >,
   items: DatabaseMutationItem[],
 ): Promise<DatabaseMutationItem[]> {
   const commandDirectory = context.commandInput.commandDirectory;
@@ -623,21 +626,26 @@ async function writeGeometryMutationFiles(
   const refs: DatabaseMutationItem[] = [];
   for (const item of items) {
     if (!("kind" in item)) throw new Error("Geometry mutation must be inline.");
-    const envelope = {
-      apiVersion: INTAKE_API_VERSION,
-      kind: item.kind,
-      metadata: { name: item.name, namespace },
-      spec: item.spec,
-    };
+    const metadata = { name: item.name, namespace };
     const written =
       item.kind === "LocationPathGeometryCreate"
         ? await LocationPathGeometryCreate.write(
             mutationDirectory,
-            envelope as Parameters<typeof LocationPathGeometryCreate.write>[1],
+            LocationPathGeometryCreate.new({
+              metadata,
+              spec: item.spec as Parameters<
+                typeof LocationPathGeometryCreate.new
+              >[0]["spec"],
+            }),
           )
         : await LocationPathGeometryUpdate.write(
             mutationDirectory,
-            envelope as Parameters<typeof LocationPathGeometryUpdate.write>[1],
+            LocationPathGeometryUpdate.new({
+              metadata,
+              spec: item.spec as Parameters<
+                typeof LocationPathGeometryUpdate.new
+              >[0]["spec"],
+            }),
           );
     refs.push({
       ref: {
