@@ -31,6 +31,7 @@ The file download client SHALL record what a caller's attempt returns: a file, a
 #### Scenario: An attempt reports an outage
 
 - **WHEN** a caller's attempt returns an outage on every try
+- **AND** the host check, run again, also fails
 - **THEN** the client retries it, then records a failed outcome with `retryAfter` and skips the host's later calls that the cache does not answer
 
 ### Requirement: The download host check uses the client's own fetch
