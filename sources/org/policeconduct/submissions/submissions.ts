@@ -171,10 +171,16 @@ async function jsonFileNames(
 // nested `officers` the schema expects, indexed by N, so no named officer is lost.
 // A submission with both an officers list and flat keys is a changed shape:
 // it stops, naming the submission (the design's reading of the 2026-12-22
-// zod rule). A key that starts with `officers[` but is not `officers[N][field]`
-// (such as `officers[0][first_name]` or `officers[0]`) stops too, naming the
-// submission and the key, so no officer entry is dropped (owner, 2026-12-22).
-const FLAT_OFFICER_KEY = /^officers\[(\d+)\]\[([a-zA-Z]+)\]$/;
+// zod rule). A key that starts with `officers[` but is not `officers[N][field]`,
+// with N a number with no leading zero and field one the officer schema reads,
+// stops too, so no officer entry is dropped (owner, 2026-12-22: stop on
+// invalid input). The error names the submission and, when it can be read,
+// the officer's index, never the key: only the incident-date error holds
+// submitter text (ruling (c)). With no leading zero, two keys cannot set one
+// field of one officer.
+const FLAT_OFFICER_KEY =
+  /^officers\[(0|[1-9]\d*)\]\[(name|badge|department)\]$/;
+const OFFICER_INDEX = /^officers\[(0|[1-9]\d*)\]/;
 
 function deflattenOfficers(data: unknown, submissionId: string): unknown {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
@@ -184,7 +190,11 @@ function deflattenOfficers(data: unknown, submissionId: string): unknown {
   for (const key of Object.keys(record))
     if (key.startsWith("officers[") && !FLAT_OFFICER_KEY.test(key))
       throw new Error(
-        `${SOURCE}: submission ${submissionId} has an officers key that is not officers[N][field]: ${JSON.stringify(key)}, so its officers cannot be read.`,
+        `${SOURCE}: submission ${submissionId} has ${
+          OFFICER_INDEX.test(key)
+            ? `an officers[${OFFICER_INDEX.exec(key)![1]}] key`
+            : "an officers key"
+        } that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`,
       );
   const flat = Object.keys(record).some((key) => FLAT_OFFICER_KEY.test(key));
   if ("officers" in record && flat)

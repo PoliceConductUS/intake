@@ -186,22 +186,35 @@ describe("readSubmissions", () => {
       "has officers[N] keys with a gap: officers[1] is missing",
     ],
     [
-      "an officers key has a field name that is not letters only",
+      "an officers key has a field the schema does not read",
       {
         "officers[0][name]": "James Markham",
         "officers[0][first_name]": "James",
       },
-      'has an officers key that is not officers[N][field]: "officers[0][first_name]", so its officers cannot be read.',
+      "has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
+    ],
+    [
+      "an officers key has the traits field",
+      { "officers[0][name]": "James Markham", "officers[0][traits]": "x" },
+      "has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
     ],
     [
       "an officers key has no field",
       { "officers[0]": "James Markham" },
-      'has an officers key that is not officers[N][field]: "officers[0]", so its officers cannot be read.',
+      "has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
     ],
     [
       "an officers key has an index that is not a number",
       { "officers[a][name]": "James Markham" },
-      'has an officers key that is not officers[N][field]: "officers[a][name]", so its officers cannot be read.',
+      "has an officers key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
+    ],
+    [
+      "an officers key has an index with a leading zero",
+      {
+        "officers[0][name]": "James Markham",
+        "officers[00][name]": "Andrew Hammett",
+      },
+      "has an officers key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
     ],
     [
       "the indexes do not start at 0",

@@ -21,9 +21,14 @@ The Clearinghouse transform SHALL check a case's `filing_date` and `filing_year`
 
 ### Requirement: Submission officer keys have one shape
 
-A submission's flat officer keys SHALL have the shape `officers[N][field]`, where `N` is a number and `field` is ASCII letters only. A `payload.data` key that starts with `officers[` and has another shape SHALL stop the transform, which is where submissions are read, naming the submission and the key; it SHALL never be dropped (owner, 2026-12-22).
+A submission's flat officer keys SHALL have the shape `officers[N][field]`, with `N` a number with no leading zero and `field` one the officer schema reads: `name`, `badge` or `department`. Any other `officers[` key SHALL stop the transform, where submissions are read, never be dropped, and never appear in the error (owner, 2026-12-22: stop on invalid input).
 
 #### Scenario: Officer key with another shape
 
-- **WHEN** a submission has the key `officers[0][first_name]`, `officers[0]` or `officers[a][name]`
-- **THEN** the transform throws `org/policeconduct/submissions: submission <ID> has an officers key that is not officers[N][field]: "<key>", so its officers cannot be read.`
+- **WHEN** a submission has the key `officers[0][first_name]`, `officers[0][traits]` or `officers[0]`
+- **THEN** the transform throws `org/policeconduct/submissions: submission <ID> has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`
+
+#### Scenario: Officer key whose index cannot be read
+
+- **WHEN** a submission has the key `officers[a][name]` or `officers[00][name]`
+- **THEN** the transform throws `org/policeconduct/submissions: submission <ID> has an officers key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`
