@@ -49,7 +49,8 @@ Expected total: about 55 to 60 minutes of the 113.
 
 ## Impact
 
-- Code: `src/cli/data/reset.ts`, `src/cli/data/chain.ts`, `src/cli/data/source-pipeline.ts`, `src/cli/data/index.ts`, `src/cli/import/artifacts/config.ts`, `src/cli/import/artifacts/index.ts`, `src/cli/import/artifacts/facades/entity-facade.ts`, `src/cli/state/transform-completion.ts`, `src/cli/transform/`, `src/cli/state/source-name-to-canonical-id/`, `src/cli/state/resolved-property/index.ts`, `src/cli/transform/personnel-resolver.ts`, `src/shared/io/internal/yaml-document.ts`.
+- Code: `src/cli/data/acquired-inputs.ts`, `src/cli/data/chain.ts`, `src/cli/data/index.ts`, `src/cli/data/reset.ts`, `src/cli/data/source-pipeline.ts`, `src/cli/import/artifacts/config.ts`, `src/cli/import/artifacts/facades/entity-facade.ts`, `src/cli/import/artifacts/index.ts`, `src/cli/run-intake.ts`, `src/cli/state/resolved-property/index.ts`, `src/cli/state/source-name-to-canonical-id/`, `src/cli/state/transform-completion.ts`, `src/cli/transform/index.ts`, `src/cli/transform/personnel-resolver.ts`, `src/shared/cli/types.ts`, `src/shared/io/internal/yaml-document.ts`.
+- `README.md`: reset reads only the latest acquisition.
 - Docs: `docs/adr/0023-contexts-return-mapped-source-ids-never-canonical-ids.md` allows a forward cache that lasts one command.
 - Tests: new and changed unit tests for each change, and the chain compare in task 6.3.
 - Data: reset no longer imports records that are only in an older acquisition.

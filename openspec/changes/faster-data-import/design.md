@@ -61,3 +61,13 @@ Changes 7 and 8 change output on purpose: 7 drops records that are only in an ol
 | 8. No schema check of dropped updates    | every generate                                  | about 1                                                          |
 | 9. Checks once per reset                 | every source in a reset                         | about 3                                                          |
 | 10. Forward ledger cache                 | every generate                                  | measured in task 1                                               |
+
+## Measured on this branch
+
+Small measures on copies under `$TMPDIR`, not on a reset:
+
+- Change 3: 20,000 `SourceNameToCanonicalId` forward reads of distinct keys, warm file cache: `stat` and read 1.2 to 1.3 s, one read 0.93 to 0.97 s.
+- Change 10: the same 20,000 keys read again from the same ledger: 6 to 9 ms.
+- Change 8: `test/import/artifacts/fixtures/generate-unchanged-education.ts` with 100,000 unchanged records: 5.7 to 6.0 s before, 4.2 s after.
+
+Changes 2 and 4 and the reset as a whole are measured in tasks 1.2, 1.3 and 6.3.
