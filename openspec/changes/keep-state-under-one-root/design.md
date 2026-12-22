@@ -1,6 +1,6 @@
 # Design: keep state under one root and process every acquire in order
 
-Related documents: [proposal](proposal.md), [tasks](tasks.md), [workspace state layout spec](specs/workspace-state-layout/spec.md), and the deltas for [artifacts-database-import](specs/artifacts-database-import/spec.md), [data-reset](specs/data-reset/spec.md), [intake-stage-completion](specs/intake-stage-completion/spec.md) and [workspace-source-inputs](specs/workspace-source-inputs/spec.md). This change depends on [`cache-call-results-and-files`](../cache-call-results-and-files/design.md); [`cache-every-acquire`](../cache-every-acquire/design.md) follows it.
+Related documents: [proposal](proposal.md), [tasks](tasks.md), [workspace state layout spec](specs/workspace-state-layout/spec.md), and the deltas for [artifacts-database-import](specs/artifacts-database-import/spec.md), [data-reset](specs/data-reset/spec.md), [intake-stage-completion](specs/intake-stage-completion/spec.md) and [workspace-source-inputs](specs/workspace-source-inputs/spec.md). This change depends on [`cache-call-results-and-files`](../cache-call-results-and-files/design.md).
 
 The owner's rulings of 2026-11-17 and 2026-11-18 decide the layout and the acquire model; they were given in the owner's working sessions and are cited here by date. Where a decision rests on a ruling, the design also gives the technical reason.
 
@@ -27,7 +27,7 @@ The owner's rulings of 2026-11-17 and 2026-11-18 decide the layout and the acqui
 
 **Non-Goals**
 
-- Removing `resume` and `previousSourceDirs`: `cache-every-acquire` does that.
+- Removing `resume` and `previousSourceDirs`.
 - A new cache: `cache-call-results-and-files` defines the only one.
 - Checking the top of the workspace at run time (owner's ruling, 2026-11-18).
 - Any Supabase migration, generated type or downstream app contract.
@@ -203,7 +203,6 @@ The order, shared with `cache-call-results-and-files`' section 8:
 4. The full CourtListener acquire.
 5. `cache-call-results-and-files`' Minnesota task and move.
 6. The reset; once it is verified, that change deletes its old files (Risks).
-7. `cache-every-acquire`, which removes `resume` and `previousSourceDirs`.
 
 The clone is made as in `~/dev/PoliceConductUS/intake-workspace/migration-2026-11-17/README.md`: check `lsof`, rename the workspace to a dated backup, `cp -c -R -p` it back (modification times kept), run the script twice (the second run changes nothing), and once on a fresh clone (the same output). The script's folder is `~/dev/PoliceConductUS/intake-workspace/migration-<date>-state-under-one-root/`. Rollback: the dated backup is the workspace as it was.
 

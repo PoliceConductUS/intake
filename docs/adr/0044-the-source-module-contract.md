@@ -105,8 +105,8 @@ rule to the test that enforces it.
   `state`; `SourceManifest` loses `accounting`; `AcquireDeps` gains `settings`
   and loses `env`; `IntakeSource` gains `settings` and loses `daily`. Each is
   part of an OpenSpec change to the source contract.
-- The open changes `cache-every-acquire` and `cache-call-results-and-files`
-  move the remaining sources onto service clients under rule 4.
+- The open change `cache-call-results-and-files` moves sources onto service
+  clients under rule 4.
 - The namespace-literal test is fixed to match every discovered namespace, not
   only the top-level folders, and to scan `sources/` as well as `src/`.
 
