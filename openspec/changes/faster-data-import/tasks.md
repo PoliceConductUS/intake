@@ -13,8 +13,8 @@
 
 ## 3. Batched geometry reads (decision 2)
 
-- [ ] 3.1 Test first: for fixture geometries with existing, equal and changed rows, the new stage emits the same ordered mutation list as the current stage, and a database read error still fails the import.
-- [ ] 3.2 Read existing `location_path_geometry` rows through one `BatchLoader` in `writeLocationPathGeometryMutationRefs`.
+- [x] 3.1 Test first: for fixture geometries with existing, equal and changed rows, the new stage emits the same ordered mutation list as the current stage, and a database read error still fails the import.
+- [x] 3.2 Read existing `location_path_geometry` rows through one `BatchLoader` in `writeLocationPathGeometryMutationRefs`.
 
 ## 4. One file call per lookup (decision 3)
 

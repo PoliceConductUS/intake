@@ -21,7 +21,7 @@ import {
   type DatabaseClient,
   type DatabaseClientFactory,
 } from "../../database/index.js";
-import { readDatabaseRecordByColumn } from "../../database/entities.js";
+import { readDatabaseRecordsByColumn } from "../../database/entities.js";
 import { DataContext } from "./data-context.js";
 import type { Finding } from "../../../shared/data-annotations.js";
 import { isRegistryKind } from "./facades/resolver-registry.js";
@@ -440,11 +440,14 @@ async function canonicalLocationPathIdForGeometry(
   );
 }
 
-// LocationPathGeometry records prepared at once.
+// LocationPathGeometry records whose stored rows one query reads.
 const GEOMETRY_RECORDS_IN_FLIGHT = 16;
 
-async function locationPathGeometryMutations(
-  context: ImportArtifactsPipelineContext,
+export async function locationPathGeometryMutations(
+  context: Pick<
+    ImportArtifactsPipelineContext,
+    "artifacts" | "artifactsPath" | "commandName" | "workspaceRoot" | "ledger"
+  > & { commandInput: Pick<ImportArtifactsCommandInput, "logger"> },
   client: DatabaseClient,
 ): Promise<DatabaseMutationItem[]> {
   if (context.artifacts === undefined) {
@@ -461,35 +464,38 @@ async function locationPathGeometryMutations(
     (message) => context.commandInput.logger?.info(message),
     (id) => readLocationPathById(client, id),
   );
-  // Each record's ledger read and current-row read are independent, so a
-  // bounded number run at once; mutations keep the record order.
+  // A group of records resolves its canonical ids at once and reads their
+  // stored rows in one query; mutations keep the record order.
   const namespace = context.artifacts.metadata.namespace;
-  const prepare = async ({
+  const resolve = async ({
     recordKey,
     spec: originalSpec,
-  }: {
-    recordKey: string;
-    spec: Record<string, unknown>;
-  }): Promise<DatabaseMutationItem | undefined> => {
+  }: StreamingGeometryRecord) => {
     const spec = correctGeometry(
       "LocationPathGeometry",
       recordKey,
       originalSpec,
     );
-    const { canonicalId, sourceLocationPathKey } =
-      await canonicalLocationPathIdForGeometry(
+    return {
+      recordKey,
+      spec,
+      ...(await canonicalLocationPathIdForGeometry(
         recordKey,
         spec,
         namespace,
         context.ledger,
-      );
-
-    const existing = await readDatabaseRecordByColumn(
-      client,
-      "public.location_path_geometry",
-      "location_path_id",
-      canonicalId,
-    );
+      )),
+    };
+  };
+  const prepare = ({
+    recordKey,
+    spec,
+    canonicalId,
+    sourceLocationPathKey,
+    existing,
+  }: Awaited<ReturnType<typeof resolve>> & {
+    existing: Record<string, unknown> | undefined;
+  }): DatabaseMutationItem | undefined => {
     if (
       existing !== undefined &&
       valuesEqual(existing.boundary, geoJsonValue(spec.geometry))
@@ -541,30 +547,46 @@ async function locationPathGeometryMutations(
       spec: mutation.spec,
     };
   };
-  const inFlight: Promise<DatabaseMutationItem | undefined>[] = [];
-  const take = async (): Promise<void> => {
-    const item = await inFlight.shift()!;
-    if (item === undefined) return;
-    mutations.push(item);
-    processed += 1;
-    if (processed % 1000 === 0) {
-      context.commandInput.logger?.info(
-        { entityType: "LocationPathGeometry", processed },
-        `Prepared ${processed} location path geometry mutations.`,
-      );
+  const flush = async (group: StreamingGeometryRecord[]): Promise<void> => {
+    const resolved = await Promise.all(group.map(resolve));
+    const stored = new Map(
+      (
+        await readDatabaseRecordsByColumn(
+          client,
+          "public.location_path_geometry",
+          "location_path_id",
+          resolved.map(({ canonicalId }) => canonicalId),
+        )
+      ).map((row) => [String(row.location_path_id), row]),
+    );
+    for (const record of resolved) {
+      const item = prepare({
+        ...record,
+        existing: stored.get(record.canonicalId),
+      });
+      if (item === undefined) continue;
+      mutations.push(item);
+      processed += 1;
+      if (processed % 1000 === 0) {
+        context.commandInput.logger?.info(
+          { entityType: "LocationPathGeometry", processed },
+          `Prepared ${processed} location path geometry mutations.`,
+        );
+      }
     }
   };
+  let group: StreamingGeometryRecord[] = [];
   for await (const record of readLocationPathGeometryRecords(
     context.artifactsPath,
     context.artifacts.metadata.namespace,
   )) {
-    const prepared = prepare(record);
-    // Awaited in order by take(); this only marks an early failure handled.
-    prepared.catch(() => undefined);
-    inFlight.push(prepared);
-    if (inFlight.length >= GEOMETRY_RECORDS_IN_FLIGHT) await take();
+    group.push(record);
+    if (group.length >= GEOMETRY_RECORDS_IN_FLIGHT) {
+      await flush(group);
+      group = [];
+    }
   }
-  while (inFlight.length > 0) await take();
+  if (group.length > 0) await flush(group);
 
   if (processed > 0) {
     context.commandInput.logger?.info(
