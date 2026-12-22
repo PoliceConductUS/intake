@@ -246,7 +246,7 @@ None. The owner decided every open point on 2026-11-19, and the text above follo
 
 ## Implementation Plan
 
-Paths are from the repository root. Steps 1 to 6, step R (one cache) and step 8 (`BinaryFile` as a record kind) of `cache-call-results-and-files` come first. Each step below ends with `npm run validate` passing.
+Paths are from the repository root. Steps 1 to 6, step R (one cache) and step 7 (`BinaryFile` as a record kind) of `cache-call-results-and-files` come first. Each step below ends with `npm run validate` passing.
 
 **Phase A: findings in the shared import.**
 

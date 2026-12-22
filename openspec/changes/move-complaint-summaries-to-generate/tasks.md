@@ -1,6 +1,6 @@
 ## Depends on
 
-- [ ] `cache-call-results-and-files` steps 1 to 6 (built in commit 7275ec3), its step 8 (`BinaryFile` as a record kind and the `binary_file` table) and its step R: call results become entries of the one cache, `ResolvedProperty`; item failures get a 24-hour `retryAfter`; key, account and credit errors after the check are outages; the `intake cache` retire operation; a time limit per PDF program run, past which the file fails; the CourtListener acquire fails at its end naming each failed or skipped search.
+- [ ] `cache-call-results-and-files` steps 1 to 6 (built in commit 7275ec3), its step 7 (`BinaryFile` as a record kind and the `binary_file` table) and its step R: call results become entries of the one cache, `ResolvedProperty`; item failures get a 24-hour `retryAfter`; key, account and credit errors after the check are outages; the `intake cache` retire operation; a time limit per PDF program run, past which the file fails; the CourtListener acquire fails at its end naming each failed or skipped search.
 
 ## Findings (shared import)
 

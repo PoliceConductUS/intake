@@ -122,7 +122,7 @@ Each client SHALL count the calls it made, the calls the cache answered and the 
 
 ### Requirement: Code that still calls a service itself is named
 
-This code SHALL be the only code that calls a model or the PDF text programs, or downloads a Minnesota order, without a client: the Minnesota acquire's order downloads, text extraction and analysis; `requests sync`; and the news inference.
+This code SHALL be the only code that calls a model, runs the PDF text programs, or downloads an order without a client: the Minnesota POST acquire, for its order downloads, text extraction and analysis; `requests sync`; and the news inference.
 
 #### Scenario: A new source calls a service
 
