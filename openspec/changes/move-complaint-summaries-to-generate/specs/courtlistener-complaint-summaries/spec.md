@@ -122,8 +122,8 @@ When a case's complaint cannot be summarized, `data generate` SHALL write the ca
 
 #### Scenario: A model answer of a changed shape
 
-- **WHEN** the model's answer does not fit the output schema, or the response names no model
-- **THEN** `data generate` stops, naming the document (owner, 2026-12-22)
+- **WHEN** the model's answer does not fit the output schema (owner, 2026-12-22), or the response names no model (the design's reading of the 2026-12-22 zod rule)
+- **THEN** `data generate` stops, naming the document
 
 #### Scenario: The problem goes away
 

@@ -282,7 +282,7 @@ The base:
   `model` of the input. Every outcome that had a response records `model`,
   the `model` field of that response. A response whose `model` is missing or
   blank is a shape failure, error kind `shape` (`The response names no
-model.`; the owner's zod rule, 2026-12-22), as in the subscription client. `structuredAnswer`
+model.`; the design's reading of the 2026-12-22 zod rule), as in the subscription client. `structuredAnswer`
   throws `A succeeded anthropic outcome does not name the model that answered.`
   for a succeeded outcome with no `model`.
 - `claude-code-client.ts:createClaudeCodeClient` - the check is
@@ -297,8 +297,8 @@ model.`; the owner's zod rule, 2026-12-22), as in the subscription client. `stru
   are item failures: the model failed the schema it was given for that
   text, which is not a changed response shape, so the name reader asks again
   in halves and a text that still fails is `name-unknown`. An answer that
-  does not fit `schema`, and an answer that names no model, are shape
-  failures, error kind `shape`, which stop the run (owner, 2026-12-22). Output that cannot be read, and every other error such as a usage
+  does not fit `schema` (owner, 2026-12-22), and an answer that names no
+  model (the design's reading of the 2026-12-22 zod rule), are shape failures, error kind `shape`, which stop the run. Output that cannot be read, and every other error such as a usage
   limit, is an outage attempt. The run-again check always reports the service
   down, so an outage attempt is never made an item failure. The model is not
   part of the request, as for the inference client.

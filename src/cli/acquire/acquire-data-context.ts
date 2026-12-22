@@ -51,6 +51,8 @@ function readRow<T>(schema: z.ZodType<T>, value: unknown, about: string): T {
   return read.data;
 }
 
+// The cursor holds the last agency's officer count and its source ID in the
+// calling namespace, never its canonical ID (owner, 2026-12-22).
 function encodeCursor(officerCount: number, id: string): string {
   return Buffer.from(`${officerCount}:${id}`, "utf8").toString("base64");
 }
@@ -125,7 +127,12 @@ export function createAcquireDataContext(
       ];
       let afterCursor = "";
       if (cursor !== undefined && cursor !== "") {
-        const { officerCount, id } = decodeCursor(cursor);
+        const { officerCount, id: sourceId } = decodeCursor(cursor);
+        const id = await ledger.read(namespace, "Agency", sourceId);
+        if (id === undefined)
+          throw new Error(
+            `The cursor names the agency source ID ${JSON.stringify(sourceId)}, which has no agency in ${namespace}.`,
+          );
         params.push(officerCount, id);
         afterCursor =
           "and (coalesce(people.officer_count, 0), a.id) < ($3::int, $4::text)";
@@ -174,22 +181,24 @@ export function createAcquireDataContext(
         .map((row) =>
           readRow(selectedAgencyPage, row, `agency ${String(row.id)}`),
         );
+      const items = await Promise.all(
+        page.map(async (read) => ({
+          agencyId: await ledger.sourceIdFor(namespace, "Agency", read.id),
+          name: read.name,
+          state: read.state,
+          county: read.county,
+          place: read.place,
+          earliestStart: read.earliest_start,
+          alternateNames: read.alternate_names,
+        })),
+      );
       const last = page.at(-1);
+      const lastItem = items.at(-1);
       return {
-        items: await Promise.all(
-          page.map(async (read) => ({
-            agencyId: await ledger.sourceIdFor(namespace, "Agency", read.id),
-            name: read.name,
-            state: read.state,
-            county: read.county,
-            place: read.place,
-            earliestStart: read.earliest_start,
-            alternateNames: read.alternate_names,
-          })),
-        ),
+        items,
         nextCursor:
-          hasMore && last !== undefined
-            ? encodeCursor(last.officer_count, last.id)
+          hasMore && last !== undefined && lastItem !== undefined
+            ? encodeCursor(last.officer_count, lastItem.agencyId)
             : undefined,
       };
     },

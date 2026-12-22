@@ -131,7 +131,7 @@ describe("claude code client", () => {
     ["with no models", { modelUsage: {} }],
     ["with no modelUsage", { modelUsage: undefined }],
   ])(
-    "gives a changed-shape failure for an answer %s (owner, 2026-12-22)",
+    "gives a changed-shape failure for an answer %s (the design's reading of the 2026-12-22 zod rule)",
     async (_name, failure) => {
       const { claude } = await client(answer(failure));
       expect(await claude.structuredAnswer(input)).toMatchObject({

@@ -85,6 +85,11 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
   `Cannot read the cursor "<cursor>": it is not an officer count and an agency id.`
   for a `cursor` that does not decode to `<officer count>:<agency id>`, or
   whose officer count is above 2,147,483,647, the largest Postgres `int4`.
+  The cursor's agency id is the agency's source ID in the calling namespace,
+  never its canonical ID (owner, 2026-12-22); `agencies` reads the canonical
+  ID with `ledger.read`, writing no ledger record, and throws
+  `The cursor names the agency source ID "<id>", which has no agency in <namespace>.`
+  for a source ID the namespace has no agency for.
 - `acquisition-completion.ts:recordCompletedAcquisition` - writes with flag
   `wx`, so it fails when the receipt already exists.
 - `acquisition-completion.ts:hasCompletedAcquisition` - returns `false` when

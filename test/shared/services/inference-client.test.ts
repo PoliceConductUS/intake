@@ -181,7 +181,7 @@ describe("InferenceClient", () => {
     ["no model", { model: undefined }],
     ["a blank model", { model: "" }],
   ])(
-    "a response that names %s is a changed shape (owner, 2026-12-22)",
+    "a response that names %s is a changed shape (the design's reading of the 2026-12-22 zod rule)",
     async (_label, overrides) => {
       const h = await harness();
       const web = anthropic(() => message('{"summary":"Unnamed."}', overrides));
