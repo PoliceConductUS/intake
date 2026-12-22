@@ -13,7 +13,7 @@ Two mechanisms carry an acquire's work to the next run: `resume` in `acquire.yam
 - **Every answer the output needs is kept in the cache and also written to the command folder,** in the file names the transforms read today. The transforms do not change.
 - **`resume` is removed.** `data acquire` and `data acquire --from-local` no longer write it, and `data acquire` no longer copies an earlier output into a new one. `readCommandPointer` fails, naming the file, on an `acquire.yaml` that still holds `resume`.
 - **`previousSourceDirs` is removed** from `AcquireDeps`. No acquire is handed an earlier folder. Today the Census acquire and the PSV acquire read it; PSV reuses the article facts of earlier folders through it (design open question 13).
-- **A call one of these four acquires needs that fails or is skipped does not end the acquire at once.** The acquire makes its other calls that do not depend on that answer, so their answers are kept in the cache. It then fails, naming each failed or skipped call, and is not recorded as completed. Running it again calls only what the cache does not answer. A host check that gets no answer still stops the acquire at once.
+- **A call one of these four acquires needs that fails or is skipped does not end the acquire at once.** The acquire makes its other calls that do not depend on that answer, so their answers are kept in the cache. It then fails, naming each failed call, and each service whose calls were skipped with its count and the time to try again, and is not recorded as completed. Running it again calls only what the cache does not answer. A host check that gets no answer still stops the acquire at once, and so does a failed Census page, listing or selection check.
 
 ## Capabilities
 
