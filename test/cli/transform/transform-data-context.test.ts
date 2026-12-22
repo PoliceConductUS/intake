@@ -1164,6 +1164,70 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       );
     });
 
+    it("reads the saved matches of a call's unique queries at once, and gives the results in query order", async () => {
+      const saved = memoryCache();
+      const roster = rosterOf(
+        agencyPersonnelRow("j", "p1", "John Smith"),
+        agencyPersonnelRow("jones", "p2", "Ann Jones"),
+      );
+      await context(roster, {}, { saved }).resolve([
+        "John Smith",
+        null,
+        ["a1"],
+        "event",
+        "r1",
+      ]);
+      const read = saved.cache.readCallResult;
+      let waiting = 0;
+      let most = 0;
+      saved.cache.readCallResult = async (request) => {
+        waiting += 1;
+        most = Math.max(most, waiting);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        waiting -= 1;
+        return read(request);
+      };
+      expect(
+        await context(roster, {}, { saved }).resolve(
+          ["John Smith", null, ["a1"], "event", "r1"],
+          ["Ann Jones", null, ["a1"], "event", "r2"],
+          ["John Smith", null, ["a1"], "event", "r1"],
+        ),
+      ).toEqual([link("j"), link("jones"), link("j")]);
+      expect(most).toBe(2);
+    });
+
+    it("stops on the first unreadable saved match in query order, even when a later one fails first", async () => {
+      const saved = memoryCache();
+      const roster = rosterOf(
+        agencyPersonnelRow("j", "p1", "John Smith"),
+        agencyPersonnelRow("jones", "p2", "Ann Jones"),
+      );
+      await context(roster, {}, { saved }).resolve(
+        ["John Smith", null, ["a1"], "event", "r1"],
+        ["Ann Jones", null, ["a1"], "event", "r2"],
+      );
+      for (const envelope of [...saved.envelopes.values()])
+        await saved.cache.appendOutcome(envelope.spec.request, {
+          ...envelope.spec.outcomes[0]!,
+          response: { agencyPersonnelIds: [""] },
+        });
+      const read = saved.cache.readCallResult;
+      saved.cache.readCallResult = async (request) => {
+        if (request.parameters?.record === "r1")
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        return read(request);
+      };
+      await expect(
+        context(roster, {}, { saved }).resolve(
+          ["John Smith", null, ["a1"], "event", "r1"],
+          ["Ann Jones", null, ["a1"], "event", "r2"],
+        ),
+      ).rejects.toThrow(
+        /^org\.subs: the saved match of record r1 cannot be read: /,
+      );
+    });
+
     it.each([
       ["results that is not a list", { results: "src:j" }],
       ["a link that is not text", { results: [{ agencyPersonnelId: 5 }] }],

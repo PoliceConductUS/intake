@@ -23,8 +23,8 @@
 
 ## 5. Prefetched saved matches (decision 4)
 
-- [ ] 5.1 Test first, `test/cli/transform/personnel-resolver.integration.test.ts`: the results and their order for a call with saved, unsaved and repeated queries match the current code; an unreadable saved match fails with the same message, for the first failing query in query order.
-- [ ] 5.2 Read the saved matches of a call's unique queries before the loop, a bounded number at a time.
+- [x] 5.1 Test first, `test/cli/transform/personnel-resolver.integration.test.ts`: the results and their order for a call with saved, unsaved and repeated queries match the current code; an unreadable saved match fails with the same message, for the first failing query in query order.
+- [x] 5.2 Read the saved matches of a call's unique queries before the loop, a bounded number at a time.
 
 ## 6. Verification
 

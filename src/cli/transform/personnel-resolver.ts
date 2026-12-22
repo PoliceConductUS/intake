@@ -114,6 +114,9 @@ function groupByPerson(rows: Record<string, unknown>[]): RosterOfficer[] {
 const byId = (left: string, right: string) =>
   left < right ? -1 : left > right ? 1 : 0;
 
+// Saved matches of one resolvePersonnel call read at once.
+const SAVED_MATCH_READS_AT_ONCE = 16;
+
 /** The cache a saved match is read from and written to (design decision 25). */
 export type SavedMatchCache = Pick<
   CallCache,
@@ -513,6 +516,27 @@ export function createTransformDataContext({
           agenciesOf.get(first)!.push(...query.agencyIds);
         }
       }
+      // The saved matches of the unique queries are read before the loop, a
+      // bounded number at a time; the loop awaits each in query order, so a
+      // read or parse error fails the call where it did when read in the loop.
+      const savedOf = new Map<number, Promise<PersonnelResult[] | undefined>>();
+      const unique = [...firstOf.values()];
+      let next = 0;
+      const startRead = (): void => {
+        const index = unique[next++];
+        if (index === undefined) return;
+        const query = queries[index]!;
+        const read = savedMatchOf(
+          matchRequest(query.record, query.text),
+          query.record,
+        );
+        // Awaited in order by the loop; this only marks an early failure handled.
+        read.catch(() => undefined);
+        void read.finally(startRead).catch(() => undefined);
+        savedOf.set(index, read);
+      };
+      for (let reads = 0; reads < SAVED_MATCH_READS_AT_ONCE; reads += 1)
+        startRead();
       // Texts are compared as `textKey` gives them.
       const linked = new Set<string>();
       for (const [index, original] of queries.entries()) {
@@ -520,10 +544,7 @@ export function createTransformDataContext({
         const query = { ...original, agencyIds: agenciesOf.get(index)! };
         // A saved match comes first: no officer lookup, no reading of names,
         // no AI (design decision 25).
-        const saved = await savedMatchOf(
-          matchRequest(query.record, query.text),
-          query.record,
-        );
+        const saved = await savedOf.get(index)!;
         if (saved !== undefined) {
           results[index] = saved;
           linked.add(textKey(query.text));
