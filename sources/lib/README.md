@@ -289,9 +289,10 @@ Officer matching is not here: it is in `src/shared/names`. No module here reads
   `type=video`, `maxResults=50` and `order=date`, and requests the next page
   with `pageToken` until a response has no `nextPageToken`. A repeated
   `videoId` is returned once.
-- `youtube.ts:createYoutubeApi` - a search throws when a response has no
-  `items` list and when a hit has no `videoId`, and stops paging with kind
-  `limit` when the search has received 500 items, repeats included (`youtube.ts:CHANNEL_SEARCH_VIDEO_LIMIT`, not
+- `youtube.ts:createYoutubeApi` - a search throws a `YoutubeShapeError` when a response has no
+  `items` list and when a hit has no `videoId` (blank or only spaces), and
+  stops paging with kind `limit` when the search has received 500 items,
+  repeats included, and the answer names a next page (`youtube.ts:CHANNEL_SEARCH_VIDEO_LIMIT`, not
   exported), the most
   the API returns for a search with `channelId` and `type=video`.
 - `youtube.ts:createYoutubeApi` - the client does no quota detection; errors

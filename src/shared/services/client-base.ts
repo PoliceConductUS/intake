@@ -44,8 +44,8 @@ export type CallAttempt =
       httpStatus: number;
     } & ServiceFacts)
   | ({ kind: "item-failure"; message: string } & ServiceFacts)
-  // An answer that does not fit its schema: a changed shape, which a caller
-  // never takes for a bad item (owner, 2026-12-22).
+  // An answer that does not fit its schema: a changed shape. Every caller
+  // that gets kind `shape` stops the run (owner, 2026-12-22).
   | ({ kind: "shape-failure"; message: string } & ServiceFacts)
   | {
       kind: "outage";

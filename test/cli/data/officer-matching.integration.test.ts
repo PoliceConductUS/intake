@@ -1,4 +1,11 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
@@ -24,12 +31,14 @@ import {
 const roster = "org/policeconduct/manual";
 const videos = "com/youtube/policeactivity";
 
-// Stands in for the `claude` program, so no test asks the real one.
-const claude = (loggedIn: boolean) => `#!/bin/sh
+// Stands in for the `claude` program, so no test asks the real one. Each
+// question (every call but \`auth\`) appends a line to \`asked\`.
+const claude = (loggedIn: boolean, asked: string) => `#!/bin/sh
 if [ "$1" = auth ]; then
   echo '${JSON.stringify({ loggedIn, authMethod: "claude.ai" })}'
   exit
 fi
+echo asked >> '${asked}'
 cat > /dev/null
 echo '${JSON.stringify({
   subtype: "success",
@@ -60,9 +69,18 @@ describe("officer matching through the data CLI", () => {
     if (workspace) await rm(workspace, { recursive: true, force: true });
   });
 
+  const askedFile = () => path.join(workspace, "bin", "asked");
+  async function questions(): Promise<number> {
+    try {
+      return (await readFile(askedFile(), "utf8")).split("\n").filter(Boolean)
+        .length;
+    } catch {
+      return 0;
+    }
+  }
   async function setClaude(loggedIn: boolean) {
     const file = path.join(workspace, "bin", "claude");
-    await writeFile(file, claude(loggedIn));
+    await writeFile(file, claude(loggedIn, askedFile()));
     await chmod(file, 0o755);
   }
   async function command(...args: string[]) {
@@ -231,10 +249,13 @@ describe("officer matching through the data CLI", () => {
     expect(await importVideos()).toEqual(both);
     const withAi = await manifestRecords();
 
-    // The answer is saved, so AI is not needed again, and the transform's
-    // records are the same (spec "Names read by AI").
-    await setClaude(false);
+    // Claude is logged in but not asked again: what the second run saved
+    // (its matches, decision 25, and AI's answers) gives the same records
+    // (spec "Names read by AI").
+    const asked = await questions();
+    expect(asked).toBeGreaterThan(0);
     expect(await importVideos()).toEqual(both);
     expect(await manifestRecords()).toEqual(withAi);
+    expect(await questions()).toBe(asked);
   }, 180_000);
 });

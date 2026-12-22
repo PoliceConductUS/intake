@@ -595,7 +595,7 @@ describe("submissions findings", () => {
     });
   });
 
-  it("gives one finding for each entry and reason, says when an entry is partly linked, and none when AI was not reached", async () => {
+  it("gives one finding for each entry and reason, and says when an entry is partly linked", async () => {
     const { dir, submissions, state } = await bucket();
     const names = ["Markham and others", "Bob Smith", "John Doe"];
     await verifiedReport(submissions, "reasons", {
@@ -715,7 +715,10 @@ describe("submissions findings", () => {
         },
       resolvePersonnel: async (queries) => {
         asked.push(...queries);
-        return queries.map(() => [{ agencyPersonnelId: "ap-markham" }]);
+        // Each agency has its own agency_personnel row.
+        return queries.map((query) => [
+          { agencyPersonnelId: `ap-markham-${query.agencyIds[0]}` },
+        ]);
       },
     });
     expect(asked.map(({ record, agencyIds }) => [record, agencyIds])).toEqual([
@@ -769,6 +772,40 @@ describe("submissions findings", () => {
       "org/policeconduct/submissions: submission spaced lists the same officer twice at agency irving-pd: officers[0] and officers[2].",
     );
     expect(thrown?.message).not.toMatch(/markham/i);
+  });
+
+  it("stops for two entries with different names that link the same officer, naming the submission and both entries by position, not the names (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "pair", {
+      title: "Bob and Robert",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "Bob Smith",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "Ann Lee",
+      "officers[1][department]": "Irving Police Department",
+      "officers[2][name]": "Robert Smith",
+      "officers[2][department]": "Irving Police Department",
+    });
+    await approve(submissions, "pair");
+    const thrown = await run(dir, state, {
+      resolveAgency: data.resolveAgency,
+      resolvePersonnel: async (queries) =>
+        queries.map((query) => [
+          {
+            agencyPersonnelId: query.text.includes("Smith")
+              ? "ap-smith"
+              : "ap-lee",
+          },
+        ]),
+    }).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(thrown?.message).toBe(
+      "org/policeconduct/submissions: submission pair links one officer from two entries: officers[0] and officers[2]. A person must resolve it.",
+    );
+    expect(thrown?.message).not.toMatch(/smith|bob|robert/i);
   });
 
   it("gives the matcher the incident date without spaces around it", async () => {

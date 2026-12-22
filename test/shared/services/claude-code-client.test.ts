@@ -78,11 +78,20 @@ describe("claude code client", () => {
   test.each([
     ["logged out", { loggedIn: false, authMethod: "none" }],
     ["an API key", { loggedIn: true, authMethod: "api_key" }],
-    ["no answer", "not JSON"],
   ])("asks nothing with %s", async (_name, status) => {
     const { claude, calls } = await client(answer(), status);
     await expect(claude.structuredAnswer(input)).rejects.toThrow(
-      ServiceUnavailableError,
+      /claude is not logged in to a Claude subscription/,
+    );
+    expect(calls).toHaveLength(1);
+  });
+
+  test("stops the run when claude auth status prints something that is not JSON (owner, 2026-12-22)", async () => {
+    const { claude, calls } = await client(answer(), "not JSON");
+    const error = await claude.structuredAnswer(input).catch((e) => e);
+    expect(error).not.toBeInstanceOf(ServiceUnavailableError);
+    expect(String(error)).toMatch(
+      /claude auth status gave an answer of a changed shape \(not JSON\)/,
     );
     expect(calls).toHaveLength(1);
   });

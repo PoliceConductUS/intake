@@ -43,8 +43,9 @@ const sleep = (ms: number): Promise<void> =>
 
 /**
  * A call to the YouTube Data API that failed: no answer, or an error status
- * after its retries. It is the only error an agency's search goes on after; the
- * acquire fails at its end, naming the agency-year.
+ * after its retries. An agency's search goes on after it, after a
+ * `YoutubeShapeError` and after a `YoutubeQuotaError`; the acquire fails at its
+ * end, naming the agency-year.
  */
 class YoutubeCallError extends Error {}
 

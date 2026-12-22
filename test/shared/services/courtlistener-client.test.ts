@@ -480,7 +480,7 @@ describe("CourtListenerClient", () => {
     });
     expect(result.status === "failed" && result.error.message).toMatch(
       new RegExp(
-        `^CourtListener's saved answer for ${PARTIES.replace(/[.?]/g, "\\$&")} is not JSON \\(`,
+        `^CourtListener's answer for ${PARTIES.replace(/[.?]/g, "\\$&")} is not JSON \\(`,
       ),
     );
   });
@@ -520,7 +520,7 @@ describe("CourtListenerClient", () => {
         status: "failed",
         error: {
           kind: "item",
-          message: `CourtListener's saved answer for ${url} does not have the expected shape (${problem}).`,
+          message: `CourtListener's answer for ${url} does not have the expected shape (${problem}).`,
         },
       });
       expect(again.calls).toEqual([]);
@@ -597,7 +597,7 @@ describe("CourtListenerClient", () => {
         error: { kind: "item" },
       });
       expect(result.status === "failed" && result.error.message).toContain(
-        `CourtListener's saved answer for ${url} is not JSON (`,
+        `CourtListener's answer for ${url} is not JSON (`,
       );
     },
   );
@@ -620,7 +620,7 @@ describe("CourtListenerClient", () => {
         error: { kind: "item" },
       });
       expect(result.status === "failed" && result.error.message).toContain(
-        `CourtListener's saved answer for ${url} does not have the expected shape (`,
+        `CourtListener's answer for ${url} does not have the expected shape (`,
       );
       expect(again.calls).toEqual([]);
     },

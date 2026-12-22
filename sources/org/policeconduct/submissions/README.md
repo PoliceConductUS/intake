@@ -20,8 +20,10 @@ submission, every `verify` record and every `status` record. The verdict it
 applies is the `status` recorded in `submissions/status/`. It emits a `Review`
 only for a verified, approved submission with at least one officer that
 resolves and a usable location. A person who does not resolve is left off
-and reported as a finding on the `Review`, except when AI is unsure of the
-entry or is not reached: then the transform stops (owner, 2026-12-22). A submission that is verified and
+and reported as a finding on the `Review`, except in four cases, where the transform stops for a person to resolve
+it: AI is unsure of the entry, AI is not reached, the department is not
+found, or two entries at one agency read as one text or link one officer
+(owner, 2026-12-22). A submission that is verified and
 not emitted is written to `review-report.json` in state with a reason code,
 unless it is rejected. Every submission, verify record and status record is
 counted in the row accounting. Submitter PII never persists, and no finding,

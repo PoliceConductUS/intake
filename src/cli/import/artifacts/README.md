@@ -75,15 +75,16 @@ slug allocator, and text helpers.
 - `resolver-kit.ts:valueAsString` - `(value)` returns a non-blank string, or
   `undefined`.
 - `resolver-kit.ts:titleCaseResolver`, `resolver-kit.ts:nameCaseResolver`,
-  `resolver-kit.ts:agencyNameResolver`,
-  `resolver-kit.ts:textWhitespaceResolver` - text resolvers for a required
+  `resolver-kit.ts:agencyNameResolver` - text resolvers for a required
   column.
+- `resolver-kit.ts:textWhitespaceResolver` - a text resolver that passes null
+  and omission through; the registry applies it to every
+  `STRUCTURED_TEXT_PROPERTIES` column, nullable ones included.
 - `resolver-kit.ts:titleCaseResolverNullable`,
   `resolver-kit.ts:nameCaseResolverNullable`,
   `resolver-kit.ts:nameSuffixResolverNullable`,
   `resolver-kit.ts:lowerCaseEmailResolverNullable` - text resolvers for a
-  nullable column. `agencyNameResolver` and `textWhitespaceResolver` have no
-  nullable variant; the suffix and email resolvers have no required variant.
+  nullable column. `agencyNameResolver` has no nullable variant; the suffix and email resolvers have no required variant.
 - `agency-coordinate-resolver.ts:createCensusAgencyCoordinateResolver` -
   `(fetchFn = fetch, options?)` returns a function from
   `AgencyCoordinateRequest[]` to `AgencyCoordinateResolution[]`.

@@ -53,6 +53,11 @@ Results SHALL come back in the order of the texts, with one for each person a te
 - **WHEN** a submission has two officer entries at the same department whose names the matcher reads as one text, such as `James Markham` and `james  MARKHAM`
 - **THEN** the transform stops, naming the submission and the two entries by position, never the name: officer matching on a submission always stops on ambiguous data for a person to resolve (owner, 2026-12-22)
 
+#### Scenario: Two submission entries that link one officer
+
+- **WHEN** two officer entries of one submission, with different names such as `Bob Smith` and `Robert Smith`, link the same agency_personnel row
+- **THEN** the transform stops, naming the submission and both entries by position, never the names (owner, 2026-12-22: officer matching on a submission always stops on ambiguous data for a person to resolve)
+
 ### Requirement: An officer hired after the record does not match
 
 An officer SHALL be left out when the agency_personnel row certainly started after the record's date. The date SHALL be read as a full date, also with a time after it, a year and month, or a year; a year or a month counts as its last day when compared with a start, and as its first day when compared with an end. Any other value SHALL count as no date, and SHALL be logged when it is not blank.

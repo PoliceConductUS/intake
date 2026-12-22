@@ -273,6 +273,12 @@ export async function readArticles(
       maxTokens: 16384,
     });
     asked += 1;
+    // An answer that does not fit the schema is a changed shape: it stops the
+    // run, never "Not read" (owner, 2026-12-22).
+    if (answer.status === "failed" && answer.error.kind === "shape")
+      throw new Error(
+        `Claude's answer for ${article.url} has a changed shape: ${answer.error.message}`,
+      );
     if (answer.status === "succeeded")
       results.push({
         ...bound,

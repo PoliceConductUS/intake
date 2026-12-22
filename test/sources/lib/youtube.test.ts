@@ -153,7 +153,7 @@ describe("youtube api client", () => {
         page += 1;
         return {
           items: Array.from({ length: 50 }, (_, i) => hit(`p${page}-${i}`)),
-          ...(page < 10 ? { nextPageToken: `PT${page + 1}` } : {}),
+          nextPageToken: `PT${page + 1}`,
         };
       },
     });
@@ -162,6 +162,30 @@ describe("youtube api client", () => {
     expect(result.kind).toBe("limit");
     expect(result.hits).toHaveLength(500);
     expect(page).toBe(10);
+  });
+  it("a search that ends at exactly 500 videos is complete", async () => {
+    let page = 0;
+    const api = createYoutubeApi({
+      fetchJson: async () => {
+        page += 1;
+        return {
+          items: Array.from({ length: 50 }, (_, i) => hit(`p${page}-${i}`)),
+          ...(page < 10 ? { nextPageToken: `PT${page + 1}` } : {}),
+        };
+      },
+    });
+    const result = await api.searchChannelVideos("UCpa123", "Houston Police");
+    expect(result.kind).toBe("complete");
+    expect(result.hits).toHaveLength(500);
+  });
+
+  it("a hit whose video ID is only spaces has no video ID", async () => {
+    const api = createYoutubeApi({
+      fetchJson: async () => ({ items: [hit("   ")] }),
+    });
+    await expect(
+      api.searchChannelVideos("UCpa123", "Irving Police"),
+    ).rejects.toThrow(/no video ID/);
   });
 
   it("throws on a search hit with no video id", async () => {

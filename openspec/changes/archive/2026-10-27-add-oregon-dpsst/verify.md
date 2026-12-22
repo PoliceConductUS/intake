@@ -1,6 +1,9 @@
 # Oregon DPSST verification
 
-Status: implementation checks PASS; live database import BLOCKED by unresolved
+Current status (2026-12-22): the import was applied and verified; see entries
+000011 to 000013 below.
+
+Status when first written: implementation checks PASS; live database import BLOCKED by unresolved
 agency geography. The change remains open pending end-to-end import verification.
 
 ## Automated verification

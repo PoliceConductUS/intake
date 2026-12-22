@@ -610,7 +610,7 @@ describe("com/courtlistener/www/api acquire", () => {
     [
       "an entries page of the wrong shape",
       page([{ entry_number: 1, description: "COMPLAINT" }]),
-      "docket 107 (Irving Police Department (irving-1)): its docket entries could not be read (Invalid input: expected array, received undefined)",
+      "docket 107 (Irving Police Department (irving-1)): its docket entries could not be read (recap_documents: Invalid input: expected array, received undefined)",
     ],
     [
       "a body that is not JSON",
@@ -720,6 +720,7 @@ describe("com/courtlistener/www/api acquire", () => {
         "com/courtlistener/www/api: 1 case lookup(s) failed. Running the acquire again, after any time given below, makes only these:\ndocket 108 (Irving Police Department (irving-1)): its docket could not be read (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/dockets/108/ does not have the expected shape.)",
       );
       expect(result.files).toEqual([]);
+      expect(result.asked("dockets")).toBe(1);
     },
   );
 
@@ -979,7 +980,7 @@ describe("com/courtlistener/www/api acquire", () => {
           "108": docketAnswer(108, { date_terminated: "2023-02-30" }),
         },
       },
-      "its docket could not be read (CourtListener's saved answer for https://www.courtlistener.com/api/rest/v4/dockets/108/ does not have the expected shape (date_terminated: is not a real day).)",
+      "its docket could not be read (CourtListener's answer for https://www.courtlistener.com/api/rest/v4/dockets/108/ does not have the expected shape (date_terminated: is not a real day).)",
     ],
     [
       "dockets 200, a termination date that is not a real day",
@@ -1021,6 +1022,9 @@ describe("com/courtlistener/www/api acquire", () => {
       const said = result.error!.slice(prefix.length);
       if (typeof reason === "string") expect(said).toBe(reason);
       else expect(said).toMatch(reason);
+      // A fresh answer that cannot be read gets no forced request.
+      if ("dockets" in world) expect(result.asked("dockets")).toBe(1);
+      if ("parties" in world) expect(result.asked("parties")).toBe(1);
     },
   );
 

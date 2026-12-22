@@ -224,7 +224,7 @@ export function createYoutubeApi(deps: {
         const body = fits.data;
         for (const item of body.items) {
           received += 1;
-          const videoId = item.id?.videoId ?? "";
+          const videoId = (item.id?.videoId ?? "").trim();
           // A hit with no video ID is an answer that does not fit its shape
           // (owner, 2026-12-22).
           if (videoId === "") {
@@ -244,9 +244,10 @@ export function createYoutubeApi(deps: {
             url: videoUrl(videoId),
           });
         }
-        if (received >= CHANNEL_SEARCH_VIDEO_LIMIT)
-          return { kind: "limit", hits };
         pageToken = body.nextPageToken ?? "";
+        // Only a search with more pages past the limit is cut off.
+        if (received >= CHANNEL_SEARCH_VIDEO_LIMIT && pageToken !== "")
+          return { kind: "limit", hits };
       } while (pageToken !== "");
       return { kind: "complete", hits };
     },

@@ -64,8 +64,8 @@ of `shared-officer-matching` (ADR 0041).
 
 - CoverageLink key: `videoId` — stable across runs; the same video found under
   two agencies is one CoverageLink with links to each matched officer. The
-  transform throws when two copies of one video that each link an officer
-  differ; a copy that links no officer is not compared.
+  transform throws when two copies of one video would give different
+  `CoverageLinks` values, whether or not they link an officer.
 - CoverageLinkAgencyPersonnel key: `${videoId}|${agencyPersonnelId}`, so re-runs
   never duplicate.
 

@@ -20,8 +20,9 @@ Every client method returns one of three results:
   it came from.
 - `{ status: "failed", error: { kind: "item", message }, outcome }` - a
   failure of the one item. A model answer that does not fit its schema has
-  kind `shape` instead: a changed shape, which a caller never takes for a bad
-  item (owner, 2026-12-22). An item failure that `cachedCall` records is
+  kind `shape` instead: a changed shape, which stops the run: the person-name reader, the
+  complaint summary and the PSV article reader each stop on it, never taking
+  it for a bad item (owner, 2026-12-22). An item failure that `cachedCall` records is
   cached for 24 hours; after that the call is made again. A failure found
   while reading a saved answer (a file that is not JSON or does not fit) is
   not recorded; the caller may force one request at once.
@@ -65,7 +66,7 @@ Clients:
     reads (`absolute_url`, `court_id`, `docket_number`, `case_name`, `cause`,
     `date_filed` as text, null or missing; `date_terminated` also blank or a
     real day). A saved docket that does not fit is `failed` with kind `item`,
-    `CourtListener's saved answer for <url> does not have the expected shape (<problems>).`,
+    `CourtListener's answer for <url> does not have the expected shape (<problems>).`,
     so the acquire's forced request runs (owner, 2026-12-22). `force: true`
     skips the saved answer and any running call for the same request.
   - `saved(outcome)` - true when the outcome was saved by an earlier command,
@@ -265,8 +266,9 @@ The base:
 - `inference-client.ts:createInferenceClient` - the check lists one model:
   no key, no answer, 401, 403 or any other API error reports the service
   down. The SDK's own retries are off. A stop reason other than `end_turn`,
-  an answer that is not JSON, an answer that does not fit `schema`, and an
-  API error with a 4xx status other than 429 are item failures. A connection
+  an answer that is not JSON, and an API error with a 4xx status other than
+  429 are item failures. An answer that does not fit `schema` is a shape
+  failure, error kind `shape` (owner, 2026-12-22). A connection
   error, 429 and 5xx are outage attempts. An outcome for a response that
   names a model records the HTTP status, the request ID, the stop reason and
   the token counts; a response that names no model records the HTTP status and
@@ -282,12 +284,14 @@ The base:
   for a succeeded outcome with no `model`.
 - `claude-code-client.ts:createClaudeCodeClient` - the check is
   `claude auth status`: a program that cannot run, no login, or a login that is
-  not a Claude subscription reports the service down. `ANTHROPIC_API_KEY` and
+  not a Claude subscription reports the service down. Output that is not JSON,
+  or JSON that does not fit, stops the run as a changed shape (owner,
+  2026-12-22). `ANTHROPIC_API_KEY` and
   `ANTHROPIC_AUTH_TOKEN` are taken out of the program's environment, so a key
   is never charged. Claude gets the prompt and the text with no tools, settings
-  files, MCP servers or saved session. An answer that does not fit `schema`, an
-  answer that names no model, or a text the API refuses with a 400 is an item
-  failure. Output that cannot be read, and every other error such as a usage
+  files, MCP servers or saved session. An answer that names no model, or a text the API refuses with a 400, is an
+  item failure. An answer that does not fit `schema` is a shape failure,
+  error kind `shape` (owner, 2026-12-22). Output that cannot be read, and every other error such as a usage
   limit, is an outage attempt. The run-again check always reports the service
   down, so an outage attempt is never made an item failure. The model is not
   part of the request, as for the inference client.
@@ -331,10 +335,10 @@ The base:
 - `courtlistener-client.ts` - a saved list answer (`search`,
   `docket-entries`, `parties`) whose `results` is not a list of objects is a failed call (an
   item failure) with
-  `CourtListener's saved answer for <url> does not have the expected shape (<problems>).`
+  `CourtListener's answer for <url> does not have the expected shape (<problems>).`
   A saved answer whose file is not JSON is a failed call (an item failure)
   too, with
-  `CourtListener's saved answer for <url> is not JSON (<SyntaxError message>).`,
+  `CourtListener's answer for <url> is not JSON (<SyntaxError message>).`,
   so the acquire forces one request for a search or `parties` answer
   (ruling d), a `docket-entries` answer (ADR 0039, 3a) or a `docket` answer
   (owner, 2026-12-22). `data generate` forces one `docket-entries` request

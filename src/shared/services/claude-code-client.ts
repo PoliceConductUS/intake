@@ -140,7 +140,13 @@ export function createClaudeCodeClient(
       } catch (error) {
         return { ok: false, reason: `claude cannot be run (${String(error)})` };
       }
+      // Output that is not JSON is a changed shape too: only a JSON status
+      // can say "logged out" (owner, 2026-12-22).
       const login = parsed(Login, output, "claude auth status");
+      if (login === undefined)
+        throw new Error(
+          "claude auth status gave an answer of a changed shape (not JSON).",
+        );
       return login?.loggedIn && login.authMethod === "claude.ai"
         ? { ok: true }
         : {

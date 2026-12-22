@@ -331,6 +331,8 @@ function resolveOfficers(
   const all: PersonnelResult[] = [];
   const notAsked: string[] = [];
   let agencyLocation: ResolvedAgencyLocation | undefined;
+  // The position of the first entry that links each agency_personnel row.
+  const linkedBy = new Map<string, number>();
   for (const [index, entry] of entries.entries()) {
     const reasons = new Map<string, string>();
     let ids: string[] = [];
@@ -363,7 +365,18 @@ function resolveOfficers(
         );
       all.push(...results);
       ids = linkedPersonnel(results);
-      for (const id of ids) resolved.add(id);
+      // Two entries that link one officer are an ambiguous situation:
+      // officer matching on a submission stops for a person to resolve it,
+      // naming the entries by position, never the names (owner, 2026-12-22).
+      for (const id of ids) {
+        const first = linkedBy.get(id);
+        if (first !== undefined && first !== index)
+          throw new Error(
+            `${SOURCE}: submission ${report.submissionId} links one officer from two entries: officers[${first}] and officers[${index}]. A person must resolve it.`,
+          );
+        linkedBy.set(id, index);
+        resolved.add(id);
+      }
       if (ids.length > 0) agencyLocation ??= entry.agencyLocation;
       for (const result of results) {
         if (!("reason" in result)) continue;

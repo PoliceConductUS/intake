@@ -8,7 +8,7 @@ import { isRealDay } from "./names/agency-personnel-on-date.js";
 const documentSchema = z.object({
   id: z.number().int().positive(),
   document_number: z.string(),
-  attachment_number: z.unknown().optional(),
+  attachment_number: z.number().int().nullish(),
   description: z.string().nullish(),
   is_available: z.boolean(),
   filepath_local: z.string().nullish(),
@@ -26,7 +26,24 @@ export type Complaint = {
   hasText: boolean;
 };
 
-const records = z.array(z.record(z.string(), z.unknown()));
+// Each field the ranking reads is checked before ranking: a field of the
+// wrong type is a changed shape, never a null or "[object Object]" (owner,
+// 2026-12-22).
+const entryShape = z
+  .object({
+    entry_number: z.union([z.number().int(), z.string()]).nullish(),
+    date_filed: z.string().nullish(),
+    description: z.string().nullish(),
+    recap_documents: z.array(
+      z
+        .object({
+          attachment_number: z.number().int().nullish(),
+          description: z.string().nullish(),
+        })
+        .passthrough(),
+    ),
+  })
+  .passthrough();
 // "Plaintiff", "Plaintiff's" or "Plaintiffs'", then an optional ordinal and
 // any of amended, corrected or supplemental, then "complaint".
 const COMPLAINT_NAME = String.raw`(?:Plaintiff(?:['’]s|s['’])?\s+)?(?:(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+)?(?:(?:amended|corrected|supplemental)\s+)*complaint`;
@@ -88,10 +105,13 @@ function entryNumber(value: unknown): number | null {
 export function latestComplaint(
   entries: Record<string, unknown>[],
 ): Complaint | undefined {
-  const parsed = entries.map((entry) => ({
-    entry,
-    documents: records.parse(entry.recap_documents),
-  }));
+  const parsed = entries.map((raw) => {
+    const entry: Record<string, unknown> = entryShape.parse(raw);
+    return {
+      entry,
+      documents: entry.recap_documents as Record<string, unknown>[],
+    };
+  });
   const candidates = parsed.flatMap(({ entry, documents }) =>
     documents.flatMap((raw) => {
       const explicitAttachment =

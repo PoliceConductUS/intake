@@ -290,6 +290,37 @@ describe("the latest complaint", () => {
     ).toMatchObject({ date: "2025-01-01" });
   });
 
+  test.each([
+    ["entry_number", { entry_number: 1.5 }],
+    ["entry_number", { entry_number: true }],
+    ["entry_number", { entry_number: { n: 1 } }],
+    ["date_filed", { date_filed: 20250101 }],
+    ["description", { description: { text: "COMPLAINT" } }],
+  ])(
+    "an entry whose %s has the wrong type throws a ZodError (owner, 2026-12-22)",
+    (_field, change) => {
+      expect(() =>
+        latestComplaint([
+          { ...entry(1, "COMPLAINT", [{ plain_text: TEXT }]), ...change },
+        ]),
+      ).toThrow(z.ZodError);
+    },
+  );
+
+  test.each([
+    ["attachment_number", { attachment_number: "1" }],
+    ["description", { description: 7 }],
+  ])(
+    "a document whose %s has the wrong type throws a ZodError (owner, 2026-12-22)",
+    (_field, change) => {
+      expect(() =>
+        latestComplaint([
+          entry(1, "COMPLAINT", [{ plain_text: TEXT, ...change }]),
+        ]),
+      ).toThrow(z.ZodError);
+    },
+  );
+
   test("entries without the expected shape throw a ZodError", () => {
     expect(() =>
       latestComplaint([{ entry_number: 1, description: "COMPLAINT" }]),

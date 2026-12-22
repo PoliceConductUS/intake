@@ -230,7 +230,7 @@ The daily Action SHALL publish every destination of a run to the release it pinn
 #### Scenario: The pinned release is no longer current
 
 - **WHEN** the source checkpoint is pinned to a release that is no longer `current`
-- **THEN** the daily Action closes that checkpoint, re-pins to `current` and re-derives its destinations from the new release
+- **THEN** the daily Action closes that checkpoint, re-pins to `current` and re-derives its destinations from the new release (not built: `daily.ts` and `publication.ts` publish to the pinned `batch.releaseId`, and no step re-pins)
 
 ### Requirement: Replay all destinations
 

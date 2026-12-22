@@ -353,7 +353,7 @@ export function createCourtListenerClient(
         status: "failed",
         error: {
           kind: "item",
-          message: `CourtListener's saved answer for ${request.url} is not JSON (${error.message}).`,
+          message: `CourtListener's answer for ${request.url} is not JSON (${error.message}).`,
         },
         outcome,
       };
@@ -382,7 +382,7 @@ export function createCourtListenerClient(
         status: "failed",
         error: {
           kind: "item",
-          message: `CourtListener's saved answer for ${request.url} does not have the expected shape (${zodProblems(saved.error)}).`,
+          message: `CourtListener's answer for ${request.url} does not have the expected shape (${zodProblems(saved.error)}).`,
         },
         outcome: result.outcome,
       };
@@ -437,7 +437,7 @@ export function createCourtListenerClient(
           status: "failed",
           error: {
             kind: "item",
-            message: `CourtListener's saved answer for ${request.url} does not have the expected shape (${zodProblems(fits.error)}).`,
+            message: `CourtListener's answer for ${request.url} does not have the expected shape (${zodProblems(fits.error)}).`,
           },
           outcome: result.outcome,
         };

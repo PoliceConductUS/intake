@@ -375,6 +375,12 @@ describe("a complaint problem is a state and a finding, one per code", () => {
     expect(world.work()).toMatchObject({ model: 0 });
   });
 
+  test("a model answer of a changed shape stops, naming the problems (owner, 2026-12-22)", async () => {
+    await expect(
+      summarize({ model: modelAnswer({ paragraphs: "not a list" }) }),
+    ).rejects.toThrow(/changed shape.*does not fit the schema/);
+  });
+
   test("complaint-no-summary: the model refuses", async () => {
     const { result } = await summarize({
       model: modelAnswer(undefined, { is_error: true, api_error_status: 400 }),

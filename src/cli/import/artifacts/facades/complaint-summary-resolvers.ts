@@ -370,6 +370,12 @@ export async function summarizeComplaint(input: {
     maxTokens: 4096,
   });
   if (answer.status === "skipped") return { status: "skipped" };
+  // An answer that does not fit the schema is a changed shape: it stops the
+  // run, never a complaint-no-summary warning (owner, 2026-12-22).
+  if (answer.status === "failed" && answer.error.kind === "shape")
+    throw new Error(
+      `The complaint summary for document ${doc.document_number} got an answer of a changed shape: ${answer.error.message}`,
+    );
   if (
     answer.status === "failed" ||
     answer.value.paragraphs.length === 0 ||

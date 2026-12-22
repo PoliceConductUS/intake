@@ -112,10 +112,10 @@ Every docket row the transform reads ends in one of these outcomes:
 - `src/shared/services/courtlistener-client.ts` - a saved search,
   `docket-entries` or `parties` answer that does not fit (`results` must be a
   list of objects) is a failed call with the error
-  `CourtListener's saved answer for <url> does not have the expected shape (<problems>).`
+  `CourtListener's answer for <url> does not have the expected shape (<problems>).`
   A saved search, `docket-entries`, `parties` or docket answer whose file is
   not JSON is a failed call with the error
-  `CourtListener's saved answer for <url> is not JSON (<SyntaxError message>).`
+  `CourtListener's answer for <url> is not JSON (<SyntaxError message>).`
   Either fires the one forced request: for a search or `parties` answer
   (ruling d), a `docket-entries` answer (ADR 0039, 3a) or a docket answer
   (owner, 2026-12-22); the case
@@ -143,7 +143,7 @@ read (<that error>)`, with no time to try again (owner, 2026-12-21). A party
   `its parties could not be read (party <n> has a name that is not text: <name as JSON>)`,
   and a docket answer that does not fit the docket schema is one with the
   reason
-  `its docket could not be read (CourtListener's saved answer for <url> does not have the expected shape (<problems>).)`;
+  `its docket could not be read (CourtListener's answer for <url> does not have the expected shape (<problems>).)`;
   neither has a time to try again, and a saved docket first gets one forced
   request. The client checks the docket schema
   (`src/shared/services/courtlistener-client.ts`, not exported): `absolute_url`,

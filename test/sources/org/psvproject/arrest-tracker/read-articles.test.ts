@@ -185,6 +185,15 @@ describe("reading an article", () => {
     expect(log).toContain(reason);
   });
 
+  test("stops on an answer of a changed shape, naming the article (owner, 2026-12-22)", async () => {
+    await expect(
+      read({
+        status: "failed",
+        error: { kind: "shape", message: "The answer does not fit." },
+      }),
+    ).rejects.toThrow(/https?:.*changed shape.*The answer does not fit\./);
+  });
+
   test("does not ask about an article that could not be downloaded", async () => {
     const { result, ask } = await read(succeeded(), {
       article: { error: "HTTP 404", textFile: null },
