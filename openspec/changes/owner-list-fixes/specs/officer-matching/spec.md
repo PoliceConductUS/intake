@@ -21,7 +21,7 @@ The Clearinghouse transform SHALL check a case's `filing_date` and `filing_year`
 
 ### Requirement: Submission officer keys have one shape
 
-A submission's flat officer keys SHALL have the shape `officers[N][field]`, with `N` a number with no leading zero and `field` one the officer schema reads: `name`, `badge` or `department`. Any other `officers[` key SHALL stop the transform, where submissions are read, never be dropped, and never appear in the error (owner, 2026-12-22: stop on invalid input).
+A submission's flat officer keys SHALL have the shape `officers[N][field]`, with `N` a number with no leading zero and `field` one the officer schema reads: `name`, `badge` or `department`. Any other `officers[` key SHALL stop the transform, where submissions are read, and never be dropped (owner, 2026-12-22: stop on invalid input).
 
 #### Scenario: Officer key with another shape
 
@@ -41,3 +41,12 @@ An entry of a submission's `officers` list SHALL have only `name`, `badge` and `
 
 - **WHEN** a submission's `officers` list has an entry with a `traits` field
 - **THEN** the transform throws `org/policeconduct/submissions: <file> is not a valid reportNew submission: <problems>`
+
+### Requirement: Submission errors may hold submitter text
+
+The submissions transform's errors and log lines MAY hold submitter text, such as a date or a department as typed (owner, 2026-12-22; this replaces the rule that only three errors hold it). Submitter PII SHALL still never persist.
+
+#### Scenario: Department not found
+
+- **WHEN** a submission entry's department cannot be found
+- **THEN** the transform stops with an error that holds the department as typed

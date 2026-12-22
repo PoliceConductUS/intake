@@ -40,12 +40,7 @@ const SOURCE = "org/policeconduct/submissions";
 
 // A submission publishes only with a status verdict a human set to one of these;
 // a rejected one is permanently excluded; anything else is held for review.
-// Findings, errors and the review report's reason never hold submitter text,
-// except the errors for an incident date that is not a real day (owner,
-// 2026-12-21) or has a time but no time zone (owner, 2026-12-22), which keep
-// the date as typed, and for a department that is not found, which keeps the
-// department as typed (owner, 2026-12-22). The log can have an officer's name
-// from a report, which is public.
+// Errors and log lines may hold submitter text (owner, 2026-12-22).
 const APPROVED = new Set(["approved", "published"]);
 const REJECTED = new Set(["rejected"]);
 

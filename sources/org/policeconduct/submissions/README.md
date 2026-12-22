@@ -26,13 +26,9 @@ meets ambiguous data: then the transform stops for a person to resolve it
 checked. A submission that is verified and
 not emitted is written to `review-report.json` in state with a reason code,
 unless it is rejected. Every submission, verify record and status record is
-counted in the row accounting. Submitter PII never persists, and no finding,
-error message or reason code holds submitter text, with three exceptions: the
-errors for an incident date that is not a real day (owner, 2026-12-21) or that
-has a time but no time zone (owner, 2026-12-22) keep the date as typed, and
-the error for a department that is not found keeps the department as typed
-(owner, 2026-12-22). The log can hold an
-officer's name from a report, which is public.
+counted in the row accounting. Submitter PII never persists. Errors and log
+lines may hold submitter text, such as a date or a department as typed
+(owner, 2026-12-22).
 
 ## Overview
 
@@ -131,7 +127,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   `officers[N][field]` keys, ordered by `N`, when `payload.data` has no
   `officers` array. A submission with both an `officers` field, of any type, and
   `officers[N]` keys throws
-  `org/policeconduct/submissions: submission <ID> has both an officers list and officers[N] keys, so its officers cannot be read.` A submission whose `officers[N]` indexes have a gap (or do not start at 0) throws `org/policeconduct/submissions: submission <ID> has officers[N] keys with a gap: officers[<N>] is missing.`; indexes are never renumbered. A key that starts with `officers[` but is not `officers[N][field]`, with `N` a number with no leading zero and `field` one of `name`, `badge` and `department` (the fields the officer schema reads), such as `officers[0][first_name]` or `officers[0]`, throws `org/policeconduct/submissions: submission <ID> has an officers[<N>] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`; when the index cannot be read, such as `officers[a][name]` or `officers[00][name]`, it says `an officers key`. The key itself is never in the message (owner, 2026-12-22: stop on invalid input; only the incident-date error holds submitter text).
+  `org/policeconduct/submissions: submission <ID> has both an officers list and officers[N] keys, so its officers cannot be read.` A submission whose `officers[N]` indexes have a gap (or do not start at 0) throws `org/policeconduct/submissions: submission <ID> has officers[N] keys with a gap: officers[<N>] is missing.`; indexes are never renumbered. A key that starts with `officers[` but is not `officers[N][field]`, with `N` a number with no leading zero and `field` one of `name`, `badge` and `department` (the fields the officer schema reads), such as `officers[0][first_name]` or `officers[0]`, throws `org/policeconduct/submissions: submission <ID> has an officers[<N>] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`; when the index cannot be read, such as `officers[a][name]` or `officers[00][name]`, it says `an officers key`. (owner, 2026-12-22: stop on invalid input).
 - `submissions.ts:ReportDataSchema` requires `payload.data` to be an object,
   defaults each absent field to `""` (`officers` to `[]`), and throws on a
   field value of the wrong type.

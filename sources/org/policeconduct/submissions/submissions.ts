@@ -123,7 +123,6 @@ export type Submissions = {
   otherFormSubmissionIds: ReadonlySet<string>;
 };
 
-// The engine's JSON error quotes the file content, which is submitter text.
 async function readJson(filePath: string): Promise<unknown> {
   const contents = await readFile(filePath, "utf8");
   try {
@@ -176,9 +175,8 @@ async function jsonFileNames(
 // with N a number with no leading zero and field one the officer schema reads,
 // stops too, so no officer entry is dropped (owner, 2026-12-22: stop on
 // invalid input). The error names the submission and, when it can be read,
-// the officer's index, never the key: only the incident-date error holds
-// submitter text (ruling (c)). With no leading zero, two keys cannot set one
-// field of one officer.
+// the officer's index. With no leading zero, two keys cannot set one field of
+// one officer.
 const FLAT_OFFICER_KEY =
   /^officers\[(0|[1-9]\d*)\]\[(name|badge|department)\]$/;
 const OFFICER_INDEX = /^officers\[(0|[1-9]\d*)\]/;

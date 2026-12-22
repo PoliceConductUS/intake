@@ -199,7 +199,7 @@ The owner set decisions 3 to 12, 14 to 16, the range in decision 2, the rules of
     - PSV keeps its two log lines: a publication date that is not a date, and a publication date used for matching (owner, 2026-12-21).
     - A saved PDF-text answer (page count or page text) that cannot be used makes intake read the PDF again once and save the fresh answer; it stops only if that answer cannot be used either (owner, 2026-12-21).
     - When the chosen complaint's docket entry has no date, the import stops, naming the case (owner, 2026-12-22, change `owner-list-fixes`; replaces the `complaint-no-date` warning).
-    - A submissions incident date with no time is stored as midnight, `YYYY-MM-DDT00:00:00Z`; the incident-date error keeps the value as typed (owner, 2026-12-21). Three errors hold submitter text: that one, the date with a time and no time zone (ruling R), and the department that is not found (owner, 2026-12-22).
+    - A submissions incident date with no time is stored as midnight, `YYYY-MM-DDT00:00:00Z`; the incident-date error keeps the value as typed (owner, 2026-12-21). Errors and log lines may hold submitter text (owner, 2026-12-22, change `owner-list-fixes`; replaces the rule that only three errors hold it).
     - A broken saved CourtListener `parties` or search answer gets one forced request before the case or search fails (owner, 2026-12-21).
     - Rulings of 2026-12-22:
       - A: a saved match holds each unmatched person's reason as well as the links, so later runs return the same results as the first run (owner, 2026-12-22). A text where nobody matched still saves nothing (owner, 2026-12-21; see decision 25).
