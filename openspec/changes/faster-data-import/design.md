@@ -26,7 +26,7 @@ The courtlistener, bpl and gazetteer transforms were not profiled: a transform w
 5. **transform courtlistener, 9.0 min.** 2.8 min before the first match result, then 6.2 min matching 37,647 dockets. `resolvePersonnel` in `src/cli/transform/personnel-resolver.ts` awaits `savedMatchOf` (one `CallResult` file read and parse) for each query, one at a time, in a `for` loop. Inference from the code and the log; task 1.3 measures it.
 6. **transform bpl, 6.8 / 4.2 / 2.3 / 2.2 min.** The three full snapshots (45,221 files, 1.5 GB) take the longest. Not profiled; task 1.3.
 7. **transform gazetteer, 4.0 and 3.9 min.** Almost all before the source's "Census local jurisdictions" line, so inside the source's own reading of 516 MB of Census zip files. Not profiled; task 1.3.
-8. **Repeated verification.** Per replay, the acquisition folder is hashed 3 times (transform start and end, generate start) and the Artifacts integrity digest, which reads and schema-checks every artifact, runs twice (transform end, generate start): 41 s each time for post-license-search.
+8. **Repeated verification.** Per replay, the acquisition folder is hashed 3 times (transform start and end, generate start) and the Artifacts integrity digest, which reads and schema-checks every artifact, runs twice (transform end, generate start): 41 s each time for post-license-search. A reset-only skip of the repeated checks was measured and removed (task 7.2).
 9. **up entry 000005, 4.4 min.** Reading the entry is 3.5 min of it. The chain file format sets that cost; no change proposed.
 
 ## Decisions
@@ -44,7 +44,7 @@ The courtlistener, bpl and gazetteer transforms were not profiled: a transform w
 
 Decisions 1 and 7 change output on purpose: 1 leaves no envelope or geometry mutation files in the dry import's command folder (an applied import still writes them, as before), and 7 stops reporting a schema failure of an update that is dropped. Every other change keeps the output the same.
 
-- Unit tests per change (tasks 2 to 5, 8 and 10) compare the new output with the old output on the same fixture: the same bytes for chain entries, the same ordered mutation list for the geometry stage, the same results and errors for ledger reads, cache reads and saved matches.
+- Unit tests per change (tasks 2 to 5, 8 and 9) compare the new output with the old output on the same fixture: the same bytes for chain entries, the same ordered mutation list for the geometry stage, the same results and errors for ledger reads, cache reads and saved matches.
 - A full compare (task 6.3): with the owner's go-ahead for the shared database, first run `data reset --no-acquire` on the parent branch's code. Then run `data reset --no-acquire` on this branch. The second reset keeps the first chain as `previous-mutations` in its command folder. Compare every file of `data/mutations` with `previous-mutations`: the same file names and the same bytes, except the `sourceArtifactsPath` line of each top-level entry, which names the transform's command folder and differs on every run. Any other difference fails the compare. If a difference also appears between two runs of the old code, stop and report it before relying on the compare.
 
 ## Expected savings
@@ -56,14 +56,14 @@ Decisions 1 and 7 change output on purpose: 1 leaves no envelope or geometry mut
 | 3. One file call per lookup              | every generate           | measured in task 1                                               |
 | 4. Prefetched saved matches              | courtlistener transform  | measured in task 1; the bound is the 6.2-min matching phase      |
 | 7. No schema check of dropped updates    | every generate           | about 1                                                          |
-| 9. Forward ledger cache                  | every generate           | measured in task 1                                               |
+| 8. Forward ledger cache                  | every generate           | measured in task 1                                               |
 
 ## Measured on this branch
 
 Small measures on copies under `$TMPDIR`, not on a reset:
 
 - Change 3: 20,000 `SourceNameToCanonicalId` forward reads of distinct keys, warm file cache: `stat` and read 1.2 to 1.3 s, one read 0.93 to 0.97 s.
-- Change 9: the same 20,000 keys read again from the same ledger: 6 to 9 ms.
+- Change 8: the same 20,000 keys read again from the same ledger: 6 to 9 ms.
 - Change 7: `test/import/artifacts/fixtures/generate-unchanged-education.ts` with 100,000 unchanged records: 5.7 to 6.0 s before, 4.2 s after.
 
 Changes 2 and 4 and the reset as a whole are measured in tasks 1.2, 1.3 and 6.3.

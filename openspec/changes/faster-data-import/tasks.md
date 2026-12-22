@@ -34,19 +34,15 @@
 
 ## 7. Owner decisions
 
-- [x] 7.1 The owner answered the five open questions on 2026-12-22: yes to four (decisions 1 (envelope written once), 7, 8 and 9 of `design.md`); the latest-acquisition-only replay was not approved and was removed (1046ea4). Each answer that changes code becomes its own task here, with a test, before any code.
-- [x] 7.2 The owner asked on 2026-12-22 to measure the saving of `insideReset` (decision 8) before deciding to keep it. Measured: it skipped 214 to 226 s (about 3.6 min) per full reset. The owner chose removal on 2026-12-22: the saving is not worth a boolean behavior flag or a window in which a changed input goes unchecked. Decision 8 and its requirement are removed, and `data reset` runs every check that `data transform` and `data generate` run on their own.
+- [x] 7.1 The owner answered the five open questions on 2026-12-22: yes to four (decisions 1 (envelope written once), 7 and 8 (forward ledger cache) of `design.md`, and the `insideReset` decision, later removed in 7.2); the latest-acquisition-only replay was not approved and was removed (1046ea4). Each answer that changes code becomes its own task here, with a test, before any code.
+- [x] 7.2 The owner asked on 2026-12-22 to measure the saving of the `insideReset` decision (check the acquired input and the Artifacts once per reset) before deciding to keep it. Measured: it skipped 214 to 226 s (about 3.6 min) per full reset. The owner chose removal on 2026-12-22: the saving is not worth a boolean behavior flag or a window in which a changed input goes unchecked. The decision, its requirement and its tests are removed; generate again runs the full input snapshot and Artifacts digest checks, and `data reset` runs every check that `data transform` and `data generate` run on their own.
 
 ## 8. No schema check of dropped updates (decision 7)
 
 - [x] 8.1 Test first: a facade whose every operation is a `check` emits an update that is not schema-checked and is dropped; an update with a `set` is still schema-checked; the emitted plan is unchanged.
 - [x] 8.2 Build a check-only update without the update schema check.
 
-## 9. Checks once per reset (decision 8, removed)
+## 9. Forward ledger cache (decision 8)
 
-- [x] 9.1 Removed by task 7.2: `insideReset` and its tests are gone; generate again runs the full input snapshot and Artifacts digest checks.
-
-## 10. Forward ledger cache (decision 9)
-
-- [x] 10.1 Test first: a second forward read of the same key in one ledger reads no file; a minted mapping is read back without a file read; a miss is not cached; a new ledger reads the file again.
-- [x] 10.2 Add the forward cache to `createSourceNameToCanonicalIdLedger` and amend ADR 0023.
+- [x] 9.1 Test first: a second forward read of the same key in one ledger reads no file; a minted mapping is read back without a file read; a miss is not cached; a new ledger reads the file again.
+- [x] 9.2 Add the forward cache to `createSourceNameToCanonicalIdLedger` and amend ADR 0023.

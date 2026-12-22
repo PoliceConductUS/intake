@@ -187,6 +187,24 @@ it.each(["envelope", "referenced output"])(
     ).rejects.toThrow(/artifacts changed|malformed|sha256/i);
   },
 );
+it("fails a transform whose acquired input changed during it and records no completion", async () => {
+  const f = await fixture();
+  const state = path.join(f.root, "state", "gov/texas/tcole");
+  await beginTransform(state);
+  const input = await snapshotInput(f.root, state, false);
+  await writeFile(path.join(f.input, "data.csv"), "changed");
+  await expect(
+    completeTransform(state, f.artifactsPath, input),
+  ).rejects.toThrow("Acquired input changed during transform.");
+  expect(
+    JSON.parse(
+      await readFile(path.join(state, "transform-completion.json"), "utf8"),
+    ),
+  ).not.toHaveProperty("status", "complete");
+  await expect(
+    requireTransformCompletion(f.root, "gov/texas/tcole"),
+  ).rejects.toThrow(/latest attempt did not complete/i);
+});
 it("does not fall back after a newer failed transform", async () => {
   const f = await completed();
   await beginTransform(f.state);
