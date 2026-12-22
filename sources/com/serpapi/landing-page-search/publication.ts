@@ -272,7 +272,7 @@ function storyAt(article: ReleaseArticle, path: string, index: Index) {
   const relationships: Array<{
     rel: ReleaseRelationship;
     person: Person;
-    agencyPath: string | null;
+    agencyKey: string;
   }> = [];
   if (path !== "/")
     for (const rel of article.relationships) {
@@ -284,7 +284,7 @@ function storyAt(article: ReleaseArticle, path: string, index: Index) {
       if (!person || !agency)
         throw new Error("Roster entry missing for " + assignment.id);
       if (person.path === path || agency.path === path)
-        relationships.push({ rel, person, agencyPath: agency.path ?? null });
+        relationships.push({ rel, person, agencyKey: agency.id });
     }
   if (path !== "/" && !relationships.length)
     throw new Error("No supporting assignment for " + path);
@@ -380,7 +380,7 @@ function renderNews(
     } else wrapper.remove();
     const officers = required(item, "[data-news-officers]");
     if (!relationships.length) officers.remove();
-    for (const [n, { rel, person, agencyPath }] of relationships.entries()) {
+    for (const [n, { rel, person, agencyKey }] of relationships.entries()) {
       const name = person.displayName ?? person.name;
       if (n) officers.append(", ");
       const link = parse(
@@ -388,8 +388,10 @@ function renderNews(
       ).firstElementChild!;
       tag(link, rel);
       if (person.path) link.setAttribute("href", person.path);
-      // The agency path joins a republished officer to their row at that agency.
-      if (agencyPath) link.setAttribute("data-agency-path", agencyPath);
+      // The agency key (release-pages.ts roster agency ID: the agency path, or
+      // "name:<agency name>" for an agency with no page) joins a republished
+      // officer to their agency_personnel row at that agency.
+      link.setAttribute("data-agency-key", escapeText(agencyKey));
       link.textContent = name;
       officers.appendChild(link);
     }

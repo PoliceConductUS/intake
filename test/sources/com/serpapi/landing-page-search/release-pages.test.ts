@@ -299,89 +299,79 @@ it("stops on a saved roster of a changed shape, naming the record and the field"
   );
 });
 
-// The news this source publishes names each officer by page link and source
-// record only, with no agency_personnel row ID (publication.ts renderNews).
-const publishedOfficer = `<a data-source-namespace="com/example" data-source-id="link-1" href="${profilePath}">Example Person</a>`;
+// The news this source publishes names each officer by page link, source
+// record and agency key, with no agency_personnel row ID (publication.ts
+// renderNews).
+const published = (agencyKey: string) =>
+  `<a data-source-namespace="com/example" data-source-id="link-1" href="${profilePath}" data-agency-key="${agencyKey}">Example Person</a>`;
+const twoAgencies: [string, string][] = [
+  ["agency-personnel-1", agencyLink],
+  ["agency-personnel-2", otherAgencyLink],
+  ["agency-personnel-3", "Agency Without Page"],
+];
 
-it("reads again a page this source published, joining the officer by page path to their one agency_personnel row", async () => {
+it("reads again a page this source published, joining an officer with rows at several agencies by page path and agency key", async () => {
   const { storage } = store({
     "/": news(null),
-    [profilePath]: profile(
-      [["agency-personnel-1", agencyLink]],
-      news(publishedOfficer),
-    ),
+    [profilePath]: profile(twoAgencies, news(published(otherAgencyPath))),
   });
   const roster = await releaseRoster(storage, release);
   expect(roster.news[profilePath]![0]!.relationships).toEqual([
     {
       namespace: "com/example",
       sourceId: "link-1",
-      agencyPersonnelId: assignmentKey(profilePath, agencyPath),
+      agencyPersonnelId: assignmentKey(profilePath, otherAgencyPath),
       occurrenceUrl: story,
       notes: null,
     },
   ]);
+  expect(roster.news[otherAgencyPath]).toHaveLength(1);
+  expect(roster.news[agencyPath]).toBeUndefined();
 });
 
-it("reads again a page this source published, joining an officer with rows at two agencies by page path and agency path", async () => {
+it("reads again a page this source published, joining an officer by the key of an agency with no page", async () => {
   const { storage } = store({
     "/": news(null),
     [profilePath]: profile(
-      [
-        ["agency-personnel-1", agencyLink],
-        ["agency-personnel-2", otherAgencyLink],
-      ],
-      news(
-        publishedOfficer.replace(
-          "<a ",
-          `<a data-agency-path="${otherAgencyPath}" `,
-        ),
-      ),
+      twoAgencies,
+      news(published("name:Agency Without Page")),
     ),
   });
   const roster = await releaseRoster(storage, release);
   expect(
     roster.news[profilePath]![0]!.relationships.map((r) => r.agencyPersonnelId),
-  ).toEqual([assignmentKey(profilePath, otherAgencyPath)]);
-  expect(roster.news[otherAgencyPath]).toHaveLength(1);
+  ).toEqual([assignmentKey(profilePath, "name:Agency Without Page")]);
   expect(roster.news[agencyPath]).toBeUndefined();
+  expect(roster.news[otherAgencyPath]).toBeUndefined();
 });
 
-it("stops on a page this source published when an officer with rows at two agencies has no agency path", async () => {
+it("stops on a page this source published when the agency key names an agency where the officer has no row", async () => {
   const { storage, calls } = store({
     "/": news(null),
     [profilePath]: profile(
-      [
-        ["agency-personnel-1", agencyLink],
-        ["agency-personnel-2", otherAgencyLink],
-      ],
-      news(publishedOfficer),
+      [["agency-personnel-1", agencyLink]],
+      news(published(otherAgencyPath)),
     ),
   });
   await expect(releaseRoster(storage, release)).rejects.toThrow(
     new Error(
-      `News on ${profilePath} names ${profilePath} with no agency path and no agency_personnel row ID, and the release has 2 agency_personnel rows for that officer.`,
+      `News on ${profilePath} names ${profilePath} at ${otherAgencyPath}, and the release has no agency_personnel row for that officer there.`,
     ),
   );
   expect(calls.some((call) => call.startsWith("write"))).toBe(false);
 });
 
-it("stops on a page this source published when the linked officer has no agency_personnel row", async () => {
+it("stops on a page this source published when an officer has no agency key", async () => {
   const { storage, calls } = store({
     "/": news(null),
     [profilePath]: profile(
       [["agency-personnel-1", agencyLink]],
-      news(
-        publishedOfficer.replace(
-          `href="${profilePath}"`,
-          'href="/personnel/no-rows/"',
-        ),
-      ),
+      news(published(agencyPath).replace(/ data-agency-key="[^"]*"/, "")),
     ),
   });
   await expect(releaseRoster(storage, release)).rejects.toThrow(
     new Error(
-      `News on ${profilePath} names /personnel/no-rows/ with no agency path and no agency_personnel row ID, and the release has 0 agency_personnel rows for that officer.`,
+      `News on ${profilePath} names ${profilePath} with no agency_personnel row ID and no agency key: ${story}`,
     ),
   );
   expect(calls.some((call) => call.startsWith("write"))).toBe(false);

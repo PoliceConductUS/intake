@@ -320,6 +320,43 @@ describe("readSubmissions", () => {
     ]);
   });
 
+  it("reads a verify record the forms Lambda resent but nobody confirmed as not verified", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "subs-"));
+    tempDirs.push(dir);
+    const submissions = path.join(dir, "submissions");
+    // forms-api index.mjs: created with the submission, then rewritten by
+    // resendVerification and recordVerificationSend.
+    await writeJson(path.join(submissions, "verify", "rv1.json"), {
+      createdAt: "2026-01-01T10:00:00.000Z",
+      email: "submitter@example.org",
+      expiresAt: "2026-01-03T10:00:00.000Z",
+      formName: "reportNew",
+      secretHash: "ab12",
+      resendCount: 1,
+      submissionId: "rs1",
+      submissionKey: "submissions/2026-01-01/reportNew/rs1.json",
+      usedAt: null,
+      verificationId: "rv1",
+      verifiedAt: null,
+      providerMessageId: "msg-2",
+      sentAt: "2026-01-02T10:00:00.000Z",
+      lastResentAt: "2026-01-02T10:00:00.000Z",
+    });
+    await writeJson(
+      path.join(submissions, "2026-01-01", "reportNew", "rs1.json"),
+      reportEnvelope("rs1", "2026-01-01T10:00:00Z", { title: "Resent" }),
+    );
+    expect((await readSubmissions(submissions)).verifyRecords).toEqual([
+      {
+        file: "verify/rv1.json",
+        verificationId: "rv1",
+        submissionId: "rs1",
+        formName: "reportNew",
+        verified: false,
+      },
+    ]);
+  });
+
   it("returns the verify and status records without the fields it does not use, and the IDs of other forms", async () => {
     const read = await readSubmissions(await bucket());
     expect(read.verifyRecords).toEqual([

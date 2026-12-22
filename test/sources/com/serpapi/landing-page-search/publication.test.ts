@@ -134,8 +134,8 @@ it("regenerates all saved parts from the latest page, including escaped news and
   expect(
     item
       .querySelector("[data-news-officers] a")!
-      .getAttribute("data-agency-path"),
-  ).toBe(agency);
+      .getAttribute("data-agency-key"),
+  ).toBe("a");
   // No agency_personnel row ID is published (owner, 2026-12-22).
   expect(html).not.toContain("data-agency-assignment-id");
   expect(html).not.toMatch(/private (story body|note)/);

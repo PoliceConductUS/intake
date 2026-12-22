@@ -45,12 +45,12 @@ type NewsItem = {
    * The officers the item names, each with its own source record if it has
    * one: the page's row ID when the site built the page, and the officer's
    * page path when the officer has a page. News this source published
-   * carries no row ID; its agency path names the officer's agency.
+   * carries no row ID; its agency key names the officer's agency.
    */
   agencyPersonnel: (ReleaseIdentity & {
     pageId: string | null;
     personnelPath: string | null;
-    agencyPath: string | null;
+    agencyKey: string | null;
   })[];
 };
 
@@ -91,6 +91,8 @@ export function parseNews(html: string): NewsItem[] {
         agencyPersonnel: item
           .querySelectorAll("[data-news-officers] > *")
           .map((officer) => {
+            // Only a page the site built carries the row ID; news this
+            // source published carries the agency key instead.
             const pageId =
               officer.getAttribute("data-agency-assignment-id") ?? null;
             const personnelPath = officer.getAttribute("href") ?? null;
@@ -99,8 +101,8 @@ export function parseNews(html: string): NewsItem[] {
                 "News officer without an agency_personnel row ID or a page link: " +
                   url,
               );
-            const agencyPath = officer.getAttribute("data-agency-path") ?? null;
-            return { ...sourceOf(officer), pageId, personnelPath, agencyPath };
+            const agencyKey = officer.getAttribute("data-agency-key") ?? null;
+            return { ...sourceOf(officer), pageId, personnelPath, agencyKey };
           }),
       };
     });
@@ -270,12 +272,13 @@ async function readReleasePages(
       for (const {
         pageId,
         personnelPath,
-        agencyPath: newsAgencyPath,
+        agencyKey,
         ...named
       } of item.agencyPersonnel) {
         let agencyPersonnelRow;
         if (pageId) {
-          // A page the site built: its row ID joins the officer to the row.
+          // Only a page the site built carries the row ID; it joins the
+          // officer to the row.
           const key = keyOfPageId.get(pageId);
           agencyPersonnelRow = key && agencyPersonnel.get(key);
           if (!agencyPersonnelRow)
@@ -283,19 +286,21 @@ async function readReleasePages(
               `News on ${path} names an agency_personnel row that no page of the release lists: ${pageId}`,
             );
         } else {
-          // A page this source published: the officer's page path and agency
-          // path join the officer to their agency_personnel row there.
-          const rows = roster.assignments.filter(
-            (row) =>
-              row.personnelPath === personnelPath &&
-              (newsAgencyPath === null ||
-                agencies.get(row.agencyId)!.path === newsAgencyPath),
-          );
-          if (rows.length !== 1)
+          // A page this source published: it carries no row ID. The officer's
+          // page path and agency key make the row's key.
+          // parseNews already stopped on an officer with neither a row ID
+          // nor a page link.
+          if (agencyKey === null)
             throw new Error(
-              `News on ${path} names ${personnelPath}${newsAgencyPath === null ? " with no agency path" : " at " + newsAgencyPath} and no agency_personnel row ID, and the release has ${rows.length} agency_personnel rows for that officer${newsAgencyPath === null ? "" : " there"}.`,
+              `News on ${path} names ${personnelPath} with no agency_personnel row ID and no agency key: ${item.occurrence.url}`,
             );
-          agencyPersonnelRow = rows[0]!;
+          agencyPersonnelRow = agencyPersonnel.get(
+            assignmentKey(personnelPath!, agencyKey),
+          );
+          if (!agencyPersonnelRow)
+            throw new Error(
+              `News on ${path} names ${personnelPath} at ${agencyKey}, and the release has no agency_personnel row for that officer there.`,
+            );
         }
         article.relationships.push({
           ...named,

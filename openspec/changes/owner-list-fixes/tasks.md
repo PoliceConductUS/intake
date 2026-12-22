@@ -1,11 +1,12 @@
 ## 1. Owner rulings of 2026-12-22
 
-- [x] 1.1 SerpApi `com/serpapi/landing-page-search` keeps no page database IDs: officers keyed by page path, agency_personnel rows by officer page path and agency path (owner, 2026-12-22); published news drops `data-agency-assignment-id`.
+- [x] 1.1 SerpApi `com/serpapi/landing-page-search` keeps no page database IDs: officers keyed by page path, agency_personnel rows by officer page path and agency path (owner, 2026-12-22); published news drops `data-agency-assignment-id` and carries each officer's `data-agency-key` (agency path, or `name:<agency name>`), which joins a republished officer to their row (owner, 2026-12-22).
 - [x] 1.2 `test/cli/transform/completion.test.ts` "reads the acquisition it is given, and generate still needs the latest" runs `transformOneSource` on the older acquisition with a fixture transform and checks the Artifacts it writes; `test/cli/transform/load-source-module.test.ts` "fails when the module has no transform export" asserts the exact error.
 - [x] 1.3 Remove `excludedRecords` from `runImportArtifactsCommand`, `ImportArtifactsCommandInput` and `src/cli/import/artifacts/README.md`.
 - [x] 1.4 MN POST: null is no data, cited with its date in `transform.ts`, the source README and tests; test a null `activeEmployment` `agencyName`.
 - [x] 1.5 Clearinghouse: check `filing_date` and `filing_year` on saved cases only, with tests for a saved case and for each kind of case that is not saved; update the source README and `shared-officer-matching` design and tasks.
 - [x] 1.6 Submissions: a key that starts with `officers[` and is not `officers[N][field]` stops the transform, with tests and the source README.
+- [x] 1.7 Submissions: `VerifySchema` allows the forms Lambda's `submissionKey` and `lastResentAt`, with a test of a record shaped as the Lambda writes it after a resend and the confirmation, and one resent but not confirmed.
 
 ## 2. Verification
 

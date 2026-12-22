@@ -17,7 +17,7 @@
 #### Scenario: Published news
 
 - **WHEN** the source publishes news on a page
-- **THEN** no officer in it carries `data-agency-assignment-id`, and each officer whose row is at an agency with a page carries that agency's path in `data-agency-path`
+- **THEN** no officer in it carries `data-agency-assignment-id`, and each officer carries in `data-agency-key` the key of their row's agency: the agency path, or `name:<agency name>` for an agency with no page
 
 #### Scenario: Saved state of the old shape
 
@@ -27,4 +27,4 @@
 #### Scenario: Page this source published
 
 - **WHEN** the source reads a page whose news it published, where an officer has a page link and no `data-agency-assignment-id`
-- **THEN** the officer is joined by page path and `data-agency-path` to their agency_personnel row at that agency, or by page path alone when there is no `data-agency-path`; any other number of matching rows than one stops the read
+- **THEN** the officer's page path and `data-agency-key` make the key of their agency_personnel row, including at an agency with no page; an officer with no `data-agency-key`, or whose key names an agency where the officer has no row, stops the read
