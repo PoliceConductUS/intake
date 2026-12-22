@@ -36,7 +36,7 @@ test("the executable reset reaches acquisition inventory instead of awaiting its
       "gov/census/www2/gazetteer: no completed acquisition.",
     );
     expect(result.stderr).toContain(
-      "rebuild incomplete at inventory acquisitions gov/census/www2/gazetteer",
+      "rebuild incomplete at latest acquisition gov/census/www2/gazetteer",
     );
   } finally {
     await rm(workspace, { recursive: true, force: true });

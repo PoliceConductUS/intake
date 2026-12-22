@@ -24,7 +24,7 @@ Measured off the reset, on copies and read-only (details in `design.md`):
 
 ## What Changes
 
-The owner approved this change on 2026-12-22 and answered its five open questions; changes 6 to 10 are those answers. Changes 6 and 8 change output on purpose; every other change keeps the chain byte-identical: the same entries, the same mutations, in the same order.
+The owner approved this change on 2026-12-22 and answered its five open questions; changes 6 to 10 are those answers. Changes 6, 7 and 8 here (design decisions 7, 1 and 8) change output on purpose: the records reset imports, the files the dry import leaves in its command folder, and which update schema failures are reported. Every other change keeps the chain byte-identical: the same entries, the same mutations, in the same order.
 
 1. `data generate` writes the chain entry from the envelope it built in memory, stamped with its version and predecessor, instead of reading the envelope it just wrote back from disk. Saves the read half of `generateEntry`: about 2.7 min on post-license-search run 1, about 0.9 min on the other large sources.
 2. The dry import's geometry stage reads existing `location_path_geometry` rows in batches, one query per in-flight group, not one query per record. Order stays the order of the records. Saves about 1 min of the 1.4 min per gazetteer generate.
@@ -50,7 +50,7 @@ Expected total: about 55 to 60 minutes of the 113.
 ## Impact
 
 - Code: `src/cli/data/acquired-inputs.ts`, `src/cli/data/chain.ts`, `src/cli/data/index.ts`, `src/cli/data/reset.ts`, `src/cli/data/source-pipeline.ts`, `src/cli/import/artifacts/config.ts`, `src/cli/import/artifacts/facades/entity-facade.ts`, `src/cli/import/artifacts/index.ts`, `src/cli/run-intake.ts`, `src/cli/state/resolved-property/index.ts`, `src/cli/state/source-name-to-canonical-id/`, `src/cli/state/transform-completion.ts`, `src/cli/transform/index.ts`, `src/cli/transform/personnel-resolver.ts`, `src/shared/cli/types.ts`, `src/shared/io/internal/yaml-document.ts`.
-- `README.md`: reset reads only the latest acquisition.
+- `README.md` and `src/cli/data/README.md`: reset reads only the latest acquisition.
 - Docs: `docs/adr/0023-contexts-return-mapped-source-ids-never-canonical-ids.md` allows a forward cache that lasts one command.
 - Tests: new and changed unit tests for each change, and the chain compare in task 6.3.
 - Data: reset no longer imports records that are only in an older acquisition.

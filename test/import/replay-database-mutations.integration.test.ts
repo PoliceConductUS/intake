@@ -640,6 +640,29 @@ describe("replay against a real Postgres", () => {
         )
       ).rows,
     ).toEqual([{ location_path_id: "mn/saint-paul/minnesota-state-patrol" }]);
+    // An applied import keeps its envelope's geometry mutation as a ref to its
+    // own file in the command folder, as before faster-data-import.
+    const applied = await DatabaseMutations.read(
+      result.ok ? result.databaseMutationsPath! : "",
+      { raw: true },
+    );
+    expect(
+      applied.spec.mutations.filter(
+        (item) =>
+          "ref" in item && item.ref.kind === "LocationPathGeometryCreate",
+      ),
+    ).toEqual([
+      {
+        ref: {
+          path: expect.stringMatching(
+            new RegExp(
+              `^${runId}\\.DatabaseMutations\\.records/.+\\.LocationPathGeometryCreate\\.yaml$`,
+            ),
+          ),
+          kind: "LocationPathGeometryCreate",
+        },
+      },
+    ]);
   });
   // artifacts-database-import spec: "Database record CRU failure stops the
   // import" and "Database record CRU fails".

@@ -14,7 +14,7 @@
 ## 3. Batched geometry reads (decision 2)
 
 - [x] 3.1 Test first: for fixture geometries with existing, equal and changed rows, the new stage emits the same ordered mutation list as the current stage, and a database read error still fails the import.
-- [x] 3.2 Read existing `location_path_geometry` rows through one `BatchLoader` in `writeLocationPathGeometryMutationRefs`.
+- [x] 3.2 Read existing `location_path_geometry` rows with one query per group of 16 records in `locationPathGeometryMutations`.
 
 ## 4. One file call per lookup (decision 3)
 
@@ -34,7 +34,7 @@
 
 ## 7. Owner decisions
 
-- [x] 7.1 The owner answers Open Questions 1 to 5 of `design.md` (2026-12-22: yes to all five). Each answer that changes code becomes its own task here, with a test, before any code.
+- [x] 7.1 The owner answers the five open questions (2026-12-22: yes to all five); they are now `design.md` decisions 1 (envelope written once), 7, 8, 9 and 10. Each answer that changes code becomes its own task here, with a test, before any code.
 
 ## 8. Latest acquisition only (decision 7)
 

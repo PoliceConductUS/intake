@@ -19,6 +19,13 @@ import {
   type DatabaseMutationsEnvelope,
 } from "../../../src/cli/import/artifacts/io/DatabaseMutations.js";
 import { LocationPathGeometryCreate } from "../../../src/cli/import/artifacts/io/LocationPathGeometryCreate.js";
+import { LocationPathGeometryUpdate } from "../../../src/cli/import/artifacts/io/LocationPathGeometryUpdate.js";
+
+type GeometryMutation = {
+  kind: "LocationPathGeometryCreate" | "LocationPathGeometryUpdate";
+  name: string;
+  spec: Record<string, unknown>;
+};
 
 const tempDirs: string[] = [];
 afterEach(async () => {
@@ -116,24 +123,26 @@ describe("data-mutation chain generate", () => {
 async function readBackEntry(
   commandFolder: string,
   inMemory: DatabaseMutationsEnvelope,
-  geometry: { name: string; spec: Record<string, unknown> }[],
+  geometry: GeometryMutation[],
   root: string,
 ): Promise<void> {
   const refs = [];
-  for (const { name, spec } of geometry) {
-    const written = await LocationPathGeometryCreate.write(
+  for (const { kind, name, spec } of geometry) {
+    const io =
+      kind === "LocationPathGeometryCreate"
+        ? LocationPathGeometryCreate
+        : LocationPathGeometryUpdate;
+    const written = await io.write(
       path.join(commandFolder, "cmd.DatabaseMutations.records"),
-      LocationPathGeometryCreate.new({
+      io.new({
         metadata: { name, namespace: inMemory.metadata.namespace },
-        spec: spec as Parameters<
-          typeof LocationPathGeometryCreate.new
-        >[0]["spec"],
-      }),
+        spec: spec as never,
+      }) as never,
     );
     refs.push({
       ref: {
         path: path.relative(commandFolder, written.path),
-        kind: "LocationPathGeometryCreate" as const,
+        kind: kind as "LocationPathGeometryCreate",
       },
     });
   }
@@ -181,6 +190,7 @@ const personnelCreate = (index: number) => ({
     first_name: index % 5 === 0 ? "Zoë\nsecond line" : "Chris",
     middle_name: index % 3 === 0 ? null : "2026-01-01",
     slug: `person-${index}`,
+    suffix: undefined,
     data_source_values: {
       last_name: {
         value: { text: `Last ${index}`, count: index, ok: index % 2 === 0 },
@@ -192,25 +202,102 @@ const personnelCreate = (index: number) => ({
   },
 });
 
-const geometry = (index: number) => ({
-  name: `/zz/${index}/`,
+const boundary = (index: number) => ({
+  type: "Polygon",
+  coordinates: [
+    [
+      [-97.1 - index / 1000, 30.2],
+      [-97.0, 30.2],
+      [-97.0, 30.3],
+      [-97.1 - index / 1000, 30.2],
+    ],
+  ],
+});
+
+const geometry = (index: number): GeometryMutation =>
+  index % 2 === 0
+    ? {
+        kind: "LocationPathGeometryCreate",
+        name: `/zz/${index}/`,
+        spec: {
+          location_path_id: `/zz/${index}/`,
+          geometry: boundary(index),
+          sourceLocationPathKey: `/zz/${index}/`,
+          selectedYear: 2026,
+        },
+      }
+    : {
+        kind: "LocationPathGeometryUpdate",
+        name: `/zz/${index}/`,
+        spec: {
+          operations: [
+            {
+              action: "set",
+              path: "geometry",
+              from: JSON.stringify(boundary(index + 1)),
+              to: boundary(index),
+              reason: "Set LocationPathGeometry geometry.",
+              source: {
+                namespace: "gov/example",
+                command: { name: "cmd" },
+                kind: "LocationPathGeometry",
+                name: `/zz/${index}/`,
+              },
+            },
+          ],
+        },
+      };
+
+// An update with set and check operations, timestamps and undefined values,
+// and a read, as a facade emits them among creates.
+const source = (name: string) => ({
+  namespace: "gov/example",
+  command: { name: "cmd" },
+  kind: "Personnel",
+  name,
+});
+const personnelUpdate = (index: number) => ({
+  kind: "PersonnelUpdate",
+  name: `cupdate${String(index).padStart(17, "0")}`,
   spec: {
-    location_path_id: `/zz/${index}/`,
-    geometry: {
-      type: "Polygon",
-      coordinates: [
-        [
-          [-97.1 - index / 1000, 30.2],
-          [-97.0, 30.2],
-          [-97.0, 30.3],
-          [-97.1 - index / 1000, 30.2],
-        ],
-      ],
-    },
-    sourceLocationPathKey: `/zz/${index}/`,
-    selectedYear: 2026,
+    operations: [
+      {
+        action: "set",
+        path: "last_name",
+        from: "Old",
+        to: `New ${index}`,
+        reason: "Set Personnel last_name.",
+        source: source(`record-${index}`),
+      },
+      {
+        action: "check",
+        path: "deceased_on",
+        value: "2026-12-22T03:19:34.612Z",
+        reason: "Expected existing Personnel deceased_on.",
+        source: source(`record-${index}`),
+      },
+      {
+        action: "set",
+        path: "middle_name",
+        from: null,
+        to: "Lee",
+        reason: "Set Personnel middle_name.",
+        source: source(`record-${index}`),
+      },
+    ],
   },
 });
+const personnelRead = (index: number) => ({
+  kind: "PersonnelRead",
+  name: `cread${String(index).padStart(19, "0")}`,
+  spec: {},
+});
+const mixed = (index: number) =>
+  index % 11 === 0
+    ? personnelRead(index)
+    : index % 4 === 0
+      ? personnelUpdate(index)
+      : personnelCreate(index);
 
 describe("chain entry from the in-memory envelope", () => {
   it.each([
@@ -233,6 +320,10 @@ describe("chain entry from the in-memory envelope", () => {
           sourceArtifactsName: "artifacts",
           sourceArtifactsPath: "/work/command/run/gov/example/output/a.yaml",
           sourceArtifactsDigest: "a".repeat(64),
+          artifactMutation: {
+            path: "a.ArtifactMutations.yaml",
+            digest: "b".repeat(64),
+          },
           databaseSchema: {
             appliedMigrations: [
               { version: "20250303232529", name: "initial_schema" },
@@ -241,7 +332,7 @@ describe("chain entry from the in-memory envelope", () => {
         },
         spec: {
           mutations: Array.from({ length: personnel }, (_, index) =>
-            personnelCreate(index),
+            mixed(index),
           ),
         },
       });
@@ -257,17 +348,19 @@ describe("chain entry from the in-memory envelope", () => {
         );
         const memory = inMemory();
         memory.spec.mutations.push(
-          ...shapes.map(({ name, spec }) => {
-            const created = LocationPathGeometryCreate.new({
+          ...shapes.map(({ kind, name, spec }) => {
+            const io =
+              kind === "LocationPathGeometryCreate"
+                ? LocationPathGeometryCreate
+                : LocationPathGeometryUpdate;
+            const built = io.new({
               metadata: { name, namespace: "gov/example" },
-              spec: spec as Parameters<
-                typeof LocationPathGeometryCreate.new
-              >[0]["spec"],
+              spec: spec as never,
             });
             return {
-              kind: created.kind,
-              name: created.metadata.name,
-              spec: created.spec,
+              kind: built.kind,
+              name: built.metadata.name,
+              spec: built.spec,
             };
           }),
         );

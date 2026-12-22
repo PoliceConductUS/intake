@@ -601,6 +601,54 @@ export async function locationPathGeometryMutations(
   return mutations;
 }
 
+// An applied import writes each geometry mutation to its own file in its
+// command folder and refers to it, as before this change; only the dry import
+// that `data generate` runs keeps them inline (owner, 2026-12-22).
+async function writeGeometryMutationFiles(
+  context: ImportArtifactsPipelineContext,
+  items: DatabaseMutationItem[],
+): Promise<DatabaseMutationItem[]> {
+  const commandDirectory = context.commandInput.commandDirectory;
+  if (commandDirectory === undefined || context.artifacts === undefined) {
+    throw new Error(
+      "Artifacts and command directory are required to write LocationPathGeometry mutations.",
+    );
+  }
+  const mutationDirectory = path.join(
+    commandDirectory,
+    `${context.commandName}.DatabaseMutations.records`,
+  );
+  await mkdir(mutationDirectory, { recursive: true });
+  const namespace = context.artifacts.metadata.namespace;
+  const refs: DatabaseMutationItem[] = [];
+  for (const item of items) {
+    if (!("kind" in item)) throw new Error("Geometry mutation must be inline.");
+    const envelope = {
+      apiVersion: INTAKE_API_VERSION,
+      kind: item.kind,
+      metadata: { name: item.name, namespace },
+      spec: item.spec,
+    };
+    const written =
+      item.kind === "LocationPathGeometryCreate"
+        ? await LocationPathGeometryCreate.write(
+            mutationDirectory,
+            envelope as Parameters<typeof LocationPathGeometryCreate.write>[1],
+          )
+        : await LocationPathGeometryUpdate.write(
+            mutationDirectory,
+            envelope as Parameters<typeof LocationPathGeometryUpdate.write>[1],
+          );
+    refs.push({
+      ref: {
+        path: path.relative(commandDirectory, written.path),
+        kind: item.kind as "LocationPathGeometryCreate",
+      },
+    });
+  }
+  return refs;
+}
+
 async function appendStreamingLocationPathGeometryMutations(
   context: ImportArtifactsPipelineContext,
   mutations: DatabaseMutationItem[],
@@ -621,7 +669,12 @@ async function appendStreamingLocationPathGeometryMutations(
       context,
       client,
     );
-    return [...mutations, ...geometryMutations];
+    return [
+      ...mutations,
+      ...(context.commandInput.dryImport === true
+        ? geometryMutations
+        : await writeGeometryMutationFiles(context, geometryMutations)),
+    ];
   } finally {
     await client.end();
   }

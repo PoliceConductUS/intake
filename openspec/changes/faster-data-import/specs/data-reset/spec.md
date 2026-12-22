@@ -1,6 +1,6 @@
-## MODIFIED Requirements
+## ADDED Requirements
 
-### Requirement: Replay restores the pointer and stops on failure
+### Requirement: Replay leaves the pointer unchanged and stops on failure
 
 Reset SHALL leave the acquisition pointer of every source unchanged on success or failure. It SHALL reject a missing latest acquisition and stop on a failed snapshot. Acquisition outputs newer than the latest completed pointer SHALL NOT be treated as completed inputs.
 
@@ -14,8 +14,6 @@ Reset SHALL leave the acquisition pointer of every source unchanged on success o
 
 - **WHEN** transformation, generation, or application fails for an acquisition
 - **THEN** reset stops before later sources and leaves the acquisition pointer unchanged
-
-## ADDED Requirements
 
 ### Requirement: Replay the latest acquisition
 
@@ -64,3 +62,9 @@ Given the same latest acquisitions, workspace corrections and migrations, `data 
 **Reason**: The owner chose on 2026-12-22 to replay only the latest acquisition of each source; replaying every retained acquisition took about 45 of a reset's 113 minutes.
 
 **Migration**: "Replay the latest acquisition" replaces it. A record only in an older acquisition no longer reaches the database through reset.
+
+### Requirement: Replay restores the pointer and stops on failure
+
+**Reason**: Reset no longer rewrites the acquire pointer, so it has nothing to restore (owner, 2026-12-22).
+
+**Migration**: "Replay leaves the pointer unchanged and stops on failure" replaces it.

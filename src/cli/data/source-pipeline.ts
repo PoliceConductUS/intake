@@ -121,8 +121,9 @@ export async function generateOneSource(
   const workspace = intakeWorkspace(env);
   let artifactsPath: string;
   try {
-    // The import's first stage verifies this transform's input and Artifacts
-    // (requireTransformCompletion); verifying here too would read every
+    // The import's first stage checks this transform's record
+    // (requireTransformCompletion): its input and Artifacts outside a reset,
+    // only the input it names inside one; checking here too would read every
     // artifact file twice more.
     artifactsPath = await recordedTransformArtifactsPath(workspace, sourceId);
   } catch (error) {

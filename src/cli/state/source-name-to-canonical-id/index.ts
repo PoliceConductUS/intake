@@ -120,8 +120,8 @@ async function readReverseRecord(filePath: string, namespace: string) {
  * Map's durable half — ADR 0017). Every lookup derives the single record's file
  * path from the in-memory `(namespace, kind, sourceName)` and reads that one
  * file — there is no bulk directory scan. One ledger lasts one command and
- * caches, in both directions, every mapping it reads or writes; it caches no
- * miss (ADR 0023). A prior
+ * keeps a reverse cache and a forward cache of every mapping it reads or
+ * mints; the forward cache holds no miss (ADR 0023). A prior
  * design bulk-loaded every ledger file up front (`readdir` + parse of hundreds of
  * thousands of files); that is deliberately gone and must never return.
  *

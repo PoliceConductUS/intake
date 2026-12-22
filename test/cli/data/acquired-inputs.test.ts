@@ -98,7 +98,7 @@ it("fails for the latest acquisition without a latest pointer", async () => {
   const f = await fixture();
   await rm(path.join(f.root, "state/org/example/acquire.yaml"));
   await expect(latestAcquiredInput(f.root, "org/example")).rejects.toThrow(
-    "org/example: no latest completed acquisition is recorded.",
+    "org/example: no completed acquisition.",
   );
 });
 
@@ -108,4 +108,15 @@ it("fails for the latest acquisition when its output is missing", async () => {
   await expect(latestAcquiredInput(f.root, "org/example")).rejects.toThrow(
     /latest.*missing/i,
   );
+});
+
+it("names the latest acquisition without reading a malformed older one", async () => {
+  const f = await fixture();
+  const older = path.join(f.root, "command", "2026-01-01T00-00-00-000Z-old");
+  await writeFile(
+    path.join(older, "extra.Command.yaml"),
+    "not a Command envelope",
+  );
+  await expect(retainedAcquiredInputs(f.root, "org/example")).rejects.toThrow();
+  expect(await latestAcquiredInput(f.root, "org/example")).toBe(f.latest);
 });

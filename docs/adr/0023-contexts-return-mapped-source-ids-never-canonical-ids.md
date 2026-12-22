@@ -69,13 +69,14 @@ id, never a canonical id**. This holds for both the acquire `AcquireDataContext`
   second request for the same canonical finds the existing reverse record, one
   canonical maps to exactly one source id per namespace — ambiguity cannot
   arise.
-- **A live in-memory cache holds both directions for one command.** The ledger
-  that one command creates keeps every mapping it reads or writes, forward and
-  reverse, until the command ends (owner, 2026-12-22). It is updated on every
-  mint and filled on a read that finds a record. It never holds a miss, so a
-  record another command writes is still found
-  (`src/cli/state/source-name-to-canonical-id/index.ts`). It is a cache over the
-  persisted records, not a bulk pre-load.
+- **Live in-memory caches over the persisted records, for one command.** The
+  ledger holds a reverse cache: it is updated on every mint and filled on a
+  reverse read. The ledger that one command creates also keeps a forward cache
+  of every mapping it reads or mints until the command ends (owner,
+  2026-12-22). The forward cache never holds a miss, so a record another
+  command writes is still found
+  (`src/cli/state/source-name-to-canonical-id/index.ts`). Neither is a bulk
+  pre-load.
 
 This yields a **round-trip guarantee**: a source that creates an entity passes a
 source id to `create`, which maps to a canonical id; any later acquire or transform
@@ -142,7 +143,7 @@ ordinary ledger path; the import performs no database matching.
   fingerprints, no import-time name resolution, no bespoke
   `resolve…ByFingerprint` method.
 - The ledger gains a second record per mapping (a reverse record keyed by
-  canonical) and a live in-memory cache of both directions that lasts one
+  canonical) and a reverse cache plus a forward cache that lasts one
   command — but **no directory scan and no bulk pre-load**, honoring the
   ledger's standing no-scan rule.
 - Acquire and transform are symmetric: both return source ids, and a source id round-

@@ -143,7 +143,8 @@ export async function resetData(
     // Only the latest acquisition is replayed (owner, 2026-12-22): the acquire
     // pointer already names it, so reset never rewrites the pointer.
     const rebuildSource = async (source: string) => {
-      phase = `inventory acquisitions ${source}`;
+      phase = `latest acquisition ${source}`;
+      // null: a standalone source, which has no acquisitions.
       const input = await latestInput(source);
       if (input !== null)
         logger.info(`data reset: replaying ${source} acquisition ${input}`);
