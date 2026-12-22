@@ -201,9 +201,10 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
     officer entry AI is unsure of (`name-unknown`), or AI not reached: the
     transform throws, naming the submission and the entry's position, as
     `transform.ts:resolveOfficers` below says (owner, 2026-12-22). A person
-    clears either stop by editing the entry so its text is a name AI can
-    read, or by rejecting the submission, which is left out before its
-    officers are matched;
+    clears `name-unknown` by editing the entry so its text is a name AI can
+    read, and `ai-not-reached` by running the transform again once AI can be
+    reached; either is also cleared by rejecting the submission, which is
+    left out before its officers are matched;
   - two officer entries that link one agency_personnel row, or one entry
     whose names link it twice (owner, 2026-12-22): the transform throws, as
     `transform.ts:resolveOfficers` below says;

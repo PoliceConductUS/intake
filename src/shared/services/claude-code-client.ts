@@ -219,7 +219,8 @@ export function createClaudeCodeClient(
         ...facts,
       };
     // An answer with no model in `modelUsage` is a changed shape of the
-    // program's answer, never a bad text (owner, 2026-12-22).
+    // program's answer, never a bad text (the design's reading of the
+    // 2026-12-22 zod rule).
     if (model === undefined)
       return {
         kind: "shape-failure",

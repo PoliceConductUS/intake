@@ -47,12 +47,17 @@ For a civil case whose primary source URL is a docket on `www.courtlistener.com`
 
 ### Requirement: The latest identified complaint is selected
 
-Of the documents in a docket's entries that `ai-complaint-summary` identifies as a complaint, the resolver SHALL select the one in the entry with the highest entry number; within one entry, an explicitly labelled complaint attachment SHALL be selected first.
+Of the documents in a docket's entries that `ai-complaint-summary` identifies as a complaint, the resolver SHALL select by this order: a complaint with text first, then the highest entry number, then an explicitly labelled complaint attachment before its main document, then the highest document ID.
 
 #### Scenario: An amended complaint filed later
 
-- **WHEN** entry 1 holds a complaint and entry 20 holds an amended complaint
-- **THEN** the amended complaint in entry 20 is selected, whether or not a copy of it is available
+- **WHEN** entry 1 holds a complaint and entry 20 holds an amended complaint, and both have text
+- **THEN** the amended complaint in entry 20 is selected
+
+#### Scenario: A newer complaint without text
+
+- **WHEN** entry 1 holds a complaint with text and entry 20 holds an amended complaint without text
+- **THEN** the complaint in entry 1 is selected
 
 ### Requirement: A case that is not a CourtListener docket keeps what its source supplied
 
@@ -112,8 +117,13 @@ When a case's complaint cannot be summarized, `data generate` SHALL write the ca
 
 #### Scenario: No usable summary
 
-- **WHEN** the model call ends in an item failure (a refusal, a stop before the end of the answer, an answer that is not JSON or does not fit the output schema, a response that names no model, or an API error other than 429 or 5xx), or the answer cites a page beyond the file's page count
+- **WHEN** the model call ends in an item failure (a refusal, a stop before the end of the answer, an answer that is not JSON, or an API error other than 429 or 5xx), or the answer cites a page beyond the file's page count
 - **THEN** the case is written with no summary and the `available_unsummarized` state, and carries a warning annotation with code `complaint-no-summary`
+
+#### Scenario: A model answer of a changed shape
+
+- **WHEN** the model's answer does not fit the output schema, or the response names no model
+- **THEN** `data generate` stops, naming the document (owner, 2026-12-22)
 
 #### Scenario: The problem goes away
 

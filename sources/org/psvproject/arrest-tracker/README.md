@@ -216,8 +216,9 @@ retrieved`, and one Claude gave no usable answer for as `article not read`;
   has the `reason` from `data.resolvePersonnel`. A name that holds several
   people has one entry for each. For a person with several agencies, a
   `mapped` entry names the linked agency_personnel row's own agency
-  (`agency`, `state`), found with `data.agencyOfPersonnel`; any other entry
-  lists all the person's agencies (`agencies`) (owner, 2026-12-22).
+  (`agency`, `state`), found with `data.agencyOfPersonnel` (ruling P, owner,
+  2026-12-22); any other entry lists all the person's agencies (`agencies`)
+  (the design's choice).
 - `transform.ts:transform` throws
   `org/psvproject/arrest-tracker: article-facts.json entry is not in articles.json: <url>`
   for a `article-facts.json` entry whose URL is not in `articles.json`,

@@ -1,3 +1,5 @@
+import { zodProblems } from "../../../../../../src/shared/zod-problems.js";
+import { z } from "zod";
 import { moduleSourceNamespace } from "../../../../../../src/cli/source-namespace.js";
 import {
   readDocumentEvidence,
@@ -78,43 +80,94 @@ const AGENCY_CSV = {
   email: "Organization Email",
 } as const;
 
-type OfficerDetail = {
-  licenses?: {
-    POSTLicenseList?: Array<{
-      contactId?: string;
-      licenseId?: string;
-      licenseType?: string;
-      status?: string;
-      originalLicenseIssueDate?: string;
-    }>;
-  };
-  activeEmployment?: Array<{ agencyName?: string }>;
-  disciplinaryActions?: unknown;
-  education?: unknown;
-};
+// Each acquired file is checked with zod: a field of another type is a
+// changed shape that stops the transform, naming the file (owner,
+// 2026-12-22: use zod to validate the models). A field that is missing
+// holds no data.
+const text = z.string();
+const optionalText = z.string().optional();
+const officerDetailShape = z.object({
+  licenses: z
+    .object({
+      POSTLicenseList: z
+        .array(
+          z.object({
+            contactId: optionalText,
+            licenseId: optionalText,
+            licenseType: optionalText,
+            status: optionalText,
+            originalLicenseIssueDate: optionalText,
+          }),
+        )
+        .nullish(),
+    })
+    .nullish(),
+  activeEmployment: z.unknown().optional(),
+  disciplinaryActions: z.unknown().optional(),
+  education: z.unknown().optional(),
+});
+type OfficerDetail = z.infer<typeof officerDetailShape>;
 
-type DisciplineInventory = {
-  missingActions: Array<{ licenseNumber: string; contactId: string }>;
-  people: Array<{
-    licenseNumber: string;
-    name: string;
-    sourceRow: number;
-    officer: {
-      contactId: string;
-      licenseId: string;
-      name: string;
-      licenseType: string;
-      status: string;
-      originalLicenseIssueDate: string;
-    };
-    history: Array<{
-      sourceRow: number;
-      agencyName: string;
-      startDate: string;
-      endDate: string;
-    }>;
-  }>;
-};
+const disciplineInventoryShape = z.object({
+  missingActions: z.array(z.object({ licenseNumber: text, contactId: text })),
+  people: z.array(
+    z.object({
+      licenseNumber: text,
+      name: text,
+      sourceRow: z.number(),
+      officer: z.object({
+        contactId: text,
+        licenseId: text,
+        name: text,
+        licenseType: text,
+        status: text,
+        originalLicenseIssueDate: text,
+      }),
+      history: z.array(
+        z.object({
+          sourceRow: z.number(),
+          agencyName: text,
+          startDate: text,
+          endDate: text,
+        }),
+      ),
+    }),
+  ),
+});
+const agencyIdsShape = z.record(z.string(), z.object({ id: optionalText }));
+const skippedShape = z.object({
+  skippedAgencies: z.array(
+    z.object({ agencyName: z.unknown(), reason: z.unknown() }).nullable(),
+  ),
+  skippedDocuments: z.array(z.unknown()),
+});
+const unresolvedAgenciesShape = z.array(
+  z.object({ agencyName: text, kind: text, reason: text }),
+);
+// A row of a list read field by field below.
+const rowShape = z.record(z.string(), z.unknown());
+
+function fileFits<T extends z.ZodType>(
+  schema: T,
+  file: string,
+  value: unknown,
+): z.infer<T> {
+  const fits = schema.safeParse(value);
+  if (!fits.success)
+    throw new Error(
+      `${SOURCE} ${path.basename(file)} does not have the expected shape (${zodProblems(fits.error)}).`,
+    );
+  return fits.data;
+}
+
+function rowFits(value: unknown, where: string): Record<string, unknown> {
+  const fits = rowShape.safeParse(value);
+  if (!fits.success)
+    throw new Error(
+      `${SOURCE} ${where} does not have the expected shape (${zodProblems(fits.error)}).`,
+    );
+  return fits.data;
+}
 
 export const transform: SourceTransform = async ({ paths }) => {
   const rosterPaths = paths.filter((p) => p.endsWith(".roster.json")).sort();
@@ -126,10 +179,11 @@ export const transform: SourceTransform = async ({ paths }) => {
     );
   }
 
-  const idMap = parseYaml(await readFile(idMapPath, "utf8")) as Record<
-    string,
-    { id?: string }
-  >;
+  const idMap = fileFits(
+    agencyIdsShape,
+    idMapPath,
+    parseYaml(await readFile(idMapPath, "utf8")),
+  );
   const accounting = {
     agencyIds: newAccounting("agency-ids.yaml"),
     csv: newAccounting("agencies.csv"),
@@ -166,25 +220,17 @@ export const transform: SourceTransform = async ({ paths }) => {
   >;
   const skippedAgencyReasons = new Map<string, string>();
   for (const file of paths.filter((p) => path.basename(p) === "skipped.yaml")) {
-    const report = parseYaml(await readFile(file, "utf8")) as {
-      skippedAgencies?: unknown;
-      skippedDocuments?: unknown;
-    };
-    if (!Array.isArray(report.skippedDocuments))
-      throw new Error(
-        "com/site/my/mnitservices/post-license-search: malformed skipped document report",
-      );
+    const report = fileFits(
+      skippedShape,
+      file,
+      parseYaml(await readFile(file, "utf8")),
+    );
     unavailable.push(
       ...report.skippedDocuments.map((entry) =>
         UnavailableDocumentSchema.parse(entry),
       ),
     );
-    if (!Array.isArray(report.skippedAgencies))
-      throw new Error(`${SOURCE}: malformed skipped agency report`);
-    for (const entry of report.skippedAgencies as Array<{
-      agencyName?: unknown;
-      reason?: unknown;
-    }>) {
+    for (const entry of report.skippedAgencies) {
       accounting.skippedAgencies.read += 1;
       const agencyName = nullIfBlank(asString(entry?.agencyName));
       const reason = nullIfBlank(asString(entry?.reason));
@@ -249,9 +295,11 @@ export const transform: SourceTransform = async ({ paths }) => {
   const inventory =
     disciplinePeoplePath === undefined
       ? undefined
-      : (JSON.parse(
-          await readFile(disciplinePeoplePath, "utf8"),
-        ) as DisciplineInventory);
+      : fileFits(
+          disciplineInventoryShape,
+          disciplinePeoplePath,
+          JSON.parse(await readFile(disciplinePeoplePath, "utf8")),
+        );
   const contactsByDetailFilename = new Map<string, string>();
   for (const person of inventory?.people ?? []) {
     const filename = `${artifactStem(person.officer.licenseId)}.detail.json`;
@@ -269,7 +317,11 @@ export const transform: SourceTransform = async ({ paths }) => {
   for (const file of paths.filter((p) =>
     p.toLowerCase().endsWith(".detail.json"),
   )) {
-    const detail = JSON.parse(await readFile(file, "utf8")) as OfficerDetail;
+    const detail = fileFits(
+      officerDetailShape,
+      file,
+      JSON.parse(await readFile(file, "utf8")),
+    );
     details.push({ file: path.basename(file), detail });
     const contactIds = new Set<string>();
     const requestedContact = contactsByDetailFilename.get(path.basename(file));
@@ -290,7 +342,10 @@ export const transform: SourceTransform = async ({ paths }) => {
       `detail ${path.basename(file)} activeEmployment`,
     ).entries()) {
       accounting.employment.read += 1;
-      const employment = (rawEmployment ?? {}) as Record<string, unknown>;
+      const employment = rowFits(
+        rawEmployment,
+        `detail ${path.basename(file)} activeEmployment row ${index + 1}`,
+      );
       const name = nullIfBlank(asString(employment.agencyName));
       if (name === null) {
         throw new Error(
@@ -416,8 +471,8 @@ export const transform: SourceTransform = async ({ paths }) => {
 
     for (const [index, rawRow] of roster.entries()) {
       accounting.roster.read += 1;
-      const row = (rawRow ?? {}) as Record<string, unknown>;
       const where = `roster ${rosterFile} row ${index + 1}`;
+      const row = rowFits(rawRow, where);
       // Every officer on the roster is imported, disciplined or not — an
       // officer's discipline history is exactly what this database exists to
       // record, so it is never a reason to drop them. (The per-officer detail
@@ -505,7 +560,7 @@ export const transform: SourceTransform = async ({ paths }) => {
             (startDate === null
               ? asString(row.originalLicenseIssueDate)
               : asString(row.licenseType)) ?? null,
-          message: `${[name.first, name.middle, name.last].filter((part) => part !== null).join(" ")} is on the roster of ${agency.name}, but the roster gives no ${missing} for this officer, so the officer's employment record at the agency was left out.`,
+          message: `${[name.first, name.middle, name.last].filter((part) => part !== null).join(" ")} is on the roster of ${agency.name}, but the roster gives no ${missing} for this officer, so the officer's job at the agency was left out.`,
         });
         continue;
       }
@@ -549,9 +604,11 @@ export const transform: SourceTransform = async ({ paths }) => {
     );
     const unresolvedAgencies = new Map<string, string>();
     if (unresolvedPath !== undefined) {
-      const report = JSON.parse(
-        await readFile(unresolvedPath, "utf8"),
-      ) as Array<{ agencyName: string; kind: string; reason: string }>;
+      const report = fileFits(
+        unresolvedAgenciesShape,
+        unresolvedPath,
+        JSON.parse(await readFile(unresolvedPath, "utf8")),
+      );
       for (const entry of report) {
         const reason = nullIfBlank(entry.reason);
         if (
@@ -611,7 +668,7 @@ export const transform: SourceTransform = async ({ paths }) => {
               type: "error",
               field: "agencyName",
               value: employment.agencyName,
-              message: `A past employment record at ${employment.agencyName} (${employment.startDate} to ${employment.endDate}) for license ${person.licenseNumber} was left out because the state's license search did not return exactly one agency with that name.`,
+              message: `A past job at ${employment.agencyName} (${employment.startDate} to ${employment.endDate}) for license ${person.licenseNumber} was left out because the state's license search did not return exactly one agency with that name.`,
               evidence: [
                 { file: WORKBOOK_FILES.history, row: employment.sourceRow },
               ],
@@ -698,7 +755,11 @@ export const transform: SourceTransform = async ({ paths }) => {
         `${SOURCE} discipline-unresolved-licenses.json: expected a list.`,
       );
     }
-    for (const entry of unresolvedLicenses as Array<Record<string, unknown>>) {
+    for (const [index, rawEntry] of unresolvedLicenses.entries()) {
+      const entry = rowFits(
+        rawEntry,
+        `discipline-unresolved-licenses.json entry ${index + 1}`,
+      );
       accounting.unresolvedLicenses.read += 1;
       const licenseNumber = nullIfBlank(asString(entry?.licenseNumber));
       const name = nullIfBlank(asString(entry?.name));
@@ -822,7 +883,10 @@ export const transform: SourceTransform = async ({ paths }) => {
       `detail ${file} disciplinaryActions`,
     )) {
       accounting.actions.read += 1;
-      const action = (rawAction ?? {}) as Record<string, unknown>;
+      const action = rowFits(
+        rawAction,
+        `detail ${file} disciplinaryActions row`,
+      );
       const contactId = nullIfBlank(asString(action.contactId));
       const caseNumber = nullIfBlank(asString(action.caseNumber));
       const complaintId = nullIfBlank(asString(action.complaintId));
@@ -1086,7 +1150,7 @@ export const transform: SourceTransform = async ({ paths }) => {
       `detail ${file} education`,
     )) {
       accounting.education.read += 1;
-      const course = (rawCourse ?? {}) as Record<string, unknown>;
+      const course = rowFits(rawCourse, `detail ${file} education row`);
       const courseId = nullIfBlank(asString(course.courseId));
       const contactId = nullIfBlank(asString(course.contactId));
       if (courseId === null || contactId === null) {

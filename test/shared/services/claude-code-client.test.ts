@@ -1,3 +1,4 @@
+import { callRequestFingerprint } from "../../../src/shared/io/CallResult.js";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { ServiceUnavailableError } from "../../../src/shared/services/client-base.js";
@@ -55,6 +56,16 @@ describe("claude code client", () => {
     expect(await h.outcomes(claudeCodeRequest(input))).toMatchObject([
       { status: "succeeded", usage: { output_tokens: 12 } },
     ]);
+  });
+
+  test("sends no token cap on the subscription path, and the cap does not change the saved answer's key (owner: drop the cap there)", async () => {
+    const { claude, calls } = await client(answer());
+    await claude.structuredAnswer({ ...input, maxTokens: 8192 });
+    const { args } = calls[1];
+    expect(args.join(" ")).not.toMatch(/token|8192/i);
+    expect(
+      callRequestFingerprint(claudeCodeRequest({ ...input, maxTokens: 8192 })),
+    ).toBe(callRequestFingerprint(claudeCodeRequest(input)));
   });
 
   test("gives Claude no tools, settings or saved session", async () => {

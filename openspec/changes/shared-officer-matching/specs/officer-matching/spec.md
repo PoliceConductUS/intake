@@ -631,7 +631,8 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 #### Scenario: Saved match whose agency_personnel row is gone
 
 - **WHEN** a party was matched, and the database no longer has the saved agency_personnel row
-- **THEN** the later run returns the saved match as is and logs nothing
+- **THEN** the matcher (`resolvePersonnel`) returns the saved match as is and logs nothing
+- **AND** a source that then reads the row through `agencyOfPersonnel` or `personOfPersonnel` (submissions with two or more links, and PSV) stops, naming the row
 
 #### Scenario: New officer after a match
 

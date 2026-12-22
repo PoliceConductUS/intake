@@ -150,7 +150,7 @@ An answer is kept inline, whatever its size: YAML has no limit, and nothing is k
 
 **The request names each input by its SHA-256.** Reproducing a call therefore also needs the input itself (a model call's text is rebuilt by its caller; the complaint summary joins page text with form feeds) and, for PDF text, the tool versions its outcome records.
 
-**The model is not part of the request** (owner's decision, 2026-11-17). Changing the model a caller asks for does not change the fingerprint, so it reuses the cached answers. Every outcome of a model call records the model asked for, and every outcome that had a response records the model that response names. A response that names no model is an item failure. The PDF tool versions are treated the same way: recorded on the outcome, not in the request.
+**The model is not part of the request** (owner's decision, 2026-11-17). Changing the model a caller asks for does not change the fingerprint, so it reuses the cached answers. Every outcome of a model call records the model asked for, and every outcome that had a response records the model that response names. A response that names no model is a changed shape (kind `shape`) and stops the command (owner, 2026-12-22). The PDF tool versions are treated the same way: recorded on the outcome, not in the request.
 
 ### 2. A file is a record like any other
 

@@ -70,7 +70,8 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   only the text. The names it returns are matched by the same rules. A name or
   no-person answer is saved, so the text is not asked about again. When AI is
   unsure, or cannot be reached, nothing is linked and the next `data transform`
-  asks again. For `org/policeconduct/submissions`, either case stops the
+  asks again, unless another person in the same text matched: then the result
+  list, reasons included, is saved and final. For `org/policeconduct/submissions`, either case stops the
   transform: either names the submission and the entry's position (owner, 2026-12-22). An answer that does not
   fit the schema stops the run for every source (owner, 2026-12-22).
 - Each match is saved, under the record and the text, as each person's

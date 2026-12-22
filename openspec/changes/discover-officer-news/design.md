@@ -56,7 +56,7 @@ Daily writes `builds/<release-id>/data/alias.json` in private release storage. T
 }
 ```
 
-This entry groups the two URL source IDs. When a release has no `alias.json` yet, Daily starts from `{"CoverageLink":{}}`. Daily merges confirmed aliases when saving the release.
+This entry groups the two URL source IDs. When a release has no `alias.json` yet, Daily starts from no aliases. Daily merges confirmed aliases when saving the release, and writes `alias.json` only when it records a new alias.
 
 Daily follows URL aliases when updating saved articles and preserves their source identities across searches.
 

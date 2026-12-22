@@ -1719,7 +1719,7 @@ describe("com/site/my/mnitservices/post-license-search discipline workbook perso
         field: "agencyName",
         value: "Missing Police",
         message:
-          "A past employment record at Missing Police (1995-02-03 to 2001-04-05) for license 12345 was left out because the state's license search did not return exactly one agency with that name.",
+          "A past job at Missing Police (1995-02-03 to 2001-04-05) for license 12345 was left out because the state's license search did not return exactly one agency with that name.",
         evidence: [
           {
             file: "Law Enforcement Agencies request item 3 agency history DL 2026.xlsx",
@@ -1928,7 +1928,7 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
           type: "error",
           field,
           value,
-          message: `Mary Ann Jones is on the roster of Alpha Police Dept., but the roster gives no ${missing} for this officer, so the officer's employment record at the agency was left out.`,
+          message: `Mary Ann Jones is on the roster of Alpha Police Dept., but the roster gives no ${missing} for this officer, so the officer's job at the agency was left out.`,
           evidence: [{ file: rosterFile, row: 1 }],
           source_namespace: namespace,
           source_record_id: "a2jALPHA|a2jLIC32",
@@ -2101,7 +2101,61 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
     [
       "a skip report with no skippedAgencies list",
       { "skipped.yaml": stringifyYaml({ skippedDocuments: [] }) },
-      /malformed skipped agency report/,
+      /skipped\.yaml does not have the expected shape \(skippedAgencies: /,
+    ],
+    [
+      "an agency-ids.yaml id that is a number",
+      { "agency-ids.yaml": "Alpha Police Dept.:\n  id: 7\n" },
+      /agency-ids\.yaml does not have the expected shape \(Alpha Police Dept\.\.id: /,
+    ],
+    [
+      "a detail license list that is not a list",
+      {
+        "a.detail.json": JSON.stringify({
+          ...employment,
+          licenses: { POSTLicenseList: "none" },
+        }),
+      },
+      /a\.detail\.json does not have the expected shape \(licenses\.POSTLicenseList: /,
+    ],
+    [
+      "a detail license contact ID that is a number",
+      {
+        "a.detail.json": JSON.stringify({
+          ...employment,
+          licenses: { POSTLicenseList: [{ ...officer, contactId: 31 }] },
+        }),
+      },
+      /a\.detail\.json does not have the expected shape \(licenses\.POSTLicenseList\.0\.contactId: /,
+    ],
+    [
+      "a roster row that is not an object",
+      { [rosterFile]: JSON.stringify([null]) },
+      /roster .* row 1 does not have the expected shape/,
+    ],
+    [
+      "discipline people whose license number is a number",
+      {
+        "discipline-personnel.json": JSON.stringify({
+          people: [{ licenseNumber: 7 }],
+          missingActions: [],
+        }),
+      },
+      /discipline-personnel\.json does not have the expected shape \(people\.0\.licenseNumber: /,
+    ],
+    [
+      "an unresolved-agency report entry whose reason is a number",
+      {
+        "discipline-personnel.json": JSON.stringify({
+          people: [],
+          missingActions: [],
+        }),
+        "discipline-unresolved-licenses.json": "[]",
+        "discipline-unresolved-agencies.json": JSON.stringify([
+          { agencyName: "A", kind: "skip", reason: 7 },
+        ]),
+      },
+      /discipline-unresolved-agencies\.json does not have the expected shape \(0\.reason: /,
     ],
     [
       "discipline people with no unresolved-license report",

@@ -339,9 +339,9 @@ export const transform: SourceTransform = async ({
         conductDate: _conduct,
         ...officer
       } = entry.officer;
-      // An entry with no link lists all the person's agencies when there are
-      // several; a linked entry names the linked row's own agency instead
-      // (ruling P, owner, 2026-12-22).
+      // A linked entry names the linked row's own agency (ruling P, owner,
+      // 2026-12-22); an entry with no link lists all the person's agencies
+      // when there are several (the design's choice).
       const { agency: _agency, state: _state, ...unplaced } = officer;
       const several =
         "agencies" in entry && entry.agencies.length > 1

@@ -46,9 +46,8 @@ The system SHALL retain an `available_unsummarized` disposition with the complai
 #### Scenario: Complaint filed as an explicitly labelled attachment
 
 - **WHEN** a docket entry contains an attachment explicitly labelled as the complete complaint and a generic main document
-- **THEN** `data generate` selects that complaint attachment ahead of the main document
+- **THEN** `data generate` selects that complaint attachment ahead of the main document, after the order of text first, then the highest entry number
 - **AND** attachments labelled as parties lists or exhibits are not treated as complete complaints
-- **AND** an unavailable newer complaint attachment prevents using an older complaint.
 - **AND** the parent entry must itself identify a filed complaint; a proposed complaint attached to a motion for leave is not selected.
 
 #### Scenario: Duplicate unavailable complaint event stub
@@ -56,4 +55,4 @@ The system SHALL retain an `available_unsummarized` disposition with the complai
 - **WHEN** an unnumbered complaint has unavailable document metadata with no document number, PACER identifier, source path, hash, or URL
 - **AND** its nonempty docket, filing date, filing time, and RECAP sequence exactly match a numbered complaint entry
 - **THEN** `data generate` excludes that duplicate stub from selection while the cached entries keep it
-- **AND** a stub with an unmatched or incomplete event identity is not excluded: the entries are reported as unreadable (`complaint-entries`) and no complaint is summarized.
+- **AND** a stub with an unmatched or incomplete event identity is not excluded: it stays a candidate, the entries are a changed shape, and `data generate` stops, naming the case, after one forced request for a saved answer; no `complaint-entries` finding is made (owner, 2026-12-22)

@@ -28,11 +28,11 @@ const searchAnswer = z
             .object({ videoId: z.string().nullish() })
             .passthrough()
             .nullish(),
-          // A hit with no title does not fit (owner, 2026-12-22); the other
+          // A hit with no title, or a blank one, does not fit (owner, 2026-12-22); the other
           // snippet fields may be missing and then hold no data.
           snippet: z
             .object({
-              title: z.string(),
+              title: z.string().regex(/\S/, "blank"),
               description: z.string().nullish(),
               publishedAt: z.string().nullish(),
               channelId: z.string().nullish(),

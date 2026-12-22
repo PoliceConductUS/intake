@@ -251,6 +251,16 @@ describe("youtube api client", () => {
       "items.0.snippet.title",
     ],
     ["no snippet", { id: { videoId: "v1" } }, "items.0.snippet"],
+    [
+      "a blank title",
+      { id: { videoId: "v1" }, snippet: { title: "" } },
+      "items.0.snippet.title",
+    ],
+    [
+      "a title of spaces",
+      { id: { videoId: "v1" }, snippet: { title: "   " } },
+      "items.0.snippet.title",
+    ],
   ])(
     "throws on a search hit with %s: a missing title is a changed shape, never saved as blank (owner, 2026-12-22)",
     async (_kind, item, field) => {

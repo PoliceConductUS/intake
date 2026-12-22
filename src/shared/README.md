@@ -118,7 +118,9 @@ Labels, complaints and zod errors:
 - `courtlistener-complaint.ts:latestComplaint(entries)` picks the complaint
   of a CourtListener case; `calendarDate(value)` returns a real `YYYY-MM-DD`
   date or undefined, and `isComplaintText(value)` tells whether text is not
-  blank. `ComplaintDocument` and `Complaint` are its types. The full rule is
+  blank. `ComplaintDocument` and `Complaint` are its types. `latestComplaint`
+  throws a `ZodError` on an entry or document of a changed shape, a blank or
+  non-digit `entry_number` included (owner, 2026-12-22). The full rule is
   in [facades](../cli/import/artifacts/facades/README.md).
 - `zod-problems.ts:zodProblems(error)` returns the problems of a `ZodError`,
   each as `<path>: <message>` (the message alone when the path is empty),
