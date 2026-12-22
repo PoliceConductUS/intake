@@ -1,0 +1,20 @@
+apiVersion: policeconduct.org/intake/v1alpha1
+kind: LocationPathGeometryCreate
+metadata:
+  name: czz31canonical
+  namespace: gov/census/www2/gazetteer
+spec:
+  location_path_id: czz31canonical
+  geometry:
+    type: MultiPolygon
+    coordinates:
+      - - - - -127
+            - 32
+          - - -95
+            - 32
+          - - -95
+            - 33
+          - - -127
+            - 32
+  sourceLocationPathKey: /zz/31/
+  selectedYear: 2026

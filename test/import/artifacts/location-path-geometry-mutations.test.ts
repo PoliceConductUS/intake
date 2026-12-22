@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -198,66 +198,40 @@ it("fails when a stored-row read fails", async () => {
   ).rejects.toThrow("connection lost");
 });
 
-// The applied import wrote each mutation with `X.write(dir, X.new(...))` and
-// referred to it as `{ path, kind }`, with no sha256. The files and refs it
-// writes now must match that, byte for byte.
+// `fixtures/location-path-geometry-old-writer` holds the records folder and
+// refs that the applied import wrote for this fixture at a23d317^, before this
+// change, produced by running that commit's code. The applied import must write
+// the same files, byte for byte, and no others, and the same refs.
+const oldWriter = path.join(
+  import.meta.dirname,
+  "fixtures",
+  "location-path-geometry-old-writer",
+);
+const records = "generate.DatabaseMutations.records";
+
 it("writes the applied import's geometry files and refs as the old writer did", async () => {
   const context = await fixture();
-  const mutations = await locationPathGeometryMutations(
-    context,
-    fakeClient([]),
-  );
   const commandDirectory = path.join(context.workspaceRoot, "applied");
   const refs = await writeGeometryMutationFiles(
     {
       ...context,
       commandInput: { artifactsPath: context.artifactsPath, commandDirectory },
     },
-    mutations,
+    await locationPathGeometryMutations(context, fakeClient([])),
   );
 
-  const oldDirectory = path.join(context.workspaceRoot, "old");
-  const oldRecords = path.join(
-    oldDirectory,
-    "generate.DatabaseMutations.records",
+  expect(refs).toStrictEqual(
+    JSON.parse(await readFile(path.join(oldWriter, "refs.json"), "utf8")),
   );
-  const oldRefs = [];
-  for (const mutation of expectedMutations()) {
-    const written =
-      mutation.kind === "LocationPathGeometryCreate"
-        ? await LocationPathGeometryCreate.write(
-            oldRecords,
-            LocationPathGeometryCreate.new({
-              metadata: { name: mutation.name, namespace },
-              spec: mutation.spec as Parameters<
-                typeof LocationPathGeometryCreate.new
-              >[0]["spec"],
-            }),
-          )
-        : await LocationPathGeometryUpdate.write(
-            oldRecords,
-            LocationPathGeometryUpdate.new({
-              metadata: { name: mutation.name, namespace },
-              spec: mutation.spec as Parameters<
-                typeof LocationPathGeometryUpdate.new
-              >[0]["spec"],
-            }),
-          );
-    oldRefs.push({
-      ref: {
-        path: path.relative(oldDirectory, written.path),
-        kind: mutation.kind,
-      },
-    });
-  }
-
-  expect(JSON.stringify(refs)).toBe(JSON.stringify(oldRefs));
-  for (const { ref } of oldRefs) {
-    expect(await readFile(path.join(commandDirectory, ref.path))).toEqual(
-      await readFile(path.join(oldDirectory, ref.path)),
+  const oldFiles = (await readdir(path.join(oldWriter, records))).sort();
+  expect((await readdir(path.join(commandDirectory, records))).sort()).toEqual(
+    oldFiles,
+  );
+  for (const file of oldFiles) {
+    expect(await readFile(path.join(commandDirectory, records, file))).toEqual(
+      await readFile(path.join(oldWriter, records, file)),
     );
   }
-  expect(oldRefs.map(({ ref }) => ref.kind)).toContain(
-    "LocationPathGeometryUpdate",
-  );
+  expect(oldFiles.some((file) => file.includes("Update"))).toBe(true);
+  expect(oldFiles.some((file) => file.includes("Create"))).toBe(true);
 });
