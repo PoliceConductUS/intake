@@ -323,7 +323,31 @@ it("reads again a page this source published, joining the officer by page path t
   ]);
 });
 
-it("stops on a page this source published when the officer has more than one agency_personnel row", async () => {
+it("reads again a page this source published, joining an officer with rows at two agencies by page path and agency path", async () => {
+  const { storage } = store({
+    "/": news(null),
+    [profilePath]: profile(
+      [
+        ["agency-personnel-1", agencyLink],
+        ["agency-personnel-2", otherAgencyLink],
+      ],
+      news(
+        publishedOfficer.replace(
+          "<a ",
+          `<a data-agency-path="${otherAgencyPath}" `,
+        ),
+      ),
+    ),
+  });
+  const roster = await releaseRoster(storage, release);
+  expect(
+    roster.news[profilePath]![0]!.relationships.map((r) => r.agencyPersonnelId),
+  ).toEqual([assignmentKey(profilePath, otherAgencyPath)]);
+  expect(roster.news[otherAgencyPath]).toHaveLength(1);
+  expect(roster.news[agencyPath]).toBeUndefined();
+});
+
+it("stops on a page this source published when an officer with rows at two agencies has no agency path", async () => {
   const { storage, calls } = store({
     "/": news(null),
     [profilePath]: profile(
@@ -336,7 +360,7 @@ it("stops on a page this source published when the officer has more than one age
   });
   await expect(releaseRoster(storage, release)).rejects.toThrow(
     new Error(
-      `News on ${profilePath} names ${profilePath} with no agency_personnel row ID, and that officer has 2 agency_personnel rows in the release.`,
+      `News on ${profilePath} names ${profilePath} with no agency path and no agency_personnel row ID, and the release has 2 agency_personnel rows for that officer.`,
     ),
   );
   expect(calls.some((call) => call.startsWith("write"))).toBe(false);
@@ -357,7 +381,7 @@ it("stops on a page this source published when the linked officer has no agency_
   });
   await expect(releaseRoster(storage, release)).rejects.toThrow(
     new Error(
-      `News on ${profilePath} names /personnel/no-rows/ with no agency_personnel row ID, and that officer has 0 agency_personnel rows in the release.`,
+      `News on ${profilePath} names /personnel/no-rows/ with no agency path and no agency_personnel row ID, and the release has 0 agency_personnel rows for that officer.`,
     ),
   );
   expect(calls.some((call) => call.startsWith("write"))).toBe(false);

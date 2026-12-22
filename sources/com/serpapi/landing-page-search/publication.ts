@@ -269,7 +269,11 @@ function indexRoster(roster: Roster) {
 type Index = ReturnType<typeof indexRoster>;
 const indexed = new WeakMap<Roster, Index>();
 function storyAt(article: ReleaseArticle, path: string, index: Index) {
-  const relationships: Array<{ rel: ReleaseRelationship; person: Person }> = [];
+  const relationships: Array<{
+    rel: ReleaseRelationship;
+    person: Person;
+    agencyPath: string | null;
+  }> = [];
   if (path !== "/")
     for (const rel of article.relationships) {
       const assignment = index.assignments.get(rel.agencyPersonnelId);
@@ -280,7 +284,7 @@ function storyAt(article: ReleaseArticle, path: string, index: Index) {
       if (!person || !agency)
         throw new Error("Roster entry missing for " + assignment.id);
       if (person.path === path || agency.path === path)
-        relationships.push({ rel, person });
+        relationships.push({ rel, person, agencyPath: agency.path ?? null });
     }
   if (path !== "/" && !relationships.length)
     throw new Error("No supporting assignment for " + path);
@@ -376,7 +380,7 @@ function renderNews(
     } else wrapper.remove();
     const officers = required(item, "[data-news-officers]");
     if (!relationships.length) officers.remove();
-    for (const [n, { rel, person }] of relationships.entries()) {
+    for (const [n, { rel, person, agencyPath }] of relationships.entries()) {
       const name = person.displayName ?? person.name;
       if (n) officers.append(", ");
       const link = parse(
@@ -384,6 +388,8 @@ function renderNews(
       ).firstElementChild!;
       tag(link, rel);
       if (person.path) link.setAttribute("href", person.path);
+      // The agency path joins a republished officer to their row at that agency.
+      if (agencyPath) link.setAttribute("data-agency-path", agencyPath);
       link.textContent = name;
       officers.appendChild(link);
     }

@@ -44,11 +44,13 @@ type NewsItem = {
   /**
    * The officers the item names, each with its own source record if it has
    * one: the page's row ID when the site built the page, and the officer's
-   * page path when the officer has a page.
+   * page path when the officer has a page. News this source published
+   * carries no row ID; its agency path names the officer's agency.
    */
   agencyPersonnel: (ReleaseIdentity & {
     pageId: string | null;
     personnelPath: string | null;
+    agencyPath: string | null;
   })[];
 };
 
@@ -97,7 +99,8 @@ export function parseNews(html: string): NewsItem[] {
                 "News officer without an agency_personnel row ID or a page link: " +
                   url,
               );
-            return { ...sourceOf(officer), pageId, personnelPath };
+            const agencyPath = officer.getAttribute("data-agency-path") ?? null;
+            return { ...sourceOf(officer), pageId, personnelPath, agencyPath };
           }),
       };
     });
@@ -264,7 +267,12 @@ async function readReleasePages(
     for (const item of items) {
       const article = add(item);
       show(path, article);
-      for (const { pageId, personnelPath, ...named } of item.agencyPersonnel) {
+      for (const {
+        pageId,
+        personnelPath,
+        agencyPath: newsAgencyPath,
+        ...named
+      } of item.agencyPersonnel) {
         let agencyPersonnelRow;
         if (pageId) {
           // A page the site built: its row ID joins the officer to the row.
@@ -275,14 +283,17 @@ async function readReleasePages(
               `News on ${path} names an agency_personnel row that no page of the release lists: ${pageId}`,
             );
         } else {
-          // A page this source published: the officer's page path joins the
-          // officer to their one agency_personnel row.
+          // A page this source published: the officer's page path and agency
+          // path join the officer to their agency_personnel row there.
           const rows = roster.assignments.filter(
-            (row) => row.personnelPath === personnelPath,
+            (row) =>
+              row.personnelPath === personnelPath &&
+              (newsAgencyPath === null ||
+                agencies.get(row.agencyId)!.path === newsAgencyPath),
           );
           if (rows.length !== 1)
             throw new Error(
-              `News on ${path} names ${personnelPath} with no agency_personnel row ID, and that officer has ${rows.length} agency_personnel rows in the release.`,
+              `News on ${path} names ${personnelPath}${newsAgencyPath === null ? " with no agency path" : " at " + newsAgencyPath} and no agency_personnel row ID, and the release has ${rows.length} agency_personnel rows for that officer${newsAgencyPath === null ? "" : " there"}.`,
             );
           agencyPersonnelRow = rows[0]!;
         }
