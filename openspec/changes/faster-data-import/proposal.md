@@ -47,7 +47,7 @@ Expected total: about 7 to 12 minutes of the 113, before task 1's measures.
 
 ## Impact
 
-- Code: `src/cli/data/acquired-inputs.ts`, `src/cli/data/chain.ts`, `src/cli/data/index.ts`, `src/cli/data/reset.ts`, `src/cli/data/source-pipeline.ts`, `src/cli/import/artifacts/config.ts`, `src/cli/import/artifacts/facades/entity-facade.ts`, `src/cli/import/artifacts/index.ts`, `src/cli/state/resolved-property/index.ts`, `src/cli/state/source-name-to-canonical-id/`, `src/cli/transform/index.ts`, `src/cli/transform/personnel-resolver.ts`, `src/shared/io/internal/yaml-document.ts`.
+- Code: `src/cli/data/chain.ts`, `src/cli/data/source-pipeline.ts`, `src/cli/import/artifacts/config.ts`, `src/cli/import/artifacts/facades/entity-facade.ts`, `src/cli/import/artifacts/index.ts`, `src/cli/state/resolved-property/index.ts`, `src/cli/state/source-name-to-canonical-id/`, `src/cli/transform/personnel-resolver.ts`, `src/shared/io/internal/yaml-document.ts`.
 - `src/cli/data/README.md`: generate writes its entry once.
 - `src/cli/README.md`, `src/cli/import/artifacts/README.md`, `src/cli/state/README.md`, `src/cli/state/resolved-property/README.md`, `src/cli/state/source-name-to-canonical-id/README.md` and `src/cli/transform/README.md`: the dry import's in-memory `DatabaseMutations`, the geometry functions and the ledger's forward cache.
 - Docs: `docs/adr/0023-contexts-return-mapped-source-ids-never-canonical-ids.md` allows a forward cache that lasts one command.
