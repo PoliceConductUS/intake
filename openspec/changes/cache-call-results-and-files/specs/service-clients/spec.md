@@ -2,7 +2,7 @@
 
 ### Requirement: One client per outside service
 
-Intake SHALL have one shared client each for CourtListener, inference, file download and PDF text. Code SHALL call CourtListener, a model or the PDF text programs only through these clients, and a `data generate` resolver SHALL download a file only through the file download client. Each SHALL be passed the client it needs and SHALL name the record it calls for. The requirement "Code that still calls a service itself is named" names the exceptions.
+Intake SHALL have one shared client each for CourtListener, inference, file download and PDF text. Code SHALL call CourtListener, a model or the PDF text programs only through these clients, except the code named below, and a `data generate` resolver SHALL download a file only through the file download client. Each SHALL be passed the client it needs and SHALL name the record it calls for. The requirement "Code that still calls a service itself is named" names the exceptions.
 
 #### Scenario: Two resolvers need a model call
 
