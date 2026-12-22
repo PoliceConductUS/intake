@@ -72,7 +72,10 @@ intake replay database-mutations <database-mutations-ref>
   accept the staged files directly.
 - Successful transformation records the acquired snapshot and output integrity.
   Generation and internal artifact import reject missing completion records,
-  changed inputs or outputs, and a newer failed transform. Regenerate older,
+  changed inputs or outputs, and a newer failed transform. Inside `data reset`,
+  generate does not hash the input or digest the Artifacts again: transform
+  hashed the input when it started, and a change to the input during the reset
+  is not caught. Regenerate older,
   unrecorded artifacts through `data transform`; file timestamps do not select
   outputs. Standalone manual sources still require no network acquisition.
 - MN POST requires complete document analysis matching its preserved PDF, or an

@@ -55,9 +55,9 @@ and write adapter used by the import and by the `cache` command.
 - `ResolvedProperty.ts:validateAgencyLocations` - for subject kind `Agency`
   and target property `location_path_id`, every entry value is checked with
   `requireAgencyPlaceLocationPath`.
-- `index.ts:readableResolvedPropertyFile` - throws
-  `ResolvedProperty path is not a file: <path>`; a missing path returns
-  `false`. Not exported; used by `inspectResolvedProperty` and
+- `index.ts:readResolvedPropertyFile` - throws
+  `ResolvedProperty path is not a file: <path>` when the path is a directory;
+  a missing file returns `undefined`. Not exported; used by `inspectResolvedProperty` and
   `writeResolvedProperty`.
 - `index.ts:inspectResolvedProperty` - throws when `metadata.name` or the
   spec's subject and target property differ from the cache name.

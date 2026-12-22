@@ -7,9 +7,10 @@ import type { CommandResult } from "../shared/cli/types.js";
 export type IntakeCliDependencies = {
   keepCachedCallResults?: boolean;
   /**
-   * `data reset`: the command is one step of a reset, which hashes each
-   * source's acquired input and digests its Artifacts once, when transform
-   * records them (owner, 2026-12-22).
+   * `data reset`: the command is one step of a reset. Transform hashes the
+   * acquired input once, when it starts, and digests the Artifacts when it
+   * completes; generate checks neither again, so a change to the input during
+   * the reset is not caught (owner, 2026-12-22).
    */
   insideReset?: true;
   runImportArtifactsCommand?: (

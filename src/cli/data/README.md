@@ -78,8 +78,8 @@ Subcommands registered in `index.ts:registerCliCommand`:
   `CommandResult`.
 - `reset.ts:resetConfiguredDatabase` - `(env)`; runs `supabase db reset`.
 - `source-pipeline.ts:transformOneSource` -
-  `(sourceId, env, terminal?, kinds?, acquisition?, { insideReset? }?)` returns `{ artifactsPath }` or
-  `{ error }`. It can also throw: the steps before `transformSource` are not
+  `(sourceId, env, terminal?, kinds?, acquisition?, { insideReset? }?)`
+  returns `{ artifactsPath }` or `{ error }`. It can also throw: the steps before `transformSource` are not
   caught.
 - `source-pipeline.ts:generateOneSource` -
   `(sourceId, env, keepCachedCallResults?, { insideReset? }?)` returns
@@ -121,6 +121,12 @@ Subcommands registered in `index.ts:registerCliCommand`:
   - The entry and its ledger row commit in one transaction.
   - Throws `data: --to <to> matches no pending entry (pending: <versions>).`
     before any entry is applied when `to` matches no pending entry.
+- `acquired-inputs.ts:latestAcquiredInput` - calls `assertValidSourceId` on
+  the source. It throws `<source>: no completed acquisition.`,
+  `<source>: invalid acquisition path <latest>.`,
+  `<source>: latest acquired output is missing: <latest>.` and
+  `<source>: latest acquisition Command is missing or invalid: <latest>.`, and
+  whatever `assertAcquireCommand` throws for that command folder.
 - `acquired-inputs.ts:retainedAcquiredInputs` - calls `assertValidSourceId`
   on the source. It throws:
   - `<source>: invalid acquisition path <latest>.` when the `latest` pointer
@@ -148,6 +154,7 @@ Subcommands registered in `index.ts:registerCliCommand`:
   exit code 1 with `data reset: rebuild incomplete at <phase>: <message>` on
   stderr.
 - `source-pipeline.ts:generateOneSource` - returns an error when
+  `recordedTransformArtifactsPath` throws, when the import's
   `requireTransformCompletion` throws or the import exits non-zero, and the
   error `Import completed without its DatabaseMutations output.` when the
   import returns no `databaseMutations` envelope.
@@ -199,7 +206,9 @@ Subcommands registered in `index.ts:registerCliCommand`:
      `org/policeconduct/manual`, as in step 3.
 
   With `insideReset`, transform hashes the acquired input once, when it
-  starts, and generate does not hash it or digest the Artifacts again.
+  starts, and digests the Artifacts when it completes; generate does not hash
+  the input or digest the Artifacts again. A change to the input during the
+  reset is not caught.
 
 - `source-pipeline.ts:transformOneSource` - calls `beginTransform` on
   `<workspace>/state/<source>`; runs `transformSource`, which writes the

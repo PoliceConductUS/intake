@@ -44,7 +44,7 @@ Parameter Store.
   `CommandResult` to `setResult`, it returns that one. Otherwise it returns
   exit code 0 with the output `commander` wrote.
 - `run-intake.ts:IntakeCliDependencies` - optional
-  `keepCachedCallResults`, `runImportArtifactsCommand` and
+  `keepCachedCallResults`, `insideReset`, `runImportArtifactsCommand` and
   `runReplayDatabaseMutationsCommand`.
 - `intake-source.ts:IntakeSource` - the contract each `intake.source.ts`
   exports: optional `description`, `standalone`, `acquire`, `request`,

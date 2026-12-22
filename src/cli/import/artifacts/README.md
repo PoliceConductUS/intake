@@ -21,19 +21,24 @@ slug allocator, and text helpers.
 ## Interface
 
 - `index.ts:runImportArtifactsCommand` - `(artifactsRef, dependencies?)`
-  returns a `CommandResult` with `databaseMutationsPath`. Options:
-  `importArtifacts`, `env`, `terminal`, `dryImport`, `keepCachedCallResults`, `args`, `now`,
-  `createCommandName`. `env` defaults to `process.env`. The result also has
+  returns a `CommandResult` with `databaseMutations`, the envelope in memory,
+  and, for an applied import only, `databaseMutationsPath`. Options:
+  `importArtifacts`, `env`, `terminal`, `dryImport`, `keepCachedCallResults`,
+  `insideReset`, `args`, `now`, `createCommandName`. `env` defaults to
+  `process.env`. The result also has
   `serviceSkips`: one line for each service that went down during the import,
   which are also the last lines of `stdout`.
 - `config.ts:importArtifacts` - `(commandInput)` returns
   `ImportArtifactsResult`:
-  `{ ok: true, counts, databaseMutationsPath, serviceSkips }` or
-  `{ ok: false, error }`.
+  `{ ok: true, counts, databaseMutations, databaseMutationsPath?,
+serviceSkips }` or `{ ok: false, error }`. A dry import writes no file and returns no
+  `databaseMutationsPath`.
 - `config.ts:ImportArtifactsCommandInput` - `artifactsPath`, `env`,
   `dryImport`, `logger`, `resolveAgencyCoordinates`,
   `commandDirectory`, `commandName`, `clientFactory`,
-  `keepCachedCallResults`, `serviceClients`. Without `serviceClients` the
+  `keepCachedCallResults`, `insideReset`, `serviceClients`. With
+  `insideReset`, `requireTransformCompletion` does not hash the input or
+  digest the Artifacts again. Without `serviceClients` the
   import builds them with `buildServiceClients` for the `Artifacts`
   namespace and its own command name.
 - `data-context.ts:DataContext` - class; `facadeFromSource(kind, input)`,
@@ -260,17 +265,21 @@ slug allocator, and text helpers.
   function's error as `{ ok: false, error }`.
 - `config.ts:writeDatabaseMutationsStage` - reads `DATABASE_URL`; opens a
   database client and reads the schema metadata and `location_path` rows;
-  reads the property corrections (`loadPropertyCorrections`); creates the command
-  directory and writes the `DatabaseMutations` envelope to it; applies it to
-  the database through `replayDatabaseMutations` only when `dryImport` is not
-  true.
+  reads the property corrections (`loadPropertyCorrections`). With `dryImport`
+  it returns the `DatabaseMutations` envelope in memory and writes nothing.
+  Otherwise it creates the command directory, writes the envelope to it and
+  applies it through `replayDatabaseMutations`.
 - `config.ts:appendStreamingLocationPathGeometryMutations` - opens a second
   database client, after the first is closed, for
-  `writeLocationPathGeometryMutationRefs`.
-- `config.ts:writeLocationPathGeometryMutationRefs` - reads
-  `public.location_path_geometry`; writes one `LocationPathGeometryCreate` or
-  `LocationPathGeometryUpdate` file per changed geometry under
-  `<commandName>.DatabaseMutations.records/`.
+  `locationPathGeometryMutations`; for an applied import it then calls
+  `writeGeometryMutationFiles`.
+- `config.ts:locationPathGeometryMutations` - reads
+  `public.location_path_geometry` once for each group of 16 records; returns
+  one inline `LocationPathGeometryCreate` or `LocationPathGeometryUpdate`
+  mutation per changed geometry, in record order.
+- `config.ts:writeGeometryMutationFiles` - writes each of those mutations to
+  its own file under `<commandName>.DatabaseMutations.records/` and returns
+  `{ ref: { path, kind } }` items.
 - `config.ts:agencyResolutionDeps` - reads and writes `ResolvedProperty`
   envelopes under the workspace root through `readResolvedProperty` and
   `writeResolvedProperty`.

@@ -73,7 +73,8 @@ id, never a canonical id**. This holds for both the acquire `AcquireDataContext`
   ledger holds a reverse cache: it is updated on every mint and filled on a
   reverse read. The ledger that one command creates also keeps a forward cache
   of every mapping it reads or mints until the command ends (owner,
-  2026-12-22). The forward cache never holds a miss, so a record another
+  2026-12-22). A mapping already in the forward cache is not read from its
+  file again. The forward cache never holds a miss, so a record another
   command writes is still found
   (`src/cli/state/source-name-to-canonical-id/index.ts`). Neither is a bulk
   pre-load.
@@ -150,7 +151,7 @@ ordinary ledger path; the import performs no database matching.
   trips across phases and re-runs.
 - Cost is bounded: a mapping is written or read only when a source actually
   references an entity (today `courtlistener` → `Agency`, and the officer roster
-  → `AgencyPersonnel`); each lookup is one file read, never a scan.
+  → `AgencyPersonnel`); each lookup is at most one file read, never a scan.
 - Forward records written before this ADR have no reverse record. The
   **startup audit** that would backfill the missing reverse files is not built:
   no code does it. The only writers of reverse records are the ledger's own
