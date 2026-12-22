@@ -51,6 +51,11 @@ A download request SHALL NOT hold anything a session hands out: a view state, an
 - **WHEN** a call is made in a new session whose session state differs from the session of an earlier call with the same URL, operation and parameters
 - **THEN** it has the same fingerprint, and the earlier answer is returned without a call while it stands
 
+## RENAMED Requirements
+
+- FROM: `### Requirement: An outage skips the service's later calls`
+- TO: `### Requirement: An outage during a command skips, and does not stop it`
+
 ## MODIFIED Requirements
 
 ### Requirement: A client tells an item failure from an outage
