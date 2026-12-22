@@ -201,8 +201,7 @@ The order, shared with `cache-call-results-and-files`' section 8:
 3. This change's one-time move on the same clone, then this change's code; the script imports this change's IO, so both are written first. From then on only this change's code runs on that workspace, and no `data` command runs on it until step 3a.
    3a. `data reset --no-acquire` (owner's ruling, 2026-11-18), then the `id` and `slug` check (tasks, Validate).
 4. The full CourtListener acquire.
-5. `cache-call-results-and-files`' Minnesota task and move.
-6. The reset; once it is verified, that change deletes its old files (Risks).
+5. The reset; once it is verified, that change deletes its old files (Risks).
 
 The clone is made as in `~/dev/PoliceConductUS/intake-workspace/migration-2026-11-17/README.md`: check `lsof`, rename the workspace to a dated backup, `cp -c -R -p` it back (modification times kept), run the script twice (the second run changes nothing), and once on a fresh clone (the same output). The script's folder is `~/dev/PoliceConductUS/intake-workspace/migration-<date>-state-under-one-root/`. Rollback: the dated backup is the workspace as it was.
 

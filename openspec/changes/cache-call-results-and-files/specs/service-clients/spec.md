@@ -2,11 +2,11 @@
 
 ### Requirement: One client per outside service
 
-Intake SHALL have one shared client each for CourtListener, inference, file download and PDF text. Code SHALL call CourtListener, a model or the PDF text programs only through these clients, and a `data generate` resolver and the Minnesota POST order download SHALL download a file only through the file download client. Each SHALL be passed the client it needs and SHALL name the record it calls for. The requirement "Code that still calls a service itself is named" names the exceptions.
+Intake SHALL have one shared client each for CourtListener, inference, file download and PDF text. Code SHALL call CourtListener, a model or the PDF text programs only through these clients, and a `data generate` resolver SHALL download a file only through the file download client. Each SHALL be passed the client it needs and SHALL name the record it calls for. The requirement "Code that still calls a service itself is named" names the exceptions.
 
-#### Scenario: Two sources summarize documents
+#### Scenario: Two resolvers need a model call
 
-- **WHEN** the CourtListener and Minnesota POST resolvers each need a model call
+- **WHEN** two resolvers each need a model call
 - **THEN** both use the same inference client code
 
 ### Requirement: Only the resolved-property store writes call results
@@ -122,7 +122,7 @@ Each client SHALL count the calls it made, the calls the cache answered and the 
 
 ### Requirement: Code that still calls a service itself is named
 
-Until the change that moves it, this code SHALL be the only code that calls a model or the PDF text programs, or downloads a Minnesota order, without a client: the Minnesota acquire's order downloads, text extraction and analysis, until the Minnesota task; `requests sync`; and the news inference.
+This code SHALL be the only code that calls a model or the PDF text programs, or downloads a Minnesota order, without a client: the Minnesota acquire's order downloads, text extraction and analysis; `requests sync`; and the news inference.
 
 #### Scenario: A new source calls a service
 
