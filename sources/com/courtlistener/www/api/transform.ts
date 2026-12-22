@@ -181,14 +181,20 @@ export const transform: SourceTransform = async ({
         continue;
       }
       // Different copies of one docket stop the transform (owner, 2026-12-21).
-      if (!isDeepStrictEqual(earlier.docket, docket))
+      // The same party names in a different order are the same copy
+      // (owner, 2026-12-22): parties compare as sorted lists, so a name
+      // repeated a different number of times still differs.
+      if (
+        !isDeepStrictEqual(sortedParties(earlier.docket), sortedParties(docket))
+      )
         throw new Error(
           `${SOURCE}: docket ${docketId} in ${file} is different from the same docket in ${earlier.file}.`,
         );
       cases.set(docketId, {
         file,
         url,
-        docket,
+        // The first file's copy, with its party order, is kept.
+        docket: earlier.docket,
         agencies: [...earlier.agencies, agency],
       });
     }
@@ -412,4 +418,13 @@ async function collectEnvelopePaths(paths: string[]): Promise<string[]> {
     }
   }
   return files;
+}
+
+/** A docket with its party names sorted, for comparing two copies. */
+function sortedParties<T extends { parties?: readonly string[] }>(
+  docket: T,
+): T {
+  return docket.parties === undefined
+    ? docket
+    : { ...docket, parties: [...docket.parties].sort() };
 }

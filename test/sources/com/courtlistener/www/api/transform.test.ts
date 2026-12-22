@@ -742,6 +742,68 @@ describe("com/courtlistener/www/api transform", () => {
     );
   });
 
+  it("keeps one case, with both agencies and the first file's party order, when two copies list the same parties in a different order (owner, 2026-12-22)", async () => {
+    const data = fakeData();
+    const { byKind } = await run(
+      {
+        "d1.dockets.json": {
+          agency: federal,
+          dockets: [docket(123, { parties: ["John Smith", "City of Irving"] })],
+        },
+        "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+      },
+      data,
+    );
+    expect(data.calls.map(({ text, agencyIds }) => [text, agencyIds])).toEqual([
+      ["City of Irving", ["a1", "d1"]],
+      ["John Smith", ["a1", "d1"]],
+    ]);
+    expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
+  });
+
+  for (const [what, parties] of [
+    ["a party's name changed", ["John Smyth", "City of Irving"]],
+    ["a party added", ["John Smith", "City of Irving", "Jane Roe"]],
+    ["a party missing", ["City of Irving"]],
+    [
+      "a repeated name counted differently",
+      ["John Smith", "City of Irving", "John Smith"],
+    ],
+  ]) {
+    it(`stops when a later copy of a docket has ${what}, naming both files (owner, 2026-12-22)`, async () => {
+      await expect(
+        run({
+          "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+          "d1.dockets.json": {
+            agency: federal,
+            dockets: [docket(123, { parties })],
+          },
+        }),
+      ).rejects.toThrow(
+        /^com\/courtlistener\/www\/api: docket 123 in .*\/d1\.dockets\.json is different from the same docket in .*\/a1\.dockets\.json\.$/,
+      );
+    });
+  }
+
+  it("stops when two copies list the same parties in a different order and another field differs (owner, 2026-12-22)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+        "d1.dockets.json": {
+          agency: federal,
+          dockets: [
+            docket(123, {
+              parties: ["John Smith", "City of Irving"],
+              cause: "Other",
+            }),
+          ],
+        },
+      }),
+    ).rejects.toThrow(
+      /^com\/courtlistener\/www\/api: docket 123 in .*\/d1\.dockets\.json is different from the same docket in .*\/a1\.dockets\.json\.$/,
+    );
+  });
+
   it("stops when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21)", async () => {
     await expect(
       run({

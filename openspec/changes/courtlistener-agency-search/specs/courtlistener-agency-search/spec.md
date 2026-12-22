@@ -119,6 +119,11 @@ The transform SHALL stop when one docket is in several agency files with differe
 - **WHEN** docket 123 is in the files of two agencies, and the two copies differ
 - **THEN** the transform stops, naming both files
 
+#### Scenario: Same parties in a different order
+
+- **WHEN** docket 123 is in the files of two agencies, and the copies differ only in the order of the same party names
+- **THEN** the transform keeps one case with both agencies and the first file's copy, comparing parties as sorted lists so a name repeated a different number of times still differs (owner, 2026-12-22)
+
 #### Scenario: Agencies in different states
 
 - **WHEN** docket 123 is in the files of a Texas agency and a District of Columbia agency

@@ -7,6 +7,7 @@
 - [x] 1.5 Clearinghouse: check `filing_date` and `filing_year` on saved cases only, with tests for a saved case and for each kind of case that is not saved; update the source README and `shared-officer-matching` design and tasks.
 - [x] 1.6 Submissions: a key that starts with `officers[` and is not `officers[N][field]` stops the transform, with tests and the source README.
 - [x] 1.7 Submissions: `VerifySchema` allows the forms Lambda's `submissionKey` and `lastResentAt`, with a test of a record shaped as the Lambda writes it after a resend and the confirmation, and one resent but not confirmed.
+- [x] 1.8 CourtListener: same party names in a different order are one docket (sorted-list compare; first file's copy kept), with tests for the reorder, a name changed, added or missing, a repeated name counted differently, and another field differing; update the source README and the `courtlistener-agency-search` spec.
 
 ## 2. Verification
 

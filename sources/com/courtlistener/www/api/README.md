@@ -272,7 +272,9 @@ number`, `... has a document ID that is not a whole number`), or
   once, each with every agency whose file has the docket, the docket ID as
   `record`, and the docket's `date_filed` as a `filed` date, or no date when
   `date_filed` is blank. A docket whose records differ between files stops the
-  transform with
+  transform; party lists with the same names in a different order are the same
+  (each name counted as often as it appears), and the first file's copy and
+  party order are kept (owner, 2026-12-22). The stop is
   `docket <ID> in <file> is different from the same docket in <file>.`, and a
   docket whose agencies are in different states stops it with
   `docket <ID> is in the files of agencies in different states: <states>.`
