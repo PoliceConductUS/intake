@@ -43,7 +43,37 @@ When one of those four acquires gets an item failure, or a skip for an outage, f
 
 ### Requirement: Reuse verified Census ZIPs
 
-Census acquisition SHALL get every Gazetteer page, TIGER listing and source file through the shared file download client, so that each is a call result and each file a binary file in the cache. For each ZIP it SHALL ask for the archive's last 65,557 bytes and its total size with a range request on every acquire, and SHALL then ask for the whole archive with a request that names that tail's SHA-256 and the total size, read from the range answer, or from the whole file when the source ignores the range. Every ZIP depends on every Gazetteer page and TIGER listing, so none is asked when one of them fails or is skipped. A ZIP whose request already has a standing outcome SHALL be taken from the cache without downloading it. A downloaded archive SHALL be kept only when its length is the declared length, its tail hashes to the SHA-256 its request names, and its entries verify against their CRCs. When the tail does not hold the whole central directory, the ZIP SHALL be downloaded on every acquire. Census acquisition SHALL log, for each file, whether it came from the cache or was downloaded. It SHALL write the selected files, and no others, into its own output. Earlier outputs SHALL remain unchanged.
+Census acquisition SHALL get every Gazetteer page, TIGER listing and source file through the shared file download client. For each ZIP it SHALL ask for the archive's tail and total size with a range request on every acquire, then ask for the whole archive with a request that names that tail's SHA-256 and the total size. It SHALL write only the selected files into its own output and leave earlier outputs unchanged.
+
+#### Scenario: Pages, listings and files are cached
+
+- **WHEN** acquisition gets a Gazetteer page, TIGER listing or source file
+- **THEN** each is a call result, and each file a binary file in the cache
+
+#### Scenario: A ZIP request with a standing outcome
+
+- **WHEN** a ZIP's whole-archive request already has a standing outcome
+- **THEN** the ZIP is taken from the cache without downloading it
+
+#### Scenario: The tail request
+
+- **WHEN** acquisition checks a ZIP
+- **THEN** its range request asks for the archive's last 65,557 bytes, and the tail's SHA-256 and the total size the whole-archive request names are read from the range answer
+
+#### Scenario: A page or listing fails or is skipped
+
+- **WHEN** any Gazetteer page or TIGER listing fails or is skipped
+- **THEN** no ZIP is asked for, because every ZIP depends on every Gazetteer page and TIGER listing
+
+#### Scenario: A downloaded archive is checked
+
+- **WHEN** a whole archive is downloaded
+- **THEN** it is kept only when its length is the declared length, its tail hashes to the SHA-256 its request names, and its entries verify against their CRCs
+
+#### Scenario: Each file's origin is logged
+
+- **WHEN** acquisition writes a file into its output
+- **THEN** it logs whether that file came from the cache or was downloaded
 
 #### Scenario: Completed acquisition already has matching files
 

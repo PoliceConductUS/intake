@@ -5,16 +5,27 @@
 The source SHALL acquire all pages for each configured name prefix (A-Z by default),
 retain unchanged HTML, deduplicate officer/agency affiliations by source identity,
 and fetch each officer's employment and certification pages and linked agencies.
-It SHALL distinguish a targeted prefix run from statewide coverage. It SHALL NOT
+It SHALL NOT
 claim a complete acquisition on transport, parse, session or pagination failure.
-It SHALL get every page through the shared file download client: one call result
-for each search prefix, one for each officer's employment and certificate pages,
-and one for each agency page. A search prefix and an officer's pages SHALL each be
-fetched from the first page to the last in one session, and SHALL be kept only
-when every page passes the acquisition's checks. A request SHALL name the
-prefix, the officer page URL with the officer ID, or the agency page URL, and
-SHALL NOT hold the ASP.NET view state, the event validation value or a session
-cookie.
+It SHALL get every page through the shared file download client and keep a
+fetched unit only when every page passes the acquisition's checks.
+
+#### Scenario: A targeted prefix run
+
+- **WHEN** acquisition runs with a prefix list narrower than A-Z
+- **THEN** it distinguishes the run as a targeted prefix run, not statewide coverage
+
+#### Scenario: One call result per unit
+
+- **WHEN** acquisition fetches pages through the shared file download client
+- **THEN** it makes one call result for each search prefix, one for each officer's employment and certificate pages, and one for each agency page
+- **AND** a search prefix and an officer's pages are each fetched from the first page to the last in one session
+
+#### Scenario: What a request names
+
+- **WHEN** acquisition makes a request for a unit
+- **THEN** the request names the prefix, the officer page URL with the officer ID, or the agency page URL
+- **AND** it does not hold the ASP.NET view state, the event validation value or a session cookie
 
 #### Scenario: Search and detail pagination
 

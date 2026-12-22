@@ -86,19 +86,24 @@ The analysis MUST need `ANTHROPIC_API_KEY` only when a document needs analyzing.
 
 ## MODIFIED Requirements
 
-### Requirement: Discipline carries what its order says
+### Requirement: A license action carries what its document says
 
-The `discipline` table MUST have nullable `allegation`, `violation`, `finding`, `chief_action`, and `sanction` columns. `data generate` MUST fill them on each `Discipline` record from the analysis of the order document whose URL matches the action's `documentURL`, null when there is no such document, when the field is null, or when the analysis failed.
+`license_action` MUST have nullable `case_number`, `document_url` and `end_date` columns and five nullable decision fields: `allegation`, `violation`, `finding`, `chief_action` and `sanction`. `data generate` MUST fill the decision fields on each POST disciplinary action's `LicenseAction` from the analysis of the order document whose URL matches the action's `documentURL`.
 
 #### Scenario: an action with an analyzed document carries its fields
 
-- **WHEN** `data generate` resolves a Discipline for an action whose document has an analysis
-- **THEN** the five order fields on the record equal the analysis
+- **WHEN** `data generate` resolves a `LicenseAction` for an action whose document has an analysis
+- **THEN** the five decision fields on the record equal the analysis
 
 #### Scenario: an action with no document record carries nulls
 
-- **WHEN** `data generate` resolves a Discipline for an action with no document reference
-- **THEN** the five order fields are null
+- **WHEN** `data generate` resolves a `LicenseAction` for an action with no document reference
+- **THEN** the five decision fields are null
+
+#### Scenario: an analysis field is null or the analysis failed
+
+- **WHEN** `data generate` resolves a `LicenseAction` whose document's analysis has a null decision field, or whose analysis failed
+- **THEN** that decision field, or each of the five when the analysis failed, is null
 
 ## REMOVED Requirements
 
