@@ -2066,6 +2066,16 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
       /a\.detail\.json activeEmployment row 1: blank agencyName/,
     ],
     [
+      "an activeEmployment row with a null agencyName (null is no data, as blank is; owner, 2026-12-22)",
+      {
+        "a.detail.json": JSON.stringify({
+          licenses: { POSTLicenseList: [officer] },
+          activeEmployment: [{ rosterId: "a2m32ALPHA", agencyName: null }],
+        }),
+      },
+      /a\.detail\.json activeEmployment row 1: blank agencyName/,
+    ],
+    [
       "a detail value that is neither a list nor the site's none text",
       {
         "a.detail.json": JSON.stringify({
@@ -2248,7 +2258,7 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
   });
 
   it.each(["education", "activeEmployment", "disciplinaryActions"])(
-    "reads a null %s list as a missing one (owner rule: null is no data)",
+    "reads a null %s list as a missing one (owner, 2026-12-22: null is no data)",
     async (field) => {
       const outcome = (extra: Record<string, unknown>) =>
         run({

@@ -729,7 +729,7 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, fo
 #### Scenario: Wrong-type field in a transform's input
 
 - **WHEN** a Clearinghouse case, a YouTube video or a CourtListener docket in a transform's input has a field of the wrong type
-- **THEN** the transform throws, naming the file, the record's position and the field (invariant broken); the data never becomes a skip, a null or "no filed date" (owner, 2026-12-22)
+- **THEN** the transform throws, naming the file, the record's position and the field (invariant broken); the data never becomes a skip, a null or "no filed date" (owner, 2026-12-22); a Clearinghouse filing date or filing year is checked only for a case that is saved (owner, 2026-12-22, change `owner-list-fixes`)
 
 #### Scenario: YouTube answer of the wrong shape
 

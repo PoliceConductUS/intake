@@ -22,7 +22,7 @@ slug allocator, and text helpers.
 
 - `index.ts:runImportArtifactsCommand` - `(artifactsRef, dependencies?)`
   returns a `CommandResult` with `databaseMutationsPath`. Options:
-  `importArtifacts`, `env`, `terminal`, `dryImport`, `excludedRecords` (accepted but not used; the transform applies exclusions), `keepCachedCallResults`, `args`, `now`,
+  `importArtifacts`, `env`, `terminal`, `dryImport`, `keepCachedCallResults`, `args`, `now`,
   `createCommandName`. `env` defaults to `process.env`. The result also has
   `serviceSkips`: one line for each service that went down during the import,
   which are also the last lines of `stdout`.
@@ -32,7 +32,7 @@ slug allocator, and text helpers.
   `{ ok: false, error }`.
 - `config.ts:ImportArtifactsCommandInput` - `artifactsPath`, `env`,
   `dryImport`, `logger`, `resolveAgencyCoordinates`,
-  `excludedRecords` (accepted but not used), `commandDirectory`, `commandName`, `clientFactory`,
+  `commandDirectory`, `commandName`, `clientFactory`,
   `keepCachedCallResults`, `serviceClients`. Without `serviceClients` the
   import builds them with `buildServiceClients` for the `Artifacts`
   namespace and its own command name.

@@ -66,7 +66,6 @@ import {
   sourceNameForImportRecord,
 } from "../../../shared/io/import-types.js";
 import { importTypeMetadata } from "../../../shared/io/import-type-metadata.js";
-import type { ExcludedRecords } from "../../../shared/io/excluded-records.js";
 
 type ImportLogger = {
   debug(object: Record<string, unknown>, message: string): void;
@@ -93,7 +92,6 @@ export type ImportArtifactsCommandInput = {
   resolveAgencyCoordinates?: (
     requests: AgencyCoordinateRequest[],
   ) => Promise<AgencyCoordinateResolution[]>;
-  excludedRecords?: ExcludedRecords;
   commandDirectory?: string;
   commandName?: string;
   clientFactory?: DatabaseClientFactory;

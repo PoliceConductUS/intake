@@ -1,7 +1,14 @@
-import { mkdtemp, mkdir, readdir, writeFile, rm } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  writeFile,
+  rm,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { generateOneSource } from "../../../src/cli/data/source-pipeline.js";
 import { importArtifacts } from "../../../src/cli/import/artifacts/config.js";
 import { Artifacts } from "../../../src/shared/io/index.js";
@@ -11,8 +18,33 @@ import {
 } from "../../../src/cli/state/command-pointer.js";
 import { recordCompletedAcquisition } from "../../../src/cli/acquire/acquisition-completion.js";
 import { Command } from "../../../src/shared/io/Command.js";
+import type { SourceTransform } from "../../../src/cli/transform/source-transform.js";
+
+// A test may set a fixture transform for a source, which produces Agencies;
+// every other source loads its real transform.
+const fixtureTransforms = vi.hoisted(() => new Map<string, SourceTransform>());
+vi.mock(
+  "../../../src/cli/transform/load-source-module.js",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../../src/cli/transform/load-source-module.js")
+      >();
+    return {
+      ...actual,
+      loadSourceModule: async (sourceId: string, sourcesRoot: string) =>
+        fixtureTransforms.get(sourceId) ??
+        actual.loadSourceModule(sourceId, sourcesRoot),
+      loadSourceProduces: async (sourceId: string, sourcesRoot: string) =>
+        fixtureTransforms.has(sourceId)
+          ? ["Agencies"]
+          : actual.loadSourceProduces(sourceId, sourcesRoot),
+    };
+  },
+);
 const roots: string[] = [];
 afterEach(async () => {
+  fixtureTransforms.clear();
   await Promise.all(
     roots.splice(0).map((p) => rm(p, { recursive: true, force: true })),
   );
@@ -444,32 +476,55 @@ async function twoAcquisitions() {
 }
 it("reads the acquisition it is given, and generate still needs the latest", async () => {
   const f = await twoAcquisitions();
-  const { path: artifactsPath } = await Artifacts.write(
-    path.join(f.root, "artifacts"),
-    Artifacts.new({
-      metadata: { name: "older", namespace: f.source },
-      spec: { artifacts: [] },
-    }),
+  // The fixture transform writes one agency named by the content of the file
+  // it reads, so the Artifacts show which acquisition was read.
+  const read: string[][] = [];
+  fixtureTransforms.set(f.source, async ({ paths }) => {
+    read.push(paths);
+    const name = await readFile(paths[0]!, "utf8");
+    return {
+      accounting: [],
+      artifacts: [
+        {
+          kind: "Agencies",
+          records: { agency: { spec: { name, state: "TX" } } },
+        },
+      ],
+    };
+  });
+  const older = await transformOneSource(
+    f.source,
+    f.env,
+    false,
+    undefined,
+    f.older,
   );
-  const complete = async (acquisition?: string) => {
-    const input = path.join(f.root, acquisition ?? f.newer);
-    const deps = await buildTransformSourceDeps(
-      f.source,
-      [path.join(input, "data.csv")],
-      f.env,
-      { commandArgs: [], terminal: false, acquisition },
-    );
-    await deps.beginCompletion();
-    await deps.complete(artifactsPath);
-  };
-  await complete(f.older);
+  if (!("artifactsPath" in older))
+    throw new Error(older.error.stderr ?? "transform failed");
+  expect(read).toEqual([[path.join(f.root, f.older, "data.csv")]]);
+  const written = await Artifacts.read(older.artifactsPath);
+  expect(written.spec.artifacts).toMatchObject([
+    {
+      kind: "Agencies",
+      spec: {
+        records: {
+          agency: {
+            metadata: { name: "agency" },
+            spec: { name: "2026-01-01T00-00-00-000Z-older", state: "TX" },
+          },
+        },
+      },
+    },
+  ]);
   expect((await readCommandPointer(f.state, "acquire")).latest).toBe(f.newer);
   await expect(requireTransformCompletion(f.root, f.source)).rejects.toThrow(
     /input changed/i,
   );
-  await complete();
+  const newer = await transformOneSource(f.source, f.env);
+  if (!("artifactsPath" in newer))
+    throw new Error(newer.error.stderr ?? "transform failed");
   expect(await requireTransformCompletion(f.root, f.source)).toBe(
-    artifactsPath,
+    newer.artifactsPath,
   );
 });
 it("gives the transform the files of the named acquisition", async () => {

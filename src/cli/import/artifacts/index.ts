@@ -8,7 +8,6 @@ import {
 import { createCommandDirectory } from "../../command-directory.js";
 import { Artifacts } from "../../../shared/io/index.js";
 import type { CommandResult } from "../../../shared/cli/types.js";
-import type { ExcludedRecords } from "../../../shared/io/excluded-records.js";
 import { formatServiceSkips } from "../../../shared/services/client-base.js";
 
 // The import phase is not its own CLI command: `data generate` calls this
@@ -23,13 +22,11 @@ export async function runImportArtifactsCommand(
       env?: Record<string, string | undefined>;
       commandDirectory?: string;
       commandName?: string;
-      excludedRecords?: ExcludedRecords;
       keepCachedCallResults?: boolean;
     }) => Promise<ImportArtifactsResult>;
     env?: Record<string, string | undefined>;
     terminal?: { write(text: string): unknown } | false;
     dryImport?: boolean;
-    excludedRecords?: ExcludedRecords;
     keepCachedCallResults?: boolean;
     args?: readonly string[];
     now?: Date;
@@ -81,7 +78,6 @@ export async function runImportArtifactsCommand(
       env,
       commandDirectory: command.outputDirectory,
       commandName: command.commandName,
-      excludedRecords: dependencies.excludedRecords,
       keepCachedCallResults: dependencies.keepCachedCallResults,
     });
 

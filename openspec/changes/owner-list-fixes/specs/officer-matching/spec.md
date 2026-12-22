@@ -1,0 +1,24 @@
+## ADDED Requirements
+
+### Requirement: Clearinghouse filing date is checked on saved cases only
+
+The Clearinghouse transform SHALL check a case's `filing_date` and `filing_year` against the acquire's case shape only for a case that is saved, one that links an officer (owner, 2026-12-22). Every other field the transform reads SHALL still be checked for every case.
+
+#### Scenario: Saved case with a filing date of the wrong type
+
+- **WHEN** a Clearinghouse case that links an officer has a filing date that is a number, or a filing year that is text
+- **THEN** the transform throws, naming the file, the case's position, its ID and the wrong value (invariant broken)
+
+#### Scenario: Case that is not saved with a filing date of the wrong type
+
+- **WHEN** a Clearinghouse case names no officer, links no officer, or does not name the agency, and has a filing date that is a number or a filing year that is text
+- **THEN** the case is left out for that reason, no civil case is written for it, and the transform does not throw
+
+### Requirement: Submission officer keys have one shape
+
+A submission's flat officer keys SHALL have the shape `officers[N][field]`, where `N` is a number and `field` is letters only. A `payload.data` key that starts with `officers[` and has another shape SHALL stop the transform, naming the submission and the key; it SHALL never be dropped (owner, 2026-12-22).
+
+#### Scenario: Officer key with another shape
+
+- **WHEN** a submission has the key `officers[0][first_name]`, `officers[0]` or `officers[a][name]`
+- **THEN** the transform throws `org/policeconduct/submissions: submission <ID> has an officers key that is not officers[N][field]: "<key>", so its officers cannot be read.`

@@ -136,8 +136,12 @@ Shared code used: `slugify` from
   `net/clearinghouse/api: <file> case <position>, ID <id as JSON>, does not have the expected shape (<problems>), with <field> <value as JSON>, … (invariant broken).`
   It names the case ID and each wrong value, as drift 10 (2026-12-21) asks
   for a filing date of the wrong kind. Every case read is checked, written
-  out or not: for a field of the wrong type, the 2026-12-22 zod rule (owner)
-  replaces drift 11's saved-only scope.
+  out or not, for every field but `filing_date` and `filing_year`: for a
+  field of the wrong type, the 2026-12-22 zod rule (owner) replaces drift
+  11's saved-only scope. `filing_date` and `filing_year` are checked only for
+  a case that is saved, one that links an officer (owner, 2026-12-22); the
+  error is the same. A case that is not saved and has a filing date of the
+  wrong type gives officer matching its filing year, or no date.
   A case it writes whose `terminating_date` is text that is not blank and not
   a real day throws
   `net/clearinghouse/api: <file> case <ID> has a termination date that is not a real day: <value as JSON>.`

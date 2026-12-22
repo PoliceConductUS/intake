@@ -186,6 +186,24 @@ describe("readSubmissions", () => {
       "has officers[N] keys with a gap: officers[1] is missing",
     ],
     [
+      "an officers key has a field name that is not letters only",
+      {
+        "officers[0][name]": "James Markham",
+        "officers[0][first_name]": "James",
+      },
+      'has an officers key that is not officers[N][field]: "officers[0][first_name]", so its officers cannot be read.',
+    ],
+    [
+      "an officers key has no field",
+      { "officers[0]": "James Markham" },
+      'has an officers key that is not officers[N][field]: "officers[0]", so its officers cannot be read.',
+    ],
+    [
+      "an officers key has an index that is not a number",
+      { "officers[a][name]": "James Markham" },
+      'has an officers key that is not officers[N][field]: "officers[a][name]", so its officers cannot be read.',
+    ],
+    [
       "the indexes do not start at 0",
       { "officers[1][name]": "Andrew Hammett" },
       "has officers[N] keys with a gap: officers[0] is missing",

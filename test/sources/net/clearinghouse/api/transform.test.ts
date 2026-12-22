@@ -591,8 +591,6 @@ describe("net/clearinghouse/api run", () => {
 
   it.each([
     ["an ID", { id: { n: 7 } }, "id: Invalid input"],
-    ["a filing date", { filing_date: 20230501 }, "filing_date: Invalid input"],
-    ["a filing year", { filing_year: "2023" }, "filing_year: Invalid input"],
     ["a title", { name: 7 }, "name: Invalid input"],
     ["a court", { court: 7 }, "court: Invalid input"],
     [
@@ -662,6 +660,71 @@ describe("net/clearinghouse/api run", () => {
       expect(thrown?.message).toContain(problem);
     },
   );
+  it.each([
+    ["a filing date", { filing_date: 20230501 }, "filing_date: Invalid input"],
+    ["a filing year", { filing_year: "2023" }, "filing_year: Invalid input"],
+  ])(
+    "throws for a saved case with %s of the wrong type (invariant broken; owner, 2026-12-22: saved cases only)",
+    async (_kind, fields, problem) => {
+      const thrown = await runFiles({
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(100, {
+              name: "Doe v. Austin",
+              filing_date: "2023-05-01",
+              ...fields,
+            } as never),
+          ],
+        },
+      }).then(
+        () => undefined,
+        (error: Error) => error,
+      );
+      expect(thrown?.message).toMatch(
+        /a1\.cases\.json case 1, ID 100, does not have the expected shape \(.*\), with .* \(invariant broken\)\.$/,
+      );
+      expect(thrown?.message).toContain(problem);
+    },
+  );
+
+  it.each([
+    ["names no officer", { filing_date: 20230501, case_defendants: [] }],
+    [
+      "has a filing year of the wrong type and links no officer",
+      {
+        filing_year: "2023",
+        case_defendants: [
+          { institution: "Austin Police Department" },
+          { name: "Mary Jones" },
+        ],
+      },
+    ],
+    [
+      "has a filing date of the wrong type and does not name the agency",
+      {
+        filing_date: 20230501,
+        case_defendants: [
+          { institution: "Dallas Police Department" },
+          { name: "John Smith" },
+        ],
+      },
+    ],
+  ])(
+    "does not check the filing date or year of a case that is not saved: one that %s (owner, 2026-12-22)",
+    async (_kind, fields) => {
+      const { byKind } = await runFiles({
+        "a1.cases.json": {
+          agency: austin,
+          cases: [
+            austinCase(100, { name: "Doe v. Austin", ...fields } as never),
+          ],
+        },
+      });
+      expect(byKind.CivilCases).toEqual({});
+    },
+  );
+
   it("names the case ID and the value of a filing date of the wrong type (drift 10)", async () => {
     const thrown = await runFiles({
       "a1.cases.json": {

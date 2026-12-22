@@ -171,15 +171,22 @@ async function jsonFileNames(
 // nested `officers` the schema expects, indexed by N, so no named officer is lost.
 // A submission with both an officers list and flat keys is a changed shape:
 // it stops, naming the submission (the design's reading of the 2026-12-22
-// zod rule).
+// zod rule). A key that starts with `officers[` but is not `officers[N][field]`
+// (such as `officers[0][first_name]` or `officers[0]`) stops too, naming the
+// submission and the key, so no officer entry is dropped (owner, 2026-12-22).
+const FLAT_OFFICER_KEY = /^officers\[(\d+)\]\[([a-zA-Z]+)\]$/;
+
 function deflattenOfficers(data: unknown, submissionId: string): unknown {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return data;
   }
   const record = data as Record<string, unknown>;
-  const flat = Object.keys(record).some((key) =>
-    /^officers\[\d+\]\[[a-zA-Z]+\]$/.test(key),
-  );
+  for (const key of Object.keys(record))
+    if (key.startsWith("officers[") && !FLAT_OFFICER_KEY.test(key))
+      throw new Error(
+        `${SOURCE}: submission ${submissionId} has an officers key that is not officers[N][field]: ${JSON.stringify(key)}, so its officers cannot be read.`,
+      );
+  const flat = Object.keys(record).some((key) => FLAT_OFFICER_KEY.test(key));
   if ("officers" in record && flat)
     throw new Error(
       `${SOURCE}: submission ${submissionId} has both an officers list and officers[N] keys, so its officers cannot be read.`,
@@ -187,7 +194,7 @@ function deflattenOfficers(data: unknown, submissionId: string): unknown {
   if (Array.isArray(record.officers)) return record;
   const byIndex = new Map<number, Record<string, unknown>>();
   for (const [key, value] of Object.entries(record)) {
-    const match = key.match(/^officers\[(\d+)\]\[([a-zA-Z]+)\]$/);
+    const match = key.match(FLAT_OFFICER_KEY);
     if (match === null) {
       continue;
     }

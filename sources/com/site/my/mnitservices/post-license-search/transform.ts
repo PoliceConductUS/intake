@@ -83,7 +83,7 @@ const AGENCY_CSV = {
 // Each acquired file is checked with zod: a field of another type is a
 // changed shape that stops the transform, naming the file (owner,
 // 2026-12-22: use zod to validate the models). A field that is missing
-// holds no data.
+// or null holds no data (owner, 2026-12-22: null is no data).
 const text = z.string();
 const optionalText = z.string().nullish();
 const officerDetailShape = z.object({
@@ -118,7 +118,7 @@ const disciplineInventoryShape = z.object({
       officer: z.object({
         contactId: text,
         licenseId: text,
-        // Null is no data (owner rule); a wrong type still stops.
+        // Null is no data (owner, 2026-12-22); a wrong type still stops.
         name: optionalText,
         licenseType: optionalText,
         status: optionalText,
@@ -1315,7 +1315,7 @@ function count(accounting: InputAccounting, reason: string): void {
 }
 
 function rowsOf(value: unknown, none: string, label: string): unknown[] {
-  // Null is no data (owner rule), as a missing list is.
+  // Null is no data (owner, 2026-12-22), as a missing list is.
   if (value === undefined || value === null || value === none) return [];
   if (!Array.isArray(value)) {
     throw new Error(`${SOURCE} ${label}: expected a list or "${none}".`);

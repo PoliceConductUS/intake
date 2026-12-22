@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -51,6 +51,19 @@ const AGENCY_STOPWORDS = new Set([
   "public",
   "safety",
 ]);
+
+// Every case is read through this shape. Its filing date and filing year are
+// checked against the acquire's shape only for a case that is saved: one that
+// links an officer (owner, 2026-12-22, restoring the 2026-12-21 rule).
+const readCaseShape = caseShape.extend({
+  filing_date: z.unknown().optional(),
+  filing_year: z.unknown().optional(),
+});
+const savedFilingShape = caseShape.pick({
+  filing_date: true,
+  filing_year: true,
+});
+type ReadCase = z.infer<typeof readCaseShape>;
 
 type AgencyCases = {
   agency?: { id?: string; name?: string; state?: string };
@@ -112,7 +125,7 @@ function namesAgency(
 
 // The case's filing date as given, and how it reads. Every use below reads it
 // from here, so the filing day and the matcher's date never disagree.
-function filingDate(civilCase: Case): {
+function filingDate(civilCase: ReadCase): {
   given: string;
   read: ReturnType<typeof readRecordDate>;
 } {
@@ -126,13 +139,13 @@ const FULL_DAY = /^\d{4}-\d{2}-\d{2}/;
 // alone, a month, or an impossible date gives none: no date is made up
 // (owner's ruling, 2026-12-20, shared-officer-matching decision 26: a year
 // alone leaves the case out).
-function filedDate(civilCase: Case): string | undefined {
+function filedDate(civilCase: ReadCase): string | undefined {
   const { given } = filingDate(civilCase);
   return isRealDay(given) ? given.slice(0, 10) : undefined;
 }
 
 // Why a case has no filing day, as the finding and the log say it.
-function noFiledDate(civilCase: Case): string {
+function noFiledDate(civilCase: ReadCase): string {
   const { given, read } = filingDate(civilCase);
   const quoted = JSON.stringify(given);
   if (given === "")
@@ -153,7 +166,7 @@ function noFiledDate(civilCase: Case): string {
 // A filing date that cannot be read is logged here, once, and the matcher gets
 // the filing year or no date in its place.
 function recordDate(
-  civilCase: Case,
+  civilCase: ReadCase,
   sourceCaseId: string,
   log: { info(message: string): void },
 ): string | null {
@@ -169,7 +182,7 @@ function recordDate(
   return typeof year === "number" ? String(year) : null;
 }
 
-function caseUrl(civilCase: Case): string {
+function caseUrl(civilCase: ReadCase): string {
   const link = text(civilCase.clearinghouse_link);
   if (link === "") return "";
   return link.startsWith("http") ? link : `https://${link}`;
@@ -233,8 +246,9 @@ export const transform: SourceTransform = async ({
   const found: {
     file: string;
     state: string;
+    index: number;
     sourceCaseId: string;
-    civilCase: Case;
+    civilCase: ReadCase;
     firstQuery: number;
     queryCount: number;
   }[] = [];
@@ -262,7 +276,7 @@ export const transform: SourceTransform = async ({
       read += 1;
       // The acquire checks every field read here against the same shape
       // (case-shape.ts), so a case that does not fit it was never acquired.
-      const fits = caseShape.safeParse(rawCase);
+      const fits = readCaseShape.safeParse(rawCase);
       // The message names the case ID and each wrong value, as drift 10 asks
       // for a filing date of the wrong kind.
       if (!fits.success)
@@ -302,6 +316,7 @@ export const transform: SourceTransform = async ({
       found.push({
         file,
         state,
+        index,
         sourceCaseId,
         civilCase,
         firstQuery,
@@ -315,14 +330,14 @@ export const transform: SourceTransform = async ({
   for (const {
     file,
     state,
+    index,
     sourceCaseId,
-    civilCase,
+    civilCase: readCase,
     firstQuery,
     queryCount,
   } of found) {
-    const title = text(civilCase.name);
-    const filed = filedDate(civilCase);
-    const url = caseUrl(civilCase);
+    const title = text(readCase.name);
+    const url = caseUrl(readCase);
     const caseLabel = `case ${sourceCaseId}${url === "" ? "" : ` (${url})`}`;
     const results = Array.from({ length: queryCount }, (_, offset) =>
       resultsOf(matched, firstQuery + offset, SOURCE),
@@ -335,6 +350,20 @@ export const transform: SourceTransform = async ({
       );
       continue;
     }
+
+    // The case is saved, so its filing date and year must fit the acquire's
+    // shape (owner, 2026-12-22: checked on saved cases only).
+    const filing = savedFilingShape.safeParse(readCase);
+    if (!filing.success)
+      throw new Error(
+        `${SOURCE}: ${file} case ${index + 1}, ID ${JSON.stringify(readCase.id ?? null)}, does not have the expected shape (${zodProblems(filing.error)}), with ${wrongValues(readCase, filing.error)} (invariant broken).`,
+      );
+    const civilCase: Case = {
+      ...readCase,
+      filing_date: filing.data.filing_date,
+      filing_year: filing.data.filing_year,
+    };
+    const filed = filedDate(civilCase);
 
     if (title === "" || filed === undefined) {
       const missing = [
