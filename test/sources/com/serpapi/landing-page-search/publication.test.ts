@@ -13,13 +13,21 @@ import type { NewsStorage } from "../../../../../sources/com/serpapi/landing-pag
 const release = "prod-11111111-1111-4111-8111-111111111111";
 const path = "/personnel/one/";
 const otherPath = "/personnel/two/";
-const r = assignmentKey(path, "a"),
-  r2 = assignmentKey(otherPath, "a");
+const r = assignmentKey(path, "a", "Jan 1, 2020", "Officer"),
+  r2 = assignmentKey(otherPath, "a", "Jan 1, 2020", "Officer");
 const agency = "/area/police/";
 const roster: Roster = {
   agencies: [{ id: "a", name: "Department", state: "TX", path: agency }],
   personnel: [{ name: "Officer One", path }],
-  assignments: [{ id: r, agencyId: "a", personnelPath: path }],
+  assignments: [
+    {
+      id: r,
+      agencyId: "a",
+      personnelPath: path,
+      startDate: "Jan 1, 2020",
+      title: "Officer",
+    },
+  ],
   news: {},
 };
 const original =
@@ -274,7 +282,13 @@ it("keeps the evidence-bearing copy on each profile and ranks homepage stories u
     personnel: [...roster.personnel, { name: "Officer Two", path: otherPath }],
     assignments: [
       ...roster.assignments,
-      { id: r2, agencyId: "a", personnelPath: otherPath },
+      {
+        id: r2,
+        agencyId: "a",
+        personnelPath: otherPath,
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
     ],
   };
   const source = article("wire");
@@ -495,7 +509,7 @@ it("stops on saved page data written with agency_personnel database IDs, saying 
     publishPage(storage, release, path, roster, { articles: [article("new")] }),
   ).rejects.toThrow(
     new Error(
-      `com/serpapi/landing-page-search: ${key} does not have the expected shape (news.data.articles.0.occurrences.https://example.org/old.support.0.assignmentId: not an agency_personnel key (officer page path and agency key); news.data.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency key)). Delete it together with builds/${release}/data/roster.json, in the order of "Recovery after the 2026-12-22 key change" in sources/com/serpapi/landing-page-search/README.md.`,
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (news.data.articles.0.occurrences.https://example.org/old.support.0.assignmentId: not an agency_personnel key (officer page path, agency key, start date and title); news.data.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path, agency key, start date and title)). Delete it together with builds/${release}/data/roster.json, in the order of "Recovery after the 2026-12-22 key change" in sources/com/serpapi/landing-page-search/README.md.`,
     ),
   );
 });
@@ -521,7 +535,7 @@ it("stops on a saved publication checkpoint written with agency_personnel databa
     ),
   ).rejects.toThrow(
     new Error(
-      'com/serpapi/landing-page-search: batches/old.json does not have the expected shape (destinations.0.update.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency key)). Delete it in the order of "Recovery after the 2026-12-22 key change" in sources/com/serpapi/landing-page-search/README.md.',
+      'com/serpapi/landing-page-search: batches/old.json does not have the expected shape (destinations.0.update.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path, agency key, start date and title)). Delete it in the order of "Recovery after the 2026-12-22 key change" in sources/com/serpapi/landing-page-search/README.md.',
     ),
   );
 });

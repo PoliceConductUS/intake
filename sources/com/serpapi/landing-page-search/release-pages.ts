@@ -26,12 +26,19 @@ export type Roster = {
     state: string | null;
   }[];
   /**
-   * Each agency_personnel row a page lists, keyed by the officer's page path
-   * and the agency key: the agency's path, or `name:<agency name>` for an
-   * agency with no page (`assignmentKey`); no database ID is kept (owner,
+   * Each agency_personnel row a page lists, keyed by `assignmentKey`: the
+   * officer's page path, the agency key (the agency's path, or
+   * `name:<agency name>` for an agency with no page), and the start date and
+   * title the page shows for the row; no database ID is kept (owner,
    * 2026-12-22).
    */
-  assignments: { id: string; agencyId: string; personnelPath: string }[];
+  assignments: {
+    id: string;
+    agencyId: string;
+    personnelPath: string;
+    startDate: string;
+    title: string;
+  }[];
   /** The articles each page shows, by page path. */
   news: Record<string, ReleaseArticle[]>;
 };
@@ -52,6 +59,8 @@ type NewsItem = {
     pageId: string | null;
     personnelPath: string | null;
     agencyKey: string | null;
+    startDate: string | null;
+    title: string | null;
   })[];
 };
 
@@ -104,7 +113,16 @@ export function parseNews(html: string): NewsItem[] {
               );
             // An empty key names no agency.
             const agencyKey = officer.getAttribute("data-agency-key") || null;
-            return { ...sourceOf(officer), pageId, personnelPath, agencyKey };
+            const startDate = officer.getAttribute("data-start-date") ?? null;
+            const title = officer.getAttribute("data-title") ?? null;
+            return {
+              ...sourceOf(officer),
+              pageId,
+              personnelPath,
+              agencyKey,
+              startDate,
+              title,
+            };
           }),
       };
     });
@@ -159,17 +177,35 @@ export function parseProfile(html: string, path: string) {
   };
   const agencyPersonnel = [
     ...html.matchAll(
-      /<tr data-agency-assignment-id="([^"]+)"[^>]*>\s*<th[^>]*>(.*?)<\/th>/gs,
+      /<tr data-agency-assignment-id="([^"]+)"[^>]*>(.*?)<\/tr>/gs,
     ),
-  ].map(([, pageId, heading]) => {
-    const agency = parse(heading!);
+  ].map(([, pageId, row]) => {
+    const cells = parse(row!);
+    const agency = cells.querySelector("th");
+    if (!agency)
+      throw new Error(`Missing agency of an agency_personnel row on ${path}`);
     const link = agency.querySelector("a")?.getAttribute("href") ?? null;
+    // The cells after the agency: role (title), license, start date, end date
+    // (policeconduct.org PersonnelAssignments.astro). The start date cell
+    // also holds record labels and annotations; its date is its own text.
+    const [titleCell, , startCell] = cells.querySelectorAll("td");
+    if (!titleCell || !startCell)
+      throw new Error(
+        `Missing title or start date of an agency_personnel row on ${path}`,
+      );
+    const startDate = startCell.childNodes
+      .filter((node) => node.nodeType === 3)
+      .map((node) => node.text)
+      .join("")
+      .trim();
     // The page's own row ID is read only to join the page's news to the row;
     // it is never saved.
     return {
       pageId: pageId!,
       agencyName: agency.text.trim(),
       agencyPath: link,
+      title: titleCell.text.trim(),
+      startDate,
     };
   });
   // Text cut from a page keeps the whole page in memory. Copy it, because a
@@ -178,21 +214,32 @@ export function parseProfile(html: string, path: string) {
 }
 
 /**
- * The key of an agency_personnel row: the officer's page path and the agency
- * key (the agency's path, or `name:<agency name>` for an agency with no page).
+ * The key of an agency_personnel row: the officer's page path, the agency key
+ * (the agency's path, or `name:<agency name>` for an agency with no page), and
+ * the row's start date and title as the page shows them (owner, 2026-12-22).
+ * The start date is empty when the page shows none.
  */
-export function assignmentKey(personnelPath: string, agencyKey: string) {
-  return JSON.stringify([personnelPath, agencyKey]);
+export function assignmentKey(
+  personnelPath: string,
+  agencyKey: string,
+  startDate: string,
+  title: string,
+) {
+  return JSON.stringify([personnelPath, agencyKey, startDate, title]);
 }
 
-/** Whether a value is an `assignmentKey`: two texts, the first a page path. */
+/**
+ * Whether a value is an `assignmentKey`: four texts, the first a page path,
+ * the first two not empty.
+ */
 function isAssignmentKey(value: string): boolean {
   try {
     const parts: unknown = JSON.parse(value);
     return (
       Array.isArray(parts) &&
-      parts.length === 2 &&
-      parts.every((part) => typeof part === "string" && part !== "") &&
+      parts.length === 4 &&
+      parts.every((part) => typeof part === "string") &&
+      parts[1] !== "" &&
       (parts[0] as string).startsWith("/")
     );
   } catch {
@@ -218,7 +265,13 @@ async function readReleasePages(
     const profile = parseProfile(html, path);
     if (!profile) return;
     roster.personnel.push(profile.person);
-    for (const { pageId, agencyName, agencyPath } of profile.agencyPersonnel) {
+    for (const {
+      pageId,
+      agencyName,
+      agencyPath,
+      startDate,
+      title,
+    } of profile.agencyPersonnel) {
       const agencyId = agencyPath ?? "name:" + agencyName;
       agencies.set(agencyId, {
         id: agencyId,
@@ -226,16 +279,18 @@ async function readReleasePages(
         path: agencyPath,
         state: agencyPath?.split("/")[1]?.toUpperCase() ?? null,
       });
-      const id = assignmentKey(profile.person.path, agencyId);
+      const id = assignmentKey(profile.person.path, agencyId, startDate, title);
       if (roster.assignments.some((row) => row.id === id))
         throw new Error(
-          `${path} lists two agency_personnel rows at one agency: ${agencyName}`,
+          `${path} lists two agency_personnel rows with one agency, start date and title: ${agencyName}, ${startDate || "no start date"}, ${title}`,
         );
       keyOfPageId.set(pageId, id);
       roster.assignments.push({
         id,
         agencyId,
         personnelPath: profile.person.path,
+        startDate,
+        title,
       });
     }
     if (profile.news.length) shown.push({ path, items: profile.news });
@@ -278,6 +333,8 @@ async function readReleasePages(
         pageId,
         personnelPath,
         agencyKey,
+        startDate,
+        title,
         ...named
       } of item.agencyPersonnel) {
         let agencyPersonnelRow;
@@ -292,19 +349,19 @@ async function readReleasePages(
             );
         } else {
           // A page this source published: it carries no row ID. The officer's
-          // page path and agency key make the row's key.
+          // page path, agency key, start date and title make the row's key.
           // parseNews already stopped on an officer with neither a row ID
           // nor a page link.
-          if (agencyKey === null)
+          if (agencyKey === null || startDate === null || title === null)
             throw new Error(
-              `News on ${path} names ${personnelPath} with no agency_personnel row ID and no agency key: ${item.occurrence.url}`,
+              `News on ${path} names ${personnelPath} with no agency_personnel row ID and no agency key, start date and title: ${item.occurrence.url}`,
             );
           agencyPersonnelRow = agencyPersonnel.get(
-            assignmentKey(personnelPath!, agencyKey),
+            assignmentKey(personnelPath!, agencyKey, startDate, title),
           );
           if (!agencyPersonnelRow)
             throw new Error(
-              `News on ${path} names ${personnelPath} at ${agencyKey}, and the release has no agency_personnel row for that officer there.`,
+              `News on ${path} names ${personnelPath} at ${agencyKey} (start date ${startDate || "none"}, title ${title}), and the release has no agency_personnel row for that officer there.`,
             );
         }
         article.relationships.push({
@@ -328,7 +385,8 @@ const nullableText = z.string().nullable();
 // An agency_personnel key, never a database ID: an older record that holds a
 // database ID stops the command (owner, 2026-12-22).
 const assignmentKeyText = text.refine(isAssignmentKey, {
-  message: "not an agency_personnel key (officer page path and agency key)",
+  message:
+    "not an agency_personnel key (officer page path, agency key, start date and title)",
 });
 const identity = {
   namespace: text.optional(),
@@ -414,7 +472,13 @@ const rosterShape: z.ZodType<Roster> = z
     ),
     assignments: z.array(
       z
-        .object({ id: assignmentKeyText, agencyId: text, personnelPath: text })
+        .object({
+          id: assignmentKeyText,
+          agencyId: text,
+          personnelPath: text,
+          startDate: text,
+          title: text,
+        })
         .strict(),
     ),
     news: z.record(text, z.array(articleShape)),

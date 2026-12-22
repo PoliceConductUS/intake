@@ -22,8 +22,18 @@ function news(officers: string | null) {
 }
 const officerLink = (agencyPersonnelRow: string) =>
   `<a data-agency-assignment-id="${agencyPersonnelRow}" data-source-namespace="com/example" data-source-id="link-${agencyPersonnelRow}" href="${profilePath}">Example Person</a>`;
+// The start date and title a test row shows unless it names its own.
+const start = "Jan 1, 2020",
+  role = "Officer";
+const key = (agency: string, startDate = start, title = role) =>
+  assignmentKey(profilePath, agency, startDate, title);
 function profile(
-  agencyPersonnel: [id: string, heading: string][],
+  agencyPersonnel: [
+    id: string,
+    heading: string,
+    startDate?: string,
+    title?: string,
+  ][],
   section: string,
 ) {
   const payload = JSON.stringify({
@@ -46,8 +56,8 @@ function profile(
   };
   return `<!doctype html><script type="application/ld+json">${JSON.stringify(data)}</script><button data-prefill-to="/personnel/new/" data-prefill-payload="${payload}">Add</button><table>${agencyPersonnel
     .map(
-      ([id, heading]) =>
-        `<tr data-agency-assignment-id="${id}"><th scope="row">${heading}</th></tr>`,
+      ([id, heading, startDate = start, title = role]) =>
+        `<tr data-agency-assignment-id="${id}"><th scope="row">${heading}</th><td>${title}</td><td></td><td>${startDate}<span class="record-label">Label</span></td><td></td></tr>`,
     )
     .join("")}</table>${section}`;
 }
@@ -131,8 +141,8 @@ it("reads officers, agency_personnel rows and news from the pages once per relea
     },
   ]);
   expect(roster.assignments.map((a) => a.id)).toEqual([
-    assignmentKey(profilePath, agencyPath),
-    assignmentKey(profilePath, "name:Agency Without Page"),
+    key(agencyPath),
+    key("name:Agency Without Page"),
   ]);
   expect(Object.keys(roster.news).sort()).toEqual([
     "/",
@@ -152,7 +162,7 @@ it("reads officers, agency_personnel rows and news from the pages once per relea
       },
       relationships: [
         {
-          agencyPersonnelId: assignmentKey(profilePath, agencyPath),
+          agencyPersonnelId: key(agencyPath),
           namespace: "com/example",
           sourceId: "link-agency-personnel-1",
           occurrenceUrl: story,
@@ -199,27 +209,44 @@ it("keeps every agency_personnel row an article names, including one at an agenc
   const roster = await releaseRoster(storage, release);
   expect(
     roster.news[profilePath]![0]!.relationships.map((r) => r.agencyPersonnelId),
-  ).toEqual([
-    assignmentKey(profilePath, otherAgencyPath),
-    assignmentKey(profilePath, "name:Agency Without Page"),
-  ]);
+  ).toEqual([key(otherAgencyPath), key("name:Agency Without Page")]);
   expect(roster.news[otherAgencyPath]).toHaveLength(1);
 });
 
-it("stops when a profile lists two agency_personnel rows at one agency, which one key cannot tell apart", async () => {
+it("keys two agency_personnel rows at one agency apart by start date, then by title", async () => {
+  const { storage } = store({
+    "/": news(null),
+    [profilePath]: profile(
+      [
+        ["agency-personnel-1", agencyLink, "Jan 1, 2020", "Jailer"],
+        ["agency-personnel-2", agencyLink, "Mar 2, 2022", "Jailer"],
+        ["agency-personnel-3", agencyLink, "Mar 2, 2022", "Peace Officer"],
+      ],
+      news(null),
+    ),
+  });
+  const roster = await releaseRoster(storage, release);
+  expect(roster.assignments.map((row) => row.id)).toEqual([
+    key(agencyPath, "Jan 1, 2020", "Jailer"),
+    key(agencyPath, "Mar 2, 2022", "Jailer"),
+    key(agencyPath, "Mar 2, 2022", "Peace Officer"),
+  ]);
+});
+
+it("stops when a profile lists two agency_personnel rows with one agency, start date and title", async () => {
   const { storage, calls } = store({
     "/": news(null),
     [profilePath]: profile(
       [
-        ["agency-personnel-1", agencyLink],
-        ["agency-personnel-2", agencyLink],
+        ["agency-personnel-1", agencyLink, "Mar 2, 2022", "Jailer"],
+        ["agency-personnel-2", agencyLink, "Mar 2, 2022", "Jailer"],
       ],
       news(null),
     ),
   });
   await expect(releaseRoster(storage, release)).rejects.toThrow(
     new Error(
-      `${profilePath} lists two agency_personnel rows at one agency: Example Police & Fire`,
+      `${profilePath} lists two agency_personnel rows with one agency, start date and title: Example Police & Fire, Mar 2, 2022, Jailer`,
     ),
   );
   expect(calls.some((call) => call.startsWith("write"))).toBe(false);
@@ -300,7 +327,7 @@ it("stops on a saved roster of a changed shape, naming the record and the field"
   );
 });
 
-it("reads back the news it published for an officer at an agency with a page and one with no page whose name holds & and a quote", async () => {
+it("reads back the news it published for an officer with two rows at one agency told apart by title, and one at an agency with no page whose name holds & and a quote", async () => {
   const unit = 'Unit & "Night" Watch';
   const fullTemplate =
     '<template data-template="coverage-item"><li><a data-news-title></a><p data-news-publisher></p><p data-news-date><time></time></p><p data-news-summary></p><p data-news-notes></p><p data-news-officers></p></li></template>';
@@ -310,16 +337,18 @@ it("reads back the news it published for an officer at an agency with a page and
       [
         ["agency-personnel-1", agencyLink],
         ["agency-personnel-2", "Unit &amp; &quot;Night&quot; Watch"],
+        ["agency-personnel-3", agencyLink, start, 'Jailer & "Night" Clerk'],
       ],
       news(null).replace(/<template.*<\/template>/, fullTemplate),
     ),
   };
   const built = store(pages).storage;
   const roster = await releaseRoster(built, release);
-  const atAgency = assignmentKey(profilePath, agencyPath),
-    atUnit = assignmentKey(profilePath, "name:" + unit);
+  const atAgency = key(agencyPath),
+    atUnit = key("name:" + unit),
+    asJailer = key(agencyPath, start, 'Jailer & "Night" Clerk');
   expect(roster.assignments.map((row) => row.id).sort()).toEqual(
-    [atAgency, atUnit].sort(),
+    [atAgency, atUnit, asJailer].sort(),
   );
   const relationship = (sourceId: string, agencyPersonnelId: string) => ({
     namespace: "com/example",
@@ -354,6 +383,7 @@ it("reads back the news it published for an officer at an agency with a page and
         relationships: [
           relationship("link-agency", atAgency),
           relationship("link-unit", atUnit),
+          relationship("link-jailer", asJailer),
         ],
       },
     ],
@@ -366,6 +396,7 @@ it("reads back the news it published for an officer at an agency with a page and
       r.agencyPersonnelId,
     ]),
   ).toEqual([
+    ["link-jailer", asJailer],
     ["link-agency", atAgency],
     ["link-unit", atUnit],
   ]);
@@ -375,7 +406,7 @@ it("reads back the news it published for an officer at an agency with a page and
 // record and agency key, with no agency_personnel row ID (publication.ts
 // renderNews).
 const published = (agencyKey: string) =>
-  `<a data-source-namespace="com/example" data-source-id="link-1" href="${profilePath}" data-agency-key="${agencyKey}">Example Person</a>`;
+  `<a data-source-namespace="com/example" data-source-id="link-1" href="${profilePath}" data-agency-key="${agencyKey}" data-start-date="${start}" data-title="${role}">Example Person</a>`;
 const twoAgencies: [string, string][] = [
   ["agency-personnel-1", agencyLink],
   ["agency-personnel-2", otherAgencyLink],
@@ -392,7 +423,7 @@ it("reads again a page this source published, joining an officer with rows at se
     {
       namespace: "com/example",
       sourceId: "link-1",
-      agencyPersonnelId: assignmentKey(profilePath, otherAgencyPath),
+      agencyPersonnelId: key(otherAgencyPath),
       occurrenceUrl: story,
       notes: null,
     },
@@ -412,7 +443,7 @@ it("reads again a page this source published, joining an officer by the key of a
   const roster = await releaseRoster(storage, release);
   expect(
     roster.news[profilePath]![0]!.relationships.map((r) => r.agencyPersonnelId),
-  ).toEqual([assignmentKey(profilePath, "name:Agency Without Page")]);
+  ).toEqual([key("name:Agency Without Page")]);
   expect(roster.news[agencyPath]).toBeUndefined();
   expect(roster.news[otherAgencyPath]).toBeUndefined();
 });
@@ -427,7 +458,7 @@ it("stops on a page this source published when the agency key names an agency wh
   });
   await expect(releaseRoster(storage, release)).rejects.toThrow(
     new Error(
-      `News on ${profilePath} names ${profilePath} at ${otherAgencyPath}, and the release has no agency_personnel row for that officer there.`,
+      `News on ${profilePath} names ${profilePath} at ${otherAgencyPath} (start date ${start}, title ${role}), and the release has no agency_personnel row for that officer there.`,
     ),
   );
   expect(calls.some((call) => call.startsWith("write"))).toBe(false);
@@ -443,7 +474,7 @@ it("stops on a page this source published when an officer's agency key is empty"
   });
   await expect(releaseRoster(storage, release)).rejects.toThrow(
     new Error(
-      `News on ${profilePath} names ${profilePath} with no agency_personnel row ID and no agency key: ${story}`,
+      `News on ${profilePath} names ${profilePath} with no agency_personnel row ID and no agency key, start date and title: ${story}`,
     ),
   );
 });
@@ -458,7 +489,7 @@ it("stops on a page this source published when an officer has no agency key", as
   });
   await expect(releaseRoster(storage, release)).rejects.toThrow(
     new Error(
-      `News on ${profilePath} names ${profilePath} with no agency_personnel row ID and no agency key: ${story}`,
+      `News on ${profilePath} names ${profilePath} with no agency_personnel row ID and no agency key, start date and title: ${story}`,
     ),
   );
   expect(calls.some((call) => call.startsWith("write"))).toBe(false);
@@ -476,6 +507,8 @@ it("stops on a saved roster written with database IDs, saying to delete it", asy
           id: "cm0ab12cd0000xyz",
           agencyId: agencyPath,
           personnelPath: profilePath,
+          startDate: start,
+          title: role,
         },
       ],
       news: {
@@ -499,7 +532,7 @@ it("stops on a saved roster written with database IDs, saying to delete it", asy
   );
   await expect(releaseRoster(storage, release)).rejects.toThrow(
     new Error(
-      `com/serpapi/landing-page-search: builds/${release}/data/roster.json does not have the expected shape (assignments.0.id: not an agency_personnel key (officer page path and agency key); news./personnel/example-person-1/.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency key)). Delete it to read the release's pages again.`,
+      `com/serpapi/landing-page-search: builds/${release}/data/roster.json does not have the expected shape (assignments.0.id: not an agency_personnel key (officer page path, agency key, start date and title); news./personnel/example-person-1/.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path, agency key, start date and title)). Delete it to read the release's pages again.`,
     ),
   );
 });

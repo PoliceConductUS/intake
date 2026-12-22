@@ -9,10 +9,10 @@ const origin = "https://site.example",
   path = "/personnel/test/",
   agency = "/area/test/",
   release = "prod-test";
-const ap = assignmentKey(path, "a");
+const ap = assignmentKey(path, "a", "Jan 1, 2020", "Officer");
 const otherPath = "/personnel/other/";
-const ao = assignmentKey(otherPath, "a"),
-  bo = assignmentKey(otherPath, "b");
+const ao = assignmentKey(otherPath, "a", "Jan 1, 2020", "Officer"),
+  bo = assignmentKey(otherPath, "b", "Jan 1, 2020", "Officer");
 function dailyStorage() {
   let serial = 0;
   const objects = new Map<string, { value: unknown; etag: string }>();
@@ -24,7 +24,15 @@ function dailyStorage() {
   put("builds/prod-test/data/roster.json", {
     agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
     personnel: [{ name: "Officer Example", path }],
-    assignments: [{ id: ap, agencyId: "a", personnelPath: path }],
+    assignments: [
+      {
+        id: ap,
+        agencyId: "a",
+        personnelPath: path,
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
+    ],
     news: { "/": [] },
   });
   const store: NewsStorage = {
@@ -242,7 +250,15 @@ it("saves one continuing article and combines query clicks across repeated daily
   put("builds/prod-test/data/roster.json", {
     agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
     personnel: [{ name: "Officer Example", path }],
-    assignments: [{ id: ap, agencyId: "a", personnelPath: path }],
+    assignments: [
+      {
+        id: ap,
+        agencyId: "a",
+        personnelPath: path,
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
+    ],
     news: { "/": [], [path]: [baseline, newer] },
   });
   await runDaily(current, deps);
@@ -275,7 +291,15 @@ it.each([undefined, "previous-article-id"])(
     const snapshot = {
       personnel: [{ name: "Officer Example", path }],
       agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
-      assignments: [{ id: ap, personnelPath: path, agencyId: "a" }],
+      assignments: [
+        {
+          id: ap,
+          personnelPath: path,
+          agencyId: "a",
+          startDate: "Jan 1, 2020",
+          title: "Officer",
+        },
+      ],
     };
     const occurrence = {
       url: a,
@@ -462,9 +486,27 @@ it("uses five distinct Chicago-day slots and resumes SerpApi pagination without 
       { id: "b", name: "Other Agency", state: null, path: null },
     ],
     assignments: [
-      { id: ap, personnelPath: path, agencyId: "a" },
-      { id: ao, personnelPath: other, agencyId: "a" },
-      { id: bo, personnelPath: other, agencyId: "b" },
+      {
+        id: ap,
+        personnelPath: path,
+        agencyId: "a",
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
+      {
+        id: ao,
+        personnelPath: other,
+        agencyId: "a",
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
+      {
+        id: bo,
+        personnelPath: other,
+        agencyId: "b",
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
     ],
     news: { "/": [] },
     personnel: [

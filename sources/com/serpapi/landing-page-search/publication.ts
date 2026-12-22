@@ -272,7 +272,7 @@ function storyAt(article: ReleaseArticle, path: string, index: Index) {
   const relationships: Array<{
     rel: ReleaseRelationship;
     person: Person;
-    agencyKey: string;
+    assignment: Roster["assignments"][number];
   }> = [];
   if (path !== "/")
     for (const rel of article.relationships) {
@@ -284,7 +284,7 @@ function storyAt(article: ReleaseArticle, path: string, index: Index) {
       if (!person || !agency)
         throw new Error("Roster entry missing for " + assignment.id);
       if (person.path === path || agency.path === path)
-        relationships.push({ rel, person, agencyKey: agency.id });
+        relationships.push({ rel, person, assignment });
     }
   if (path !== "/" && !relationships.length)
     throw new Error("No supporting assignment for " + path);
@@ -380,7 +380,7 @@ function renderNews(
     } else wrapper.remove();
     const officers = required(item, "[data-news-officers]");
     if (!relationships.length) officers.remove();
-    for (const [n, { rel, person, agencyKey }] of relationships.entries()) {
+    for (const [n, { rel, person, assignment }] of relationships.entries()) {
       const name = person.displayName ?? person.name;
       if (n) officers.append(", ");
       const link = parse(
@@ -392,7 +392,11 @@ function renderNews(
       // releaseRoster builds (`agencyPath ?? "name:" + agencyName`): the agency
       // path, or "name:<agency name>" for an agency with no page. It joins a
       // republished officer to their agency_personnel row at that agency.
-      link.setAttribute("data-agency-key", escapeText(agencyKey));
+      link.setAttribute("data-agency-key", escapeText(assignment.agencyId));
+      // With the start date and title the page shows for the row, they make
+      // the row's assignmentKey (owner, 2026-12-22).
+      link.setAttribute("data-start-date", escapeText(assignment.startDate));
+      link.setAttribute("data-title", escapeText(assignment.title));
       link.textContent = name;
       officers.appendChild(link);
     }

@@ -22,7 +22,13 @@ function fixture(
     ],
     personnel: [{ name: "Officer Example", path }],
     assignments: [
-      { id: assignmentKey(path, "a"), agencyId: "a", personnelPath: path },
+      {
+        id: assignmentKey(path, "a", "Jan 1, 2020", "Officer"),
+        agencyId: "a",
+        personnelPath: path,
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
     ],
     news: { "/": [] },
   });
@@ -64,7 +70,10 @@ function fixture(
     infer: async () => ({
       summary: "Site summary",
       support: [
-        { assignmentId: assignmentKey(path, "a"), paragraphIndexes: [0] },
+        {
+          assignmentId: assignmentKey(path, "a", "Jan 1, 2020", "Officer"),
+          paragraphIndexes: [0],
+        },
       ],
     }),
     newsResults: unexpected,
@@ -157,7 +166,7 @@ it("stops on a saved state written with agency_personnel database IDs, saying to
   });
   await expect(runDaily(now, deps)).rejects.toThrow(
     new Error(
-      `com/serpapi/landing-page-search: ${prefix}state.json does not have the expected shape (articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency key)). Deleting it drops the articles, the queue, the pending batch, the visible and comparisons records, the matches and the termSearches wait, so first confirm its pending batch is empty or finish that batch with the code that wrote it. Then delete it to start discovery again.`,
+      `com/serpapi/landing-page-search: ${prefix}state.json does not have the expected shape (articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path, agency key, start date and title)). Deleting it drops the articles, the queue, the pending batch, the visible and comparisons records, the matches and the termSearches wait, so first confirm its pending batch is empty or finish that batch with the code that wrote it. Then delete it to start discovery again.`,
     ),
   );
 });
