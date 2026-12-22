@@ -35,13 +35,16 @@ export type ReportSubmission = {
   relationship: string;
 };
 
+// An officer entry has only these fields; any other field, such as traits,
+// is invalid input and stops the transform (owner, 2026-12-22: there are no
+// traits).
 const OfficerSchema = z
   .object({
     name: z.string().default(""),
     badge: z.string().default(""),
     department: z.string().default(""),
   })
-  .passthrough();
+  .strict();
 
 // Content-lenient (user fields may be blank; coherence is gated later in run) but
 // object-shaped: a data payload that is not an object is a malformed report.

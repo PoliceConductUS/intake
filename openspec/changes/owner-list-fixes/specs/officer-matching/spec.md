@@ -32,3 +32,12 @@ A submission's flat officer keys SHALL have the shape `officers[N][field]`, with
 
 - **WHEN** a submission has the key `officers[a][name]` or `officers[00][name]`
 - **THEN** the transform throws `org/policeconduct/submissions: submission <ID> has an officers key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`
+
+### Requirement: Submission officer entries have only the fields the source reads
+
+An entry of a submission's `officers` list SHALL have only `name`, `badge` and `department`. Any other field, such as `traits`, SHALL stop the transform, naming the file (owner, 2026-12-22: there are no traits).
+
+#### Scenario: Officer entry with a traits field
+
+- **WHEN** a submission's `officers` list has an entry with a `traits` field
+- **THEN** the transform throws `org/policeconduct/submissions: <file> is not a valid reportNew submission: <problems>`

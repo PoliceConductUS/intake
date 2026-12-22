@@ -77,7 +77,6 @@ async function bucket(): Promise<string> {
           name: "J. Smith",
           badge: "4412",
           department: "Palestine Police Department",
-          traits: { professionalism: 2 },
         },
       ],
       reporterName: "Jane Doe",
@@ -100,7 +99,7 @@ async function bucket(): Promise<string> {
 }
 
 describe("readSubmissions", () => {
-  it("returns every reportNew submission by receipt, parsed without PII or traits", async () => {
+  it("returns every reportNew submission by receipt, parsed without PII", async () => {
     const { reports } = await readSubmissions(await bucket());
 
     expect(reports.map((r) => r.submissionId)).toEqual(["s1", "s2"]);
@@ -119,12 +118,28 @@ describe("readSubmissions", () => {
         department: "Palestine Police Department",
       },
     ]);
-    // Neither submitter PII nor the deprecated traits survive the parse.
+    // Submitter PII does not survive the parse.
     const asJson = JSON.stringify(report);
     expect(asJson).not.toContain("jane@example.com");
     expect(asJson).not.toContain("Jane Doe");
-    expect(asJson).not.toContain("traits");
     expect(asJson).not.toContain("sourceIp");
+  });
+
+  it("stops, naming the file, when an officers list entry has a traits field (owner, 2026-12-22: there are no traits)", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "subs-"));
+    tempDirs.push(dir);
+    const submissions = path.join(dir, "submissions");
+    const file = path.join(submissions, "2026-01-01", "reportNew", "t1.json");
+    await writeJson(
+      file,
+      reportEnvelope("t1", "2026-01-01T10:00:00Z", {
+        title: "Traits",
+        officers: [{ name: "J. Smith", traits: { professionalism: 2 } }],
+      }),
+    );
+    await expect(readSubmissions(submissions)).rejects.toThrow(
+      `org/policeconduct/submissions: ${file} is not a valid reportNew submission: `,
+    );
   });
 
   it("de-flattens form-encoded officers (officers[N][field]) into the nested array", async () => {
