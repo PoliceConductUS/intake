@@ -60,7 +60,7 @@ A download request SHALL NOT hold anything a session hands out: a view state, an
 
 ### Requirement: A client tells an item failure from an outage
 
-A client SHALL treat an empty answer as a success. A 4xx answer other than 401, 403 and 429, a model refusal or an unusable answer SHALL be a failure of that item, recorded and returned to the caller. Any other failure that outlasts the retries (no answer, a connection error, 429, 5xx, 401, 403, an account or credit error) SHALL be an outage only when the service check, run again, also fails; otherwise it SHALL be a failure of that item. For a call made by a caller's attempt, the attempt SHALL sort its answer into an item failure or an outage, and the client SHALL treat it as the attempt says. The file download client's host check SHALL use its own fetch.
+A client SHALL treat an empty answer as a success. A 4xx answer other than 401, 403 and 429, a model refusal or an unusable answer SHALL be a failure of that item, recorded and returned to the caller. Any other failure that outlasts the retries (no answer, a connection error, 429, 5xx, 401, 403, an account or credit error) SHALL be an outage only when the service check, run again, also fails; otherwise it SHALL be a failure of that item. For a call made by a caller's attempt, the attempt SHALL sort its answer into an item failure or an outage. The client SHALL record an item failure as the attempt says, and SHALL treat an outage that outlasts the retries as an outage only when the host check, run again, also fails; otherwise it SHALL be a failure of that item. The file download client's host check SHALL use its own fetch.
 
 #### Scenario: One document is missing
 
@@ -80,7 +80,8 @@ A client SHALL treat an empty answer as a success. A 4xx answer other than 401, 
 #### Scenario: An attempt sorts its own answer
 
 - **WHEN** a caller's attempt returns an Oregon page its parser rejects as an item failure, or a page out of sequence as an outage
-- **THEN** the client records the first as a failure of that item and treats the second as an outage
+- **THEN** the client records the first as a failure of that item
+- **AND** after the retries treats the second as an outage when the host check run again also fails, and as a failure of that item otherwise
 
 #### Scenario: The host check uses the client's own fetch
 
@@ -89,12 +90,12 @@ A client SHALL treat an empty answer as a success. A 4xx answer other than 401, 
 
 ### Requirement: An outage during a command skips, and does not stop it
 
-When a service goes down after a command has started, the client SHALL record the failed outcome with a `retryAfter` taken from the service's `Retry-After` header when given and one hour after the failure otherwise, SHALL return "skipped" for that call and for every later call to that service in the same source's run that the cache does not answer, without trying the service again, and SHALL NOT itself fail the command. The next command SHALL check the service again. A call SHALL be skipped only for an outage. A caller whose output needs a skipped answer decides whether its command fails; the acquires that `config-driven-source-import` names fail at their end.
+When a service goes down after a command has started, the client SHALL record the failed outcome with a `retryAfter` taken from the service's `Retry-After` header when given and one hour after the failure otherwise, SHALL return "skipped" for that call and for every later call to that service in the command that the cache does not answer, without trying the service again, and SHALL NOT itself fail the command. The next command SHALL check the service again. A call SHALL be skipped only for an outage. A caller whose output needs a skipped answer decides whether its command fails; the acquires that `config-driven-source-import` names fail at their end.
 
 #### Scenario: The service stops answering partway through
 
 - **WHEN** a request times out and its retries time out, with records still to process
-- **THEN** the client returns "skipped" for that call and makes no further call to that service for that source
+- **THEN** the client returns "skipped" for that call and makes no further call to that service in the command
 - **AND** the command goes on with the calls that do not need that service
 
 #### Scenario: The next run

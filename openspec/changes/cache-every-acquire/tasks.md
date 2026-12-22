@@ -1,6 +1,6 @@
 ## 1. Before starting
 
-- [ ] 1.1 Confirm that `cache-call-results-and-files`' Implementation Plan steps 1 to 6 are merged, including its open tasks that write `CallResult` and `BinaryFile` through a temporary name of their own writer, and that `keep-state-under-one-root`'s code is merged. The owner's design decisions of 2026-11-18 are in the design's "Owner decisions" section.
+- [ ] 1.1 Confirm that `cache-call-results-and-files`' Implementation Plan steps 1 to 6 are merged, including its task that writes every `ResolvedProperty` envelope through a temporary name of its own writer, and that `keep-state-under-one-root`'s code is merged. The owner's design decisions of 2026-11-18 are in the design's "Owner decisions" section.
 - [ ] 1.2 Confirm that the fingerprint-pinning tests are merged, since this change writes thousands of entries under today's fingerprint: `cache-call-results-and-files` keeps `typedInputFingerprint` as it is (its Alternatives considered: "Change `typedInputFingerprint` to a code-point sort or RFC 8785", rejected) and pins it with a test (its risks table and its task "Add tests that pin the fingerprint of a known request").
 - [ ] 1.3 Confirm the owner's answers to the design's open questions 2 to 18 (1 is answered), and fold them into the design, the specs and these tasks.
 - [ ] 1.4 Before Oregon is built, fetch one prefix in two live Oregon sessions and compare the officer links (`RecID`, `RecNum`); record the result in the design and choose the officer request as design section 3 says.
@@ -20,7 +20,7 @@ These land together with the removal of `resume` and `previousSourceDirs` (desig
 
 ## 4. Remove `resume` and `previousSourceDirs`
 
-- [ ] 4.1 Stop writing `resume` and copying an earlier output in `src/cli/acquire/index.ts`, and stop writing `resume` in `src/cli/acquire/acquire-from-local.ts`; remove `previousSourceDirs` from `AcquireDeps`; remove `resume` from `CommandPointer`, so `readCommandPointer` fails, naming the file, on an `acquire.yaml` that holds it; tests as design Implementation Plan step 6 lists, every test fixture that writes `resume`, and the architecture test; update `src/cli/state/README.md` and `src/cli/acquire/README.md`.
+- [ ] 4.1 Stop writing `resume` and copying an earlier output in `src/cli/acquire/index.ts`, and stop writing `resume` in `src/cli/acquire/acquire-from-local.ts`; remove `previousSourceDirs` from `AcquireDeps` and from `sources/org/psvproject/arrest-tracker/acquire.ts` (as open question 13 settles); remove `resume` from `CommandPointer`, so `readCommandPointer` fails, naming the file, on an `acquire.yaml` that holds it; tests as design Implementation Plan step 6 lists, every test fixture that writes `resume`, and the architecture test; update `src/cli/state/README.md` and `src/cli/acquire/README.md`.
 
 ## 5. Validate
 
