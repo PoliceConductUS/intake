@@ -429,30 +429,41 @@ export function createTransformDataContext({
     return { reason: "no-officer", name: name.shown };
   }
 
+  // The source's own ID of the agency or the person of a matched
+  // agency_personnel row, read-only.
+  async function ownerOf(
+    agencyPersonnelId: string,
+    column: "agency_id" | "personnel_id",
+    kind: "Agency" | "Personnel",
+  ): Promise<string> {
+    const id = await ledger.read(
+      namespace,
+      "AgencyPersonnel",
+      agencyPersonnelId,
+    );
+    if (id === undefined)
+      throw new Error(
+        `AgencyPersonnel source id ${agencyPersonnelId} resolves to no canonical agency_personnel row in ${namespace} (ADR 0023).`,
+      );
+    const [row] = rowsFromResult(
+      await client.query(
+        `select ${column}::text as ${column} from agency_personnel where id = $1`,
+        [id],
+      ),
+    );
+    if (row === undefined)
+      throw new Error(
+        `agency_personnel row ${id} (source id ${agencyPersonnelId} in ${namespace}) is not in the database.`,
+      );
+    return ledger.sourceIdFor(namespace, kind, String(row[column]));
+  }
+
   return {
     textKey,
-    async agencyOfPersonnel(agencyPersonnelId) {
-      const id = await ledger.read(
-        namespace,
-        "AgencyPersonnel",
-        agencyPersonnelId,
-      );
-      if (id === undefined)
-        throw new Error(
-          `AgencyPersonnel source id ${agencyPersonnelId} resolves to no canonical agency_personnel row in ${namespace} (ADR 0023).`,
-        );
-      const [row] = rowsFromResult(
-        await client.query(
-          `select agency_id::text as agency_id from agency_personnel where id = $1`,
-          [id],
-        ),
-      );
-      if (row === undefined)
-        throw new Error(
-          `agency_personnel row ${id} (source id ${agencyPersonnelId} in ${namespace}) is not in the database.`,
-        );
-      return ledger.sourceIdFor(namespace, "Agency", String(row.agency_id));
-    },
+    agencyOfPersonnel: (agencyPersonnelId) =>
+      ownerOf(agencyPersonnelId, "agency_id", "Agency"),
+    personOfPersonnel: (agencyPersonnelId) =>
+      ownerOf(agencyPersonnelId, "personnel_id", "Personnel"),
     async resolvePersonnel(queries) {
       const results: PersonnelResult[][] = new Array(queries.length);
       const read: {

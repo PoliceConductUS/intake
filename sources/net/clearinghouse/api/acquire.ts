@@ -23,7 +23,7 @@ const docketList = z.array(docketShape);
 // The dockets of a case come as a bare list or as a page with a results list.
 const docketsAnswer = z.union([
   docketList,
-  z.object({ results: docketList }).passthrough(),
+  z.object({ results: docketList, next: z.string().nullish() }).passthrough(),
 ]);
 const POLICING_CASE_TYPE = 5039;
 const MAX_RETRIES = 5;
@@ -136,22 +136,47 @@ export const acquire: SourceAcquire = async ({
   // docket — the identity the import keys a CivilCase on (ADR 0028). Cached by
   // case id so a case naming several agencies is fetched once. `docket_entries`
   // (every filing) is dropped — bulky and unused.
+  // The next page to read, or "" at the end. A next link that repeats a page
+  // already read, or leaves the API, fails that agency's search (the design's
+  // reading of rulings G and K).
+  const nextPage = (url: string, next: string, seen: Set<string>): string => {
+    if (
+      next !== "" &&
+      (seen.has(next) ||
+        !URL.canParse(next) ||
+        new URL(next).origin !== new URL(API).origin)
+    )
+      throw new ClearinghouseCallError(
+        `clearinghouse: ${url} gives an unusable next page: ${next}`,
+      );
+    return next;
+  };
+
   const docketCache = new Map<string, Record<string, unknown>[]>();
   const docketsForCase = async (
     caseId: string,
   ): Promise<Record<string, unknown>[]> => {
     const cached = docketCache.get(caseId);
     if (cached !== undefined) return cached;
-    const url = `${API}/cases/${encodeURIComponent(caseId)}/dockets/`;
-    const raw = await fetchJson(url);
-    const fits = docketsAnswer.safeParse(raw);
-    if (!fits.success)
-      throw new ClearinghouseCallError(
-        `clearinghouse: the dockets answer for ${url} does not have the expected shape (${zodProblems(fits.error)}).`,
-      );
-    const rows: Record<string, unknown>[] = Array.isArray(fits.data)
-      ? fits.data
-      : fits.data.results;
+    // Every page of the list is read, as the search's pages are (owner,
+    // 2026-12-22).
+    const rows: Record<string, unknown>[] = [];
+    const seen = new Set<string>();
+    let url = `${API}/cases/${encodeURIComponent(caseId)}/dockets/`;
+    while (url !== "") {
+      seen.add(url);
+      const fits = docketsAnswer.safeParse(await fetchJson(url));
+      if (!fits.success)
+        throw new ClearinghouseCallError(
+          `clearinghouse: the dockets answer for ${url} does not have the expected shape (${zodProblems(fits.error)}).`,
+        );
+      if (Array.isArray(fits.data)) {
+        rows.push(...fits.data);
+        break;
+      }
+      rows.push(...fits.data.results);
+      url = nextPage(url, str(fits.data.next), seen);
+    }
     const dockets = rows.map(({ docket_entries: _ignored, ...rest }) => rest);
     docketCache.set(caseId, dockets);
     return dockets;
@@ -168,8 +193,7 @@ export const acquire: SourceAcquire = async ({
       case_type: String(POLICING_CASE_TYPE),
     });
     let url = `${API}/cases/?${params.toString()}`;
-    // The pages already read: a next link that repeats one, or leaves the
-    // API, fails that agency's search (the design's reading of rulings G and K).
+    // The pages already read, for nextPage.
     const seen = new Set<string>();
     while (url !== "") {
       seen.add(url);
@@ -189,17 +213,7 @@ export const acquire: SourceAcquire = async ({
           `clearinghouse: ${url} has a case with no ID: ${JSON.stringify(noId)}.`,
         );
       cases.push(...page);
-      const next = str(body.next);
-      if (
-        next !== "" &&
-        (seen.has(next) ||
-          !URL.canParse(next) ||
-          new URL(next).origin !== new URL(API).origin)
-      )
-        throw new ClearinghouseCallError(
-          `clearinghouse: ${url} gives an unusable next page: ${next}`,
-        );
-      url = next;
+      url = nextPage(url, str(body.next), seen);
     }
     for (const civilCase of cases) {
       civilCase.dockets = await docketsForCase(str(civilCase.id).trim());

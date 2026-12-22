@@ -219,6 +219,8 @@ type OfficerResolution = {
   agencyLocation: ResolvedAgencyLocation | undefined;
   defects: Finding[];
   whyNoLink: string;
+  /** Each linked agency_personnel row, with the position of its entry. */
+  linkedBy: Map<string, number>;
 };
 
 function finding(
@@ -411,6 +413,7 @@ function resolveOfficers(
     agencyLocation,
     defects,
     whyNoLink: whyNoLink(all, notAsked),
+    linkedBy,
   };
 }
 
@@ -443,6 +446,11 @@ export const transform: SourceTransform = async ({
   const textKeyOf = data.textKey?.bind(data);
   if (textKeyOf === undefined)
     throw new Error(`${SOURCE}: the transform data context has no textKey.`);
+  const personOf = data.personOfPersonnel?.bind(data);
+  if (personOf === undefined)
+    throw new Error(
+      `${SOURCE}: the transform data context has no personOfPersonnel.`,
+    );
   const submissions = await readSubmissions(
     path.join(bucketDir, "submissions"),
   );
@@ -526,7 +534,21 @@ export const transform: SourceTransform = async ({
       agencyLocation,
       defects,
       whyNoLink,
+      linkedBy,
     } = resolveOfficers(report, entries, matched);
+    // Two entries that link two agency_personnel rows of one person are
+    // ambiguous: the transform stops for a person to resolve it, naming the
+    // entries by position, never the names (owner, 2026-12-22).
+    const entryOfPerson = new Map<string, number>();
+    for (const [id, index] of linkedBy) {
+      const person = await personOf(id);
+      const first = entryOfPerson.get(person);
+      if (first !== undefined && first !== index)
+        throw new Error(
+          `${SOURCE}: submission ${report.submissionId} links one person from two entries: officers[${Math.min(first, index)}] and officers[${Math.max(first, index)}]. A person must resolve it.`,
+        );
+      entryOfPerson.set(person, index);
+    }
     // Everything resolves to an officer: an approved report with no matched officer
     // is held, not published.
     if (officerIds.length === 0) {

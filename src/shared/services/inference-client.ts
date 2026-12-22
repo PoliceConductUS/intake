@@ -177,9 +177,11 @@ export function createInferenceClient(
       requestedModel: input.model,
       ...(requestId ? { requestId } : {}),
     };
+    // A response that names no model is a changed shape, never a bad item
+    // (the owner's zod rule, 2026-12-22).
     if (typeof message.model !== "string" || message.model === "")
       return {
-        kind: "item-failure",
+        kind: "shape-failure",
         message: "The response names no model.",
         ...asked,
       };

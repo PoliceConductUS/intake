@@ -60,7 +60,10 @@ Shared code used: `slugify` from
 - `acquire.ts:acquire` (inner `casesForAgency`) - every search sends
   `case_type=5039` (`POLICING_CASE_TYPE`) and follows `next` until it is empty.
 - `acquire.ts:acquire` (inner `docketsForCase`) - the dockets are asked for
-  by the case ID with its spaces trimmed. `docket_entries` is removed
+  by the case ID with its spaces trimmed. Every `next` page of the dockets
+  list is read, as for the search (owner, 2026-12-22); a next link that
+  repeats a page or leaves the API fails that agency's search with
+  `clearinghouse: <url> gives an unusable next page: <next>`. `docket_entries` is removed
   from every docket row before it is written. The dockets are cached by case
   ID for the run, so a case found under several agencies is fetched once.
 - `acquire.ts:acquire` - agencies come from
@@ -84,7 +87,7 @@ Shared code used: `slugify` from
   `case_defendants` with each defendant's `name`, `institution`,
   `institution_city` and `institution_county`) is of its type, null or
   missing. A dockets answer is a list, or an object with a list of
-  `results`, of dockets whose `court`, `is_main_docket`,
+  `results` and an optional `next` link, of dockets whose `court`, `is_main_docket`,
   `docket_number_manual` and `recap_docket_number` are of their type, null or
   missing. An answer that does not fit, including one that is not an object,
   fails that agency's search with

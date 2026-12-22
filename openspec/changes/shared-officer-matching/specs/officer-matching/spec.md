@@ -63,6 +63,11 @@ Results SHALL come back in the order of the texts, with one for each person a te
 - **WHEN** one officer entry names two people, such as `Bob Smith and Robert Smith`, and both link the same agency_personnel row
 - **THEN** the transform stops, naming the submission and the entry by position, never the names (owner, 2026-12-22)
 
+#### Scenario: Two submission entries that link two rows of one person
+
+- **WHEN** two officer entries of one submission link two agency_personnel rows of the same person, at one department or two
+- **THEN** the transform stops, naming the submission and both entries by position, never the names (owner, 2026-12-22)
+
 ### Requirement: An officer hired after the record does not match
 
 An officer SHALL be left out when the agency_personnel row certainly started after the record's date. The date SHALL be read as a full date, also with a time after it, a year and month, or a year; a year or a month counts as its last day when compared with a start, and as its first day when compared with an end. Any other value SHALL count as no date, and SHALL be logged when it is not blank.
@@ -543,6 +548,11 @@ An answer that does not fit the schema is a changed shape, not a bad text: the r
 - **WHEN** `claude auth status` gives an answer that does not fit its shape
 - **THEN** the run stops with `claude auth status gave an answer of a changed shape (<problems>).`; a logged-out status still reads as not logged in (owner, 2026-12-22)
 
+#### Scenario: A model response that names no model
+
+- **WHEN** a Claude answer, from the Claude subscription or the Anthropic API, names no model
+- **THEN** it is a changed shape and the run stops (owner, 2026-12-22)
+
 ### Requirement: A clear answer is saved and not asked for again
 
 The matcher SHALL save each `name` and `not-name` answer under the text, prompt and effort, and SHALL NOT ask again for that source while they are the same. Capitals, accents, repeated spaces and punctuation make no difference, except commas, "&", "/", ";", quotation marks and brackets (an apostrophe in a word is not a quotation mark). It SHALL NOT save `unknown` as the answer for a text.
@@ -709,6 +719,11 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, fo
 
 - **WHEN** a Clearinghouse search or dockets answer has a field the transform reads of the wrong type (for example a case ID that is not text or a number, a filing date that is a number, or a filing year that is text), or is not an object with a list of results
 - **THEN** that agency's search fails, the other searches run, and the acquire fails at its end (owner, 2026-12-22: response shapes are validated with zod; a changed shape never fails silently)
+
+#### Scenario: Clearinghouse dockets on several pages
+
+- **WHEN** a case's dockets list has a `next` page
+- **THEN** the acquire reads every page and keeps the dockets of all of them; a next link that repeats a page or leaves the API fails that agency's search, and the acquire fails at its end (owner, 2026-12-22)
 
 #### Scenario: Wrong-type field in a transform's input
 

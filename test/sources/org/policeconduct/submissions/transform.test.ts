@@ -59,6 +59,8 @@ async function verifiedReport(
 // officers is held, not published.
 const data: TransformDataContext = {
   textKey,
+  // Each agency_personnel row is its own person.
+  personOfPersonnel: async (agencyPersonnelId) => agencyPersonnelId,
   async resolveAgency({ agencyName }) {
     return agencyName === "Irving Police Department"
       ? {
@@ -337,7 +339,13 @@ function run(
     state,
     emit: async () => {},
     env: { SUBMISSIONS_BUCKET_DIR: dir },
-    data: { textKey, ...context },
+    // Unless a test says otherwise, each agency_personnel row is its own
+    // person.
+    data: {
+      textKey,
+      personOfPersonnel: async (agencyPersonnelId: string) => agencyPersonnelId,
+      ...context,
+    },
     logger: { info: (line: string) => logged.push(line) } as never,
   });
 }
@@ -839,6 +847,46 @@ describe("submissions findings", () => {
       "org/policeconduct/submissions: submission one-entry officers[1] links one officer from two names. A person must resolve it.",
     );
     expect(thrown?.message).not.toMatch(/smith|bob|robert/i);
+  });
+
+  it("stops for two entries that link two agency_personnel rows of one person, naming the submission and both entries by position, not the names (owner, 2026-12-22)", async () => {
+    const { dir, submissions, state } = await bucket();
+    await verifiedReport(submissions, "two-jobs", {
+      title: "Two jobs",
+      location: "5910 N MacArthur Blvd, Irving, TX 75039",
+      incidentDate: "2023-12-04",
+      "officers[0][name]": "James Markham",
+      "officers[0][department]": "Irving Police Department",
+      "officers[1][name]": "Ann Lee",
+      "officers[1][department]": "Irving Police Department",
+      "officers[2][name]": "James Markham",
+      "officers[2][department]": "Dallas Police Department",
+    });
+    await approve(submissions, "two-jobs");
+    const thrown = await run(dir, state, {
+      resolveAgency: async ({ agencyName }) =>
+        (await data.resolveAgency!({ agencyName })) ?? {
+          agencyId: "dallas-pd",
+          location: undefined,
+        },
+      resolvePersonnel: async (queries) =>
+        queries.map((query) => [
+          {
+            agencyPersonnelId: query.text.includes("Markham")
+              ? `ap-markham-${query.agencyIds[0]}`
+              : "ap-lee",
+          },
+        ]),
+      personOfPersonnel: async (agencyPersonnelId) =>
+        agencyPersonnelId.startsWith("ap-markham") ? "p-markham" : "p-lee",
+    }).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(thrown?.message).toBe(
+      "org/policeconduct/submissions: submission two-jobs links one person from two entries: officers[0] and officers[2]. A person must resolve it.",
+    );
+    expect(thrown?.message).not.toMatch(/markham/i);
   });
 
   it("gives the matcher the incident date without spaces around it", async () => {

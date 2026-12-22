@@ -105,6 +105,12 @@ export type TransformDataContext = {
    */
   agencyOfPersonnel?(agencyPersonnelId: string): Promise<string>;
   /**
+   * The source's own ID of the person of a matched agency_personnel row,
+   * read-only. Optional: only submissions needs it, to stop when two entries
+   * link two rows of one person (owner, 2026-12-22).
+   */
+  personOfPersonnel?(agencyPersonnelId: string): Promise<string>;
+  /**
    * The text as the matcher compares it (`textKey`), so a source can tell
    * when two of its texts are one to the matcher without matching rules of
    * its own. Optional: only submissions needs it (owner, 2026-12-22).

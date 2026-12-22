@@ -154,6 +154,55 @@ describe("createTransformDataContext.agencyOfPersonnel (owner, 2026-12-22)", () 
   });
 });
 
+describe("createTransformDataContext.personOfPersonnel (owner, 2026-12-22)", () => {
+  const ledger = (known: Record<string, string>) =>
+    ({
+      read: async (_namespace: string, kind: string, sourceId: string) =>
+        kind === "AgencyPersonnel" ? known[sourceId] : undefined,
+      sourceIdFor: async (_namespace: string, kind: string, id: string) =>
+        `${kind}:${id}`,
+    }) as unknown as SourceNameToCanonicalIdLedger;
+  const client = (rows: { personnel_id: string }[]) => {
+    const asked: unknown[][] = [];
+    return {
+      asked,
+      client: {
+        query: async (sql: string, values: unknown[]) => {
+          asked.push([sql.replace(/\s+/g, " ").trim(), values]);
+          return { rows };
+        },
+      } as unknown as DatabaseClient,
+    };
+  };
+
+  it("gives the source's own ID of the person of an agency_personnel row", async () => {
+    const db = client([{ personnel_id: "9" }]);
+    const data = createTransformDataContext(
+      db.client,
+      ledger({ "src-ap": "42" }),
+      "org.subs",
+    );
+    expect(await data.personOfPersonnel!("src-ap")).toBe("Personnel:9");
+    expect(db.asked).toEqual([
+      [
+        "select personnel_id::text as personnel_id from agency_personnel where id = $1",
+        ["42"],
+      ],
+    ]);
+  });
+
+  it("throws for an agency_personnel row that is not in the database", async () => {
+    const data = createTransformDataContext(
+      client([]).client,
+      ledger({ "src-ap": "42" }),
+      "org.subs",
+    );
+    await expect(data.personOfPersonnel!("src-ap")).rejects.toThrow(
+      "agency_personnel row 42 (source id src-ap in org.subs) is not in the database.",
+    );
+  });
+});
+
 describe("createTransformDataContext.resolveAgency", () => {
   it("resolves a unique match to a minted source id, normalizing the name", async () => {
     const { client, params } = clientReturning({

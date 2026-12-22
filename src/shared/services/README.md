@@ -279,7 +279,8 @@ The base:
   the second makes no call. Every outcome records `requestedModel`, the
   `model` of the input. Every outcome that had a response records `model`,
   the `model` field of that response. A response whose `model` is missing or
-  blank is an item failure (`The response names no model.`). `structuredAnswer`
+  blank is a shape failure, error kind `shape` (`The response names no
+model.`; the owner's zod rule, 2026-12-22), as in the subscription client. `structuredAnswer`
   throws `A succeeded anthropic outcome does not name the model that answered.`
   for a succeeded outcome with no `model`.
 - `claude-code-client.ts:createClaudeCodeClient` - the check is

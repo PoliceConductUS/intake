@@ -180,7 +180,7 @@ describe("InferenceClient", () => {
     ["no model", { model: undefined }],
     ["a blank model", { model: "" }],
   ])(
-    "a response that names %s is an item failure",
+    "a response that names %s is a changed shape (owner, 2026-12-22)",
     async (_label, overrides) => {
       const h = await harness();
       const web = anthropic(() => message('{"summary":"Unnamed."}', overrides));
@@ -189,7 +189,7 @@ describe("InferenceClient", () => {
 
       expect(result).toMatchObject({
         status: "failed",
-        error: { kind: "item", message: "The response names no model." },
+        error: { kind: "shape", message: "The response names no model." },
         outcome: { requestedModel: "claude-opus-5-5", requestId: "req_123" },
       });
       if (result.status !== "failed") throw new Error(result.status);

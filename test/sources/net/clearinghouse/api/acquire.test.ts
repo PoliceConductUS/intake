@@ -157,6 +157,77 @@ describe("net/clearinghouse/api acquire", () => {
     expect(missouri.cases.map((c: { id: number }) => c.id)).toEqual([22]);
   });
 
+  const DOCKETS = "https://clearinghouse.net/api/v2p1/cases/5/dockets/";
+  function docketPages(pages: Record<string, unknown>) {
+    const requests: URL[] = [];
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      requests.push(url);
+      if (url.pathname.endsWith("/dockets/"))
+        return Response.json(pages[url.href] ?? { results: [], next: null });
+      return Response.json(
+        url.searchParams.get("text") === "Austin Police Department"
+          ? { results: [{ id: 5, name: "Doe v. Austin" }], next: null }
+          : { results: [], next: null },
+      );
+    });
+    return requests;
+  }
+
+  it("follows every next page of a case's dockets and keeps the dockets of all of them (owner, 2026-12-22)", async () => {
+    docketPages({
+      [DOCKETS]: {
+        results: [{ docket_number_manual: "1:20-cv-1" }],
+        next: `${DOCKETS}?page=2`,
+      },
+      [`${DOCKETS}?page=2`]: {
+        results: [{ docket_number_manual: "1:20-cv-2" }],
+        next: null,
+      },
+    });
+    const { sourceDir, result } = await run([
+      agency("a-1", "Austin Police Department", "TX"),
+    ]);
+    await result;
+    const file = JSON.parse(
+      await readFile(path.join(sourceDir, "a-1.cases.json"), "utf8"),
+    );
+    expect(
+      file.cases[0].dockets.map(
+        (d: { docket_number_manual: string }) => d.docket_number_manual,
+      ),
+    ).toEqual(["1:20-cv-1", "1:20-cv-2"]);
+  });
+
+  it.each([
+    ["repeats a page already read", DOCKETS],
+    ["leaves the API", "https://example.org/dockets/?page=2"],
+  ])(
+    "fails only the search of an agency whose case's dockets next link %s; the others run and the acquire fails at its end (owner, 2026-12-22)",
+    async (_kind, next) => {
+      const requests = docketPages({
+        [DOCKETS]: { results: [{ docket_number_manual: "1:20-cv-1" }], next },
+      });
+      const { sourceDir, result } = await run([
+        agency("a-1", "Austin Police Department", "TX"),
+        agency("a-2", "Dallas Police Department", "TX"),
+      ]);
+      const thrown = await result.then(
+        () => undefined,
+        (failure: Error) => failure,
+      );
+      expect(thrown?.message).toContain(
+        `Austin Police Department (a-1): clearinghouse: ${DOCKETS} gives an unusable next page: ${next}`,
+      );
+      expect(
+        requests.filter((url) => url.origin !== "https://clearinghouse.net"),
+      ).toEqual([]);
+      expect(
+        (await readdir(sourceDir)).filter((f) => f.endsWith(".cases.json")),
+      ).toEqual(["a-2.cases.json"]);
+    },
+  );
+
   it("stops at once when the call log cannot be written, and asks nothing for the next agency", async () => {
     const requests = stubFetch();
     const sourceDir = await mkdtemp(path.join(tmpdir(), "clearinghouse-acq-"));
