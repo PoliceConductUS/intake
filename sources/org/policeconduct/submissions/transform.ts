@@ -365,6 +365,15 @@ function resolveOfficers(
         );
       all.push(...results);
       ids = linkedPersonnel(results);
+      // Two names of one entry that link one officer are ambiguous too: the
+      // transform stops for a person to resolve it (owner, 2026-12-22).
+      if (
+        results.filter((result) => "agencyPersonnelId" in result).length !==
+        ids.length
+      )
+        throw new Error(
+          `${SOURCE}: submission ${report.submissionId} officers[${index}] links one officer from two names. A person must resolve it.`,
+        );
       // Two entries that link one officer are an ambiguous situation:
       // officer matching on a submission stops for a person to resolve it,
       // naming the entries by position, never the names (owner, 2026-12-22).

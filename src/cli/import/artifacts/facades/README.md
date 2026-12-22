@@ -68,7 +68,9 @@ effect goes through an adapter passed in.
   `complaint_summary_unavailability` for `CivilCase`.
 - `complaint-summary-resolvers.ts:summarizeComplaint` -
   `({ docketUrl, docketId, sourceNamespace, clients, prompt? })` throws when
-  the docket entries are skipped, else returns `{ status: "skipped" }` or
+  the docket entries are skipped, and when Claude's summary answer has a
+  changed shape (the owner's zod rule, 2026-12-22: a changed shape never
+  fails silently), naming the document; else returns `{ status: "skipped" }` or
   `{ status: "done", ai_complaint_summary, complaint_summary_unavailability, findings }`.
 - `complaint-summary-resolvers.ts` picks the complaint with
   `src/shared/courtlistener-complaint.ts:latestComplaint`: `(entries)` returns

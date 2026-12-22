@@ -150,7 +150,7 @@ The acquire and `data generate` SHALL use one rule for which documents are compl
 
 ### Requirement: The latest complaint
 
-The latest complaint SHALL be, among the documents that count as complaints and whose `plain_text` is not blank, the one with the highest entry number, then an attachment before its main document, then the highest document ID. An entry with no number SHALL come after every numbered one. When none has text, the same rule SHALL give the latest complaint without text, which `data generate` downloads, or reports as `complaint-no-copy` when it has no PDF.
+The latest complaint SHALL be, among the documents that count as complaints and whose `plain_text` is not blank, the one with the highest entry number, then an attachment before its main document, then the highest document ID. An entry with no number (a missing or null `entry_number`) SHALL come after every numbered one. When none has text, the same rule SHALL give the latest complaint without text, which `data generate` downloads, or reports as `complaint-no-copy` when it has no PDF.
 
 #### Scenario: Newer complaint without text
 
@@ -161,6 +161,15 @@ The latest complaint SHALL be, among the documents that count as complaints and 
 
 - **WHEN** two complaints with text are in entries 12 and 14
 - **THEN** the one in entry 14 is used
+
+### Requirement: An entry number of the wrong kind makes the answer unreadable
+
+An `entry_number` that is not an integer or a digit string, blank text included, SHALL be a changed shape: the `docket-entries` answer cannot be read (owner, 2026-12-22).
+
+#### Scenario: Blank entry number
+
+- **WHEN** a docket entry's `entry_number` is `""`
+- **THEN** the `docket-entries` answer cannot be read, and it gets the forced request of an answer that cannot be read
 
 ### Requirement: Spelling of an agency's name
 

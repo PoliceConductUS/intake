@@ -167,7 +167,7 @@ transform access to personnel and agencies in the database.
     `name-unknown` or `ai-not-reached`). A text whose AI names are all Doe
     names gives one `not-a-person`. Two names that fit one officer give two
     links, on the run that matches the text and, from the saved match, on
-    every later run (owner, 2026-12-22).
+    every later run (owner, 2026-12-21).
     Queries of one call with the same record and `textKey(text)` are
     matched once, against the agencies of all of them, and each gets that
     result. Merged queries with two record dates throw, naming the record
@@ -186,8 +186,9 @@ transform access to personnel and agencies in the database.
   - It saves each text's match in the source's call cache (operation
     `officer-match`), under a key of the record and a SHA-256 of
     `textKey(text)`, as the results of the text (`results`: a link for each
-    person matched and the reason of each person not matched), once, and
-    only when at least one person matched (owner, 2026-12-22). A saved value
+    person matched and the reason of each person not matched; owner,
+    2026-12-22, ruling A), once, and only when at least one person matched
+    (owner, 2026-12-21). A saved value
     of the earlier shape (`agencyPersonnelIds`) cannot be read and stops the
     transform. It looks up the saved match first and returns it as is: no
     officer lookup, no reading of names, no AI call, no check of the database,
@@ -195,8 +196,8 @@ transform access to personnel and agencies in the database.
   - It asks AI who a text names when the text is not a plain name, once for all
     such texts. When AI is not reached, the result is `ai-not-reached` and
     nothing is saved, so the next `data transform` asks again, except in
-    `org/policeconduct/submissions`, whose transform stops (owner,
-    2026-12-22). An answer of a changed shape stops the run (owner,
+    `org/policeconduct/submissions`, whose transform stops on
+    `ai-not-reached` and on `name-unknown` (owner, 2026-12-22). An answer of a changed shape stops the run (owner,
     2026-12-22).
   - The log has each record date that is not a date, each AI answer of names
     or of no person whose text linked nobody (not an answer that the name is

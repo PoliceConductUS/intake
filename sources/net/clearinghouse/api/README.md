@@ -52,7 +52,7 @@ Shared code used: `slugify` from
   link that leaves that origin or repeats a page already read fails that
   agency's search before it is asked for,
   `clearinghouse: <url> gives an unusable next page: <next>`, and the acquire
-  fails at its end (owner, 2026-12-22).
+  fails at its end (the design's reading of rulings G and K).
 - `acquire.ts:acquire` (inner `fetchJson`) - only a 429 or a status of 500 or
   more is retried, up to `MAX_RETRIES` (5) times, waiting the `retry-after`
   seconds or an exponential backoff capped at `MAX_BACKOFF_MS` (60,000 ms). Any
@@ -95,8 +95,8 @@ Shared code used: `slugify` from
   never fails silently).
 - `acquire.ts:acquire` - only a failed call (`ClearinghouseCallError`) is
   caught: an answer that does not fit its shape, a search page with a case
-  that has no ID, a next link that repeats or leaves the API (rulings G and
-  K, owner, 2026-12-22), no answer or a body that could not be received,
+  that has no ID (ruling G, owner, 2026-12-22), a next link that repeats or
+  leaves the API (the design's reading of rulings G and K), no answer or a body that could not be received,
   `clearinghouse: no answer for <url>: <error>`, or an error status after the
   retries a 429 or 5xx gets, `clearinghouse: <status> for <url>: <body excerpt>`
   (`sources/lib/body-excerpt.ts:bodyExcerpt`). A 400 that means no results is

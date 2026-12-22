@@ -32,22 +32,28 @@ const roster = "org/policeconduct/manual";
 const videos = "com/youtube/policeactivity";
 
 // Stands in for the `claude` program, so no test asks the real one. Each
-// question (every call but \`auth\`) appends a line to \`asked\`.
-const claude = (loggedIn: boolean, asked: string) => `#!/bin/sh
-if [ "$1" = auth ]; then
-  echo '${JSON.stringify({ loggedIn, authMethod: "claude.ai" })}'
-  exit
-fi
-echo asked >> '${asked}'
-cat > /dev/null
-echo '${JSON.stringify({
+// question (every call but `auth`) appends its input, as one JSON line, to
+// `asked`. Each line of the question gets an answer: a line with "Street" is
+// not a name, and any other is John Smith.
+const claude = (loggedIn: boolean, asked: string) => `#!/usr/bin/env node
+const fs = require("node:fs");
+if (process.argv[2] === "auth") {
+  console.log(${JSON.stringify(JSON.stringify({ loggedIn, authMethod: "claude.ai" }))});
+  process.exit(0);
+}
+const input = fs.readFileSync(0, "utf8");
+fs.appendFileSync(${JSON.stringify(asked)}, JSON.stringify(input) + "\\n");
+const answers = [...input.matchAll(/^(\\d+): (.*)$/gm)].map(([, line, text]) =>
+  text.includes("Street")
+    ? { line: Number(line), type: "not-name" }
+    : { line: Number(line), type: "name", names: ["John Smith"] },
+);
+console.log(JSON.stringify({
   subtype: "success",
   is_error: false,
-  structured_output: {
-    answers: [{ line: 1, type: "name", names: ["John Smith"] }],
-  },
+  structured_output: { answers },
   modelUsage: { "test-model": {} },
-})}'
+}));
 `;
 
 describe("officer matching through the data CLI", () => {
@@ -230,6 +236,10 @@ describe("officer matching through the data CLI", () => {
         videos: [
           video("a", "Officer Ann Jones on patrol"),
           video("b", "Officer John Smith Shoots"),
+          // Read by AI with Smith as a candidate, and linked to nobody, so no
+          // match is saved for it (decision 25): only AI's saved answer
+          // keeps the third run from asking again.
+          video("c", "Officer Smith John Street"),
         ],
       }),
     );
@@ -249,11 +259,11 @@ describe("officer matching through the data CLI", () => {
     expect(await importVideos()).toEqual(both);
     const withAi = await manifestRecords();
 
-    // Claude is logged in but not asked again: what the second run saved
-    // (its matches, decision 25, and AI's answers) gives the same records
-    // (spec "Names read by AI").
+    // Claude is logged in but not asked again. Video b repeats through its
+    // saved match (decision 25); video c, which links nobody and has no saved
+    // match, repeats through AI's saved answer (spec "Names read by AI").
     const asked = await questions();
-    expect(asked).toBeGreaterThan(0);
+    expect(await readFile(askedFile(), "utf8")).toContain("Smith John Street");
     expect(await importVideos()).toEqual(both);
     expect(await manifestRecords()).toEqual(withAi);
     expect(await questions()).toBe(asked);

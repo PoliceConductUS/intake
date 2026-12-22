@@ -36,9 +36,10 @@ five years and is updated nightly.
 ## Meaning and identity
 
 - DPSST numbers identify people; agency codes identify organizations.
-- AgencyPersonnel represents active service. Leave (`LOA`, `Mil-LOA`,
-  `LveNonCert`) ends active service on the leave date; return from leave starts
-  a new AgencyPersonnel record. A separation that follows a leave with no
+- AgencyPersonnel represents service at the agency. Leave (`LOA`, `Mil-LOA`,
+  `LveNonCert`) sets the end date of the open AgencyPersonnel record to the
+  leave date and holds it as on leave until a start, a separation or the end
+  of the history; return from leave starts a new AgencyPersonnel record. A separation that follows a leave with no
   return and no new start between them is the end of that employment: the
   AgencyPersonnel record ends on the separation date, not the leave date. No
   field of AgencyPersonnel holds the reason for the end. Promotions and rank

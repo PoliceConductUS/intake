@@ -1013,6 +1013,43 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       );
     });
 
+    it.each([
+      ["results that is not a list", { results: "src:j" }],
+      ["a link that is not text", { results: [{ agencyPersonnelId: 5 }] }],
+      [
+        "a reason it does not know",
+        { results: [{ reason: "guessed", name: "John Smith" }] },
+      ],
+    ])(
+      "stops on a saved match of the current shape with %s (decision 25)",
+      async (_name, response) => {
+        const saved = memoryCache();
+        await context(
+          rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
+          {},
+          {
+            saved,
+          },
+        ).resolve(["John Smith"]);
+        const [envelope] = [...saved.envelopes.values()];
+        await saved.cache.appendOutcome(envelope!.spec.request, {
+          ...envelope!.spec.outcomes[0]!,
+          response,
+        });
+        await expect(
+          context(
+            rosterOf(agencyPersonnelRow("j", "p1", "John Smith")),
+            {},
+            {
+              saved,
+            },
+          ).resolve(["John Smith"]),
+        ).rejects.toThrow(
+          /^org\.subs: the saved match of record r1 cannot be read: /,
+        );
+      },
+    );
+
     it("stops on a saved match of the earlier shape (owner, 2026-12-22)", async () => {
       const saved = memoryCache();
       const first = context(

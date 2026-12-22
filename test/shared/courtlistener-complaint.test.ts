@@ -366,17 +366,30 @@ describe("the latest complaint", () => {
     ).toBe(123);
   });
 
-  test.each([[""], ["abc"]])(
-    "a duplicate stub whose entry number is %j, beside the numbered complaint, is not counted",
+  test.each([[""], ["abc"], [" "]])(
+    "an entry number %j that is not digits is a changed shape and throws a ZodError (owner, 2026-12-22)",
     (entryNumber) => {
-      expect(
+      expect(() =>
         pickedId([
           { ...duplicateStub, entry_number: entryNumber },
           { ...numbered, recap_documents: [doc] },
         ]),
-      ).toBe(123);
+      ).toThrow(z.ZodError);
     },
   );
+
+  test("an entry number that is a digit string is read as that number", () => {
+    expect(
+      pickedId([
+        {
+          ...numbered,
+          entry_number: "2",
+          recap_documents: [{ ...doc, id: 9, plain_text: TEXT }],
+        },
+        { ...numbered, recap_documents: [{ ...doc, plain_text: TEXT }] },
+      ]),
+    ).toBe(9);
+  });
 
   test.each([
     { time_filed: "16:08:05" },

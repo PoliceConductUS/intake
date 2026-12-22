@@ -181,7 +181,10 @@ counted as emitted, reported or not selected under a reason.
 - `read-articles.ts:readArticles` gives no entry to an article that was never
   read: one with no text, or one Claude gave no usable answer for. It logs
   `Not read: <url> (<error or outage>)` for an article Claude gave no usable
-  answer for. An article with no text is skipped without a log line. The
+  answer for. An answer of a changed shape (error kind `shape`) is not logged
+  as "Not read": `readArticles` throws
+  `Claude's answer for <url> has a changed shape: <problems>` (the owner's zod
+  rule, 2026-12-22). An article with no text is skipped without a log line. The
   transform counts an article with no text as `article could not be
 retrieved`, and one Claude gave no usable answer for as `article not read`;
   the next acquisition asks again after an outage.

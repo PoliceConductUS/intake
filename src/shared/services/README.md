@@ -289,9 +289,13 @@ The base:
   2026-12-22). `ANTHROPIC_API_KEY` and
   `ANTHROPIC_AUTH_TOKEN` are taken out of the program's environment, so a key
   is never charged. Claude gets the prompt and the text with no tools, settings
-  files, MCP servers or saved session. An answer that names no model, or a text the API refuses with a 400, is an
-  item failure. An answer that does not fit `schema` is a shape failure,
-  error kind `shape` (owner, 2026-12-22). Output that cannot be read, and every other error such as a usage
+  files, MCP servers or saved session. A text the API refuses with a 400, and an answer the program could not fit
+  to `schema` after its own retries (`error_max_structured_output_retries`),
+  are item failures: the model failed the schema it was given for that
+  text, which is not a changed response shape, so the name reader asks again
+  in halves and a text that still fails is `name-unknown`. An answer that
+  does not fit `schema`, and an answer that names no model, are shape
+  failures, error kind `shape`, which stop the run (owner, 2026-12-22). Output that cannot be read, and every other error such as a usage
   limit, is an outage attempt. The run-again check always reports the service
   down, so an outage attempt is never made an item failure. The model is not
   part of the request, as for the inference client.

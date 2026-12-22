@@ -147,7 +147,7 @@ export function createClaudeCodeClient(
         throw new Error(
           "claude auth status gave an answer of a changed shape (not JSON).",
         );
-      return login?.loggedIn && login.authMethod === "claude.ai"
+      return login.loggedIn && login.authMethod === "claude.ai"
         ? { ok: true }
         : {
             ok: false,
@@ -218,9 +218,11 @@ export function createClaudeCodeClient(
         message: `The model's answer does not fit the schema: ${zodProblems(value.error)}.`,
         ...facts,
       };
+    // An answer with no model in `modelUsage` is a changed shape of the
+    // program's answer, never a bad text (owner, 2026-12-22).
     if (model === undefined)
       return {
-        kind: "item-failure",
+        kind: "shape-failure",
         message: "The response names no model.",
         ...facts,
       };

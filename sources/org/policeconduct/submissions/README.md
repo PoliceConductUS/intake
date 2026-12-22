@@ -191,6 +191,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
     throws
     `org/policeconduct/submissions: submission <ID> lists the same officer twice at agency <agency ID>: officers[<first>] and officers[<second>].`
     The message never holds the name;
+  - two officer entries that link one agency_personnel row, or one entry
+    whose names link it twice (owner, 2026-12-22): the transform throws, as
+    `transform.ts:resolveOfficers` below says;
   - an officer entry AI is unsure of (`name-unknown`), or AI not reached: the
     transform throws, naming the submission and the entry's position, as `transform.ts:resolveOfficers` below says (owner,
     2026-12-22). A person clears either stop by editing the entry so its text
@@ -217,7 +220,11 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   `org/policeconduct/submissions: submission <ID> officers[<index>]: AI could not tell who the entry names, so a person must resolve it.`,
   and AI not reached throws
   `org/policeconduct/submissions: submission <ID> officers[<index>]: AI was not reached for the entry, so it cannot be matched in this run.`
-  Neither message holds the text (owner, 2026-12-22). Two officers that fit
+  Two entries that link one agency_personnel row throw
+  `org/policeconduct/submissions: submission <ID> links one officer from two entries: officers[<first>] and officers[<second>]. A person must resolve it.`,
+  and one entry whose names link one agency_personnel row twice throws
+  `org/policeconduct/submissions: submission <ID> officers[<index>] links one officer from two names. A person must resolve it.`
+  None of these messages holds the text (owner, 2026-12-22). Two officers that fit
   one name keep the matcher's order, and a person with several
   agency_personnel rows keeps the latest row (owner, 2026-12-22). The findings go on the emitted `Review`, with the
   field `officers[<index>]` (counted from 0), the value null, and evidence

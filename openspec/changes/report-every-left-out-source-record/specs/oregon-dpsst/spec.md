@@ -118,7 +118,7 @@ Where another requirement of this capability says that a row or an employment is
 
 ### Requirement: An Oregon agency that fails the schema at another field stops the transform
 
-An agency that fails the agency schema at a field other than its name, address, city, state or ZIP code SHALL stop the transform. Reconstruction issues for eligible agency history SHALL remain visible as findings, and existing AgencyPersonnel output eligibility checks SHALL remain in place.
+An agency that fails the agency schema at a field other than its name, address, city, state or ZIP code SHALL stop the transform.
 
 #### Scenario: Agency schema failure at another field
 
@@ -146,13 +146,31 @@ A separation that follows a leave at the same agency, with no return and no othe
 
 ### Requirement: A separation with several AgencyPersonnel on leave
 
-When one or more AgencyPersonnel at the agency are open, a separation SHALL apply among the open ones as "Concurrent employment periods" states. When no AgencyPersonnel at the agency is open and more than one is on leave, the separation SHALL apply only when its reported rank uniquely matches one of them; otherwise the separation row SHALL be left out with a finding on the Oregon licensing authority, and each AgencyPersonnel it could belong to SHALL stay emitted, ending on its leave date.
+When no AgencyPersonnel at the agency is open and more than one is on leave, the separation SHALL apply only when its reported rank uniquely matches one of them; otherwise the separation row SHALL be left out with a finding on the Oregon licensing authority, and each AgencyPersonnel it could belong to SHALL stay emitted, ending on its leave date.
 
 #### Scenario: Two AgencyPersonnel on leave and a rank that matches neither
 
 - **WHEN** no AgencyPersonnel at the agency is open, two are on leave, and a separation's rank matches neither
 - **THEN** the separation row is left out with a finding on the Oregon licensing authority
 - **AND** both AgencyPersonnel stay emitted, each ending on its leave date
+
+### Requirement: A separation with AgencyPersonnel open
+
+When one or more AgencyPersonnel at the agency are open, a separation SHALL apply among the open ones as "Concurrent periods match by rank or are reported" states.
+
+#### Scenario: A separation with one AgencyPersonnel open
+
+- **WHEN** one AgencyPersonnel at the agency is open and a separation follows
+- **THEN** the separation applies among the open AgencyPersonnel as "Concurrent periods match by rank or are reported" states
+
+### Requirement: Reconstruction checks stay in place
+
+Reconstruction issues for available agency history SHALL remain visible as findings, and the checks that report ambiguous and untitled periods SHALL remain in place.
+
+#### Scenario: An ambiguous period at an available agency
+
+- **WHEN** an available agency's history has an ambiguous or untitled period
+- **THEN** it is reported as a finding
 
 ### Requirement: A rank change while on leave
 

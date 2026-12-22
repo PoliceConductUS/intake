@@ -31,7 +31,11 @@ export type Complaint = {
 // 2026-12-22).
 const entryShape = z
   .object({
-    entry_number: z.union([z.number().int(), z.string()]).nullish(),
+    // An integer or a digit string; any other text, blank included, is a
+    // changed shape (owner, 2026-12-22).
+    entry_number: z
+      .union([z.number().int(), z.string().regex(/^\s*\d+\s*$/)])
+      .nullish(),
     date_filed: z.string().nullish(),
     description: z.string().nullish(),
     recap_documents: z.array(

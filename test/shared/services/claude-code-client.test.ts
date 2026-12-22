@@ -117,6 +117,20 @@ describe("claude code client", () => {
   });
 
   test.each([
+    ["with no models", { modelUsage: {} }],
+    ["with no modelUsage", { modelUsage: undefined }],
+  ])(
+    "gives a changed-shape failure for an answer %s (owner, 2026-12-22)",
+    async (_name, failure) => {
+      const { claude } = await client(answer(failure));
+      expect(await claude.structuredAnswer(input)).toMatchObject({
+        status: "failed",
+        error: { kind: "shape", message: "The response names no model." },
+      });
+    },
+  );
+
+  test.each([
     ["does not fit the schema", { structured_output: { officers: [1] } }],
     ["is missing", { structured_output: undefined }],
   ])(

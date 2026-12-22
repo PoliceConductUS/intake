@@ -371,7 +371,8 @@ export async function summarizeComplaint(input: {
   });
   if (answer.status === "skipped") return { status: "skipped" };
   // An answer that does not fit the schema is a changed shape: it stops the
-  // run, never a complaint-no-summary warning (owner, 2026-12-22).
+  // run, never a complaint-no-summary warning (the owner's zod rule,
+  // 2026-12-22: a changed shape never fails silently).
   if (answer.status === "failed" && answer.error.kind === "shape")
     throw new Error(
       `The complaint summary for document ${doc.document_number} got an answer of a changed shape: ${answer.error.message}`,

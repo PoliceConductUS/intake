@@ -40,8 +40,9 @@ const videoShape = z
 
 // A named officer the publisher asserts, and the passage asserting it. Names are
 // only ever CANDIDATES — the intake-owned resolver matches every person a text
-// names with the agency's officers, and for each person links the first officer
-// that fits (owner, 2026-12-21; design decision 23 of shared-officer-matching).
+// names with the agency's officers (owner, 2026-12-21), and for each person
+// links the first officer that fits (design decision 23 of
+// shared-officer-matching).
 // The role prefix is case-insensitive (`(?i:…)`) so "Officer"/"OFFICER"/"officer"
 // all match; the name stays Title-case so only capitalized name words are
 // captured (it stops at the next lowercase word, e.g. "responds").
