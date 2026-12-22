@@ -74,8 +74,14 @@ When a case's complaint cannot be summarized, `data generate` SHALL write the ca
 
 #### Scenario: No filing in the entries is a usable complaint
 
-- **WHEN** the entries do not have the expected shape, or a complaint candidate in them has no entry number or a filing date that is not a date
+- **WHEN** a complaint candidate in readable entries has no entry number or a filing date that is not a date
 - **THEN** the case is written with no summary and the `pending` state, and carries a warning annotation with code `complaint-entries-unusable`
+- **AND** this is not built: the open `complaint-entries` split task in `tasks.md`
+
+#### Scenario: Entries of a changed shape
+
+- **WHEN** the entries do not have the expected shape, a blank or non-digit entry number included, and the one forced request for a saved answer gives entries of a changed shape too
+- **THEN** `data generate` stops, naming the case (owner, 2026-12-22), and no `complaint-entries` finding is made
 
 #### Scenario: No complaint is identified
 

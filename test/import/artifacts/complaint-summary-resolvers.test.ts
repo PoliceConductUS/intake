@@ -179,15 +179,23 @@ describe("a complaint problem is a state and a finding, one per code", () => {
     expect(world.work()).toMatchObject({ files: 0, model: 0 });
   });
 
-  test("complaint-entries: the entries do not have the expected shape", async () => {
-    const { result } = await summarize({
-      entries: entries({ entry_number: 1, description: "COMPLAINT" }),
-    });
-    expect(result.findings.map((finding) => finding.code)).toEqual([
-      "complaint-entries",
-    ]);
-    expect(result.complaint_summary_unavailability?.reason).toBe(
-      "retrieval_failed",
+  test("entries of a changed shape stop generate, naming the case and the problem (owner, 2026-12-22)", async () => {
+    await expect(
+      summarize({
+        entries: entries({ entry_number: 1, description: "COMPLAINT" }),
+      }),
+    ).rejects.toThrow(
+      `complaint summary of ${DOCKET_URL}: CourtListener's docket entries do not have the expected shape (recap_documents: `,
+    );
+  });
+
+  test("a blank entry number is a changed shape and stops generate (owner, 2026-12-22)", async () => {
+    await expect(
+      summarize({
+        entries: entries({ ...complaintEntry(), entry_number: "" }),
+      }),
+    ).rejects.toThrow(
+      `complaint summary of ${DOCKET_URL}: CourtListener's docket entries do not have the expected shape (entry_number: `,
     );
   });
 
@@ -200,29 +208,28 @@ describe("a complaint problem is a state and a finding, one per code", () => {
   ])(
     "a saved entries answer that cannot be read (%s) gets one forced request, and a good answer is summarized (owner, 2026-12-22)",
     async (_kind, broken) => {
-      const first = await summarize({ entries: broken });
-      expect(first.result.findings.map(({ code }) => code)).toEqual([
-        "complaint-entries",
-      ]);
-      expect(first.world.work()).toMatchObject({ entries: 1 });
-      const second = await summarize({}, { h: first.h, next: true });
+      const h = await harness();
+      await expect(summarize({ entries: broken }, { h })).rejects.toThrow(
+        /docket entries do not have the expected shape/,
+      );
+      const second = await summarize({}, { h, next: true });
       expect(second.world.work()).toMatchObject({ entries: 1 });
       expect(second.result.findings).toEqual([]);
       expect(second.result.ai_complaint_summary).not.toBeNull();
     },
   );
 
-  test("a saved entries answer that cannot be read and a broken fresh answer make the finding, after one forced request (owner, 2026-12-22)", async () => {
+  test("a saved entries answer that cannot be read and a fresh answer still of a changed shape stop generate after one forced request (owner, 2026-12-22)", async () => {
     const broken = entries({ entry_number: 1, description: "COMPLAINT" });
-    const first = await summarize({ entries: broken });
-    const second = await summarize(
-      { entries: broken },
-      { h: first.h, next: true },
+    const h = await harness();
+    await expect(summarize({ entries: broken }, { h })).rejects.toThrow(
+      /docket entries do not have the expected shape/,
     );
-    expect(second.world.work()).toMatchObject({ entries: 1 });
-    expect(second.result.findings.map(({ code }) => code)).toEqual([
-      "complaint-entries",
-    ]);
+    await expect(
+      summarize({ entries: broken }, { h, next: true }),
+    ).rejects.toThrow(
+      `complaint summary of ${DOCKET_URL}: CourtListener's docket entries do not have the expected shape (recap_documents: `,
+    );
   });
 
   test("a saved entries answer that failed with no answer (404) gets no forced request", async () => {
@@ -585,10 +592,14 @@ describe("an outage during the run", () => {
 });
 
 test("a saved entries answer that cannot be read, then an outage on the forced request, stops the import naming the case (owner, 2026-12-22)", async () => {
-  const first = await summarize({
-    entries: entries({ entry_number: 1, description: "COMPLAINT" }),
-  });
-  const world = outside(first.h.nextCommand(), { entries: { status: 503 } });
+  const h = await harness();
+  await expect(
+    summarize(
+      { entries: entries({ entry_number: 1, description: "COMPLAINT" }) },
+      { h },
+    ),
+  ).rejects.toThrow(/docket entries do not have the expected shape/);
+  const world = outside(h.nextCommand(), { entries: { status: 503 } });
   await expect(
     summarizeComplaint({
       docketUrl: DOCKET_URL,

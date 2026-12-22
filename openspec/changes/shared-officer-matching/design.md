@@ -209,7 +209,7 @@ The owner set decisions 3 to 12, 14 to 16, the range in decision 2, the rules of
       - M: a saved CourtListener docket answer that cannot be read gets one forced request; the case fails only when the fresh answer cannot be read either (owner, 2026-12-22).
       - K: a failed YouTube or Clearinghouse agency search, or a used-up YouTube quota, fails the acquire at its end (owner, 2026-12-22).
       - G: a Clearinghouse search page with a case that has no ID fails only that agency's search; the other searches run, and the acquire fails at its end (owner, 2026-12-22).
-      - F: `data generate` makes one forced docket-entries request when the saved answer cannot be read, and records the `complaint-entries` finding only when the fresh answer cannot be read either (owner, 2026-12-22).
+      - F: `data generate` makes one forced docket-entries request when the saved answer cannot be read (owner, 2026-12-22). Entries still of a changed shape after it, or a fresh answer of a changed shape, stop generate, naming the case; they get no `complaint-entries` finding (owner, 2026-12-22, replacing the finding of ruling F).
       - L: a YouTube published date that is not a real day stops the transform. N: each acquire picks one date, at its start, for every page. E: a Clearinghouse case is "saved" when it is written into the transform's output (owner, 2026-12-22).
       - R: a submissions incident date with a time but no time zone stops the transform, naming the submission and the value as typed (owner, 2026-12-22).
       - S: the matcher's two-record-dates error shows the SHA-256 of the text's `textKey`, not the text (owner, 2026-12-22).

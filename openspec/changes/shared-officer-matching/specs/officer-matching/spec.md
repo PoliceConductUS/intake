@@ -750,6 +750,11 @@ The log SHALL list each text that is `name-unknown` or `ai-not-reached`, and, fo
 - **WHEN** `data import` builds a complaint summary and CourtListener's docket entries come back skipped
 - **THEN** the import stops, naming the case, and the stored complaint fields are not kept (owner, 2026-12-22)
 
+#### Scenario: Complaint docket entries of a changed shape during import
+
+- **WHEN** `data import` builds a complaint summary and CourtListener's docket entries have a changed shape, after the one forced request for a saved answer
+- **THEN** the import stops, naming the case and the problem, and no `complaint-entries` finding is made (owner, 2026-12-22)
+
 #### Scenario: Irving arrest with two people in one name
 
 - **WHEN** an officer text of an Irving arrest names two people and one of them is linked

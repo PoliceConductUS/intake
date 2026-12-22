@@ -1,3 +1,4 @@
+import { zodProblems } from "../../../../shared/zod-problems.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
@@ -246,17 +247,21 @@ export async function summarizeComplaint(input: {
         entries.status === "failed" &&
         (status === "succeeded" ||
           (httpStatus !== undefined && httpStatus >= 200 && httpStatus < 300));
-      return { entries, selected: undefined, unreadable };
+      return {
+        entries,
+        selected: undefined,
+        unreadable: unreadable ? entries.error.message : undefined,
+      };
     }
     try {
       return {
         entries,
         selected: latestComplaint(entries.entries),
-        unreadable: false,
+        unreadable: undefined,
       };
     } catch (error) {
       if (!(error instanceof z.ZodError)) throw error;
-      return { entries, selected: undefined, unreadable: true };
+      return { entries, selected: undefined, unreadable: zodProblems(error) };
     }
   };
   let listed = await read(false);
@@ -264,7 +269,7 @@ export async function summarizeComplaint(input: {
   // is made only when the fresh answer cannot be read either (owner,
   // 2026-12-22).
   if (
-    listed.unreadable &&
+    listed.unreadable !== undefined &&
     listed.entries.status !== "skipped" &&
     clients.courtListener.saved(listed.entries.outcome)
   )
@@ -276,7 +281,13 @@ export async function summarizeComplaint(input: {
     throw new Error(
       `complaint summary of ${docketUrl}: CourtListener's docket entries were skipped, so the import stops (owner, 2026-12-22).`,
     );
-  if (entries.status === "failed" || listed.unreadable)
+  // Entries still of a changed shape, after the one forced request when the
+  // answer was saved, stop generate, naming the case (owner, 2026-12-22).
+  if (listed.unreadable !== undefined)
+    throw new Error(
+      `complaint summary of ${docketUrl}: CourtListener's docket entries do not have the expected shape (${listed.unreadable}), so generate stops (owner, 2026-12-22).`,
+    );
+  if (entries.status === "failed")
     return unavailable("complaint-entries", null, entries.outcome);
   const { selected } = listed;
   if (selected === undefined)
