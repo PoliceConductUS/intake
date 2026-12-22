@@ -38,14 +38,13 @@ The courtlistener, bpl and gazetteer transforms were not profiled: a transform w
 5. **Keep the serial order.** No parallel transforms, no overlap of generate and up, no change to the order of sources. A transform reads the database and the identity ledger without declaring what it reads, so its output can depend on any earlier source's `data up`.
 6. **Measure before changing.** Task 1 adds the timings each change is checked against. A change that does not save time in task 1's measure is dropped from this change.
 7. **Skip the schema check of a dropped update** (owner, 2026-12-22). When every operation of an update is a `check`, the facade builds the envelope without the update schema check, because `toDatabaseMutationItems` drops it. An update whose values equal the stored row but fail the update schema is no longer reported.
-8. **Check the acquired input and the Artifacts once per reset** (owner, 2026-12-22). Inside `data reset`, for each replayed acquisition, transform hashes that acquired input when it starts and digests the Artifacts when it completes, as it records them; it does not hash the input again at its end, and generate does not hash the input or digest the Artifacts again. `data transform` and `data generate` run on their own keep every check.
-9. **A forward ledger cache that lasts one command** (owner, 2026-12-22). The `SourceNameToCanonicalId` ledger keeps each forward mapping it reads or writes in memory for the life of the ledger, which one command creates. It caches no miss, and loads nothing in bulk. ADR 0023 is amended to allow it.
+8. **A forward ledger cache that lasts one command** (owner, 2026-12-22). The `SourceNameToCanonicalId` ledger keeps each forward mapping it reads or writes in memory for the life of the ledger, which one command creates. It caches no miss, and loads nothing in bulk. ADR 0023 is amended to allow it.
 
 ## Proof that the output is the same
 
 Decisions 1 and 7 change output on purpose: 1 leaves no envelope or geometry mutation files in the dry import's command folder (an applied import still writes them, as before), and 7 stops reporting a schema failure of an update that is dropped. Every other change keeps the output the same.
 
-- Unit tests per change (tasks 2 to 5, 8 to 10) compare the new output with the old output on the same fixture: the same bytes for chain entries, the same ordered mutation list for the geometry stage, the same results and errors for ledger reads, cache reads and saved matches.
+- Unit tests per change (tasks 2 to 5, 8 and 10) compare the new output with the old output on the same fixture: the same bytes for chain entries, the same ordered mutation list for the geometry stage, the same results and errors for ledger reads, cache reads and saved matches.
 - A full compare (task 6.3): with the owner's go-ahead for the shared database, first run `data reset --no-acquire` on the parent branch's code. Then run `data reset --no-acquire` on this branch. The second reset keeps the first chain as `previous-mutations` in its command folder. Compare every file of `data/mutations` with `previous-mutations`: the same file names and the same bytes, except the `sourceArtifactsPath` line of each top-level entry, which names the transform's command folder and differs on every run. Any other difference fails the compare. If a difference also appears between two runs of the old code, stop and report it before relying on the compare.
 
 ## Expected savings
@@ -57,7 +56,6 @@ Decisions 1 and 7 change output on purpose: 1 leaves no envelope or geometry mut
 | 3. One file call per lookup              | every generate           | measured in task 1                                               |
 | 4. Prefetched saved matches              | courtlistener transform  | measured in task 1; the bound is the 6.2-min matching phase      |
 | 7. No schema check of dropped updates    | every generate           | about 1                                                          |
-| 8. Checks once per reset                 | every source in a reset  | about 3                                                          |
 | 9. Forward ledger cache                  | every generate           | measured in task 1                                               |
 
 ## Measured on this branch

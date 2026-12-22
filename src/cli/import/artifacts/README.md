@@ -24,7 +24,7 @@ slug allocator, and text helpers.
   returns a `CommandResult` with `databaseMutations`, the envelope in memory,
   and, for an applied import only, `databaseMutationsPath`. Options:
   `importArtifacts`, `env`, `terminal`, `dryImport`, `keepCachedCallResults`,
-  `insideReset`, `args`, `now`, `createCommandName`. `env` defaults to
+  `args`, `now`, `createCommandName`. `env` defaults to
   `process.env`. The result also has
   `serviceSkips`: one line for each service that went down during the import,
   which are also the last lines of `stdout`.
@@ -36,9 +36,7 @@ serviceSkips }` or `{ ok: false, error }`. A dry import writes no file and retur
 - `config.ts:ImportArtifactsCommandInput` - `artifactsPath`, `env`,
   `dryImport`, `logger`, `resolveAgencyCoordinates`,
   `commandDirectory`, `commandName`, `clientFactory`,
-  `keepCachedCallResults`, `insideReset`, `serviceClients`. With
-  `insideReset`, `requireTransformCompletion` does not hash the input or
-  digest the Artifacts again. Without `serviceClients` the
+  `keepCachedCallResults`, `serviceClients`. Without `serviceClients` the
   import builds them with `buildServiceClients` for the `Artifacts`
   namespace and its own command name.
 - `data-context.ts:DataContext` - class; `facadeFromSource(kind, input)`,

@@ -77,11 +77,11 @@ Subcommands registered in `index.ts:registerCliCommand`:
   `CommandResult`.
 - `reset.ts:resetConfiguredDatabase` - `(env)`; runs `supabase db reset`.
 - `source-pipeline.ts:transformOneSource` -
-  `(sourceId, env, terminal?, kinds?, acquisition?, { insideReset? }?)`
+  `(sourceId, env, terminal?, kinds?, acquisition?)`
   returns `{ artifactsPath }` or `{ error }`. It can also throw: the steps before `transformSource` are not
   caught.
 - `source-pipeline.ts:generateOneSource` -
-  `(sourceId, env, keepCachedCallResults?, { insideReset? }?)` returns
+  `(sourceId, env, keepCachedCallResults?)` returns
   `{ version?, mutationCount, serviceSkips }` or `{ error }`. `serviceSkips`
   is one line for each service that went down during the import.
 - `source-pipeline.ts:orderedSourceIds` - sources that have a transform and
@@ -182,7 +182,7 @@ Subcommands registered in `index.ts:registerCliCommand`:
   stdout of each `data` subcommand it runs, records a caught error as the
   log's last record and closes the log at the end. It runs the `data`
   subcommands through `runIntake`, each with
-  `{ keepCachedCallResults: !acquire, insideReset: true }`, in this order:
+  `{ keepCachedCallResults: !acquire }`, in this order:
   1. `resetConfiguredDatabase`.
   2. Renames `<workspace>/data/mutations` to `previous-mutations` in the
      command output; a missing directory is not an error.
@@ -196,12 +196,6 @@ Subcommands registered in `index.ts:registerCliCommand`:
      then `data generate org/policeconduct/manual` and `data up`.
   5. `data transform`, `data generate` and `data up` for
      `org/policeconduct/manual`, as in step 3.
-
-  With `insideReset`, for each replayed acquisition, transform hashes that
-  acquired input once, when it starts, and digests the Artifacts once, when
-  it completes; generate does not hash the input or digest the Artifacts
-  again. A change to the input between transform start and generate is not
-  caught.
 
 - `source-pipeline.ts:transformOneSource` - calls `beginTransform` on
   `<workspace>/state/<source>`; runs `transformSource`, which writes the

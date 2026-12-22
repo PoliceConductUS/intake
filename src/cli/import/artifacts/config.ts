@@ -101,8 +101,6 @@ export type ImportArtifactsCommandInput = {
   clientFactory?: DatabaseClientFactory;
   /** `data reset --no-acquire`: use a cached successful call result as it is. */
   keepCachedCallResults?: boolean;
-  /** `data reset`: the transform's input and Artifacts were checked when it recorded them. */
-  insideReset?: true;
   serviceClients?: ServiceClients;
 };
 
@@ -204,7 +202,6 @@ async function readArtifactsStage(
     intakeWorkspace(context.commandInput.env ?? process.env),
     sourceArtifacts.metadata.namespace,
     context.artifactsPath,
-    { insideReset: context.commandInput.insideReset },
   );
   // The reader applies explicit ADR 0012 command-local mutations.
   const { artifacts, artifactMutation } = await readImportArtifacts(

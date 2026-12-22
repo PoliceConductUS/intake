@@ -72,7 +72,7 @@ async function fixture() {
         args: readonly string[],
         _context?: {
           keepCachedCallResults: boolean;
-          insideReset: true;
+          finalizeMutations?: unknown;
         },
       ) => {
         calls.push(args.join(" "));
@@ -99,16 +99,6 @@ test.each([
     expect(new Set(contexts)).toEqual(new Set([kept]));
   },
 );
-
-test("runs every data command as part of the reset, so input and Artifacts are checked once", async () => {
-  const f = await fixture();
-  expect((await resetData({ acquire: false }, f.deps)).exitCode).toBe(0);
-  const contexts = f.deps.runDataCommand.mock.calls.map(
-    ([, context]) => context?.insideReset,
-  );
-  expect(contexts.length).toBeGreaterThan(0);
-  expect(new Set(contexts)).toEqual(new Set([true]));
-});
 
 test("no-acquire rebuilds in dependency order, applies manual records, and retains inputs and state", async () => {
   const f = await fixture();

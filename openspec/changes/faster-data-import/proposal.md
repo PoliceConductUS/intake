@@ -33,24 +33,23 @@ The owner approved this change on 2026-12-22 and answered its five open question
 5. Task 1 adds timing to the profiled steps first, on copies, so each change is measured against a baseline before and after. The bpl and gazetteer transforms get a profile in task 1 and a change only after the owner sees it.
 6. `data generate` writes its envelope once, into `data/mutations`. The dry import no longer writes a copy of the envelope, or its geometry mutation files, into its command folder. Saves about 2.5 min.
 7. An update whose every operation is a `check` is built without the update schema check, because it is dropped. An update whose values equal the stored row but fail the update schema is no longer reported. Saves about 1 min.
-8. Inside `data reset`, the acquired input is hashed and the Artifacts are digested once per replayed acquisition, when transform records them; transform's end and generate do not check them again. `data transform` and `data generate` on their own keep every check. Saves about 3 min.
-9. The `SourceNameToCanonicalId` ledger caches each forward mapping it reads or writes for the one command that created it, with no bulk load and no cached miss. ADR 0023 is amended to allow it.
+8. The `SourceNameToCanonicalId` ledger caches each forward mapping it reads or writes for the one command that created it, with no bulk load and no cached miss. ADR 0023 is amended to allow it.
 
 Not changed: reset still replays every retained acquisition of each source, oldest first; the order of sources; and the steps' serial order. Transforms read the database and the identity ledger without declaring which tables, so running two at once cannot be shown to give the same output. Generate must see the database at the chain head (ADR 0033), so it cannot overlap `data up`.
 
-Expected total: about 10 to 15 minutes of the 113, before task 1's measures.
+Expected total: about 7 to 12 minutes of the 113, before task 1's measures.
 
 ## Capabilities
 
 ### Modified Capabilities
 
-- `data-reset`: generate writes the chain entry it built; reset checks each replayed acquisition's input and Artifacts once; with the same acquisitions, a reset on the new code produces a chain identical to one on the old code.
+- `data-reset`: generate writes the chain entry it built; with the same acquisitions, a reset on the new code produces a chain identical to one on the old code.
 
 ## Impact
 
-- Code: `src/cli/data/acquired-inputs.ts`, `src/cli/data/chain.ts`, `src/cli/data/index.ts`, `src/cli/data/reset.ts`, `src/cli/data/source-pipeline.ts`, `src/cli/import/artifacts/config.ts`, `src/cli/import/artifacts/facades/entity-facade.ts`, `src/cli/import/artifacts/index.ts`, `src/cli/run-intake.ts`, `src/cli/state/resolved-property/index.ts`, `src/cli/state/source-name-to-canonical-id/`, `src/cli/state/transform-completion.ts`, `src/cli/transform/index.ts`, `src/cli/transform/personnel-resolver.ts`, `src/shared/cli/types.ts`, `src/shared/io/internal/yaml-document.ts`.
-- `src/cli/data/README.md`: generate writes its entry once, and the reset's `insideReset` checks.
-- `src/cli/README.md`, `src/cli/import/artifacts/README.md`, `src/cli/state/README.md`, `src/cli/state/resolved-property/README.md`, `src/cli/state/source-name-to-canonical-id/README.md` and `src/cli/transform/README.md`: the `insideReset` option, the dry import's in-memory `DatabaseMutations`, the geometry functions and the ledger's forward cache.
+- Code: `src/cli/data/acquired-inputs.ts`, `src/cli/data/chain.ts`, `src/cli/data/index.ts`, `src/cli/data/reset.ts`, `src/cli/data/source-pipeline.ts`, `src/cli/import/artifacts/config.ts`, `src/cli/import/artifacts/facades/entity-facade.ts`, `src/cli/import/artifacts/index.ts`, `src/cli/state/resolved-property/index.ts`, `src/cli/state/source-name-to-canonical-id/`, `src/cli/transform/index.ts`, `src/cli/transform/personnel-resolver.ts`, `src/shared/io/internal/yaml-document.ts`.
+- `src/cli/data/README.md`: generate writes its entry once.
+- `src/cli/README.md`, `src/cli/import/artifacts/README.md`, `src/cli/state/README.md`, `src/cli/state/resolved-property/README.md`, `src/cli/state/source-name-to-canonical-id/README.md` and `src/cli/transform/README.md`: the dry import's in-memory `DatabaseMutations`, the geometry functions and the ledger's forward cache.
 - Docs: `docs/adr/0023-contexts-return-mapped-source-ids-never-canonical-ids.md` allows a forward cache that lasts one command.
 - Tests: new and changed unit tests for each change, and the chain compare in task 6.3.
 - No migration, no schema change, no new dependency, no change to any file format.

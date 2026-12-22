@@ -24,13 +24,11 @@ export async function runImportArtifactsCommand(
       commandDirectory?: string;
       commandName?: string;
       keepCachedCallResults?: boolean;
-      insideReset?: true;
     }) => Promise<ImportArtifactsResult>;
     env?: Record<string, string | undefined>;
     terminal?: { write(text: string): unknown } | false;
     dryImport?: boolean;
     keepCachedCallResults?: boolean;
-    insideReset?: true;
     args?: readonly string[];
     now?: Date;
     createCommandName?: () => string;
@@ -86,7 +84,6 @@ export async function runImportArtifactsCommand(
       commandDirectory: command.outputDirectory,
       commandName: command.commandName,
       keepCachedCallResults: dependencies.keepCachedCallResults,
-      insideReset: dependencies.insideReset,
     });
 
     if (!result.ok) throw result.error;

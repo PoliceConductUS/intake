@@ -20,8 +20,7 @@ transform access to personnel and agencies in the database.
   `assertValidSourceId` or `deps.beginCompletion()` rejects the promise
   instead; both run before the `try`.
 - `index.ts:buildTransformSourceDeps` - `(sourceId, paths, env, options)`
-  returns the `TransformSourceDeps` for `transformSource`. `options` may
-  carry `insideReset`, which it passes to `completeTransform`. `sourcesRoot` is
+  returns the `TransformSourceDeps` for `transformSource`. `sourcesRoot` is
   `<process.cwd()>/sources`.
 - `index.ts:sourceInputDir` - `(workspace, sourceId, acquisition?)` returns
   the directory of the named acquisition, or of the latest one when none is

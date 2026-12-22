@@ -1,15 +1,5 @@
 ## ADDED Requirements
 
-### Requirement: Reset checks each replayed acquisition once
-
-Inside `data reset`, for each replayed acquisition, transform SHALL hash that acquired input once, when it starts, and digest the Artifacts once, when it records them. Generate SHALL NOT hash the input or digest the Artifacts again; it SHALL still require that the recorded transform read the acquisition the acquire pointer names and wrote these Artifacts. `data transform` and `data generate` run on their own SHALL keep every check.
-
-#### Scenario: Checks run once per replayed acquisition
-
-- **WHEN** reset transforms and generates each retained acquisition of a source
-- **THEN** each acquired input is hashed once and its Artifacts are digested once, when transform records them
-- **AND** `data transform` and `data generate` run on their own still check both
-
 ### Requirement: Generate writes the chain entry it built
 
 `data generate` SHALL write a chain entry from the DatabaseMutations envelope its dry import built in memory, stamped with `data-mutation/version`, `data-mutation/previous` and the entry name, without reading that envelope back from disk. The dry import SHALL NOT write a copy of the envelope or its mutation files into its command folder. The written entry SHALL be byte-identical to the entry written before this change from the same dry import. An empty diff SHALL append no entry.

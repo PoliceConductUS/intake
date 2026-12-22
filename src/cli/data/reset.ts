@@ -37,7 +37,7 @@ type ResetDependencies = {
   resetDatabase?: (env: Record<string, string | undefined>) => Promise<void>;
   runDataCommand?: (
     args: readonly string[],
-    context?: { keepCachedCallResults: boolean; insideReset: true },
+    context?: { keepCachedCallResults: boolean },
   ) => Promise<CommandResult>;
   prepareManualLocations?: () => Promise<CommandResult>;
 };
@@ -117,7 +117,6 @@ export async function resetData(
       logger.info(`data reset: ${phase}`);
       const result = await runDataCommand(args, {
         keepCachedCallResults: !options.acquire,
-        insideReset: true,
       });
       if (result.exitCode !== 0)
         throw new Error(result.stderr?.trim() || `${phase} failed.`);

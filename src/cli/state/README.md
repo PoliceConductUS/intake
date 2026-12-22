@@ -27,9 +27,9 @@ It registers no CLI command.
   for each replay), or the one named, and returns `{ directory, digest }`,
   or `null` for a standalone source.
 - `transform-completion.ts:completeTransform` -
-  `(state, artifactsPath, input, { insideReset? }?)`.
+  `(state, artifactsPath, input)`.
 - `transform-completion.ts:requireTransformCompletion` -
-  `(workspace, sourceId, artifactsPath?, { insideReset? }?)` returns the
+  `(workspace, sourceId, artifactsPath?)` returns the
   recorded `Artifacts` path.
 - `transform-completion.ts:recordedTransformArtifactsPath` -
   `(workspace, sourceId)` returns the recorded `Artifacts` path without
@@ -65,16 +65,11 @@ It registers no CLI command.
   `latest`.
 - `transform-completion.ts:completeTransform` - throws
   `Acquired input changed during transform.` when the input digest changed.
-  With `insideReset` it does not hash the input again, so a change during the
-  reset is not caught.
 - `transform-completion.ts:requireTransformCompletion` - calls
   `assertValidSourceId(sourceId)` first. It throws when no completed transform
   is recorded, when the `Artifacts` path differs, when the recorded input is
   not the latest acquisition or that acquisition's files changed, and when
-  the `Artifacts` changed since the transform. With `insideReset` it checks
-  only that the recorded input is the acquisition the acquire pointer names
-  as `latest` (`data reset` sets the pointer for each replay): it does not
-  hash the input or digest the `Artifacts`. A missing record throws
+  the `Artifacts` changed since the transform. A missing record throws
   `No recorded successful transform for <sourceId>; run intake data transform <sourceId>.`
   A record that cannot be read, is not valid JSON or fails its schema throws
   `Cannot read the transform completion of <sourceId> at <path>.` A record
@@ -99,12 +94,10 @@ It registers no CLI command.
   acquisition, or, when none is named, the latest one that
   `<state>/acquire.yaml` names.
 - `transform-completion.ts:completeTransform` - writes that file and reads
-  the input directory and the `Artifacts` to compute digests; with
-  `insideReset`, only the `Artifacts`.
+  the input directory and the `Artifacts` to compute digests.
 - `transform-completion.ts:requireTransformCompletion` - reads
   `<workspace>/state/<sourceId>/transform-completion.json`, the acquired
-  input and the `Artifacts`; with `insideReset`, the record and the acquire
-  command pointer only.
+  input and the `Artifacts`.
 
 ## Verification
 
