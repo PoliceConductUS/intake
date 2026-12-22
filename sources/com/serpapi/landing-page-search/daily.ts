@@ -158,7 +158,7 @@ async function readState(store: NewsStorage, key: string) {
   const fits = stateShape.safeParse(saved.value);
   if (!fits.success)
     throw new Error(
-      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}). Deleting it drops the pending batch, the visible and comparisons records, the matches and the termSearches wait, so first confirm its pending batch is empty or finish that batch with the code that wrote it. Then delete it to start discovery again.`,
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}). Deleting it drops the articles, the queue, the pending batch, the visible and comparisons records, the matches and the termSearches wait, so first confirm its pending batch is empty or finish that batch with the code that wrote it. Then delete it to start discovery again.`,
     );
   return { value: fits.data, etag: saved.etag };
 }

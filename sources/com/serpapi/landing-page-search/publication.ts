@@ -103,6 +103,9 @@ const checkpointShape = z
     complete: z.boolean(),
   })
   .strict();
+const RECOVERY =
+  '"Recovery after the 2026-12-22 key change" in sources/com/serpapi/landing-page-search/README.md';
+const CHECKPOINT_RECOVERY = `Delete it in the order of ${RECOVERY}.`;
 async function readSaved<T>(
   storage: NewsStorage,
   key: string,
@@ -444,7 +447,7 @@ export async function publishPage(
       storage,
       key,
       pageShape,
-      "Delete it to start this page's news from what the page shows.",
+      `Delete it together with builds/${releaseId}/data/roster.json, in the order of ${RECOVERY}.`,
     );
     if (!saved) {
       // The first update of a page starts from the news the page already shows.
@@ -531,7 +534,7 @@ export async function publishDestinations(
       storage,
       key,
       checkpointShape,
-      "Delete it to publish the pending batch in state.json again.",
+      CHECKPOINT_RECOVERY,
     );
     if (!record) throw new Error("Missing publication checkpoint: " + key);
     return record;
@@ -540,7 +543,7 @@ export async function publishDestinations(
     storage,
     key,
     checkpointShape,
-    "Delete it to publish the pending batch in state.json again.",
+    CHECKPOINT_RECOVERY,
   );
   if (!entry) {
     await storage.writeJson(

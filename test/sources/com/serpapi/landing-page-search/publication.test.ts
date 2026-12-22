@@ -490,7 +490,7 @@ it("stops on saved page data written with agency_personnel database IDs, saying 
     publishPage(storage, release, path, roster, { articles: [article("new")] }),
   ).rejects.toThrow(
     new Error(
-      `com/serpapi/landing-page-search: ${key} does not have the expected shape (news.data.articles.0.occurrences.https://example.org/old.support.0.assignmentId: not an agency_personnel key (officer page path and agency path); news.data.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency path)). Delete it to start this page's news from what the page shows.`,
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (news.data.articles.0.occurrences.https://example.org/old.support.0.assignmentId: not an agency_personnel key (officer page path and agency path); news.data.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency path)). Delete it together with builds/${release}/data/roster.json, in the order of "Recovery after the 2026-12-22 key change" in sources/com/serpapi/landing-page-search/README.md.`,
     ),
   );
 });
@@ -516,7 +516,7 @@ it("stops on a saved publication checkpoint written with agency_personnel databa
     ),
   ).rejects.toThrow(
     new Error(
-      "com/serpapi/landing-page-search: batches/old.json does not have the expected shape (destinations.0.update.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency path)). Delete it to publish the pending batch in state.json again.",
+      'com/serpapi/landing-page-search: batches/old.json does not have the expected shape (destinations.0.update.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path and agency path)). Delete it in the order of "Recovery after the 2026-12-22 key change" in sources/com/serpapi/landing-page-search/README.md.',
     ),
   );
 });
