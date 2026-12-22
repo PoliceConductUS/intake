@@ -14,8 +14,8 @@ const path = "/personnel/one/";
 const agency = "/area/police/";
 const roster: Roster = {
   agencies: [{ id: "a", name: "Department", state: "TX", path: agency }],
-  personnel: [{ id: "p", name: "Officer One", path }],
-  assignments: [{ id: "r", agencyId: "a", personnelId: "p" }],
+  personnel: [{ name: "Officer One", path }],
+  assignments: [{ id: "r", agencyId: "a", personnelPath: path }],
   news: {},
 };
 const original =
@@ -127,6 +127,8 @@ it("regenerates all saved parts from the latest page, including escaped news and
       .querySelector("[data-news-officers] a")!
       .getAttribute("data-source-id"),
   ).toBe("rel-one");
+  // No agency_personnel row ID is published (owner, 2026-12-22).
+  expect(html).not.toContain("data-agency-assignment-id");
   expect(html).not.toMatch(/private (story body|note)/);
 });
 it("starts the first update from the news the page shows, then from the saved record", async () => {
@@ -261,13 +263,10 @@ it("keeps the evidence-bearing copy on each profile and ranks homepage stories u
   const otherPath = "/personnel/two/";
   const rosterTwo: Roster = {
     ...roster,
-    personnel: [
-      ...roster.personnel,
-      { id: "p2", name: "Officer Two", path: otherPath },
-    ],
+    personnel: [...roster.personnel, { name: "Officer Two", path: otherPath }],
     assignments: [
       ...roster.assignments,
-      { id: "r2", agencyId: "a", personnelId: "p2" },
+      { id: "r2", agencyId: "a", personnelPath: otherPath },
     ],
   };
   const source = article("wire");

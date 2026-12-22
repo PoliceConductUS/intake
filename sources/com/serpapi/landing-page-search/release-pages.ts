@@ -5,10 +5,10 @@ import type { NewsStorage } from "./storage.js";
 import { z } from "zod";
 import { zodProblems } from "../../../../src/shared/zod-problems.js";
 
+/** An officer, keyed by the path of their page. */
 export type Person = {
-  id: string;
   name: string;
-  path: string | null;
+  path: string;
   firstName?: string | null;
   lastName?: string | null;
   middleName?: string | null;
@@ -25,7 +25,12 @@ export type Roster = {
     path: string | null;
     state: string | null;
   }[];
-  assignments: { id: string; agencyId: string; personnelId: string }[];
+  /**
+   * Each agency_personnel row a page lists, keyed by the officer's page path
+   * and the agency's path (`assignmentKey`); no database ID is kept (owner,
+   * 2026-12-22).
+   */
+  assignments: { id: string; agencyId: string; personnelPath: string }[];
   /** The articles each page shows, by page path. */
   news: Record<string, ReleaseArticle[]>;
 };
@@ -126,7 +131,6 @@ export function parseProfile(html: string, path: string) {
   if (!name.startsWith(firstName) || !name.endsWith(ending))
     throw new Error("Officer name parts do not match the name on " + path);
   const person: Person = {
-    id: identifier.value,
     name,
     path,
     firstName,
@@ -140,14 +144,25 @@ export function parseProfile(html: string, path: string) {
     ...html.matchAll(
       /<tr data-agency-assignment-id="([^"]+)"[^>]*>\s*<th[^>]*>(.*?)<\/th>/gs,
     ),
-  ].map(([, id, heading]) => {
+  ].map(([, pageId, heading]) => {
     const agency = parse(heading!);
     const link = agency.querySelector("a")?.getAttribute("href") ?? null;
-    return { id: id!, agencyName: agency.text.trim(), agencyPath: link };
+    // The page's own row ID is read only to join the page's news to the row;
+    // it is never saved.
+    return {
+      pageId: pageId!,
+      agencyName: agency.text.trim(),
+      agencyPath: link,
+    };
   });
   // Text cut from a page keeps the whole page in memory. Copy it, because a
   // release has more officer pages than memory can hold.
   return structuredClone({ person, agencyPersonnel, news: parseNews(html) });
+}
+
+/** The key of an agency_personnel row: the officer's page path and the agency's path. */
+export function assignmentKey(personnelPath: string, agencyId: string) {
+  return JSON.stringify([personnelPath, agencyId]);
 }
 
 async function readReleasePages(
@@ -162,11 +177,13 @@ async function readReleasePages(
   };
   const agencies = new Map<string, Roster["agencies"][number]>();
   const shown: { path: string; items: NewsItem[] }[] = [];
+  // The page's row ID of each agency_personnel row, read in memory only.
+  const keyOfPageId = new Map<string, string>();
   await store.eachPage(releaseId, "/personnel/", (path, html) => {
     const profile = parseProfile(html, path);
     if (!profile) return;
     roster.personnel.push(profile.person);
-    for (const { id, agencyName, agencyPath } of profile.agencyPersonnel) {
+    for (const { pageId, agencyName, agencyPath } of profile.agencyPersonnel) {
       const agencyId = agencyPath ?? "name:" + agencyName;
       agencies.set(agencyId, {
         id: agencyId,
@@ -174,10 +191,16 @@ async function readReleasePages(
         path: agencyPath,
         state: agencyPath?.split("/")[1]?.toUpperCase() ?? null,
       });
+      const id = assignmentKey(profile.person.path, agencyId);
+      if (roster.assignments.some((row) => row.id === id))
+        throw new Error(
+          `${path} lists two agency_personnel rows at one agency: ${agencyName}`,
+        );
+      keyOfPageId.set(pageId, id);
       roster.assignments.push({
         id,
         agencyId,
-        personnelId: profile.person.id,
+        personnelPath: profile.person.path,
       });
     }
     if (profile.news.length) shown.push({ path, items: profile.news });
@@ -217,13 +240,15 @@ async function readReleasePages(
       const article = add(item);
       show(path, article);
       for (const named of item.agencyPersonnel) {
-        const agencyPersonnelRow = agencyPersonnel.get(named.agencyPersonnelId);
+        const key = keyOfPageId.get(named.agencyPersonnelId);
+        const agencyPersonnelRow = key && agencyPersonnel.get(key);
         if (!agencyPersonnelRow)
           throw new Error(
             `News on ${path} names an agency_personnel row that no page of the release lists: ${named.agencyPersonnelId}`,
           );
         article.relationships.push({
           ...named,
+          agencyPersonnelId: agencyPersonnelRow.id,
           occurrenceUrl: item.occurrence.url,
           notes: null,
         });
@@ -267,22 +292,23 @@ const occurrence = z.object({
 // stops the command, never read as a roster (owner, 2026-12-22).
 const rosterShape: z.ZodType<Roster> = z.object({
   personnel: z.array(
-    z.object({
-      id: text,
-      name: text,
-      path: nullableText,
-      firstName: nullableText.optional(),
-      lastName: nullableText.optional(),
-      middleName: nullableText.optional(),
-      suffix: nullableText.optional(),
-      displayName: text.optional(),
-    }),
+    z
+      .object({
+        name: text,
+        path: text,
+        firstName: nullableText.optional(),
+        lastName: nullableText.optional(),
+        middleName: nullableText.optional(),
+        suffix: nullableText.optional(),
+        displayName: text.optional(),
+      })
+      .strict(),
   ),
   agencies: z.array(
     z.object({ id: text, name: text, path: nullableText, state: nullableText }),
   ),
   assignments: z.array(
-    z.object({ id: text, agencyId: text, personnelId: text }),
+    z.object({ id: text, agencyId: text, personnelPath: text }).strict(),
   ),
   news: z.record(
     text,

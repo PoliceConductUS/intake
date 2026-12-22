@@ -19,8 +19,8 @@ function fixture(
     agencies: [
       { id: "a", name: "Test Agency", state: "TX", path: "/area/test/" },
     ],
-    personnel: [{ id: "p", name: "Officer Example", path }],
-    assignments: [{ id: "ap", agencyId: "a", personnelId: "p" }],
+    personnel: [{ name: "Officer Example", path }],
+    assignments: [{ id: "ap", agencyId: "a", personnelPath: path }],
     news: { "/": [] },
   });
   const unexpected = async () => {

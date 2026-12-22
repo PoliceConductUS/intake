@@ -20,6 +20,7 @@ None.
 
 ### Modified Capabilities
 
+- `release-page-updates`: landing page search keeps no database IDs.
 - `courtlistener-complaint-summaries`: a complaint with no date stops the import.
 - `officer-matching`: Clearinghouse filing-date check on saved cases only; submission officer keys that are not `officers[N][field]` stop the transform.
 - `mn-post-discipline-orders`: a null MN POST field holds no data.
@@ -29,4 +30,4 @@ None.
 - Code: `sources/net/clearinghouse/api/transform.ts`, `sources/org/policeconduct/submissions/submissions.ts`, `src/cli/import/artifacts/config.ts`, `src/cli/import/artifacts/index.ts`, comments in `sources/com/site/my/mnitservices/post-license-search/transform.ts`.
 - Docs: the READMEs of those sources and of `src/cli/import/artifacts/`; `openspec/changes/shared-officer-matching/design.md` and `tasks.md` record the Clearinghouse ruling.
 - No migration, no data reset, no generated type refresh. A later transform of Clearinghouse can save no case that it did not save before; a submission with a malformed `officers[` key now stops its transform.
-- Not in this change: the owner's ruling that `com/serpapi/landing-page-search` keeps no canonical IDs or published-page database IDs in its saved state needs a design decision first (see `tasks.md`).
+- `com/serpapi/landing-page-search`: officers are keyed by page path and agency_personnel rows by officer page path plus agency path; `roster.json` and `state.json` hold no page database IDs, and published news carries no `data-agency-assignment-id` (owner, 2026-12-22). A saved `roster.json` or `state.json` of the old shape stops the daily run; nothing reads it as the new shape.

@@ -190,7 +190,7 @@ function optionalText(
 }
 function indexRoster(roster: Roster) {
   return {
-    people: new Map(roster.personnel.map((p) => [p.id, p])),
+    people: new Map(roster.personnel.map((p) => [p.path, p])),
     agencies: new Map(roster.agencies.map((a) => [a.id, a])),
     assignments: new Map(roster.assignments.map((r) => [r.id, r])),
   };
@@ -204,7 +204,7 @@ function storyAt(article: ReleaseArticle, path: string, index: Index) {
       const assignment = index.assignments.get(rel.agencyPersonnelId);
       if (!assignment)
         throw new Error("Unknown assignment " + rel.agencyPersonnelId);
-      const person = index.people.get(assignment.personnelId),
+      const person = index.people.get(assignment.personnelPath),
         agency = index.agencies.get(assignment.agencyId);
       if (!person || !agency)
         throw new Error("Roster entry missing for " + assignment.id);
@@ -312,7 +312,6 @@ function renderNews(
         person.path ? "<a></a>" : "<span></span>",
       ).firstElementChild!;
       tag(link, rel);
-      link.setAttribute("data-agency-assignment-id", rel.agencyPersonnelId);
       if (person.path) link.setAttribute("href", person.path);
       link.textContent = name;
       officers.appendChild(link);

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  assignmentKey,
   parseNews,
   parseProfile,
   releaseRoster,
@@ -50,6 +51,8 @@ function profile(
     .join("")}</table>${section}`;
 }
 const agencyLink = `<a href="${agencyPath}">Example Police &amp; Fire</a>`;
+const otherAgencyPath = "/tx/example-county/example/example-sheriff-1/";
+const otherAgencyLink = `<a href="${otherAgencyPath}">Example Sheriff</a>`;
 
 function store(pages: Record<string, string>) {
   const calls: string[] = [];
@@ -103,7 +106,6 @@ it("reads officers, agency_personnel rows and news from the pages once per relea
   const roster = await releaseRoster(storage, release);
   expect(roster.personnel).toEqual([
     {
-      id: "p1",
       name: "Example Allan Person Jr.",
       path: profilePath,
       firstName: "Example",
@@ -128,8 +130,8 @@ it("reads officers, agency_personnel rows and news from the pages once per relea
     },
   ]);
   expect(roster.assignments.map((a) => a.id)).toEqual([
-    "agency-personnel-1",
-    "agency-personnel-2",
+    assignmentKey(profilePath, agencyPath),
+    assignmentKey(profilePath, "name:Agency Without Page"),
   ]);
   expect(Object.keys(roster.news).sort()).toEqual([
     "/",
@@ -149,7 +151,7 @@ it("reads officers, agency_personnel rows and news from the pages once per relea
       },
       relationships: [
         {
-          agencyPersonnelId: "agency-personnel-1",
+          agencyPersonnelId: assignmentKey(profilePath, agencyPath),
           namespace: "com/example",
           sourceId: "link-agency-personnel-1",
           occurrenceUrl: story,
@@ -163,6 +165,14 @@ it("reads officers, agency_personnel rows and news from the pages once per relea
     "write builds/prod-test/data/roster.json",
   ]);
 
+  // The saved roster keeps no page database ID (owner, 2026-12-22).
+  const saved = JSON.stringify(
+    (await storage.readJson(`builds/${release}/data/roster.json`))!.value,
+  );
+  expect(saved).not.toContain('"agency-personnel-1"');
+  expect(saved).not.toContain('"agency-personnel-2"');
+  expect(saved).not.toContain('"p1"');
+
   calls.length = 0;
   expect(await releaseRoster(storage, release)).toEqual(roster);
   expect(calls).toEqual(["read builds/prod-test/data/roster.json"]);
@@ -174,7 +184,7 @@ it("keeps every agency_personnel row an article names, including one at an agenc
     [profilePath]: profile(
       [
         ["agency-personnel-1", agencyLink],
-        ["agency-personnel-2", agencyLink],
+        ["agency-personnel-2", otherAgencyLink],
         ["agency-personnel-3", "Agency Without Page"],
       ],
       news(
@@ -188,8 +198,30 @@ it("keeps every agency_personnel row an article names, including one at an agenc
   const roster = await releaseRoster(storage, release);
   expect(
     roster.news[profilePath]![0]!.relationships.map((r) => r.agencyPersonnelId),
-  ).toEqual(["agency-personnel-2", "agency-personnel-3"]);
-  expect(roster.news[agencyPath]).toHaveLength(1);
+  ).toEqual([
+    assignmentKey(profilePath, otherAgencyPath),
+    assignmentKey(profilePath, "name:Agency Without Page"),
+  ]);
+  expect(roster.news[otherAgencyPath]).toHaveLength(1);
+});
+
+it("stops when a profile lists two agency_personnel rows at one agency, which one key cannot tell apart", async () => {
+  const { storage, calls } = store({
+    "/": news(null),
+    [profilePath]: profile(
+      [
+        ["agency-personnel-1", agencyLink],
+        ["agency-personnel-2", agencyLink],
+      ],
+      news(null),
+    ),
+  });
+  await expect(releaseRoster(storage, release)).rejects.toThrow(
+    new Error(
+      `${profilePath} lists two agency_personnel rows at one agency: Example Police & Fire`,
+    ),
+  );
+  expect(calls.some((call) => call.startsWith("write"))).toBe(false);
 });
 
 it("keeps the source record of an article and of each copy shown", () => {
@@ -255,7 +287,7 @@ it("stops on a saved roster of a changed shape, naming the record and the field"
   await storage.writeJson(
     `builds/${release}/data/roster.json`,
     {
-      personnel: [{ id: 7, name: "A", path: null }],
+      personnel: [{ name: "A", path: 7 }],
       agencies: [],
       assignments: [],
       news: {},
@@ -263,6 +295,6 @@ it("stops on a saved roster of a changed shape, naming the record and the field"
     null,
   );
   await expect(releaseRoster(storage, release)).rejects.toThrow(
-    `com/serpapi/landing-page-search: builds/${release}/data/roster.json does not have the expected shape (personnel.0.id: `,
+    `com/serpapi/landing-page-search: builds/${release}/data/roster.json does not have the expected shape (personnel.0.path: `,
   );
 });

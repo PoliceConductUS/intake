@@ -18,8 +18,8 @@ function dailyStorage() {
     });
   put("builds/prod-test/data/roster.json", {
     agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
-    personnel: [{ id: "p", name: "Officer Example", path }],
-    assignments: [{ id: "ap", agencyId: "a", personnelId: "p" }],
+    personnel: [{ name: "Officer Example", path }],
+    assignments: [{ id: "ap", agencyId: "a", personnelPath: path }],
     news: { "/": [] },
   });
   const store: NewsStorage = {
@@ -148,7 +148,7 @@ it("saves one continuing article and combines query clicks across repeated daily
     .map(([, v]) => v.value);
   expect(outcomes).toHaveLength(2);
   expect(outcomes[0]).toMatchObject({
-    personnel: { id: "p", name: "Officer Example" },
+    personnel: { name: "Officer Example" },
     variations: ["Officer Example"],
     decisions: [
       {
@@ -236,8 +236,8 @@ it("saves one continuing article and combines query clicks across repeated daily
   queued.length = 0;
   put("builds/prod-test/data/roster.json", {
     agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
-    personnel: [{ id: "p", name: "Officer Example", path }],
-    assignments: [{ id: "ap", agencyId: "a", personnelId: "p" }],
+    personnel: [{ name: "Officer Example", path }],
+    assignments: [{ id: "ap", agencyId: "a", personnelPath: path }],
     news: { "/": [], [path]: [baseline, newer] },
   });
   await runDaily(current, deps);
@@ -268,9 +268,9 @@ it.each([undefined, "previous-article-id"])(
     const a = "https://wire.example/story",
       b = "https://publisher.example/story";
     const snapshot = {
-      personnel: [{ id: "p", name: "Officer Example", path }],
+      personnel: [{ name: "Officer Example", path }],
       agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
-      assignments: [{ id: "ap", personnelId: "p", agencyId: "a" }],
+      assignments: [{ id: "ap", personnelPath: path, agencyId: "a" }],
     };
     const occurrence = {
       url: a,
@@ -457,15 +457,15 @@ it("uses five distinct Chicago-day slots and resumes SerpApi pagination without 
       { id: "b", name: "Other Agency", state: null, path: null },
     ],
     assignments: [
-      { id: "ap", personnelId: "p", agencyId: "a" },
-      { id: "ao", personnelId: "other", agencyId: "a" },
-      { id: "bo", personnelId: "other", agencyId: "b" },
-      { id: "bo2", personnelId: "other", agencyId: "b" },
+      { id: "ap", personnelPath: path, agencyId: "a" },
+      { id: "ao", personnelPath: other, agencyId: "a" },
+      { id: "bo", personnelPath: other, agencyId: "b" },
+      { id: "bo2", personnelPath: other, agencyId: "b" },
     ],
     news: { "/": [] },
     personnel: [
-      { id: "p", name: "First Officer", path },
-      { id: "other", name: "Other Officer", path: other },
+      { name: "First Officer", path },
+      { name: "Other Officer", path: other },
     ],
   };
   put("builds/prod-test/data/roster.json", roster);
