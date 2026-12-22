@@ -2071,7 +2071,7 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
         "a.detail.json": JSON.stringify({
           ...employment,
           licenses: { POSTLicenseList: [officer] },
-          education: null,
+          education: 7,
         }),
       },
       /a\.detail\.json education: expected a list or "No Courses found"/,
@@ -2245,6 +2245,78 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
         ...files,
       }),
     ).rejects.toThrow(message);
+  });
+
+  it.each(["education", "activeEmployment", "disciplinaryActions"])(
+    "reads a null %s list as a missing one (owner rule: null is no data)",
+    async (field) => {
+      const outcome = (extra: Record<string, unknown>) =>
+        run({
+          "agency-ids.yaml": agencyIds,
+          "agencies.csv": agenciesCsv,
+          [rosterFile]: JSON.stringify([officer]),
+          "a.detail.json": JSON.stringify({
+            ...employment,
+            licenses: { POSTLicenseList: [officer] },
+            ...extra,
+          }),
+        }).then(
+          (result) => JSON.stringify(result),
+          (error: Error) => error.message,
+        );
+      const base: Record<string, unknown> = { ...employment };
+      delete base[field];
+      const withNull = await outcome({ [field]: null });
+      expect(withNull).not.toMatch(/expected a list/);
+      expect(withNull).toBe(
+        await run({
+          "agency-ids.yaml": agencyIds,
+          "agencies.csv": agenciesCsv,
+          [rosterFile]: JSON.stringify([officer]),
+          "a.detail.json": JSON.stringify({
+            ...base,
+            licenses: { POSTLicenseList: [officer] },
+          }),
+        }).then(
+          (result) => JSON.stringify(result),
+          (error: Error) => error.message,
+        ),
+      );
+    },
+  );
+
+  it("reads null officer fields in discipline-personnel.json as no data, and a wrong type as a changed shape", async () => {
+    const outcome = (fields: Record<string, unknown>) =>
+      run({
+        "agency-ids.yaml": agencyIds,
+        "agencies.csv": agenciesCsv,
+        [rosterFile]: JSON.stringify([officer]),
+        "discipline-personnel.json": JSON.stringify({
+          people: [
+            {
+              licenseNumber: "12527",
+              sourceRow: 2,
+              name: officer.name,
+              officer: { ...officer, ...fields },
+              history: [],
+            },
+          ],
+          missingActions: [],
+        }),
+        "discipline-unresolved-licenses.json": "[]",
+      }).then(
+        () => "resolved",
+        (error: Error) => error.message,
+      );
+    expect(
+      await outcome({
+        name: null,
+        licenseType: null,
+        status: null,
+        originalLicenseIssueDate: null,
+      }),
+    ).not.toMatch(/expected shape/);
+    expect(await outcome({ status: 7 })).toMatch(/expected shape/);
   });
 
   it("reads a null field of a detail license as a missing one, not as a changed shape", async () => {

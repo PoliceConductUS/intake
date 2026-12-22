@@ -33,6 +33,7 @@ For a civil case whose primary source URL is a docket on `www.courtlistener.com`
 - **WHEN** a case's complaint is available, passes its checks and is summarized
 - **THEN** the case carries the summary with the complaint's CourtListener page, its filing date and the model the service's response named
 - **AND** the case's `complaint_file_id` points at the `BinaryFile` record of the file served, and the summary holds no file address or hash
+- **AND** this is not built: the resolver still writes `source.url`, `sha1`, `sha256` and `publicationStatus`, and no `complaint_file_id` exists (the open `complaint_file_id` and "Remove `publicationStatus`" tasks in `tasks.md`)
 - **AND** the summary's source states that the SHA-1 matched
 
 #### Scenario: Nothing has changed since the last run
@@ -86,7 +87,7 @@ When a case's complaint cannot be summarized, `data generate` SHALL write the ca
 #### Scenario: The chosen complaint has no date
 
 - **WHEN** the chosen complaint's entry has no filing date that is a calendar date
-- **THEN** no summary is made, the case has the `retrieval_failed` state, and it carries a warning annotation with code `complaint-no-date` (owner, 2026-12-21; ruling J, owner, 2026-12-22)
+- **THEN** no summary is made (owner, 2026-12-21), the case has the `retrieval_failed` state (the design's choice), and it carries a warning annotation (ruling J, owner, 2026-12-22) with code `complaint-no-date`
 
 #### Scenario: Entries of a changed shape
 
@@ -155,7 +156,7 @@ When CourtListener records no SHA-1 for the complaint's file, or one that is not
 
 ### Requirement: A complaint whose file does not match its recorded SHA-1 is summarized and annotated
 
-When a downloaded PDF's SHA-1 differs from the one CourtListener records, `data generate` SHALL keep the served file as a `BinaryFile` record that the case points at, summarize its extracted text, and write the case with the summary and no unavailability state. The summary's source SHALL state that the SHA-1 did not match. `data generate` SHALL report one error finding with code `complaint-mismatch` on the case and SHALL continue with the next record.
+When a downloaded PDF's SHA-1 differs from the one CourtListener records, `data generate` SHALL keep the served file as a `BinaryFile` record that the case points at (not built: see the scenario below), summarize its extracted text, and write the case with the summary and no unavailability state. The summary's source SHALL state that the SHA-1 did not match. `data generate` SHALL report one error finding with code `complaint-mismatch` on the case and SHALL continue with the next record.
 
 #### Scenario: The served file does not match the recorded SHA-1
 
@@ -163,6 +164,7 @@ When a downloaded PDF's SHA-1 differs from the one CourtListener records, `data 
 - **THEN** the case is written with a summary made from the served file, whose source states that the SHA-1 did not match
 - **AND** the case carries one error annotation whose value holds the recorded SHA-1, the served file's SHA-1 and SHA-256, and its byte count
 - **AND** the case's `complaint_file_id` points at the served file's `BinaryFile` record, whose SHA-256 is the served file's
+- **AND** this is not built: the resolver still writes `source.url`, `sha1`, `sha256` and `publicationStatus`, and no `complaint_file_id` exists (the open `complaint_file_id` and "Remove `publicationStatus`" tasks in `tasks.md`)
 - **AND** `data generate` continues and exits zero
 
 #### Scenario: A mismatched file that cannot be summarized

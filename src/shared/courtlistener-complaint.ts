@@ -31,8 +31,8 @@ export type Complaint = {
 // 2026-12-22).
 const entryShape = z
   .object({
-    // An integer or a digit string; any other text, blank included, is a
-    // changed shape (owner, 2026-12-22).
+    // An integer or a digit string. Blank text is a changed shape (owner,
+    // 2026-12-22); any other non-digit text too (the design's reading of the 2026-12-22 zod rule).
     entry_number: z
       .union([z.number().int(), z.string().regex(/^\s*\d+\s*$/)])
       .nullish(),

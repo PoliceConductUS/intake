@@ -97,4 +97,4 @@ The artifacts import pipeline MUST write transformed rows directly to the databa
 
 **Reason**: It requires intake to refuse a second import of the same source Artifacts. New saved AI answers can change the links of the same input.
 
-**Migration**: "Database Writes" keeps every other scenario.
+**Migration**: "Database Writes" keeps every other scenario. This delta also records three rules the owner approved (owner, 2026-12-22): a new row's slug fails the import only when it is an established or cached slug of a different row; a generated slug that is already taken gets a numeric suffix such as `-2`; and the `officers` table is now `personnel`.

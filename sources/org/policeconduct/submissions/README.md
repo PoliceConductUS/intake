@@ -129,7 +129,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   `reportNew` folder gives no reports.
 - `submissions.ts:deflattenOfficers` rebuilds the `officers` array from flat
   `officers[N][field]` keys, ordered by `N`, when `payload.data` has no
-  `officers` array.
+  `officers` array. A submission with both an `officers` field, of any type, and
+  `officers[N]` keys throws
+  `org/policeconduct/submissions: submission <ID> has both an officers list and officers[N] keys, so its officers cannot be read.` A submission whose `officers[N]` indexes have a gap (or do not start at 0) throws `org/policeconduct/submissions: submission <ID> has officers[N] keys with a gap: officers[<N>] is missing.`; indexes are never renumbered.
 - `submissions.ts:ReportDataSchema` requires `payload.data` to be an object,
   defaults each absent field to `""` (`officers` to `[]`), and throws on a
   field value of the wrong type.
@@ -239,7 +241,7 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   person, told by the opaque value of `data.personOfPersonnel`), at one department or
   two, throw
   `org/policeconduct/submissions: submission <ID> links one person from two entries: officers[<first>] and officers[<second>]. A person must resolve it.`
-  None of these messages holds the text (owner, 2026-12-22). Two officers that fit
+  None of these messages holds the text (the design's choice; the owner ruled that matching stops, 2026-12-22, and gave the position rule only for the repeated-`textKey` and AI-unknown stops). Two officers that fit
   one name keep the matcher's order, and a person with several
   agency_personnel rows keeps the latest row (owner, 2026-12-22). The findings go on the emitted `Review`, with the
   field `officers[<index>]` (counted from 0), the value null, and evidence

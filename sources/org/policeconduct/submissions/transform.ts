@@ -348,7 +348,9 @@ function resolveOfficers(
       const results = resultsOf(matched, entry.query, SOURCE);
       // Officer matching on a submission stops on ambiguous data for a
       // person to resolve: AI unsure of an entry, or AI not reached, stops
-      // the transform. The message never holds the text (owner, 2026-12-22).
+      // the transform (owner, 2026-12-22). The message holds no text and names
+      // the entry by position: for "AI unsure" the owner's ruling, for "AI not
+      // reached" the design's choice.
       if (
         results.some(
           (result) => "reason" in result && result.reason === "name-unknown",
@@ -377,8 +379,9 @@ function resolveOfficers(
           `${SOURCE}: submission ${report.submissionId} officers[${index}] links one officer from two names. A person must resolve it.`,
         );
       // Two entries that link one officer are an ambiguous situation:
-      // officer matching on a submission stops for a person to resolve it,
-      // naming the entries by position, never the names (owner, 2026-12-22).
+      // officer matching on a submission stops for a person to resolve it
+      // (owner, 2026-12-22), naming the entries by position, never the names
+      // (the design's choice).
       for (const id of ids) {
         const first = linkedBy.get(id);
         if (first !== undefined && first !== index)
@@ -502,7 +505,7 @@ export const transform: SourceTransform = async ({
       continue;
     }
 
-    // Owner's ruling, 2026-12-20: an incident date that is given but is not a
+    // Owner's ruling (c), 2026-12-21: an incident date that is given but is not a
     // real day stops the transform; no date is made up.
     const incidentDate = report.incidentDate.trim();
     if (incidentDate !== "" && !isRealDay(incidentDate))
@@ -538,7 +541,8 @@ export const transform: SourceTransform = async ({
     } = resolveOfficers(report, entries, matched);
     // Two entries that link two agency_personnel rows of one person are
     // ambiguous: the transform stops for a person to resolve it, naming the
-    // entries by position, never the names (owner, 2026-12-22).
+    // entries by position, never the names (the stop: owner, 2026-12-22; the
+    // wording: the design's choice).
     // Looked up only when the submission has two or more links.
     const entryOfPerson = new Map<string, number>();
     for (const [id, index] of linkedBy.size < 2 ? [] : linkedBy) {

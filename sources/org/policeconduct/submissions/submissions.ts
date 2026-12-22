@@ -180,13 +180,11 @@ function deflattenOfficers(data: unknown, submissionId: string): unknown {
   const flat = Object.keys(record).some((key) =>
     /^officers\[\d+\]\[[a-zA-Z]+\]$/.test(key),
   );
-  if (Array.isArray(record.officers)) {
-    if (flat)
-      throw new Error(
-        `${SOURCE}: submission ${submissionId} has both an officers list and officers[N] keys, so its officers cannot be read.`,
-      );
-    return record;
-  }
+  if ("officers" in record && flat)
+    throw new Error(
+      `${SOURCE}: submission ${submissionId} has both an officers list and officers[N] keys, so its officers cannot be read.`,
+    );
+  if (Array.isArray(record.officers)) return record;
   const byIndex = new Map<number, Record<string, unknown>>();
   for (const [key, value] of Object.entries(record)) {
     const match = key.match(/^officers\[(\d+)\]\[([a-zA-Z]+)\]$/);
@@ -201,6 +199,13 @@ function deflattenOfficers(data: unknown, submissionId: string): unknown {
   if (byIndex.size === 0) {
     return record;
   }
+  // Indexes are kept as sent, so every message names the entry the
+  // submitter sent: a gap stops, naming the submission.
+  for (let index = 0; index < byIndex.size; index += 1)
+    if (!byIndex.has(index))
+      throw new Error(
+        `${SOURCE}: submission ${submissionId} has officers[N] keys with a gap: officers[${index}] is missing.`,
+      );
   const officers = [...byIndex.entries()]
     .sort(([left], [right]) => left - right)
     .map(([, officer]) => officer);

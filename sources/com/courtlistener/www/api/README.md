@@ -147,8 +147,8 @@ read (<that error>)`, with no time to try again (owner, 2026-12-21). A party
   neither has a time to try again, and a saved docket first gets one forced
   request. The client checks the docket schema
   (`src/shared/services/courtlistener-client.ts`, not exported): `absolute_url`,
-  `court_id`, `docket_number`, `case_name`, `cause` and `date_filed` may be text
-  or missing; `date_terminated` may be missing, blank or a real day (else
+  `court_id`, `docket_number`, `case_name`, `cause` and `date_filed` may be text,
+  null or missing; `date_terminated` may be null, missing, blank or a real day (else
   `is not a real day`). A field of another type fails the lookup. A blank or
   missing `absolute_url`, `court_id` or `docket_number` leaves the case out
   with the reason `its docket has no address`, `its docket has no court` or

@@ -118,10 +118,11 @@ const disciplineInventoryShape = z.object({
       officer: z.object({
         contactId: text,
         licenseId: text,
-        name: text,
-        licenseType: text,
-        status: text,
-        originalLicenseIssueDate: text,
+        // Null is no data (owner rule); a wrong type still stops.
+        name: optionalText,
+        licenseType: optionalText,
+        status: optionalText,
+        originalLicenseIssueDate: optionalText,
       }),
       history: z.array(
         z.object({
@@ -667,7 +668,7 @@ export const transform: SourceTransform = async ({ paths }) => {
       accounting.people.read += 1;
       const row = person.officer;
       const contactId = nullIfBlank(row.contactId);
-      const name = parseOfficerName(row.name);
+      const name = parseOfficerName(asString(row.name));
       if (contactId === null || name.first === null) {
         throw new Error(
           `com/site/my/mnitservices/post-license-search discipline license ${person.licenseNumber}: missing person identity`,
@@ -686,16 +687,19 @@ export const transform: SourceTransform = async ({ paths }) => {
         );
       }
       personnel[contactId] = { spec };
-      addLicense(
-        contactId,
-        row.licenseType,
-        nullIfBlank(row.status),
-        toDate(
-          row.originalLicenseIssueDate,
-          `discipline license ${person.licenseNumber} originalLicenseIssueDate`,
-        ),
-        row.licenseId,
-      );
+      // As on the roster, a license with no type adds no license holding.
+      const licenseType = row.licenseType ?? null;
+      if (licenseType !== null)
+        addLicense(
+          contactId,
+          licenseType,
+          nullIfBlank(row.status),
+          toDate(
+            asString(row.originalLicenseIssueDate),
+            `discipline license ${person.licenseNumber} originalLicenseIssueDate`,
+          ),
+          row.licenseId,
+        );
       accounting.people.emitted += 1;
       for (const employment of person.history) {
         accounting.history.read += 1;
@@ -1311,7 +1315,8 @@ function count(accounting: InputAccounting, reason: string): void {
 }
 
 function rowsOf(value: unknown, none: string, label: string): unknown[] {
-  if (value === undefined || value === none) return [];
+  // Null is no data (owner rule), as a missing list is.
+  if (value === undefined || value === null || value === none) return [];
   if (!Array.isArray(value)) {
     throw new Error(`${SOURCE} ${label}: expected a list or "${none}".`);
   }
