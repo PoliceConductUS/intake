@@ -19,7 +19,9 @@ and the `INTAKE_WORKSPACE` read. So each source decides for itself, and the same
 mistakes repeat:
 
 - 8 sources make their own HTTP calls, some with their own retry or call log.
-  Only CourtListener uses the service clients (ADR 0039).
+  Only CourtListener's acquire makes every call through the service clients
+  (ADR 0039). PSV's model calls also use `claudeCode`; its article fetches do
+  not.
 - 11 sources read the environment through `env`, which holds the whole process
   environment. One transform reads it: submissions reads
   `SUBMISSIONS_BUCKET_DIR` and takes its input from there in place of `paths`.
@@ -105,9 +107,10 @@ rule to the test that enforces it.
   `state`; `SourceManifest` loses `accounting`; `AcquireDeps` gains `settings`
   and loses `env`; `IntakeSource` gains `settings` and loses `daily`. Each is
   part of an OpenSpec change to the source contract.
-- The open change `cache-call-results-and-files` moves only the CourtListener
-  source onto service clients under rule 4; every other source keeps fetching
-  as it does today.
+- The open change `cache-call-results-and-files` moves every call of the
+  CourtListener source onto service clients and the cache under rule 4; every
+  other source keeps fetching as it does today, and PSV's model calls keep
+  using `claudeCode`.
 - The namespace-literal test is fixed to match every discovered namespace, not
   only the top-level folders, and to scan `sources/` as well as `src/`.
 
