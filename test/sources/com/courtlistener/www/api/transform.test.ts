@@ -748,15 +748,20 @@ describe("com/courtlistener/www/api transform", () => {
       {
         "d1.dockets.json": {
           agency: federal,
+          dockets: [docket(123, { parties: ["City of Irving", "John Smith"] })],
+        },
+        "a1.dockets.json": {
+          agency: irving,
           dockets: [docket(123, { parties: ["John Smith", "City of Irving"] })],
         },
-        "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
       },
       data,
     );
+    // The first file's unsorted order: neither a sorted copy nor a copy
+    // sorted in place is kept.
     expect(data.calls.map(({ text, agencyIds }) => [text, agencyIds])).toEqual([
-      ["City of Irving", ["a1", "d1"]],
       ["John Smith", ["a1", "d1"]],
+      ["City of Irving", ["a1", "d1"]],
     ]);
     expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
   });
@@ -784,6 +789,23 @@ describe("com/courtlistener/www/api transform", () => {
       );
     });
   }
+
+  it("stops when one copy of a docket has no parties list and the other an empty one (owner, 2026-12-22)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [docket(123, { parties: undefined })],
+        },
+        "d1.dockets.json": {
+          agency: federal,
+          dockets: [docket(123, { parties: [] })],
+        },
+      }),
+    ).rejects.toThrow(
+      /^com\/courtlistener\/www\/api: docket 123 in .*\/d1\.dockets\.json is different from the same docket in .*\/a1\.dockets\.json\.$/,
+    );
+  });
 
   it("stops when two copies list the same parties in a different order and another field differs (owner, 2026-12-22)", async () => {
     await expect(

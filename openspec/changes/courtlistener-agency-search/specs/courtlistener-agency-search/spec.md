@@ -112,7 +112,7 @@ A saved docket answer that cannot be read SHALL get at most one forced `dockets/
 
 ### Requirement: One docket in several files is the same
 
-The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21). It SHALL stop when two dockets give different records of the same case, naming both; each docket's own page SHALL NOT be compared, and the first docket's page SHALL be kept (owner, 2026-12-22).
+The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21). Party order SHALL NOT make copies differ (owner, 2026-12-22). It SHALL stop when two dockets give different records of the same case, naming both; each docket's own page SHALL NOT be compared, and the first docket's page SHALL be kept (owner, 2026-12-22).
 
 #### Scenario: Different copies of one docket
 

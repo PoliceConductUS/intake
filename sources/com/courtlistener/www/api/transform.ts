@@ -421,9 +421,7 @@ async function collectEnvelopePaths(paths: string[]): Promise<string[]> {
 }
 
 /** A docket with its party names sorted, for comparing two copies. */
-function sortedParties<T extends { parties?: readonly string[] }>(
-  docket: T,
-): T {
+function sortedParties(docket: Docket): Docket {
   return docket.parties === undefined
     ? docket
     : { ...docket, parties: [...docket.parties].sort() };
