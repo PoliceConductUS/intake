@@ -1101,7 +1101,37 @@ describe("com/courtlistener/www/api transform", () => {
     ]);
   });
 
-  it("stops when two dockets with the same end date give different records of the same case (owner, 2026-12-22)", async () => {
+  for (const end of ["2022-07-27", null]) {
+    for (const [order, filledFirst] of [
+      ["filled-in cause first", true],
+      ["blank cause first", false],
+    ] as const) {
+      it(`takes the filled-in cause when two dockets with the same end date (${end ?? "blank"}) differ only in cause, ${order} (owner, 2026-12-22)`, async () => {
+        const filled = docket(123, { date_terminated: end });
+        const blank = docket(124, {
+          docket_number: "3:23-cv-123",
+          case_name: "Doe 123 v. City",
+          cause: "",
+          date_terminated: end,
+        });
+        const { byKind } = await run({
+          "a1.dockets.json": {
+            agency: irving,
+            dockets: filledFirst ? [filled, blank] : [blank, filled],
+          },
+        });
+        const cases = caseSpecs(byKind);
+        expect(cases).toHaveLength(1);
+        expect(cases[0]).toMatchObject({
+          title: "Doe 123 v. City",
+          claims_summary: "42:1983 Civil Rights Act",
+          date_terminated: end,
+        });
+      });
+    }
+  }
+
+  it("stops when two dockets with the same end date differ in title (owner, 2026-12-22)", async () => {
     await expect(
       run({
         "a1.dockets.json": {
@@ -1110,7 +1140,6 @@ describe("com/courtlistener/www/api transform", () => {
             docket(123, { date_terminated: "2022-07-27" }),
             docket(124, {
               docket_number: "3:23-cv-123",
-              cause: "",
               date_terminated: "2022-07-27",
             }),
           ],
@@ -1119,6 +1148,24 @@ describe("com/courtlistener/www/api transform", () => {
     ).rejects.toThrow(
       /^com\/courtlistener\/www\/api: case txnd:3:23-cv-123 from docket 124 in .*\/a1\.dockets\.json is different from the same case from docket 123 in .*\/a1\.dockets\.json\.$/,
     );
+  });
+
+  it("stops when two dockets with the same end date have two different filled-in causes (owner, 2026-12-22)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            docket(123),
+            docket(124, {
+              docket_number: "3:23-cv-123",
+              case_name: "Doe 123 v. City",
+              cause: "28:1331 Fed. Question",
+            }),
+          ],
+        },
+      }),
+    ).rejects.toThrow(/is different from the same case from docket 123/);
   });
 
   it("stops when two dockets of one case differ in a field other than end date, cause and title (owner, 2026-12-22)", async () => {

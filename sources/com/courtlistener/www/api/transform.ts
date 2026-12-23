@@ -353,9 +353,10 @@ export const transform: SourceTransform = async ({
     // Two dockets of one case (one court and docket number) may differ only
     // in end date, cause and title: the docket with the latest end date, a
     // blank one counting as still open, supplies all three, and the slug and
-    // claims summary made from them (owner, 2026-12-22). Any other
-    // difference, or two dockets with the same end date that still differ,
-    // stops the transform. Each docket's own page is not compared, and the
+    // claims summary made from them (owner, 2026-12-22). With the same end
+    // date, only a blank cause against a filled-in one may differ, and the
+    // filled-in cause is kept (owner, 2026-12-22). Any other difference stops
+    // the transform. Each docket's own page is not compared, and the
     // first docket's page and link are kept (owner, 2026-12-22).
     if (earlier !== undefined) {
       const earlierSpec = earlier.spec as typeof spec;
@@ -378,11 +379,26 @@ export const transform: SourceTransform = async ({
       const { primary_source_url: _u, ...same } = spec;
       const { primary_source_url: _eu, ...earlierSame } = earlierSpec;
       if (!isDeepStrictEqual(earlierSame, same)) {
-        if (!isDeepStrictEqual(earlierRest, rest) || end === earlierEnd)
+        // Same end date: a blank cause (claims_summary is then the title)
+        // gives way to a filled-in one; any other difference stops (owner,
+        // 2026-12-22).
+        const blankCauseOnly =
+          end === earlierEnd &&
+          spec.title === earlierSpec.title &&
+          (spec.claims_summary === spec.title ||
+            earlierSpec.claims_summary === earlierSpec.title);
+        if (
+          !isDeepStrictEqual(earlierRest, rest) ||
+          (end === earlierEnd && !blankCauseOnly)
+        )
           throw new Error(
             `${SOURCE}: case ${caseId} from ${origin} is different from the same case from ${originOfCase.get(caseId)}.`,
           );
-        if (laterEnd(end, earlierEnd))
+        if (
+          blankCauseOnly
+            ? earlierSpec.claims_summary === earlierSpec.title
+            : laterEnd(end, earlierEnd)
+        )
           civilCases[caseId] = {
             spec: { ...spec, primary_source_url: earlierUrl },
           };

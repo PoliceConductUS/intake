@@ -320,8 +320,7 @@ number`, `... has a document ID that is not a whole number`), or
   the dockets differ only in end date (`date_terminated`), cause and title, the
   docket with the latest end date supplies all three, and the `claims_summary`
   and `slug` made from them; a blank end date counts as still open, so it wins
-  (owner, 2026-12-22). Any other difference, or two dockets with the same end
-  date (or both blank) that still differ, stops the transform with
+  (owner, 2026-12-22). Two dockets with the same end date (or both blank) that differ only in cause, one blank and one filled in, give the filled-in cause (owner, 2026-12-22). Any other difference stops the transform with
   `case <case ID> from docket <ID> in <file> is different from the same case from docket <ID> in <file>.`
   (owner, 2026-12-22).
 - `transform.ts:transform` - `accounting` has one entry, `dockets`: every
