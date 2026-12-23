@@ -995,6 +995,152 @@ describe("com/courtlistener/www/api transform", () => {
     ).toEqual([expect.stringMatching(/\/docket\/123\//)]);
   });
 
+  const caseSpecs = (byKind: Record<string, Record<string, unknown>>) =>
+    Object.values(byKind.CivilCases ?? {}).map(
+      (record) =>
+        (
+          record as {
+            spec: {
+              title: string;
+              claims_summary: string;
+              date_terminated: string | null;
+              slug: string;
+              primary_source_url: string;
+            };
+          }
+        ).spec,
+    );
+
+  const older = docket(123, { date_terminated: "2020-08-19" });
+  const newer = docket(124, {
+    docket_number: "3:23-cv-123",
+    case_name: "Doe v. City of Irving",
+    cause: "28:1331 Fed. Question",
+    date_terminated: "2024-06-11",
+  });
+
+  for (const [order, dockets] of [
+    ["the later end date first", [newer, older]],
+    ["the later end date last", [older, newer]],
+  ] as const) {
+    it(`takes end date, cause and title from the docket with the latest end date, ${order} in one file (owner, 2026-12-22)`, async () => {
+      const { byKind } = await run({
+        "a1.dockets.json": { agency: irving, dockets: [...dockets] },
+      });
+      const cases = caseSpecs(byKind);
+      expect(cases).toHaveLength(1);
+      expect(cases[0]).toMatchObject({
+        title: "Doe v. City of Irving",
+        claims_summary: "28:1331 Fed. Question",
+        date_terminated: "2024-06-11",
+        slug: "doe-v-city-of-irving-txnd-3-23-cv-123",
+      });
+    });
+
+    it(`takes end date, cause and title from the docket with the latest end date, ${order} across files (owner, 2026-12-22)`, async () => {
+      const { byKind } = await run({
+        "a1.dockets.json": { agency: irving, dockets: [dockets[0]] },
+        "a2.dockets.json": { agency: irving, dockets: [dockets[1]] },
+      });
+      const cases = caseSpecs(byKind);
+      expect(cases).toHaveLength(1);
+      expect(cases[0]).toMatchObject({
+        title: "Doe v. City of Irving",
+        claims_summary: "28:1331 Fed. Question",
+        date_terminated: "2024-06-11",
+      });
+    });
+  }
+
+  for (const [order, dockets] of [
+    ["first", (open: Docket, closed: Docket) => [open, closed]],
+    ["last", (open: Docket, closed: Docket) => [closed, open]],
+  ] as const) {
+    it(`takes the case from a docket with no end date over one with an end date, the open docket ${order} (owner, 2026-12-22)`, async () => {
+      const open = docket(124, {
+        docket_number: "3:23-cv-123",
+        cause: "",
+        date_terminated: null,
+      });
+      const closed = docket(123, { date_terminated: "2024-06-11" });
+      const { byKind } = await run({
+        "a1.dockets.json": { agency: irving, dockets: dockets(open, closed) },
+      });
+      const cases = caseSpecs(byKind);
+      expect(cases).toHaveLength(1);
+      expect(cases[0]).toMatchObject({
+        title: "Doe 124 v. City",
+        claims_summary: "Doe 124 v. City",
+        date_terminated: null,
+      });
+    });
+  }
+
+  it("keeps the first docket's page and link and links every docket's officers when a later docket supplies the case (owner, 2026-12-22)", async () => {
+    const { byKind } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            older,
+            { ...newer, parties: ["City of Irving", "Jane Roe"] },
+          ],
+        },
+      },
+      fakeData({ "John Smith": "ao-1", "Jane Roe": "ao-2" }),
+    );
+    expect(caseSpecs(byKind)[0]!.primary_source_url).toMatch(/\/docket\/123\//);
+    expect(
+      Object.values(byKind.CivilCaseLinks ?? {}).map(
+        (record) => (record as { spec: { url: string } }).spec.url,
+      ),
+    ).toEqual([expect.stringMatching(/\/docket\/123\//)]);
+    expect(Object.keys(byKind.CivilCasePersonnel ?? {}).sort()).toEqual([
+      "txnd:3:23-cv-123|ao-1",
+      "txnd:3:23-cv-123|ao-2",
+    ]);
+  });
+
+  it("stops when two dockets with the same end date give different records of the same case (owner, 2026-12-22)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            docket(123, { date_terminated: "2022-07-27" }),
+            docket(124, {
+              docket_number: "3:23-cv-123",
+              cause: "",
+              date_terminated: "2022-07-27",
+            }),
+          ],
+        },
+      }),
+    ).rejects.toThrow(
+      /^com\/courtlistener\/www\/api: case txnd:3:23-cv-123 from docket 124 in .*\/a1\.dockets\.json is different from the same case from docket 123 in .*\/a1\.dockets\.json\.$/,
+    );
+  });
+
+  it("stops when two dockets of one case differ in a field other than end date, cause and title (owner, 2026-12-22)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            docket(123),
+            docket(124, {
+              docket_number: "3:23-cv-123",
+              date_filed: "2023-05-01",
+              date_terminated: "2024-06-11",
+            }),
+          ],
+        },
+      }),
+    ).rejects.toThrow(
+      /^com\/courtlistener\/www\/api: case txnd:3:23-cv-123 from docket 124 in .*\/a1\.dockets\.json is different from the same case from docket 123 in .*\/a1\.dockets\.json\.$/,
+    );
+  });
+
   it("stops when a later docket gives a different record of the same case, naming both dockets and files (owner, 2026-12-22)", async () => {
     await expect(
       run({

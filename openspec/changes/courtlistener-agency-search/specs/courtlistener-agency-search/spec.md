@@ -126,7 +126,7 @@ The transform SHALL stop when one docket is in several agency files with differe
 
 ### Requirement: Two dockets of one case are the same
 
-The transform SHALL stop when two dockets give different records of the same case, naming both; each docket's own page SHALL NOT be compared, and the first docket's page SHALL be kept (owner, 2026-12-22).
+When two dockets give records of the same case that differ only in end date, cause and title, the docket with the latest end date SHALL supply all three, a blank end date counting as still open (owner, 2026-12-22). The transform SHALL stop when two dockets give records of the same case that differ in any other field, or that differ and have the same end date, naming both; each docket's own page SHALL NOT be compared, and the first docket's page SHALL be kept (owner, 2026-12-22).
 
 #### Scenario: Two dockets give the same case
 
@@ -135,8 +135,13 @@ The transform SHALL stop when two dockets give different records of the same cas
 
 #### Scenario: Two dockets give different records of one case
 
-- **WHEN** dockets 123 and 124 give different records of one case
+- **WHEN** dockets 123 and 124 give records of one case that differ in a field other than end date, cause and title, or that differ and have the same end date
 - **THEN** the transform stops, naming both dockets and their files
+
+#### Scenario: Two dockets of one case have different end dates
+
+- **WHEN** dockets 123 and 124 give records of one case that differ only in end date, cause and title, and docket 124 has the later end date or no end date
+- **THEN** the transform keeps one case with docket 124's end date, cause and title, docket 123's page, and the officers of both dockets
 
 ### Requirement: A personnel record links to a case once
 

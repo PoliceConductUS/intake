@@ -313,11 +313,15 @@ number`, `... has a document ID that is not a whole number`), or
   `CivilCaseLinks` record carry the docket's `absolute_url`, with
   `https://www.courtlistener.com` added in front when it does not start with
   `http`.
-- `transform.ts:transform` - when a later docket gives a case that is already
-  written different content (two CourtListener dockets with one court and docket
-  number), the transform stops. Each docket's own page (`primary_source_url`)
-  is left out of the compare; when the rest is the same, the case is written
-  once, with the first docket's page and `CivilCaseLinks` link. The stop is
+- `transform.ts:transform` - two CourtListener dockets with one court and
+  docket number give one case, written once, with the first docket's page
+  (`primary_source_url`) and `CivilCaseLinks` link; each docket's own page is
+  left out of the compare, and the officers of every docket are linked. When
+  the dockets differ only in end date (`date_terminated`), cause and title, the
+  docket with the latest end date supplies all three, and the `claims_summary`
+  and `slug` made from them; a blank end date counts as still open, so it wins
+  (owner, 2026-12-22). Any other difference, or two dockets with the same end
+  date (or both blank) that still differ, stops the transform with
   `case <case ID> from docket <ID> in <file> is different from the same case from docket <ID> in <file>.`
   (owner, 2026-12-22).
 - `transform.ts:transform` - `accounting` has one entry, `dockets`: every

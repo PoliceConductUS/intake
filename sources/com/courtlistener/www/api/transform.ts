@@ -350,17 +350,43 @@ export const transform: SourceTransform = async ({
     };
     const origin = `docket ${docketId} in ${file}`;
     const earlier = civilCases[caseId];
-    // Different records of one case stop the transform; each docket's own
-    // page is not compared, and the first docket's page is kept (owner,
-    // 2026-12-22).
+    // Two dockets of one case (one court and docket number) may differ only
+    // in end date, cause and title: the docket with the latest end date, a
+    // blank one counting as still open, supplies all three, and the slug and
+    // claims summary made from them (owner, 2026-12-22). Any other
+    // difference, or two dockets with the same end date that still differ,
+    // stops the transform. Each docket's own page is not compared, and the
+    // first docket's page and link are kept (owner, 2026-12-22).
     if (earlier !== undefined) {
-      const { primary_source_url: _url, ...same } = spec;
-      const { primary_source_url: _earlierUrl, ...earlierSame } =
-        earlier.spec as typeof spec;
-      if (!isDeepStrictEqual(earlierSame, same))
-        throw new Error(
-          `${SOURCE}: case ${caseId} from ${origin} is different from the same case from ${originOfCase.get(caseId)}.`,
-        );
+      const earlierSpec = earlier.spec as typeof spec;
+      const {
+        primary_source_url: _url,
+        title: _title,
+        claims_summary: _claims,
+        slug: _slug,
+        date_terminated: end,
+        ...rest
+      } = spec;
+      const {
+        primary_source_url: earlierUrl,
+        title: _earlierTitle,
+        claims_summary: _earlierClaims,
+        slug: _earlierSlug,
+        date_terminated: earlierEnd,
+        ...earlierRest
+      } = earlierSpec;
+      const { primary_source_url: _u, ...same } = spec;
+      const { primary_source_url: _eu, ...earlierSame } = earlierSpec;
+      if (!isDeepStrictEqual(earlierSame, same)) {
+        if (!isDeepStrictEqual(earlierRest, rest) || end === earlierEnd)
+          throw new Error(
+            `${SOURCE}: case ${caseId} from ${origin} is different from the same case from ${originOfCase.get(caseId)}.`,
+          );
+        if (laterEnd(end, earlierEnd))
+          civilCases[caseId] = {
+            spec: { ...spec, primary_source_url: earlierUrl },
+          };
+      }
     } else {
       civilCases[caseId] = { spec };
       originOfCase.set(caseId, origin);
@@ -435,6 +461,13 @@ async function collectEnvelopePaths(paths: string[]): Promise<string[]> {
     }
   }
   return files;
+}
+
+/** Whether end date `a` is later than `b`; a blank end date is still open. */
+function laterEnd(a: string | null, b: string | null): boolean {
+  if (a === null) return true;
+  if (b === null) return false;
+  return a > b;
 }
 
 /** A docket without its parties, for comparing two copies. */
