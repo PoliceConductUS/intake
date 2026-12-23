@@ -19,16 +19,51 @@ under the intake workspace and all outbound HTTP denied. No write was refused.
 | `BatchLoader` inputs                 | 1,845,056               |
 | Time awaiting batch loads, summed    | 47.1 s                  |
 
-## Task 1.3: not run (2026-12-23)
+## Task 1.3: profiles of three transforms on a copy (2026-12-23)
 
-`design.md` names no method for a copy of the courtlistener, bpl and gazetteer
-transforms' workspace state. `transformSource` opens the
-`SourceNameToCanonicalId` ledger and the source call cache on the workspace
-root, and writes its completion state before it starts, so a run needs a copy
-of `state/intake/namespaces` (27 GB, 6,126,219 files; the courtlistener part
-alone is 4.0 GB, 108,059 files), plus each source's state folder
-(gazetteer 1.7 GB, 772 files; bpl 12 KB; courtlistener 50 MB) and its
-acquired input. The copy was not made. The owner decides the method.
+Code 4cf1cb6. For each source, a folder under `$TMPDIR` got a copy, made with
+`cp -cR`, of the command folder of the source's latest acquisition,
+`state/<source>/` and `state/intake/namespaces/<source>/`, and nothing else
+of the workspace. A transform reads the ledger and the call cache only in its
+own namespace, so the rest of `state/intake/namespaces` is not needed. One
+source's copy was deleted before the next was made, and the folder was deleted
+after the last run.
+
+Each run, from the repository folder:
+
+```
+sandbox-exec -f deny.sb mise exec -- env INTAKE_WORKSPACE=<copy> DATABASE_URL=<shared database> \
+  node --max-old-space-size=12288 --max-semi-space-size=64 --cpu-prof --cpu-prof-interval 2000 \
+  --import tsx src/cli/index.ts data transform <source>
+```
+
+`deny.sb` denies every write under the intake workspace and every outbound
+connection that is not local. The first attempt set `INTAKE_WORKSPACE` before
+`mise exec`, which replaced it with the dev workspace from `mise.toml`; the
+sandbox refused that run's first write (`transform-completion.json`), the run
+exited 1 after 1.5 s, and nothing was written. No write was refused in the
+three runs below. After them the three sources' `transform-completion.json` in
+the dev workspace had their earlier times and `command/` had the same number
+of folders.
+
+Each transform ran once. A site build and test runs of other work used the
+machine at the same time, so the times are higher than a reset's.
+
+| Source                                     | Time (`/usr/bin/time` real) | Exit | Peak memory | Largest costs on the main thread (inclusive)                                                                                                                  |
+| ------------------------------------------ | --------------------------- | ---- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `com/courtlistener/www/api`                | 214 s (3.6 min)             | 0    | 1.7 GB      | `resolvePersonnel` 168.5 s; in it `readText` 151.1 s (`isCandidate` 123.0 s, `lastNameLength` 117.6 s), `officersOn` 6.7 s, `savedMatchOf` 4.2 s; idle 23.2 s |
+| `net/bpl-orsnapshot/www/public-inquiry-cj` | 196 s (3.3 min)             | 0    | 3.1 GB      | idle 65.8 s; the source's run 111.3 s: `buildEmploymentEpisodes` 51.9 s (`reconstructEmployment` 22.6 s), `node-html-parser` 30.3 s self                      |
+| `gov/census/www2/gazetteer`                | 226 s (3.8 min)             | 0    | 10.0 GB     | `addSupplementalPlaces` 111.2 s (`polygon-clipping` 58.6 s and `splaytree` 28.8 s self); garbage collection 42.2 s; `shapefile` 8.9 s                         |
+
+- courtlistener: 37,647 dockets read, 2,707 cases written, 0 texts not asked
+  because AI was not reached. Its log's first line is 206 s after the command
+  starts and its last line 4 s later.
+- bpl: 39 s before the command folder is made, 138 s in the source's own run,
+  18 s after the source's last line.
+- gazetteer: 177 s before the "Census local jurisdictions" line, 47 s after.
+
+The causes are in `design.md`, causes 5 to 7. The saving of change 4 is set
+there at about 0.4 min, from the two resets of task 6.3 (2.8 and 2.4 min).
 
 ## Task 6.3: full `data reset --no-acquire` compare (2026-12-23)
 

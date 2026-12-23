@@ -2,7 +2,7 @@
 
 - [x] 1.1 Record the per-step times of the 2026-12-22 reset log (`proposal.md` table) as the baseline.
 - [x] 1.2 Count, during one dry import of post-license-search run read-only (command folder under `$TMPDIR`, every workspace write denied, as in `design.md`): `SourceNameToCanonicalId` reads, `ResolvedProperty` reads, `BatchLoader` batches and their wait time. Record the counts and times in `design.md` and set the saving of change 3.
-- [ ] 1.3 Profile the courtlistener, bpl and gazetteer transforms on a copy of their inputs and workspace state under `$TMPDIR`, never the shared workspace. Record the causes in `design.md` causes 5 to 7 and set the saving of change 4. Any change for bpl or gazetteer goes to the owner before code.
+- [x] 1.3 Profile the courtlistener, bpl and gazetteer transforms on a copy of their inputs and workspace state under `$TMPDIR`, never the shared workspace. Record the causes in `design.md` causes 5 to 7 and set the saving of change 4. Any change for bpl or gazetteer goes to the owner before code.
 
 ## 2. Chain entry from memory (decision 1)
 
