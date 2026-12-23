@@ -28,6 +28,12 @@ function isGlob(pattern: string): boolean {
 
 type Logger = { info: (message: string) => void };
 
+function unsupportedEntry(full: string): Error {
+  return new Error(
+    `--from-local: unsupported entry, neither a file nor a folder: ${full}`,
+  );
+}
+
 // Recurse a directory into copy items, preserving each file's path relative to
 // `base` and leaving out dotfiles (mirrors how transform collects source inputs).
 async function collectDirectory(
@@ -50,6 +56,8 @@ async function collectDirectory(
         source: full,
         destinationRelative: path.relative(base, full),
       });
+    } else {
+      throw unsupportedEntry(full);
     }
   }
   return items;
@@ -71,7 +79,10 @@ export async function resolveLocalInputs(
   const items: CopyItem[] = [];
   for (const argument of paths) {
     const absolute = path.resolve(cwd, argument);
-    const info = await stat(absolute).catch(() => undefined);
+    const info = await stat(absolute).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    });
     if (info?.isFile()) {
       items.push({
         source: absolute,
@@ -83,6 +94,7 @@ export async function resolveLocalInputs(
       items.push(...(await collectDirectory(absolute, absolute, logger)));
       continue;
     }
+    if (info !== undefined) throw unsupportedEntry(absolute);
     // A plain path that does not exist is a typo, not a zero-match glob — say so.
     if (!isGlob(argument)) {
       throw new Error(`--from-local: no such file or folder: ${argument}`);
@@ -101,6 +113,8 @@ export async function resolveLocalInputs(
         items.push(
           ...(await collectDirectory(matchAbsolute, matchAbsolute, logger)),
         );
+      } else {
+        throw unsupportedEntry(matchAbsolute);
       }
     }
     if (!matched) {

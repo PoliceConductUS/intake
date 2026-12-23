@@ -389,7 +389,7 @@ describe("com/site/my/mnitservices/post-license-search document completion", () 
         const { sourceInputPaths } =
           await import("../../../../../../../src/cli/transform/index.js");
         const pending = transform({
-          paths: await sourceInputPaths(dir),
+          paths: await sourceInputPaths(dir, { info: () => {} }),
           readXlsx: async () => [],
           state: "/unused",
           emit: async () => {},

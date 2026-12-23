@@ -25,8 +25,10 @@ transform access to personnel and agencies in the database.
 - `index.ts:sourceInputDir` - `(workspace, sourceId, acquisition?)` returns
   the directory of the named acquisition, or of the latest one when none is
   named.
-- `index.ts:sourceInputPaths` - `(inputDir)` returns the sorted input files
-  at every depth. An entry whose name starts with `.` is skipped. It throws
+- `index.ts:sourceInputPaths` - `(inputDir, logger)` returns the sorted input
+  files at every depth. An entry whose name starts with `.` is left out, and
+  `logger.info` gets `<inputDir>: left out dotfile <path>` for it, once for a
+  dot-folder. It throws
   `Unsupported source input entry: <path>` on an entry that is neither a file
   nor a directory, and throws the `readdir` error when a directory is missing
   or cannot be read.

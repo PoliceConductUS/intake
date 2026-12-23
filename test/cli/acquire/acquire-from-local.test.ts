@@ -1,4 +1,12 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it, expect } from "vitest";
@@ -127,6 +135,44 @@ describe("resolveLocalInputs", () => {
         silent,
       ),
     ).rejects.toThrow(/collide on destination name: same\.json/);
+  });
+
+  it("fails on a folder entry that is neither a file nor a folder", async () => {
+    const dir = await tempDir("from-local-link-");
+    await mkdir(path.join(dir, "in"));
+    await writeFile(path.join(dir, "in", "real.csv"), "a");
+    const link = path.join(dir, "in", "link.csv");
+    await symlink(path.join(dir, "in", "real.csv"), link);
+    await expect(resolveLocalInputs(["in"], dir, silent)).rejects.toThrow(
+      `--from-local: unsupported entry, neither a file nor a folder: ${link}`,
+    );
+  });
+
+  it("fails on a glob match that is neither a file nor a folder", async () => {
+    const dir = await tempDir("fl-");
+    await writeFile(path.join(dir, "real.csv"), "a");
+    const socket = path.join(dir, "s.csv");
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(socket, resolve));
+    try {
+      await expect(resolveLocalInputs(["*.csv"], dir, silent)).rejects.toThrow(
+        `--from-local: unsupported entry, neither a file nor a folder: ${socket}`,
+      );
+      await expect(resolveLocalInputs(["s.csv"], dir, silent)).rejects.toThrow(
+        `--from-local: unsupported entry, neither a file nor a folder: ${socket}`,
+      );
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("lets a stat error other than a missing path stop the command", async () => {
+    const dir = await tempDir("from-local-loop-");
+    const loop = path.join(dir, "loop.csv");
+    await symlink(loop, loop);
+    await expect(resolveLocalInputs(["loop.csv"], dir, silent)).rejects.toThrow(
+      /ELOOP/,
+    );
   });
 });
 

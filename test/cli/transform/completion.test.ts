@@ -545,6 +545,36 @@ it("reads the acquisition it is given, and generate still needs the latest", asy
     newer.artifactsPath,
   );
 });
+it("logs each dotfile of the acquired input once in the transform's command log", async () => {
+  const f = await twoAcquisitions();
+  const input = path.join(f.root, f.newer);
+  await writeFile(path.join(input, ".DS_Store"), "x");
+  fixtureTransforms.set(f.source, async () => ({
+    accounting: [],
+    artifacts: [
+      {
+        kind: "Agencies",
+        records: { agency: { spec: { name: "Test", state: "TX" } } },
+      },
+    ],
+  }));
+  const result = await transformOneSource(f.source, f.env);
+  if (!("artifactsPath" in result))
+    throw new Error(result.error.stderr ?? "transform failed");
+  const commands = await readdir(path.join(f.root, "command"));
+  const run = commands.find((name) => !/older|newer/.test(name))!;
+  const log = await readFile(
+    path.join(f.root, "command", run, `${run.split("-").at(-1)}.log`),
+    "utf8",
+  );
+  expect(
+    log
+      .trimEnd()
+      .split("\n")
+      .map((line) => (JSON.parse(line) as { msg: string }).msg)
+      .filter((message) => message.includes("left out dotfile")),
+  ).toEqual([`${input}: left out dotfile ${path.join(input, ".DS_Store")}`]);
+});
 it("gives the transform the files of the named acquisition", async () => {
   const f = await twoAcquisitions();
   await transformOneSource(f.source, f.env, false, undefined, f.older);

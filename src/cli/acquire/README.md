@@ -72,8 +72,10 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
 - `index.ts:acquireSource` - writes `latest` to the acquire command pointer
   and records completion only after the source's `acquire` returns.
 - `acquire-from-local.ts:resolveLocalInputs` - throws on a path that does not
-  exist, a glob that matches nothing, no input files, and two inputs with the
-  same destination name. Inside a directory it leaves out every entry whose
+  exist, a glob that matches nothing, no input files, two inputs with the
+  same destination name, and an argument, a folder entry or a glob match that
+  is neither a file nor a folder. A `stat` error other than a missing path
+  stops it with that error. Inside a directory it leaves out every entry whose
   name starts with `.` and logs `--from-local: left out dotfile <path>` for
   each one through the `logger` argument. `acquireFromLocal` calls it after
   it opens the command log, so those lines are progress lines in the log and

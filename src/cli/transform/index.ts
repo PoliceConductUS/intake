@@ -132,12 +132,18 @@ export async function sourceInputDir(
   return path.join(workspace, latest);
 }
 
-export async function sourceInputPaths(inputDir: string): Promise<string[]> {
+export async function sourceInputPaths(
+  inputDir: string,
+  logger: { info(message: string): void },
+): Promise<string[]> {
   const collect = async (dir: string): Promise<string[]> => {
     const files: string[] = [];
     for (const entry of await readdir(dir, { withFileTypes: true })) {
-      if (entry.name.startsWith(".")) continue;
       const full = path.join(dir, entry.name);
+      if (entry.name.startsWith(".")) {
+        logger.info(`${inputDir}: left out dotfile ${full}`);
+        continue;
+      }
       if (entry.isDirectory()) files.push(...(await collect(full)));
       else if (entry.isFile()) files.push(full);
       else throw new Error(`Unsupported source input entry: ${full}`);
@@ -427,7 +433,10 @@ export async function buildTransformSourceDeps(
         options.acquisition,
       );
       if (input !== null) {
-        const acquiredPaths = await sourceInputPaths(input.directory);
+        // transformOneSource already logged each dotfile of this folder.
+        const acquiredPaths = await sourceInputPaths(input.directory, {
+          info: () => {},
+        });
         if (
           JSON.stringify(acquiredPaths.map((p) => path.resolve(p)).sort()) !==
           JSON.stringify(paths.map((p) => path.resolve(p)).sort())

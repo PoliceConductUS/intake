@@ -48,16 +48,26 @@ export async function transformOneSource(
     await assertRetainedAcquisition(workspace, sourceId, acquisition);
   await beginTransform(sourceStatePath(workspace, sourceId));
   const standalone = await loadSourceStandalone(sourceId, SOURCES_ROOT);
+  // The command log opens after the paths are listed, because the command's
+  // arguments name them; the lines are held until then.
+  const leftOut: string[] = [];
   const paths = standalone
     ? []
     : await sourceInputPaths(
         await sourceInputDir(workspace, sourceId, acquisition),
+        { info: (message) => leftOut.push(message) },
       );
   const deps = await buildTransformSourceDeps(sourceId, paths, env, {
     commandArgs: ["data", "transform", sourceId, ...paths],
     terminal,
     acquisition,
   });
+  const makeWorkspace = deps.makeWorkspace;
+  deps.makeWorkspace = async (e) => {
+    const command = await makeWorkspace(e);
+    for (const message of leftOut) command.logger.info(message);
+    return command;
+  };
   if (kinds !== undefined) {
     const recordKinds = new Set<string>(
       kinds.map((kind) => importTypeMetadata[kind].recordKind),
