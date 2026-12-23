@@ -100,7 +100,10 @@ export const transform: SourceTransform = async ({
   const civilCases: EmittedRecords = {};
   const personnel: EmittedRecords = {};
   const links: EmittedRecords = {};
-  const originOfCase = new Map<string, string>();
+  const docketsOfCase = new Map<
+    string,
+    { url: string; dockets: CaseDocket[] }
+  >();
   const states = new Set<string>();
   const notBuildable = new Map<string, Map<string, Finding>>();
   let emitted = 0;
@@ -335,77 +338,23 @@ export const transform: SourceTransform = async ({
       );
     }
     const caseId = civilCaseNaturalId(courtToken, docketNumber);
-    const spec = {
-      id: caseId,
+    const copy: CaseDocket = {
+      origin: `docket ${docketId} in ${file}`,
       title,
-      cause_number: docketNumber,
-      court: courtToken,
-      filed_date: filed.slice(0, 10),
-      claims_summary: text(docket.cause) || title,
-      slug: slugify(`${title}-${caseId}`),
-      outcome: null,
-      primary_source_url: url,
-      date_terminated: terminated === "" ? null : terminated.slice(0, 10),
-      location_path_id: state.toLowerCase(),
+      cause: text(docket.cause),
+      end: terminated === "" ? null : terminated.slice(0, 10),
+      shared: {
+        cause_number: docketNumber,
+        court: courtToken,
+        filed_date: filed.slice(0, 10),
+        location_path_id: state.toLowerCase(),
+      },
     };
-    const origin = `docket ${docketId} in ${file}`;
-    const earlier = civilCases[caseId];
-    // Two dockets of one case (one court and docket number) may differ only
-    // in end date, cause and title: the docket with the latest end date, a
-    // blank one counting as still open, supplies all three, and the slug and
-    // claims summary made from them (owner, 2026-12-22). With the same end
-    // date, only a blank cause against a filled-in one may differ, and the
-    // filled-in cause is kept (owner, 2026-12-22). Any other difference stops
-    // the transform. Each docket's own page is not compared, and the
-    // first docket's page and link are kept (owner, 2026-12-22).
-    if (earlier !== undefined) {
-      const earlierSpec = earlier.spec as typeof spec;
-      const {
-        primary_source_url: _url,
-        title: _title,
-        claims_summary: _claims,
-        slug: _slug,
-        date_terminated: end,
-        ...rest
-      } = spec;
-      const {
-        primary_source_url: earlierUrl,
-        title: _earlierTitle,
-        claims_summary: _earlierClaims,
-        slug: _earlierSlug,
-        date_terminated: earlierEnd,
-        ...earlierRest
-      } = earlierSpec;
-      const { primary_source_url: _u, ...same } = spec;
-      const { primary_source_url: _eu, ...earlierSame } = earlierSpec;
-      if (!isDeepStrictEqual(earlierSame, same)) {
-        // Same end date: a blank cause (claims_summary is then the title)
-        // gives way to a filled-in one; any other difference stops (owner,
-        // 2026-12-22).
-        const blankCauseOnly =
-          end === earlierEnd &&
-          spec.title === earlierSpec.title &&
-          (spec.claims_summary === spec.title ||
-            earlierSpec.claims_summary === earlierSpec.title);
-        if (
-          !isDeepStrictEqual(earlierRest, rest) ||
-          (end === earlierEnd && !blankCauseOnly)
-        )
-          throw new Error(
-            `${SOURCE}: case ${caseId} from ${origin} is different from the same case from ${originOfCase.get(caseId)}.`,
-          );
-        if (
-          blankCauseOnly
-            ? earlierSpec.claims_summary === earlierSpec.title
-            : laterEnd(end, earlierEnd)
-        )
-          civilCases[caseId] = {
-            spec: { ...spec, primary_source_url: earlierUrl },
-          };
-      }
-    } else {
-      civilCases[caseId] = { spec };
-      originOfCase.set(caseId, origin);
+    const ofCase = docketsOfCase.get(caseId);
+    if (ofCase !== undefined) ofCase.dockets.push(copy);
+    else {
+      // The first docket's page and link are kept (owner, 2026-12-22).
+      docketsOfCase.set(caseId, { url, dockets: [copy] });
       links[`${caseId}|courtlistener`] = {
         spec: {
           civil_case_id: caseId,
@@ -423,6 +372,25 @@ export const transform: SourceTransform = async ({
       };
     }
     emitted += 1;
+  }
+
+  for (const [caseId, { url, dockets }] of docketsOfCase) {
+    const { title, cause, end, shared } = caseFromDockets(caseId, dockets);
+    civilCases[caseId] = {
+      spec: {
+        id: caseId,
+        title,
+        cause_number: shared.cause_number,
+        court: shared.court,
+        filed_date: shared.filed_date,
+        claims_summary: cause || title,
+        slug: slugify(`${title}-${caseId}`),
+        outcome: null,
+        primary_source_url: url,
+        date_terminated: end,
+        location_path_id: shared.location_path_id,
+      },
+    };
   }
 
   log.info(
@@ -479,11 +447,52 @@ async function collectEnvelopePaths(paths: string[]): Promise<string[]> {
   return files;
 }
 
-/** Whether end date `a` is later than `b`; a blank end date is still open. */
-function laterEnd(a: string | null, b: string | null): boolean {
-  if (a === null) return true;
-  if (b === null) return false;
-  return a > b;
+/** One docket's record of a case, before the dockets of the case are joined. */
+type CaseDocket = {
+  origin: string;
+  title: string;
+  /** The docket's own `cause`; "" when blank. */
+  cause: string;
+  /** YYYY-MM-DD, or null when the case is still open. */
+  end: string | null;
+  shared: {
+    cause_number: string;
+    court: string;
+    filed_date: string;
+    location_path_id: string;
+  };
+};
+
+/**
+ * The case that every docket of one court and docket number gives. All
+ * dockets must share every field but end date, cause and title. The dockets
+ * with the latest end date (a blank one is still open, so latest) supply
+ * those three: their titles must be the same, and so must their filled-in
+ * causes, a blank cause giving way to a filled-in one; the other dockets'
+ * end date, cause and title are not compared (owner, 2026-12-22). End dates
+ * compare as text, which orders YYYY-MM-DD days. A stop names the two
+ * dockets that differ.
+ */
+function caseFromDockets(caseId: string, dockets: CaseDocket[]): CaseDocket {
+  const differ = (a: CaseDocket, b: CaseDocket): Error =>
+    new Error(
+      `${SOURCE}: case ${caseId} from ${b.origin} is different from the same case from ${a.origin}.`,
+    );
+  const first = dockets[0]!;
+  for (const other of dockets)
+    if (!isDeepStrictEqual(first.shared, other.shared))
+      throw differ(first, other);
+  const latest = dockets.some(({ end }) => end === null)
+    ? null
+    : dockets.map(({ end }) => end!).reduce((a, b) => (b > a ? b : a));
+  const winners = dockets.filter(({ end }) => end === latest);
+  const winner = winners[0]!;
+  for (const other of winners)
+    if (other.title !== winner.title) throw differ(winner, other);
+  const filled = winners.filter(({ cause }) => cause !== "");
+  for (const other of filled)
+    if (other.cause !== filled[0]!.cause) throw differ(filled[0]!, other);
+  return { ...winner, cause: filled[0]?.cause ?? "" };
 }
 
 /** A docket without its parties, for comparing two copies. */

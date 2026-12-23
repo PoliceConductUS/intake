@@ -313,16 +313,21 @@ number`, `... has a document ID that is not a whole number`), or
   `CivilCaseLinks` record carry the docket's `absolute_url`, with
   `https://www.courtlistener.com` added in front when it does not start with
   `http`.
-- `transform.ts:transform` - two CourtListener dockets with one court and
-  docket number give one case, written once, with the first docket's page
-  (`primary_source_url`) and `CivilCaseLinks` link; each docket's own page is
-  left out of the compare, and the officers of every docket are linked. When
-  the dockets differ only in end date (`date_terminated`), cause and title, the
-  docket with the latest end date supplies all three, and the `claims_summary`
-  and `slug` made from them; a blank end date counts as still open, so it wins
-  (owner, 2026-12-22). Two dockets with the same end date (or both blank) that differ only in cause, one blank and one filled in, give the filled-in cause (owner, 2026-12-22). Any other difference stops the transform with
-  `case <case ID> from docket <ID> in <file> is different from the same case from docket <ID> in <file>.`
-  (owner, 2026-12-22).
+- `transform.ts:transform` - CourtListener dockets with one court and docket
+  number give one case, written once after every docket is read, with the
+  first docket's page (`primary_source_url`) and `CivilCaseLinks` link; each
+  docket's own page is left out of the compare, and the officers of every
+  docket are linked. Every docket must match on all fields but end date
+  (`date_terminated`), cause and title. The dockets with the latest end date
+  (a blank end date counts as still open, so it is latest) supply all three,
+  and the `claims_summary` and `slug` made from them; the other dockets' end
+  date, cause and title are not compared (owner, 2026-12-22). Those latest
+  dockets must have the same title and the same filled-in cause; a blank cause
+  (the docket's own `cause` is blank) gives way to a filled-in one (owner,
+  2026-12-22). The result does not depend on file or docket order. Any other
+  difference stops the transform with
+  `case <case ID> from docket <ID> in <file> is different from the same case from docket <ID> in <file>.`,
+  naming the two dockets that differ (owner, 2026-12-22).
 - `transform.ts:transform` - `accounting` has one entry, `dockets`: every
   docket, counted once however many files have it, is emitted, reported, or not
   selected under `no officer linked`. The last log line of the transform counts

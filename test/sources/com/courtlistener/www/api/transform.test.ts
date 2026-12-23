@@ -1168,6 +1168,96 @@ describe("com/courtlistener/www/api transform", () => {
     ).rejects.toThrow(/is different from the same case from docket 123/);
   });
 
+  const permutations = <T>(items: readonly T[]): T[][] =>
+    items.length <= 1
+      ? [[...items]]
+      : items.flatMap((item, i) =>
+          permutations([...items.slice(0, i), ...items.slice(i + 1)]).map(
+            (rest) => [item, ...rest],
+          ),
+        );
+  const sameCase = (id: number, overrides: Docket) =>
+    docket(id, {
+      docket_number: "3:23-cv-123",
+      case_name: "Doe 123 v. City",
+      ...overrides,
+    });
+  const ids = (dockets: Docket[]) => dockets.map(({ id }) => id).join(", ");
+
+  for (const order of permutations([
+    sameCase(123, { date_terminated: "2020-01-01", cause: "Cause X" }),
+    sameCase(124, {
+      date_terminated: "2021-01-01",
+      cause: "Cause B",
+      case_name: "Doe v. City of Irving",
+    }),
+    sameCase(125, { date_terminated: "2020-01-01", cause: "Cause Y" }),
+  ])) {
+    it(`takes the case from the docket with the latest end date whatever the order, and lets the other dockets differ in end date, cause and title (${ids(order)}) (owner, 2026-12-22)`, async () => {
+      const { byKind } = await run({
+        "a1.dockets.json": { agency: irving, dockets: order },
+      });
+      const cases = caseSpecs(byKind);
+      expect(cases).toHaveLength(1);
+      expect(cases[0]).toMatchObject({
+        title: "Doe v. City of Irving",
+        claims_summary: "Cause B",
+        date_terminated: "2021-01-01",
+        primary_source_url: expect.stringContaining(`/docket/${order[0]!.id}/`),
+      });
+    });
+  }
+
+  for (const order of permutations([
+    sameCase(123, { date_terminated: "2024-06-11", cause: "Cause X" }),
+    sameCase(124, { date_terminated: "2020-01-01", cause: "Cause B" }),
+    sameCase(125, { date_terminated: "2024-06-11", cause: "Cause Y" }),
+  ])) {
+    it(`stops in every order when the dockets with the latest end date have different filled-in causes, naming those two (${ids(order)}) (owner, 2026-12-22)`, async () => {
+      await expect(
+        run({ "a1.dockets.json": { agency: irving, dockets: order } }),
+      ).rejects.toThrow(
+        /^com\/courtlistener\/www\/api: case txnd:3:23-cv-123 from docket (123|125) in .*\/a1\.dockets\.json is different from the same case from docket (123|125) in .*\/a1\.dockets\.json\.$/,
+      );
+    });
+  }
+
+  it("names the two dockets that conflict, not the first docket of the case (owner, 2026-12-22)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            sameCase(123, { date_terminated: "2020-01-01" }),
+            sameCase(124, { date_terminated: "2024-06-11", cause: "Cause X" }),
+          ],
+        },
+        "a2.dockets.json": {
+          agency: irving,
+          dockets: [
+            sameCase(125, { date_terminated: "2024-06-11", cause: "Cause Y" }),
+          ],
+        },
+      }),
+    ).rejects.toThrow(
+      /^com\/courtlistener\/www\/api: case txnd:3:23-cv-123 from docket 125 in .*\/a2\.dockets\.json is different from the same case from docket 124 in .*\/a1\.dockets\.json\.$/,
+    );
+  });
+
+  it("stops when a cause that is the same as the title and a different cause have the same end date (owner, 2026-12-22)", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            sameCase(123, { cause: "Doe 123 v. City" }),
+            sameCase(124, { cause: "Cause X" }),
+          ],
+        },
+      }),
+    ).rejects.toThrow(/is different from the same case from docket 123/);
+  });
+
   it("stops when two dockets of one case differ in a field other than end date, cause and title (owner, 2026-12-22)", async () => {
     await expect(
       run({

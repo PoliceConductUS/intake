@@ -126,7 +126,7 @@ The transform SHALL stop when one docket is in several agency files with differe
 
 ### Requirement: Two dockets of one case are the same
 
-When two dockets give records of the same case that differ only in end date, cause and title, the docket with the latest end date SHALL supply all three, a blank end date counting as still open (owner, 2026-12-22). With the same end date, a filled-in cause SHALL beat a blank one (owner, 2026-12-22). Any other difference SHALL stop the transform, naming both; each docket's own page SHALL NOT be compared, and the first docket's page SHALL be kept (owner, 2026-12-22).
+The dockets of one case SHALL match on all fields but end date, cause and title. The dockets with the latest end date, a blank one counting as latest, SHALL supply all three, sharing one title and one filled-in cause (owner, 2026-12-22). Any other difference SHALL stop the transform, naming the two dockets that differ, whatever their order. Each docket's own page SHALL NOT be compared; the first docket's page SHALL be kept (owner, 2026-12-22).
 
 #### Scenario: Two dockets give the same case
 
@@ -135,8 +135,8 @@ When two dockets give records of the same case that differ only in end date, cau
 
 #### Scenario: Two dockets give different records of one case
 
-- **WHEN** dockets 123 and 124 give records of one case that differ in a field other than end date, cause and title, or that have the same end date and differ other than in a blank against a filled-in cause
-- **THEN** the transform stops, naming both dockets and their files
+- **WHEN** dockets 123 and 124 give records of one case that differ in a field other than end date, cause and title, or both have the latest end date and differ in title or in two filled-in causes
+- **THEN** the transform stops in any order of the dockets, naming those two dockets and their files
 
 #### Scenario: Two dockets of one case have different end dates
 
@@ -147,6 +147,11 @@ When two dockets give records of the same case that differ only in end date, cau
 
 - **WHEN** dockets 123 and 124 have the same end date and differ only in cause, one blank and one filled in
 - **THEN** the transform keeps one case with the filled-in cause
+
+#### Scenario: Dockets without the latest end date differ
+
+- **WHEN** dockets 123 and 125 end on one day with different causes, and docket 124 ends later
+- **THEN** the transform keeps one case with docket 124's end date, cause and title, in any order of the dockets
 
 ### Requirement: A personnel record links to a case once
 
