@@ -112,7 +112,7 @@ A saved docket answer that cannot be read SHALL get at most one forced `dockets/
 
 ### Requirement: One docket in several files is the same
 
-The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21). Copies SHALL be compared without their parties; the case SHALL have every distinct party name of every copy, the first file's names in their order, then each new name of a later file in file order. A personnel record SHALL be linked to a case once, for the first of these names that matches it; a later name matching the same record SHALL go unmatched (owner, 2026-12-22). It SHALL stop when two dockets give different records of the same case, naming both; each docket's own page SHALL NOT be compared, and the first docket's page SHALL be kept (owner, 2026-12-22).
+The transform SHALL stop when one docket is in several agency files with different copies, naming both files. Copies SHALL be compared without their parties; the case SHALL have every distinct party name of every copy, the first file's names in their order, then each new name of a later file in file order. (owner, 2026-12-22).
 
 #### Scenario: Different copies of one docket
 
@@ -124,15 +124,42 @@ The transform SHALL stop when one docket is in several agency files with differe
 - **WHEN** docket 123 is in the files of two agencies, and the copies differ only in their parties (one lists "JODI S. BALSAM", the other "JODI BALSAM")
 - **THEN** the transform keeps one case with both agencies and both names, the first file's names first (owner, 2026-12-22)
 
+### Requirement: Two dockets of one case are the same
+
+The transform SHALL stop when two dockets give different records of the same case, naming both; each docket's own page SHALL NOT be compared, and the first docket's page SHALL be kept (owner, 2026-12-22).
+
+#### Scenario: Two dockets give the same case
+
+- **WHEN** dockets 123 and 124 give the same record of one case apart from their own page
+- **THEN** the transform keeps one case with docket 123's page
+
+#### Scenario: Two dockets give different records of one case
+
+- **WHEN** dockets 123 and 124 give different records of one case
+- **THEN** the transform stops, naming both dockets and their files
+
+### Requirement: A personnel record links to a case once
+
+A personnel record SHALL be linked to a case once, for the first of the case's party names that matches it; a later name matching the same record SHALL go unmatched (owner, 2026-12-22).
+
 #### Scenario: Two names match one personnel record
 
 - **WHEN** two party names of one case match the same personnel record
 - **THEN** the record is linked to the case once, for the first name, and the second name goes unmatched (owner, 2026-12-22)
 
+### Requirement: A case's agencies are in one state
+
+The transform SHALL stop when a docket with a party linked to agency personnel is in the files of agencies in different states, naming the docket and the states. The check SHALL run after matching, which uses all the docket's agencies; a docket in agencies of different states with no party linked SHALL be left out and logged as any docket with no officer linked (owner, 2026-12-22).
+
 #### Scenario: Agencies in different states
 
-- **WHEN** docket 123 is in the files of a Texas agency and a District of Columbia agency
+- **WHEN** docket 123 is in the files of a Texas agency and a District of Columbia agency and a party is linked to agency personnel
 - **THEN** the transform stops, naming the docket and the states
+
+#### Scenario: Agencies in different states with no officer linked
+
+- **WHEN** docket 123 is in the files of a Texas agency and a District of Columbia agency and no party is linked to agency personnel
+- **THEN** the docket is left out with the no-officer-linked log line and the transform completes (owner, 2026-12-22)
 
 ### Requirement: Which documents are complaints
 

@@ -926,7 +926,7 @@ describe("com/courtlistener/www/api transform", () => {
     ]);
   });
 
-  it("stops when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21)", async () => {
+  it("stops when a docket with a linked officer is in the files of agencies in different states, naming the docket and the states (owner, 2026-12-22)", async () => {
     await expect(
       run({
         "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
@@ -938,6 +938,36 @@ describe("com/courtlistener/www/api transform", () => {
     ).rejects.toThrow(
       "com/courtlistener/www/api: docket 123 is in the files of agencies in different states: TX, DC.",
     );
+  });
+
+  it("leaves out, with the no-officer log line, a docket in the files of agencies in different states when no party is linked, and completes (owner, 2026-12-22)", async () => {
+    const data = fakeData({});
+    const { byKind, lines } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [docket(123), docket(124)],
+        },
+        "d1.dockets.json": {
+          agency: { ...federal, state: "DC" },
+          dockets: [docket(123)],
+        },
+      },
+      data,
+    );
+    expect(byKind.CivilCases ?? {}).toEqual({});
+    expect(lines).toContain(
+      `${SOURCE}: docket 123 (https://www.courtlistener.com/docket/123/doe-v-city/) left out: no officer linked: no-officer 2.`,
+    );
+    // Matching for the two-state docket uses all its agencies.
+    expect(
+      data.calls
+        .filter(({ record }) => record === "123")
+        .map(({ agencyIds }) => agencyIds),
+    ).toEqual([
+      [irving.id, federal.id],
+      [irving.id, federal.id],
+    ]);
   });
 
   it("keeps one case, with the first docket's link, when two dockets give the same record apart from their own page (owner, 2026-12-22)", async () => {

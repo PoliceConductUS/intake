@@ -8,6 +8,7 @@
 - [x] 1.6 Submissions: a key that starts with `officers[` and is not `officers[N][field]` stops the transform, with tests and the source README.
 - [x] 1.7 Submissions: `VerifySchema` allows the forms Lambda's `submissionKey` and `lastResentAt`, with a test of a record shaped as the Lambda writes it after a resend and the confirmation, and one resent but not confirmed.
 - [x] 1.8 CourtListener: copies of one docket compared without parties (union of distinct names, first file's first; another field differing still stops); a personnel record links to a case once, for its first matching name, the later name unmatched. Tests for a name changed, added or missing, a repeated name, no list vs empty, another field differing, two names matching one record, and two names matching different records; update the source README and the `courtlistener-agency-search` spec.
+- [x] 1.9 CourtListener: check that a docket's agencies are in one state after matching, only for a docket with a linked officer; a two-state docket with no officer linked is left out with the no-officer log line. Tests for both and for matching with all the docket's agencies; update the source README, the `courtlistener-agency-search` spec and this proposal.
 
 ## 2. Verification
 

@@ -216,13 +216,6 @@ export const transform: SourceTransform = async ({
 
   const queries: PersonnelQuery[] = [];
   const found = [...cases].map(([docketId, found]) => {
-    // A docket's agencies are all in one state, the case's location
-    // (owner, 2026-12-21).
-    const states = [...new Set(found.agencies.map(({ state }) => state))];
-    if (states.length > 1)
-      throw new Error(
-        `${SOURCE}: docket ${docketId} is in the files of agencies in different states: ${states.join(", ")}.`,
-      );
     const firstQuery = queries.length;
     const agencyIds = [
       ...new Set(found.agencies.map(({ agencyId }) => agencyId)),
@@ -243,8 +236,6 @@ export const transform: SourceTransform = async ({
     }
     return {
       ...found,
-      // The case's one state.
-      state: states[0]!,
       docketId,
       firstQuery,
       queryCount: queries.length - firstQuery,
@@ -256,7 +247,6 @@ export const transform: SourceTransform = async ({
   for (const {
     file,
     agencies,
-    state,
     docketId,
     url,
     docket,
@@ -278,6 +268,16 @@ export const transform: SourceTransform = async ({
       );
       continue;
     }
+
+    // A docket with a linked officer has its agencies all in one state, the
+    // case's location. The check comes after matching, so a docket with no
+    // officer linked is left out above (owner, 2026-12-22).
+    const states = [...new Set(agencies.map(({ state }) => state))];
+    if (states.length > 1)
+      throw new Error(
+        `${SOURCE}: docket ${docketId} is in the files of agencies in different states: ${states.join(", ")}.`,
+      );
+    const state = states[0]!;
 
     const title = text(docket.case_name);
     if (title === "" || !isRealDay(filed)) {

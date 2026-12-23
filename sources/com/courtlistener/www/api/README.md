@@ -29,7 +29,7 @@ Every docket row the transform reads ends in one of these outcomes:
 | Names an officer but has no title or no valid filing date                                                                                            | No case; a `docket-not-buildable` warning on the licensing authority of the agency's state.                                                                                    |
 | Has no ID, no address, or names an officer, has a title and filing date, and has no court, no docket number or a termination date that is not a date | The transform throws, naming the file and the docket. The acquire leaves out a case with no address, court or docket number, so only an older acquisition's file can hold one. |
 | Has a field of the wrong type, or parties that are not a list of names                                                                               | The transform throws, naming the file and the docket.                                                                                                                          |
-| Is in several agency files with copies that differ apart from parties, or in files of agencies in different states                                   | The transform throws, naming both files, or the docket and the states.                                                                                                         |
+| Is in several agency files with copies that differ apart from parties, or links an officer and is in files of agencies in different states           | The transform throws, naming both files, or the docket and the states.                                                                                                         |
 
 ## Interface
 
@@ -279,9 +279,12 @@ number`, `... has a document ID that is not a whole number`), or
   it; a later name matching the same record goes unmatched (owner, 2026-12-22).
   The stop is
   `docket <ID> in <file> is different from the same docket in <file>.`, and a
-  docket whose agencies are in different states stops it with
+  docket with a party linked to agency personnel whose agencies are in
+  different states stops it with
   `docket <ID> is in the files of agencies in different states: <states>.`
-  (owner, 2026-12-21).
+  The check runs after matching, which uses all the docket's agencies; a
+  docket in agencies of different states with no party linked is left out as
+  any docket with no officer linked (owner, 2026-12-22).
 - `transform.ts:transform` - a docket with no party linked to agency personnel
   is left out; the log line is
   `com/courtlistener/www/api: docket <ID> (<URL>) left out: no officer linked: <how many parties have each reason>.`
@@ -289,8 +292,8 @@ number`, `... has a document ID that is not a whole number`), or
   check. A docket that names an officer but has no `case_name`, or no
   `date_filed` that is a real `YYYY-MM-DD` day, writes no case and adds one
   `docket-not-buildable` warning, with the docket ID as its source record ID, to
-  the findings of the one state of the docket's agencies (a docket in agencies
-  of different states stops the transform). The message is
+  the findings of the one state of the docket's agencies (a docket with an
+  officer linked in agencies of different states stops the transform). The message is
   `A court case naming an officer of <agency name> is not shown on this site because CourtListener, a free website of court records, lists it without <what>. You can see the case here: <docket URL>`,
   where `<what>` is `a title`, `a filing date` (blank `date_filed`),
   `a filing date that is a real day (it gives "<date_filed>")`, or the title

@@ -12,6 +12,7 @@ The owner ruled on open review items on 2026-12-22, and then on four more (trait
 - MN POST (`com/site/my/mnitservices/post-license-search`): a field that is null holds no data, the same as a missing field; a field of another type is a changed shape that stops the transform. The code already reads null this way; comments, the source README and tests now cite the dated ruling, and a test covers a null `agencyName` in an `activeEmployment` row.
 - Submissions: `VerifySchema` allows `submissionKey` (absent on records written before the forms Lambda stored it) and `lastResentAt`, the two verify-record fields the forms Lambda writes that it rejected; `StatusSchema` already matches the Lambda's status write.
 - CourtListener transform: copies of one docket are compared without their parties; any other field that differs stops the transform with `docket <ID> in <file> is different from the same docket in <file>.` The case has every distinct party name of every copy, the first file's names first, then new names of later files in file order. A personnel record is linked to a case once, for the first name that matches it; a later name matching the same record goes unmatched (owner, 2026-12-22).
+- CourtListener transform: the check that a docket's agencies are all in one state runs after matching. A docket with no party linked to agency personnel is left out and logged as before; only a docket with a linked officer stops on agencies in different states, with `docket <ID> is in the files of agencies in different states: <states>.` Matching still uses all the docket's agencies (owner, 2026-12-22). Before, docket 70690738 (agencies in WA and OR, no officer party) stopped every transform.
 - **BREAKING** (internal API): the `excludedRecords` option of `runImportArtifactsCommand` and `ImportArtifactsCommandInput` is removed. The import never read it; the transform applies exclusions.
 - Tests only: the "Older acquisition" test in `test/cli/transform/completion.test.ts` runs `transformOneSource` end to end on the older acquisition with a fixture transform, and the "Missing run export fails early" test in `test/cli/transform/load-source-module.test.ts` asserts the exact error.
 
@@ -27,7 +28,7 @@ None.
 - `courtlistener-complaint-summaries`: a complaint with no date stops the import.
 - `officer-matching`: Clearinghouse filing-date check on saved cases only; submission officer keys that are not `officers[N][field]` stop the transform.
 - `mn-post-discipline-orders`: a null MN POST field holds no data.
-- `courtlistener-agency-search`: copies of one docket are compared without their parties, the case has every distinct name of every copy, and a personnel record links to a case once, for its first matching name (owner, 2026-12-22).
+- `courtlistener-agency-search`: copies of one docket are compared without their parties, the case has every distinct name of every copy, and a personnel record links to a case once, for its first matching name; the one-state check runs after matching, for dockets with a linked officer only (owner, 2026-12-22).
 
 ## Impact
 
