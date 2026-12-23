@@ -33,4 +33,4 @@
 ## 5. Docs
 
 - [ ] 5.1 After 4.3 and 4.4 pass and the change merges, archive it (`openspec archive publish-training-topic`), which updates `openspec/specs/publish-from-selected-agencies/spec.md`.
-- [ ] 5.2 Correct only the README or ADR lines that list the personnel topics as `reports/` and `civil-cases/`.
+- [x] 5.2 Correct only the README or ADR lines that list the personnel topics as `reports/` and `civil-cases/`.

@@ -421,6 +421,77 @@ Each item can ship after its intake task, while the projection script still runs
 10. Sitemap, route lists and record finder (task 9.12): read `page_path`, grouping last-modified dates by its `state_path`; delete the SQL in `sitemap-lastmod.js`; delete `scripts/refresh-build-projections.mjs` and call `select public.refresh_site_projections($1)` with the as-of date.
 11. Redirects (task 9.13): embed `page_path.entity_kind` and `entity_id` in each page's ld+json; derive redirects from the previous release's sitemap and pages; delete the database queries and the `US_STATE_TILES` import in `generate-redirect-map.mjs`.
 
+### Website page-selection rules and public counts (task 6.1)
+
+Read on 2026-12-23 from policeconduct.org `main` at `e79d54c`, read-only. Paths are in that repository. The website now reads `page_path` and the `site_*` views, so this list is what the website still selects or counts itself, beside what it reads.
+
+**Page selection.** Every route below is built only for a `page_path` row with `status` `published`. The website adds no rule of its own to any of them.
+
+| Route                                                                | `page_path` rows the route list reads                                                                                                 | Loader                                                      |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| State, area and place pages                                          | `page_type` `location`, `entity_kind` `LocationPath`, joined to `site_location_page`                                                  | `src/lib/data/build-payloads.ts`                            |
+| `counties/`, `places/`, `agencies/` lists                            | `page_type` `location_list` of the location                                                                                           | `src/lib/data/build-payloads.ts`                            |
+| Location `reports/` and `civil-cases/`                               | `page_type` `topic`, joined to `site_topic_page` with `scope_kind` `state`, `administrative_area` or `place`                          | `src/lib/data/build-payloads.ts`                            |
+| Report archives (year, month, day)                                   | `page_type` `report_archive`, joined to `site_report_archive_page`                                                                    | `src/lib/data/build-payloads.ts`                            |
+| Report page                                                          | `entity_kind` `Review`, joined to `site_report_page`                                                                                  | `src/lib/report-detail.ts`                                  |
+| Agency page                                                          | the agency's row, through `site_agency_page`                                                                                          | `src/lib/data/agency-detail.ts`                             |
+| Agency `personnel/`, `reports/`, `civil-cases/`                      | `page_type` `topic`, `entity_kind` `Agency`, with `path` equal to the agency path plus the topic                                      | `src/lib/data/agency-detail.ts`                             |
+| Federal agency page and its `personnel/`, `reports/`, `civil-cases/` | `page_type` `federal_agency` and `topic`, `entity_kind` `FederalAgency`, joined to `site_federal_agency_page`                         | `src/lib/data/federal-agencies.ts`                          |
+| Personnel page                                                       | `page_type` `personnel`, `entity_kind` `Personnel`                                                                                    | `src/lib/data/personnel.ts`                                 |
+| Personnel `reports/` and `civil-cases/`                              | `site_topic_page` rows with `scope_kind` `personnel` whose person row is `published`                                                  | `src/lib/data/personnel.ts`                                 |
+| Civil case page (the civil case page rule) and `/civil-cases/` index | `entity_kind` `CivilCase`, joined to `site_civil_case_page`                                                                           | `src/lib/data/civil-cases.ts`, `civil-litigation-detail.ts` |
+| Licensing authority page and its annotations pages                   | `page_type` `licensing_authority`, joined to `site_licensing_authority_page`; the build fails unless a state has exactly one such row | `src/lib/data/licensing-authority.ts`                       |
+| Sitemap                                                              | every `published` row with a `lastmod`                                                                                                | `src/lib/sitemap-lastmod.js`                                |
+
+A link to another record's page is made only when that record's `page_path` row is `published`; otherwise the name is shown without a link.
+
+**Lists read with no `published` filter.** These read a `site_*` view or a base table directly:
+
+- The record finder's agency list and each place's agency entries read every `site_agency_page` row (`src/lib/data/agencies.ts`, `build-payloads.ts`). In the shared database on 2026-12-23 all 3,422 rows are `published`.
+- The `/personnel/` index reads every `site_personnel_listing` row (`src/lib/data/personnel.ts`).
+- A person's courses are every `personnel_education` row of the person, shown on the profile (`src/lib/data/personnel-education.ts`). The `training/` topic page of `publish-training-topic` is in the website change `personnel-training-pages`, which is not on `main`.
+- A person's and an agency's arrest profiles are every `arrest_profile` and `agency_arrest_profile` row (`src/lib/data/arrest-profiles.ts`).
+- A person's licenses and license actions are every `license` and `license_action` row (`src/lib/data/licensing.ts`).
+- A civil case's links are every `civil_case_links` row, and a report's links every `review_links` row.
+
+**Selection the website still does.**
+
+- Home page news: the newest `coverage_homepage_windows` row by `window_end`, and its `coverage_homepage_placements` rows with `position` at most the window's `placement_count` whose `coverage_links` row is in `reached_record` with `published` true (`src/lib/data/coverage.ts`).
+- A location's civil-case table shows the first 50 rows of its `site_civil_case_scope` list, newest filing first, and says how many there are in all (`src/components/CivicScopedRowsTable.astro`).
+- An agency's report list is the `site_report_page` rows whose `review_personnel` rows name one of the agency's `agency_personnel` rows, joined in the website from base tables (`src/lib/data/agency-detail.ts`).
+- The officers shown beside an agency's civil cases come from `civil_case_personnel` joined to `site_assignment` in the website (`src/lib/data/agency-detail.ts`).
+- List pages are cut into pages of 50 (`PAGE_SIZE`), the `/civil-cases/` index into pages of 25.
+
+**Public counts read from a column.**
+
+| Count shown                                                                       | Source                                                                                                                    |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Location page: agencies, current personnel, reports, civil cases, child places    | `site_location_page.agency_count`, `current_personnel_count`, `report_count`, `civil_case_count`, `child_count`           |
+| Home map, per state: reports, personnel and civil cases; agencies                 | the state's `site_location_page` row; `site_state_map.agency_count`                                                       |
+| `/personnel/` map, per state                                                      | `site_personnel_state_count.listed_personnel_count`                                                                       |
+| Agency page: personnel, current, former and uncertain personnel                   | `site_agency_page.personnel_count`, `current_personnel_count`, `former_personnel_count`, `unknown_personnel_count`        |
+| Agency entry on a place page: current personnel, reports, civil cases             | `site_agency_page.current_personnel_count`, `report_count`, `civil_case_count`                                            |
+| Agency personnel list, per person: reports and adverse actions                    | `person_report_count` and `person_adverse_action_count`, read in `src/lib/data/agency-detail.ts`                          |
+| Federal agency page: branches, reports, civil cases, current personnel, personnel | `site_federal_agency_page.branch_count`, `report_count`, `civil_case_count`, `current_personnel_count`, `personnel_count` |
+| Federal branch row: personnel, reports, civil cases                               | `site_agency_count.personnel_count`; `site_federal_branch.report_count`, `civil_case_count`                               |
+| Personnel page: reports, civil cases, open civil cases                            | `site_personnel_page.report_count`, `civil_case_count`, `open_civil_case_count`                                           |
+| Personnel topic page: records                                                     | `site_topic_page.record_count`                                                                                            |
+| Licensing authority page: licenses by type and status, license actions by action  | `site_licensing_authority_count.record_count` by `row_kind`, `type_name` and `status`                                     |
+
+**Public counts the website works out.** Each is a count of rows the website was given, or a sum:
+
+- Agency page: civil cases (rows of the agency's `site_civil_case_scope` list), cases from staff members' other jobs (rows of `site_agency_staff_other_civil_case`), reports (rows of the agency report list above) and news coverage links (`src/lib/data/agency-detail.ts`). The agency `reports/` and `civil-cases/` pages show the same row counts and take their page numbers from them.
+- `/federal/`: federal agencies (rows), personnel and reports (sums of each agency's `personnel_count` and `report_count`), and civil cases (distinct `civil_case_id` over the agencies' `site_civil_case_scope` rows) (`src/lib/data/federal-agencies.ts`). A person or a report at two federal agencies is counted twice in the sums.
+- Home page and `/personnel/`: the number of federal agencies (rows).
+- `/personnel/`: total personnel (rows of `site_personnel_listing`) and the number of states with at least one listed person (`src/pages/personnel/index.astro`).
+- Location civil-case table: the number of cases (rows of the location's `site_civil_case_scope` list).
+- `counties/`, `places/` and `agencies/` lists: the number of rows in the list.
+- `/civil-cases/` index: the number of pages, from the number of `published` civil case rows.
+- Annotation pages: the number of matching annotations (rows of `site_annotation` for the page).
+- Personnel page: the number of license events, and the number of rows in each arrest table.
+
+**Licensing-authority page counts.** The page shows only `site_licensing_authority_count` rows. `site_licensing_authority_page.license_count`, `license_action_count`, `adverse_action_count` and `annotation_count` exist and no website loader reads them.
+
 ## Risks / Trade-offs
 
 - [The new `NOT NULL` columns need values for every row] → Filled by regenerating all sources in `data reset`. No migration backfills rows.
