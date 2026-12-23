@@ -926,6 +926,7 @@ it("gives every workbook row one outcome and reports a row with an empty link ce
           "no officer linked": 2,
           "total row": 0,
           "heading row": 0,
+          "row with only a link": 0,
         },
       },
     ]);
@@ -1366,3 +1367,95 @@ it.each(brokenAnswerCounts)(
     }
   },
 );
+
+it("keeps every record's key when a row is added above: a row's identity is its article link (owner, 2026-11-19)", async () => {
+  const other = "https://example.com/other";
+  const keys = async (rows: FixtureRow[]) => {
+    const { dir, run } = await trackerFixture({
+      rows,
+      articles: [
+        { url: mapped, body: "Officer John Smith was arrested." },
+        { url: other, body: "Officer Mary Jones." },
+      ].filter((article) => rows.some((row) => row.url === article.url)),
+      reviews: [
+        { url: mapped, officers: ["John Smith"] },
+        { url: other, officers: ["Mary Jones"] },
+      ].filter((review) => rows.some((row) => row.url === review.url)),
+    });
+    try {
+      const result = await run();
+      return Object.fromEntries(
+        result.artifacts
+          .filter((artifact) => artifact.kind !== "LicensingAuthorities")
+          .map((artifact) => [artifact.kind, Object.keys(artifact.records)]),
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
+  const before = await keys([
+    { row: 4, name: "John Smith", state: "TX", url: mapped },
+  ]);
+  const after = await keys([
+    { row: 4, name: "Mary Jones", state: "TX", url: other },
+    { row: 5, name: "John Smith", state: "TX", url: mapped },
+  ]);
+  expect(before.CoverageLinks).toHaveLength(1);
+  expect(after).toEqual(before);
+});
+
+it("counts a row that holds only a link as not selected, and emits nothing for its article (owner, 2026-11-19)", async () => {
+  const onlyLink = {
+    name: "",
+    state: "",
+    title: "",
+    category: "",
+    outcome: "",
+  };
+  const investigated = "https://example.com/investigated";
+  const { dir, run } = await trackerFixture({
+    rows: [
+      { row: 4, name: "John Smith", state: "TX", url: mapped },
+      { ...onlyLink, row: 357, url: investigated },
+      // A row with only a link to an article that a full row also cites.
+      { ...onlyLink, row: 358, url: mapped },
+    ],
+    articles: [
+      { url: mapped, body: "Officer John Smith was arrested." },
+      { url: investigated, body: "Officer John Smith is investigated." },
+    ],
+    reviews: [
+      { url: mapped, officers: ["John Smith"] },
+      { url: investigated, officers: ["John Smith"] },
+    ],
+  });
+  try {
+    const result = await run();
+    expect(result.accounting).toEqual([
+      {
+        input: "GENERAL rows",
+        read: 3,
+        emitted: 1,
+        reported: 0,
+        notSelected: {
+          "article could not be retrieved": 0,
+          "article not read": 0,
+          "article supports no officer identity": 0,
+          "no officer linked": 0,
+          "total row": 0,
+          "heading row": 0,
+          "row with only a link": 2,
+        },
+      },
+    ]);
+    const links = result.artifacts.find(
+      (artifact) => artifact.kind === "CoverageLinks",
+    )!.records;
+    expect(Object.values(links).map((link) => link.spec)).toMatchObject([
+      { url: mapped },
+    ]);
+    expect(JSON.stringify(Object.values(links))).not.toContain("358");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -5,7 +5,6 @@ import type {
   EmittedRecords,
   PersonnelQuery,
   PersonnelResult,
-  ResolvedAgencyLocation,
   TransformDataContext,
   SourceManifest,
   SourceTransform,
@@ -205,13 +204,10 @@ function isGeocodable(hints: ReturnType<typeof locationHints>): boolean {
 }
 
 // An officer entry's query, or why it has none.
-type OfficerEntry =
-  | { query: number; agencyLocation: ResolvedAgencyLocation | undefined }
-  | { notAsked: "name or agency blank" };
+type OfficerEntry = { query: number } | { notAsked: "name or agency blank" };
 
 type OfficerResolution = {
   ids: string[];
-  agencyLocation: ResolvedAgencyLocation | undefined;
   defects: Finding[];
   whyNoLink: string;
   /** Each linked agency_personnel row, with the position of its entry. */
@@ -265,7 +261,7 @@ async function readEntries(
         `${SOURCE}: submission ${report.submissionId} lists the same officer twice at agency ${agency.agencyId}: officers[${first}] and officers[${index}].`,
       );
     named.set(key, index);
-    entries.push({ query: queries.length, agencyLocation: agency.location });
+    entries.push({ query: queries.length });
     queries.push({
       // Each entry's own saved match: the submission and the entry's agency,
       // the design's choice from the owner's answer that a submission can be
@@ -314,10 +310,8 @@ function whyNotLinked(
   }
 }
 
-// The distinct officer@agency ids the named officers resolve to, the location
-// of the first resolved officer's agency that has one — the geocode fallback
-// for a too-vague incident location (ADR 0030) — and one finding for each
-// officer entry and reason why a person in it is not linked.
+// The distinct officer@agency ids the named officers resolve to, and one
+// finding for each officer entry and reason why a person in it is not linked.
 function resolveOfficers(
   report: ReportSubmission,
   entries: readonly OfficerEntry[],
@@ -327,7 +321,6 @@ function resolveOfficers(
   const defects: Finding[] = [];
   const all: PersonnelResult[] = [];
   const notAsked: string[] = [];
-  let agencyLocation: ResolvedAgencyLocation | undefined;
   // The position of the first entry that links each agency_personnel row.
   const linkedBy = new Map<string, number>();
   for (const [index, entry] of entries.entries()) {
@@ -386,7 +379,6 @@ function resolveOfficers(
         linkedBy.set(id, index);
         resolved.add(id);
       }
-      if (ids.length > 0) agencyLocation ??= entry.agencyLocation;
       for (const result of results) {
         if (!("reason" in result)) continue;
         const why = whyNotLinked(result.reason, report);
@@ -408,7 +400,6 @@ function resolveOfficers(
   }
   return {
     ids: [...resolved],
-    agencyLocation,
     defects,
     whyNoLink: whyNoLink(all, notAsked),
     linkedBy,
@@ -469,7 +460,6 @@ export const transform: SourceTransform = async ({
   const approved: {
     report: ReportSubmission;
     inputs: InputAccounting[];
-    hold: (reason: string) => void;
     entries: OfficerEntry[];
   }[] = [];
   for (const report of submissions.reports) {
@@ -519,17 +509,15 @@ export const transform: SourceTransform = async ({
     approved.push({
       report,
       inputs,
-      hold,
       entries: await readEntries(report, resolveAgency, textKeyOf, queries),
     });
   }
 
   const matched = await data.resolvePersonnel(queries);
   checkAnswerCount(matched, queries.length, SOURCE);
-  for (const { report, inputs, hold, entries } of approved) {
+  for (const { report, inputs, entries } of approved) {
     const {
       ids: officerIds,
-      agencyLocation,
       defects,
       whyNoLink,
       linkedBy,
@@ -549,52 +537,22 @@ export const transform: SourceTransform = async ({
         );
       entryOfPerson.set(person, index);
     }
-    // Everything resolves to an officer: an approved report with no matched officer
-    // is held, not published.
-    if (officerIds.length === 0) {
-      hold("approved but no officer resolved");
-      logger?.info(
-        `${SOURCE}: report ${report.submissionId} held: no officer linked: ${whyNoLink}.`,
+    // An approved report whose officer cannot be resolved stops the transform
+    // until a person resolves it (owner, 2026-11-19).
+    if (officerIds.length === 0)
+      throw new Error(
+        `${SOURCE}: submission ${report.submissionId} is approved, but no officer is linked: ${whyNoLink}. A person must resolve it.`,
       );
-      continue;
-    }
 
-    // Prefer the submitter's own incident address when it geocodes; otherwise fall
-    // back to the resolved officer's agency address so the report still anchors to
-    // a point (ADR 0030). Only if neither can geocode is the report held.
-    const submissionHints = locationHints(report.location);
-    let location: ReturnType<typeof locationHints>;
-    if (isGeocodable(submissionHints)) {
-      location = submissionHints;
-    } else if (agencyLocation !== undefined) {
-      location = {
-        address: agencyLocation.address,
-        city: agencyLocation.city,
-        state: agencyLocation.state,
-        zip_code: agencyLocation.zipCode,
-      };
-      defects.push(
-        finding(
-          report,
-          {
-            code: "location-replaced-by-agency-address",
-            field: "address",
-            message:
-              "The location given in this report could not be placed on a map, so the report is shown at the address of the officer's agency.",
-          },
-          {},
-        ),
+    // So does one whose incident location cannot be placed: the agency's
+    // address is never used in its place (owner, 2026-11-19).
+    const location = locationHints(report.location);
+    if (!isGeocodable(location))
+      throw new Error(
+        `${SOURCE}: submission ${report.submissionId} is approved and names an officer (${officerIds.join(", ")}), but its incident location cannot be placed on a map. A person must resolve it.`,
       );
-    } else {
-      hold("approved but location not geocodable");
-      logger?.info(
-        `${SOURCE}: report ${report.submissionId} held: names an officer (${officerIds.join(", ")}) but its location cannot be placed on a map.`,
-      );
-      continue;
-    }
 
-    // Emit the Review and its officer links together, so a held report never
-    // leaves an orphaned ReviewPersonnel behind.
+    // Emit the Review and its officer links together.
     reviews[report.submissionId] = {
       metadata: { defects },
       spec: {

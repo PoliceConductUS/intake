@@ -128,7 +128,12 @@ export function reconstructEmployment(
         outcomes[row.index] = "unresolved-action";
         continue;
       }
-      const pool = open.length === 0 && row.action === "end" ? onLeave : open;
+      // With no period open, a separation ends the period a leave paused, and
+      // a change attaches to it (owner, 2026-11-19).
+      const pool =
+        open.length === 0 && (row.action === "end" || row.action === "continue")
+          ? onLeave
+          : open;
       if (pool.length === 0) {
         if (
           row.action === "leave" &&
@@ -158,11 +163,19 @@ export function reconstructEmployment(
               (period) => row.rank && period.episode.title === row.rank,
             );
       if (candidates.length !== 1) {
-        for (const period of candidates.length ? candidates : pool)
-          period.ambiguous = true;
-        issues.push(
-          `${name}: ${row.sourceAction} on ${row.eventDate} matches ${candidates.length} open AgencyPersonnel records by position; unresolved among ${pool.length} AgencyPersonnel records`,
-        );
+        // A row that fits no one period on leave is reported alone: each of
+        // those periods stays, ending on its leave date (owner, 2026-11-19).
+        if (pool === onLeave)
+          issues.push(
+            `${name}: ${row.sourceAction} on ${row.eventDate} matches ${candidates.length} AgencyPersonnel records on leave by position; unresolved among ${pool.length} AgencyPersonnel records on leave`,
+          );
+        else {
+          for (const period of candidates.length ? candidates : pool)
+            period.ambiguous = true;
+          issues.push(
+            `${name}: ${row.sourceAction} on ${row.eventDate} matches ${candidates.length} open AgencyPersonnel records by position; unresolved among ${pool.length} AgencyPersonnel records`,
+          );
+        }
         outcomes[row.index] = "ambiguous-position";
         continue;
       }

@@ -67,23 +67,10 @@ export type PersonnelResult =
       reason: "no-officer" | "not-a-person" | "name-unknown" | "ai-not-reached";
       name?: string;
     };
-// An existing agency's own address, carried so a report with a too-vague incident
-// location can anchor to its resolved officer's agency (ADR 0030). Geocoding this
-// address hits the same cached point the agency already resolved to; the importer
-// re-geocodes the address (it ignores raw coordinates), so only these fields are
-// needed.
-export type ResolvedAgencyLocation = {
-  address: string;
-  city: string;
-  state: string;
-  zipCode: string;
-};
 // A resolved agency is a namespace-local source id (ADR 0023), which
-// resolvePersonnel then takes among its agencyIds to scope the officer match, plus
-// the agency's location when it is fully populated (a geocode fallback).
+// resolvePersonnel then takes among its agencyIds to scope the officer match.
 export type ResolvedAgency = {
   agencyId: string;
-  location?: ResolvedAgencyLocation;
 };
 
 // An intake-owned resolver injected into a source's transform phase (ADR 0023). The

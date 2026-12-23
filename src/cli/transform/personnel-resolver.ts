@@ -32,7 +32,6 @@ import { loadShortNames } from "../../shared/names/short-names.js";
 import type {
   PersonnelQuery,
   PersonnelResult,
-  ResolvedAgencyLocation,
   TransformDataContext,
 } from "./source-transform.js";
 
@@ -47,28 +46,6 @@ function storedAgencySpelling(normalized: string): string {
       (_match, county: string, after?: string, before?: string) =>
         `${county} county constable precinct ${after ?? before}`,
     );
-}
-
-// An agency's address for a report's geocode fallback — only when every field is
-// present (a partial address cannot anchor a point).
-function agencyLocation(
-  row: Record<string, unknown>,
-): ResolvedAgencyLocation | undefined {
-  const text = (value: unknown): string | undefined =>
-    typeof value === "string" && value.trim() !== "" ? value : undefined;
-  const address = text(row.address);
-  const city = text(row.city);
-  const state = text(row.state);
-  const zipCode = text(row.zip_code);
-  if (
-    address === undefined ||
-    city === undefined ||
-    state === undefined ||
-    zipCode === undefined
-  ) {
-    return undefined;
-  }
-  return { address, city, state, zipCode };
 }
 
 type RosterOfficer = Officer & { agencyPersonnel: AgencyPersonnel[] };
@@ -680,7 +657,7 @@ export function createTransformDataContext({
       ];
       const rows = rowsFromResult(
         await client.query(
-          `select id, address, city, state, zip_code
+          `select id
              from agency
             where ($2::text is null or state = $2)
               and (
@@ -701,7 +678,7 @@ export function createTransformDataContext({
         "Agency",
         String(rows[0].id),
       );
-      return { agencyId, location: agencyLocation(rows[0]) };
+      return { agencyId };
     },
   };
 }

@@ -847,7 +847,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
         env: { SUBMISSIONS_BUCKET_DIR: dir },
         data: {
           ...data,
-          resolveAgency: async () => ({ agencyId: "a1", location: undefined }),
+          resolveAgency: async () => ({ agencyId: "a1" }),
         },
       });
       const kinds = Object.fromEntries(

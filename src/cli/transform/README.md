@@ -44,7 +44,7 @@ transform access to personnel and agencies in the database.
   `source-transform.ts:SourceManifest` - the types passed to and returned by
   a source.
 - `source-transform.ts:EmittedRecords`, `PersonnelQuery`, `PersonnelResult`,
-  `ResolvedAgencyLocation`, `ResolvedAgency`, `AcquireAgencyRecord`,
+  `ResolvedAgency`, `AcquireAgencyRecord`,
   `AcquireAgencyNames`, `AcquireAgencyPage`, `AcquireSearchResult` - the types
   those types are built from.
 - `source-transform.ts:buildArtifactsEnvelope` -
@@ -109,7 +109,10 @@ transform access to personnel and agencies in the database.
   `{ assignments, issues, rows }`. `rows[i]` is the outcome of `events[i]`.
   A `leave` event ends a period on its date. An `end` event that follows it at
   that agency, with no period open and no start between, moves that period's
-  end to its own date.
+  end to its own date; a `continue` event there attaches to that period and
+  leaves its end on the leave date. Such an `end` or `continue` that fits no
+  one period on leave gets the outcome `ambiguous-position`, and each of those
+  periods stays, ending on its leave date.
 - `employment.ts:EmploymentEventInput`, `EmploymentAffiliation`,
   `EmploymentEpisode`, `EmploymentRowOutcome` - the input and result types of
   `reconstructEmployment`. An `EmploymentEpisode` carries `active`, true when an

@@ -2,7 +2,13 @@
 
 ## Status
 
-Accepted
+Accepted, amended
+
+Amended by `openspec/changes/report-every-left-out-source-record` (owner,
+2026-11-19): an approved submission whose officer cannot be resolved, or
+whose incident location cannot be placed, stops the transform, naming the
+submission, until a person resolves it. The address of the officer's agency is
+never used in place of the incident location.
 
 > The intake-side implementation of
 > [ADR 0029](0029-align-the-public-report-model-to-the-report-new-form.md)'s
@@ -66,7 +72,9 @@ verified** submissions of the v1 form type (`reportNew`), and for each:
   through the shared agency location path** (address → coordinates → containing
   `location_path_id` + `latitude`/`longitude`), at import via the injected
   coordinate resolver — the same infrastructure agencies use, not a brittle
-  name match. A location that fails to geocode routes the report to human review.
+  name match. An approved report whose location cannot be placed stops `run`,
+  naming the submission, until a person resolves it; the address of the
+  officer's agency is never used in its place.
 - applies the cached `status/` verdict as a **high publication bar** — publish only
   on `approved`; `rejected` is dropped; anything else is held (§1).
 - keys the report on its **`submissionId` as a natural-key identity** (ADR 0028):
@@ -75,16 +83,16 @@ verified** submissions of the v1 form type (`reportNew`), and for each:
   and re-import is idempotent. `slug` stays the separate user-facing URL.
 - emits a report (`Review` + `ReviewPersonnel`) **only** when it clears the bar
   and anchors to at least one real officer@agency
-  (everything-resolves-to-an-officer; ADR 0029 publish gate). Otherwise it emits
-  nothing to the database.
+  (everything-resolves-to-an-officer; ADR 0029 publish gate). An approved report
+  that resolves no officer stops `run`, naming the submission, until a person
+  resolves it. A report with no `approved` verdict emits nothing to the
+  database.
 
 **3. Everything else goes to a human-review report, not the database.** A
-submission that is not clearly publishable — lacks an `approved` verdict, does not
-resolve to an officer, is a non-`reportNew` form, or is otherwise borderline — is
-written to a **run-output review-report file** (`review-report.json` in the
-source's state dir), listing the held/rejected submission and why (the verdict, or
-"no officer resolved"). Nothing enters the database until a human acts on it. This
-is the source's second output, alongside the artifacts.
+submission that lacks an `approved` verdict is written to a **run-output
+review-report file** (`review-report.json` in the source's state dir), listing
+the held submission and why (the verdict). Nothing enters the database until a
+human acts on it. This is the source's second output, alongside the artifacts.
 
 **3a. Submitter prose is stored verbatim.** The narrative fields (`title`,
 `what_happened`, `desired_outcome`, `charges`, …) are written exactly as entered

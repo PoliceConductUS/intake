@@ -186,13 +186,24 @@ it.each([
       event("2020-04-01", "leave", "Deputy"),
       event("2020-05-01", "end", "Sergeant"),
     ],
+    // Each period on leave stays emitted; only the separation is reported
+    // (owner, 2026-11-19).
     rows: [
-      "ambiguous-period",
-      "ambiguous-period",
-      "left-out-period",
-      "left-out-period",
+      "assigned",
+      "assigned",
+      "assigned",
+      "assigned",
       "ambiguous-position",
     ],
+  },
+  {
+    name: "a change of rank during a leave, with no period open",
+    events: [
+      event("2020-01-01", "start", "Officer"),
+      event("2020-02-01", "leave", "Officer"),
+      event("2020-03-01", "continue", "Sergeant"),
+    ],
+    rows: ["assigned", "assigned", "assigned"],
   },
   {
     name: "an unresolved action during a period",
@@ -321,3 +332,59 @@ it.each([
     });
   },
 );
+
+it("keeps each period on leave, ending on its leave date, when a separation fits neither (owner, 2026-11-19)", () => {
+  const result = reconstructEmployment(
+    [
+      event("2020-01-01", "start", "Officer"),
+      event("2020-02-01", "start", "Deputy"),
+      event("2020-03-01", "leave", "Officer"),
+      event("2020-04-01", "leave", "Deputy"),
+      event("2020-05-01", "end", "Sergeant"),
+    ],
+    [affiliation],
+  );
+  expect(result.assignments).toEqual([
+    {
+      agencyId: "agency",
+      startDate: "2020-01-01",
+      endDate: "2020-03-01",
+      title: "Officer",
+      active: true,
+    },
+    {
+      agencyId: "agency",
+      startDate: "2020-02-01",
+      endDate: "2020-04-01",
+      title: "Deputy",
+      active: true,
+    },
+  ]);
+  expect(result.issues).toEqual([
+    "Employer: end on 2020-05-01 matches 0 AgencyPersonnel records on leave by position; unresolved among 2 AgencyPersonnel records on leave",
+  ]);
+});
+
+it("attaches a change of rank during a leave to the period the leave paused (owner, 2026-11-19)", () => {
+  const result = reconstructEmployment(
+    [
+      event("2020-01-01", "start", "Officer"),
+      event("2020-02-01", "leave", "Officer"),
+      event("2020-03-01", "continue", "Sergeant"),
+    ],
+    [affiliation],
+  );
+  expect(result).toEqual({
+    assignments: [
+      {
+        agencyId: "agency",
+        startDate: "2020-01-01",
+        endDate: "2020-02-01",
+        title: "Sergeant",
+        active: true,
+      },
+    ],
+    issues: [],
+    rows: ["assigned", "assigned", "assigned"],
+  });
+});

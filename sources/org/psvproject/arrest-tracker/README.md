@@ -71,7 +71,7 @@ only spaces is `name-blank` and is not sent to the matcher (owner,
 is not reported there; it stops the transformation with an error. A workbook row
 with an empty link cell is reported as a finding on the licensing authority of
 the row's state; a total row or a heading row is counted as not selected
-instead, and a row with an empty link cell that is neither and
+instead, and so is a row that holds only a link; and a row with an empty link cell that is neither and
 names no state stops the transformation. Every workbook row is
 counted as emitted, reported or not selected under a reason.
 
@@ -242,6 +242,12 @@ retrieved`, and one Claude gave no usable answer for as `article not read`;
     as not selected, `heading row` (owner, 2026-12-21).
   - Any other row whose `url` is `null` and whose state is empty: throws
     `org/psvproject/arrest-tracker: <spreadsheet file> GENERAL row <row> has an empty link cell and names no state: <name>`.
+  - A row that holds a link and nothing else (name, title, state, category
+    and outcome all empty; the rows under `Investigation Without Outcome:`):
+    counted as not selected, `row with only a link`. It builds no record: an
+    article that only such rows cite is not read, and such a row is not
+    listed in the `notes` of an article that another row cites (owner,
+    2026-11-19).
   - A row whose article emitted a `CoverageLinks` record: counted as emitted.
   - Any other row: counted as not selected under the reason of its article:
     `article could not be retrieved`, `article not read` (no
@@ -254,6 +260,12 @@ retrieved`, and one Claude gave no usable answer for as `article not read`;
   when the state has no finding. A state cell that is not a two-letter code
   throws in `stateAuthorityRecords`.
 - `transform.ts:transform` fills the records as follows:
+  - A record's key comes from the article URL, never from the workbook row
+    number: `CoverageLinks` is keyed by the SHA-256 of the URL, and
+    `CoverageLinkAgencyPersonnel` by that key and the agency_personnel ID, so
+    a row added above changes no key (owner, 2026-11-19). The finding
+    `tracker-entry-without-link` is for a row with no link, so its
+    `source_record_id` is the file and row number.
   - `CoverageLinks`: `url`; `normalized_url`, computed locally (trim, strip
     trailing `/`, lower-case); `title`; `source_name`, the URL host name; and
     `notes`, which hold each workbook URL with its `GENERAL` row numbers and

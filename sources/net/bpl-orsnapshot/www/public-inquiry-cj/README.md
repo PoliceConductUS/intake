@@ -41,7 +41,13 @@ five years and is updated nightly.
   leave date and holds it as on leave until a start, a separation or the end
   of the history; return from leave starts a new AgencyPersonnel record. A separation that follows a leave with no
   return and no new start between them is the end of that employment: the
-  AgencyPersonnel record ends on the separation date, not the leave date. No
+  AgencyPersonnel record ends on the separation date, not the leave date. When
+  more than one record is on leave and the separation's rank matches no one of
+  them, the separation row is reported as `employment-position-ambiguous` and
+  each of those records stays, ending on its leave date. A change of rank
+  while the officer is on leave, with no record open, attaches to the record
+  the leave paused: its title changes and it still ends on the leave date
+  (owner, 2026-11-19). No
   field of AgencyPersonnel holds the reason for the end. Promotions and rank
   changes do not invent new start dates. An employment with no separation and no leave is
   emitted with no end date and `reported_employment` `employed` when the

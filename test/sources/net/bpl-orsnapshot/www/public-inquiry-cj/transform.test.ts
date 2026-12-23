@@ -412,6 +412,62 @@ describe("Oregon transform", () => {
       notSelected: {},
     });
   });
+  it("keeps both employments on leave, each ending on its leave date, and reports only a separation whose rank matches neither (owner, 2026-11-19)", async () => {
+    const f = await fixture();
+    await addEmployment(
+      f.dir,
+      [
+        employmentRow("5/1/2022", "Resigned", "Sergeant"),
+        employmentRow("4/1/2022", "LOA", "Deputy"),
+        employmentRow("3/1/2022", "LOA", "Police Off"),
+        employmentRow("2/1/2022", "Hired", "Deputy"),
+        employmentRow("1/1/2022", "Hired", "Police Off"),
+      ],
+      "top",
+    );
+    const result = await f.run();
+    const employments = result.artifacts.find(
+      (a) => a.kind === "AgencyPersonnel",
+    )!.records;
+    expect(employments["13177|ASH|2022-01-01"]).toMatchObject({
+      spec: { end_date: "2022-03-01", title: "Police Off" },
+    });
+    expect(employments["13177|ASH|2022-02-01"]).toMatchObject({
+      spec: { end_date: "2022-04-01", title: "Deputy" },
+    });
+    expect(defects(result)!.map((finding) => finding.code)).toEqual([
+      "employment-position-ambiguous",
+    ]);
+    expect(accounting(result, "employment pages")).toMatchObject({
+      read: 12,
+      emitted: 11,
+      reported: 1,
+    });
+  });
+  it("attaches a promotion during a leave to the employment the leave paused, with no finding (owner, 2026-11-19)", async () => {
+    const f = await fixture();
+    await addEmployment(
+      f.dir,
+      [
+        employmentRow("5/1/2022", "Promotion", "Sergeant"),
+        employmentRow("3/1/2022", "LOA", "Police Off"),
+        employmentRow("1/1/2022", "Hired", "Police Off"),
+      ],
+      "top",
+    );
+    const result = await f.run();
+    expect(defects(result)).toEqual([]);
+    expect(
+      result.artifacts.find((a) => a.kind === "AgencyPersonnel")!.records[
+        "13177|ASH|2022-01-01"
+      ],
+    ).toMatchObject({ spec: { end_date: "2022-03-01", title: "Sergeant" } });
+    expect(accounting(result, "employment pages")).toMatchObject({
+      read: 10,
+      emitted: 10,
+      reported: 0,
+    });
+  });
   it("counts a leave during a leave as not selected", async () => {
     const f = await fixture();
     await addEmployment(

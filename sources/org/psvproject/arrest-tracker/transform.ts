@@ -80,13 +80,23 @@ const ARTICLE_NOT_READ = "article not read";
 const NO_OFFICER_IDENTITY = "article supports no officer identity";
 const TOTAL_ROW = "total row";
 const HEADING_ROW = "heading row";
+const LINK_ONLY_ROW = "row with only a link";
 type Reason =
   | typeof ARTICLE_UNAVAILABLE
   | typeof ARTICLE_NOT_READ
   | typeof NO_OFFICER_IDENTITY
   | typeof NO_OFFICER_LINKED
   | typeof TOTAL_ROW
-  | typeof HEADING_ROW;
+  | typeof HEADING_ROW
+  | typeof LINK_ONLY_ROW;
+
+// A row that holds a link and nothing else: it is counted and builds no
+// record (owner, 2026-11-19).
+const linkOnly = (row: SourceRow): boolean =>
+  row.url !== null &&
+  [row.name, row.title, row.state, row.category, row.outcome].every(
+    (cell) => !cell,
+  );
 
 // A row with only a name that ends in ":": a total row when a number follows
 // ("Year to Date: 414", "Year End: 388"), else a heading row ("Investigation
@@ -180,18 +190,22 @@ export const transform: SourceTransform = async ({
   for (const article of articles) {
     const report: unknown[] = [];
     reports.push(report);
-    const references = workbooks
-      .map(({ url, rows }) => ({
-        url,
-        rows: rows
-          .filter((row) => row.url === article.url)
-          .map((row) => row.row),
-      }))
-      .filter((reference) => reference.rows.length);
-    if (!references.length)
+    const citing = workbooks.map(({ url, rows }) => ({
+      url,
+      rows: rows.filter((row) => row.url === article.url),
+    }));
+    if (!citing.some(({ rows }) => rows.length))
       throw new Error(
         `${SOURCE}: no workbook row cites the article ${article.url}`,
       );
+    const references = citing
+      .map(({ url, rows }) => ({
+        url,
+        rows: rows.filter((row) => !linkOnly(row)).map((row) => row.row),
+      }))
+      .filter((reference) => reference.rows.length);
+    // An article cited only by rows that hold only a link builds no record.
+    if (!references.length) continue;
     const facts = byUrl.get(article.url);
     if (article.error || !article.textFile || !article.bodyFile) {
       report.push({
@@ -463,6 +477,7 @@ export const transform: SourceTransform = async ({
     [NO_OFFICER_LINKED]: 0,
     [TOTAL_ROW]: 0,
     [HEADING_ROW]: 0,
+    [LINK_ONLY_ROW]: 0,
   };
   for (const { file, url, rows } of workbooks) {
     for (const row of rows) {
@@ -501,10 +516,18 @@ export const transform: SourceTransform = async ({
         reported += 1;
         continue;
       }
+      if (!acquired.has(row.url))
+        throw new Error(
+          `${SOURCE}: ${place} cites an article that is not in articles.json: ${row.url}`,
+        );
+      if (linkOnly(row)) {
+        notSelected[LINK_ONLY_ROW] += 1;
+        continue;
+      }
       const outcome = outcomeOf.get(row.url);
       if (outcome === undefined)
         throw new Error(
-          `${SOURCE}: ${place} cites an article that is not in articles.json: ${row.url}`,
+          `${SOURCE}: ${place} has no outcome for its article ${row.url} (invariant broken).`,
         );
       if (outcome === EMITTED) emitted += 1;
       else notSelected[outcome] += 1;

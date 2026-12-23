@@ -208,8 +208,12 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
     `transform.ts:resolveOfficers` below says;
   - after all of a submission's entries are checked, two entries that link
     two rows of one person (owner, 2026-12-22): the transform throws;
-  - no officer resolves: held, `approved but no officer resolved`;
-  - no usable location: held, `approved but location not geocodable`;
+  - no officer resolves: the transform throws
+    `org/policeconduct/submissions: submission <ID> is approved, but no officer is linked: <reasons>. A person must resolve it.`
+    (owner, 2026-11-19);
+  - no usable location: the transform throws
+    `org/policeconduct/submissions: submission <ID> is approved and names an officer (<agencyPersonnelId>, ...), but its incident location cannot be placed on a map. A person must resolve it.`
+    (owner, 2026-11-19);
   - otherwise the `Review` and its `ReviewPersonnel` records are emitted.
 - A held submission is written to `review-report.json` with its reason and is
   counted as not selected under `held: <reason>`. A rejected or unverified
@@ -245,16 +249,11 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   officer's position counted from 1. A
   finding does not hold the name or agency the submitter typed; the log can hold
   the name.
-- The log names each approved submission held because no officer is linked, with
-  the reasons, and each held for its location, with the `agencyPersonnelId` of
-  each officer it names.
 - `transform.ts:transform` uses `transform.ts:locationHints` when
   `transform.ts:isGeocodable` accepts them (city, state, and zip code all
-  present), otherwise the location of the first resolved officer whose agency
-  has a `location`, with the `warning` finding
-  `location-replaced-by-agency-address` on the field `address`. With neither,
-  the submission is held. The reason and the finding do not hold the
-  submitter's location text.
+  present). Otherwise it throws, as above: the address of the officer's agency
+  is never used in place of the incident location (owner, 2026-11-19). The
+  message does not hold the submitter's location text.
 - `transform.ts:transform` uses the `submissionId` as the `Reviews` record key
   and `spec.id`, and keys each `ReviewPersonnel` record
   `<submissionId>|<agencyPersonnelId>`.

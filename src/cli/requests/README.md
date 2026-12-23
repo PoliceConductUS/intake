@@ -137,8 +137,10 @@ Anthropic.
   and each call has `max_tokens: 2048`. It throws
   `No reply analysis returned` when the response has no text block.
 - `responses.ts:syncMessages`:
-  - A message not addressed to the receiving address is left out: no file is
-    written and the report has no entry for it.
+  - A message not addressed to the receiving address is kept out of every
+    request: no file is written, and the report names it with the status
+    `not-addressed-to-receiving-address`. It is received again on the next
+    sync.
   - A message that matches no request, or more than one, is written to disk
     and reported as `unmatched-or-ambiguous`.
   - Throws `Association request is outside selected sources` when
