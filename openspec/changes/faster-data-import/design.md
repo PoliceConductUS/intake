@@ -53,7 +53,7 @@ Decisions 1 and 7 change output on purpose: 1 leaves no envelope or geometry mut
 | ---------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
 | 1. Chain entry from memory, written once | every non-empty generate | about 2.7 + 1.9 (post-license-search run 1) + about 1.5 (others) |
 | 2. Batched geometry reads                | gazetteer generate       | about 1                                                          |
-| 3. One file call per lookup              | every generate           | measured in task 1                                               |
+| 3. One file call per lookup              | every generate           | about 0.5 (post-license-search, task 1.2)                        |
 | 4. Prefetched saved matches              | courtlistener transform  | measured in task 1; the bound is the 6.2-min matching phase      |
 | 7. No schema check of dropped updates    | every generate           | about 1                                                          |
 | 8. Forward ledger cache                  | every generate           | measured in task 1                                               |
@@ -66,4 +66,11 @@ Small measures on copies under `$TMPDIR`, not on a reset:
 - Change 8: the same 20,000 keys read again from the same ledger: 6 to 9 ms.
 - Change 7: `test/import/artifacts/fixtures/generate-unchanged-education.ts` with 100,000 unchanged records: 5.7 to 6.0 s before, 4.2 s after.
 
-Changes 2 and 4 and the reset as a whole are measured in tasks 1.2, 1.3 and 6.3.
+Task 1.2 (2026-12-23), at 519ff00: one dry import of the recorded post-license-search Artifacts, by the method of "How the times were measured" (command folder under `$TMPDIR`, `sandbox-exec` denying every write under the intake workspace and all outbound HTTP). `fs.promises.readFile` and `BatchLoader` were wrapped in the script to count; no source file changed. No write was refused. 8.7 min, 0 mutations.
+
+- `SourceNameToCanonicalId` file reads: 1,832,930, none missing. The forward cache (change 8) already serves the repeated keys, so each read is a distinct key.
+- `ResolvedProperty` file reads: 180,925, none missing.
+- `BatchLoader` batches: 2,731, holding 1,845,056 inputs (676 a batch). Time spent awaiting the batch loads, summed over batches: 47.1 s.
+- Saving of change 3: the change-3 measure (1.2 to 1.3 s against 0.93 to 0.97 s per 20,000 reads) is about 15 µs a read. Over 2,013,855 reads that is about 30 s, so about 0.5 min per post-license-search generate.
+
+Change 4 and causes 5 to 7 are not measured: task 1.3 is open (see `verify.md`). Change 2 and the reset as a whole are measured in task 6.3.

@@ -1,5 +1,35 @@
 # Verify: faster-data-import
 
+## Task 1.2: counts of one read-only dry import (2026-12-23)
+
+Code 519ff00. Before the run, `ps` and `pg_stat_activity` showed no intake,
+test or build process and no client other than Supabase's own on the shared
+database. The script called `importArtifacts` with `dryImport` on the
+post-license-search Artifacts named by that source's `transform-completion.json`,
+with its command folder under `$TMPDIR`, under `sandbox-exec` with every write
+under the intake workspace and all outbound HTTP denied. No write was refused.
+
+| Measure                              | Value                   |
+| ------------------------------------ | ----------------------- |
+| Time (`/usr/bin/time` real)          | 521 s (8.7 min), exit 0 |
+| Mutations                            | 0                       |
+| `SourceNameToCanonicalId` file reads | 1,832,930 (0 missing)   |
+| `ResolvedProperty` file reads        | 180,925 (0 missing)     |
+| `BatchLoader` batches                | 2,731                   |
+| `BatchLoader` inputs                 | 1,845,056               |
+| Time awaiting batch loads, summed    | 47.1 s                  |
+
+## Task 1.3: not run (2026-12-23)
+
+`design.md` names no method for a copy of the courtlistener, bpl and gazetteer
+transforms' workspace state. `transformSource` opens the
+`SourceNameToCanonicalId` ledger and the source call cache on the workspace
+root, and writes its completion state before it starts, so a run needs a copy
+of `state/intake/namespaces` (27 GB, 6,126,219 files; the courtlistener part
+alone is 4.0 GB, 108,059 files), plus each source's state folder
+(gazetteer 1.7 GB, 772 files; bpl 12 KB; courtlistener 50 MB) and its
+acquired input. The copy was not made. The owner decides the method.
+
 ## Task 6.3: full `data reset --no-acquire` compare (2026-12-23)
 
 Result: identical. The database is the same, and the chain is the same
