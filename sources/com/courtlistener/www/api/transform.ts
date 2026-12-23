@@ -180,21 +180,35 @@ export const transform: SourceTransform = async ({
         cases.set(docketId, { file, url, docket, agencies: [agency] });
         continue;
       }
-      // Different copies of one docket stop the transform (owner, 2026-12-21).
-      // The same party names in a different order are the same copy
-      // (owner, 2026-12-22): parties compare as sorted lists, so a name
-      // repeated a different number of times still differs.
+      // Different copies of one docket stop the transform (owner, 2026-12-21),
+      // apart from their parties: parties are expected to change, so copies
+      // are compared without them and the case has every distinct name of
+      // every copy, the first file's names first (owner, 2026-12-22).
       if (
-        !isDeepStrictEqual(sortedParties(earlier.docket), sortedParties(docket))
+        !isDeepStrictEqual(
+          withoutParties(earlier.docket),
+          withoutParties(docket),
+        )
       )
         throw new Error(
           `${SOURCE}: docket ${docketId} in ${file} is different from the same docket in ${earlier.file}.`,
         );
+      const names = new Set((earlier.docket.parties ?? []).map(text));
       cases.set(docketId, {
         file,
         url,
-        // The first file's copy, with its party order, is kept.
-        docket: earlier.docket,
+        docket: {
+          ...earlier.docket,
+          parties: [
+            ...(earlier.docket.parties ?? []),
+            ...(docket.parties ?? []).filter((party) => {
+              const name = text(party);
+              if (names.has(name)) return false;
+              names.add(name);
+              return true;
+            }),
+          ],
+        },
         agencies: [...earlier.agencies, agency],
       });
     }
@@ -253,6 +267,9 @@ export const transform: SourceTransform = async ({
     const results = Array.from({ length: queryCount }, (_, offset) =>
       resultsOf(matched, firstQuery + offset, SOURCE),
     ).flat();
+    // A personnel record is linked to the case once, for the first party
+    // that matches it; a later party matching the same record goes unmatched
+    // (owner, 2026-12-22). `linkedPersonnel` keeps each record's first match.
     const resolvedPersonnelIds = linkedPersonnel(results);
     if (resolvedPersonnelIds.length === 0) {
       noOfficerLinked += 1;
@@ -420,9 +437,8 @@ async function collectEnvelopePaths(paths: string[]): Promise<string[]> {
   return files;
 }
 
-/** A docket with its party names sorted, for comparing two copies. */
-function sortedParties(docket: Docket): Docket {
-  return docket.parties === undefined
-    ? docket
-    : { ...docket, parties: [...docket.parties].sort() };
+/** A docket without its parties, for comparing two copies. */
+function withoutParties(docket: Docket): Docket {
+  const { parties: _parties, ...rest } = docket;
+  return rest;
 }

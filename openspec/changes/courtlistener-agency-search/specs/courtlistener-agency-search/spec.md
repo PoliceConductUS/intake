@@ -112,17 +112,22 @@ A saved docket answer that cannot be read SHALL get at most one forced `dockets/
 
 ### Requirement: One docket in several files is the same
 
-The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21). Party order SHALL NOT make copies differ (owner, 2026-12-22). It SHALL stop when two dockets give different records of the same case, naming both; each docket's own page SHALL NOT be compared, and the first docket's page SHALL be kept (owner, 2026-12-22).
+The transform SHALL stop when one docket is in several agency files with different copies, naming both files, and when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21). Copies SHALL be compared without their parties; the case SHALL have every distinct party name of every copy, the first file's names in their order, then each new name of a later file in file order. A personnel record SHALL be linked to a case once, for the first of these names that matches it; a later name matching the same record SHALL go unmatched (owner, 2026-12-22). It SHALL stop when two dockets give different records of the same case, naming both; each docket's own page SHALL NOT be compared, and the first docket's page SHALL be kept (owner, 2026-12-22).
 
 #### Scenario: Different copies of one docket
 
-- **WHEN** docket 123 is in the files of two agencies, and the two copies differ
+- **WHEN** docket 123 is in the files of two agencies, and the two copies differ in a field other than parties
 - **THEN** the transform stops, naming both files
 
-#### Scenario: Same parties in a different order
+#### Scenario: Copies with different parties
 
-- **WHEN** docket 123 is in the files of two agencies, and the copies differ only in the order of the same party names
-- **THEN** the transform keeps one case with both agencies and the first file's copy, comparing parties as sorted lists so a name repeated a different number of times still differs (owner, 2026-12-22)
+- **WHEN** docket 123 is in the files of two agencies, and the copies differ only in their parties (one lists "JODI S. BALSAM", the other "JODI BALSAM")
+- **THEN** the transform keeps one case with both agencies and both names, the first file's names first (owner, 2026-12-22)
+
+#### Scenario: Two names match one personnel record
+
+- **WHEN** two party names of one case match the same personnel record
+- **THEN** the record is linked to the case once, for the first name, and the second name goes unmatched (owner, 2026-12-22)
 
 #### Scenario: Agencies in different states
 

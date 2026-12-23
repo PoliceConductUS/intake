@@ -29,7 +29,7 @@ Every docket row the transform reads ends in one of these outcomes:
 | Names an officer but has no title or no valid filing date                                                                                            | No case; a `docket-not-buildable` warning on the licensing authority of the agency's state.                                                                                    |
 | Has no ID, no address, or names an officer, has a title and filing date, and has no court, no docket number or a termination date that is not a date | The transform throws, naming the file and the docket. The acquire leaves out a case with no address, court or docket number, so only an older acquisition's file can hold one. |
 | Has a field of the wrong type, or parties that are not a list of names                                                                               | The transform throws, naming the file and the docket.                                                                                                                          |
-| Is in several agency files with different copies, or in files of agencies in different states                                                        | The transform throws, naming both files, or the docket and the states.                                                                                                         |
+| Is in several agency files with copies that differ apart from parties, or in files of agencies in different states                                   | The transform throws, naming both files, or the docket and the states.                                                                                                         |
 
 ## Interface
 
@@ -271,10 +271,13 @@ number`, `... has a document ID that is not a whole number`), or
   A docket in several agencies' files is one record: its parties are matched
   once, each with every agency whose file has the docket, the docket ID as
   `record`, and the docket's `date_filed` as a `filed` date, or no date when
-  `date_filed` is blank. A docket whose records differ between files stops the
-  transform; party lists with the same names in a different order are the same
-  copy (each name counted as often as it appears), and the first file's copy and
-  party order are kept (owner, 2026-12-22). The stop is
+  `date_filed` is blank. A docket whose records differ between files, apart
+  from its parties, stops the transform. Parties are not compared: the case has
+  every distinct name of every copy, the first file's names in their order, then
+  each new name of a later file in file order (owner, 2026-12-22). A personnel
+  record is linked to a case once, for the first of these names that matches
+  it; a later name matching the same record goes unmatched (owner, 2026-12-22).
+  The stop is
   `docket <ID> in <file> is different from the same docket in <file>.`, and a
   docket whose agencies are in different states stops it with
   `docket <ID> is in the files of agencies in different states: <states>.`

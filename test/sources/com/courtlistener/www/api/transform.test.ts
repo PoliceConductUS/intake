@@ -742,6 +742,8 @@ describe("com/courtlistener/www/api transform", () => {
     );
   });
 
+  // Copies of one docket are compared without their parties: parties are
+  // expected to change (owner, 2026-12-22).
   it("keeps one case, with both agencies and the first file's party order, when two copies list the same parties in a different order (owner, 2026-12-22)", async () => {
     const data = fakeData();
     const { byKind } = await run(
@@ -757,8 +759,6 @@ describe("com/courtlistener/www/api transform", () => {
       },
       data,
     );
-    // The first file's unsorted order: neither a sorted copy nor a copy
-    // sorted in place is kept.
     expect(data.calls.map(({ text, agencyIds }) => [text, agencyIds])).toEqual([
       ["John Smith", ["a1", "d1"]],
       ["City of Irving", ["a1", "d1"]],
@@ -766,48 +766,69 @@ describe("com/courtlistener/www/api transform", () => {
     expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
   });
 
-  for (const [what, parties] of [
-    ["a party's name changed", ["John Smyth", "City of Irving"]],
-    ["a party added", ["John Smith", "City of Irving", "Jane Roe"]],
-    ["a party missing", ["City of Irving"]],
+  for (const [what, first, later, names] of [
+    [
+      "a party's name changed",
+      ["JODI BALSAM", "City of Irving"],
+      ["JODI S. BALSAM", "City of Irving"],
+      ["JODI BALSAM", "City of Irving", "JODI S. BALSAM"],
+    ],
+    [
+      "a party added",
+      ["John Smith", "City of Irving"],
+      ["Jane Roe", "John Smith", "City of Irving"],
+      ["John Smith", "City of Irving", "Jane Roe"],
+    ],
+    [
+      "a party missing",
+      ["John Smith", "City of Irving"],
+      ["City of Irving"],
+      ["John Smith", "City of Irving"],
+    ],
     [
       "a repeated name counted differently",
+      ["John Smith", "City of Irving"],
       ["John Smith", "City of Irving", "John Smith"],
+      ["John Smith", "City of Irving"],
     ],
-  ]) {
-    it(`stops when a later copy of a docket has ${what}, naming both files (owner, 2026-12-22)`, async () => {
-      await expect(
-        run({
-          "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+    ["no parties list and the other an empty one", undefined, [], []],
+    [
+      "no parties list and the other names",
+      undefined,
+      ["John Smith"],
+      ["John Smith"],
+    ],
+  ] as const) {
+    it(`keeps one case with every distinct name of every copy, the first file's names first, when a later copy has ${what} (owner, 2026-12-22)`, async () => {
+      const data = fakeData({});
+      const { manifest } = await run(
+        {
+          "a1.dockets.json": {
+            agency: irving,
+            dockets: [docket(123, { parties: first })],
+          },
           "d1.dockets.json": {
             agency: federal,
-            dockets: [docket(123, { parties })],
+            dockets: [docket(123, { parties: later })],
           },
-        }),
-      ).rejects.toThrow(
-        /^com\/courtlistener\/www\/api: docket 123 in .*\/d1\.dockets\.json is different from the same docket in .*\/a1\.dockets\.json\.$/,
+          "e1.dockets.json": {
+            agency: { id: "e1", name: "Dallas Police Department", state: "TX" },
+            dockets: [docket(123, { parties: ["Ann Lee", ...(later ?? [])] })],
+          },
+        },
+        data,
       );
+      expect(
+        data.calls.map(({ text, agencyIds }) => [text, agencyIds]),
+      ).toEqual(
+        // The third file adds "Ann Lee", a name no earlier copy has.
+        [...names, "Ann Lee"].map((name) => [name, ["a1", "d1", "e1"]]),
+      );
+      expect(manifest.accounting[0]).toMatchObject({ read: 1 });
     });
   }
 
-  it("stops when one copy of a docket has no parties list and the other an empty one (owner, 2026-12-22)", async () => {
-    await expect(
-      run({
-        "a1.dockets.json": {
-          agency: irving,
-          dockets: [docket(123, { parties: undefined })],
-        },
-        "d1.dockets.json": {
-          agency: federal,
-          dockets: [docket(123, { parties: [] })],
-        },
-      }),
-    ).rejects.toThrow(
-      /^com\/courtlistener\/www\/api: docket 123 in .*\/d1\.dockets\.json is different from the same docket in .*\/a1\.dockets\.json\.$/,
-    );
-  });
-
-  it("stops when two copies list the same parties in a different order and another field differs (owner, 2026-12-22)", async () => {
+  it("stops when two copies list different parties and another field differs (owner, 2026-12-22)", async () => {
     await expect(
       run({
         "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
@@ -815,7 +836,7 @@ describe("com/courtlistener/www/api transform", () => {
           agency: federal,
           dockets: [
             docket(123, {
-              parties: ["John Smith", "City of Irving"],
+              parties: ["John Smyth", "City of Irving"],
               cause: "Other",
             }),
           ],
@@ -824,6 +845,50 @@ describe("com/courtlistener/www/api transform", () => {
     ).rejects.toThrow(
       /^com\/courtlistener\/www\/api: docket 123 in .*\/d1\.dockets\.json is different from the same docket in .*\/a1\.dockets\.json\.$/,
     );
+  });
+
+  it("links a personnel record to only the first party of a case that matches it; a later party matching the same record goes unmatched (owner, 2026-12-22)", async () => {
+    const { byKind } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [docket(69152069, { parties: ["JODI BALSAM"] })],
+        },
+        "d1.dockets.json": {
+          agency: federal,
+          dockets: [docket(69152069, { parties: ["JODI S. BALSAM"] })],
+        },
+      },
+      fakeData({ "JODI BALSAM": "ao-1", "JODI S. BALSAM": "ao-1" }),
+    );
+    expect(Object.values(byKind.CivilCasePersonnel)).toEqual([
+      {
+        spec: {
+          civil_case_id: "txnd:3:23-cv-69152069",
+          agency_personnel_id: "ao-1",
+        },
+      },
+    ]);
+  });
+
+  it("links both personnel records when two names of a case match different records (owner, 2026-12-22)", async () => {
+    const { byKind } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [docket(123, { parties: ["John Smith"] })],
+        },
+        "d1.dockets.json": {
+          agency: federal,
+          dockets: [docket(123, { parties: ["Ann Lee"] })],
+        },
+      },
+      fakeData({ "John Smith": "ao-1", "Ann Lee": "ao-2" }),
+    );
+    expect(Object.keys(byKind.CivilCasePersonnel)).toEqual([
+      "txnd:3:23-cv-123|ao-1",
+      "txnd:3:23-cv-123|ao-2",
+    ]);
   });
 
   it("stops when a docket's agencies are in different states, naming the docket and the states (owner, 2026-12-21)", async () => {
