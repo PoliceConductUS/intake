@@ -300,8 +300,15 @@ number`, `... has a document ID that is not a whole number`), or
   officers' agency_personnel rows (`agencyOfPersonnel`), or
   `officers of <agency name>, <agency name> and <agency name>` when they are at
   more than one of the docket's agencies, in the order the docket's agencies
-  were read; a linked row at an agency that is not one of the docket's stops
-  the transform (owner, 2026-12-22). `<what>` is `<what>` is `a title`, `a filing date` (blank `date_filed`),
+  were read, each agency named once. The agency IDs compare as the source's own
+  IDs: the acquire writes each agency's ID with `ledger.sourceIdFor`, and
+  `agencyOfPersonnel` returns the same reverse-recorded name, so an alias ID
+  never reaches a dockets file. A linked row at an agency that is not one of
+  the docket's stops the transform with
+  `docket <ID>: agency_personnel row <ID> is at agency <ID>, which is not one of the docket's agencies (invariant broken).`,
+  and a data context with no `agencyOfPersonnel` stops it with
+  `the transform data context has no agencyOfPersonnel.` (owner, 2026-12-22).
+  `<what>` is `a title`, `a filing date` (blank `date_filed`),
   `a filing date that is a real day (it gives "<date_filed>")`, or the title
   and one of those joined by `and`. The log line is
   `com/courtlistener/www/api: docket <ID> (<URL>) left out: names an officer (<agencyPersonnelId>, ...) but has no <title | filing date | filing date that is a real day (it gives "<date_filed>") | both joined by and>; reported on the licensing authority of <STATE>.`

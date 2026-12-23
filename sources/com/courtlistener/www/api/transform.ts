@@ -480,9 +480,14 @@ async function linkedAgencyNames(
       );
     ids.add(agencyId);
   }
-  const names = agencies
-    .filter(({ agencyId }) => ids.has(agencyId))
-    .map(({ agencyName }) => agencyName);
+  // One name per agency, though a file may list the docket twice.
+  const names = [
+    ...new Map(
+      agencies
+        .filter(({ agencyId }) => ids.has(agencyId))
+        .map(({ agencyId, agencyName }) => [agencyId, agencyName]),
+    ).values(),
+  ];
   return names.length === 1
     ? `an officer of ${names[0]}`
     : `officers of ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;

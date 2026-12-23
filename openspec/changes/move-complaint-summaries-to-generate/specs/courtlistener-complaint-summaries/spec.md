@@ -299,8 +299,13 @@ When a docket has a party who matches an officer of its agency but has no title,
 - **WHEN** a docket naming an officer of an agency lacks a title, a filing date that is a real day, or both
 - **THEN** the finding's field is `civil_cases`, its value holds the docket's `case_name` and `date_filed` as CourtListener gave them, and its evidence holds the docket's URL
 - **AND** its message is "A court record naming `<who>` is left out of this site because CourtListener, a free website of court records, lists it without `<what>`. You can see the record here: `<address>`"
-- **AND** `<who>` is `an officer of <agency name>`, naming the agency of the linked officers' agency_personnel rows, or `officers of <agency name> and <agency name>` (commas between earlier names) when they are at more than one of the docket's agencies
+- **AND** `<who>` is `an officer of <agency name>`, naming the agency of the linked officers' agency_personnel rows, or `officers of <agency name>, <agency name> and <agency name>` when they are at more than one of the docket's agencies, each agency named once
 - **AND** `<what>` is one of `a title`, `a filing date` (blank `date_filed`), `a filing date that is a real day (it gives "<date_filed>")`, `a title and a filing date`, or `a title and a filing date that is a real day (it gives "<date_filed>")`
+
+#### Scenario: A linked officer at an agency that is not the docket's
+
+- **WHEN** a linked officer's agency_personnel row is at an agency that is not one of the docket's agencies
+- **THEN** the transform stops, naming the docket, the row and the agency
 
 #### Scenario: A state with no licensing authority
 

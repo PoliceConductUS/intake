@@ -8,6 +8,7 @@ import { readXlsx } from "../../../../../../src/cli/transform/read-xlsx.js";
 import type {
   PersonnelQuery,
   PersonnelResult,
+  TransformDataContext,
 } from "../../../../../../src/cli/transform/source-transform.js";
 import { personnelResolver } from "../../../../personnel-resolver.js";
 
@@ -58,7 +59,7 @@ function fakeData(
 
 async function run(
   files: Record<string, unknown>,
-  data = fakeData(),
+  data: TransformDataContext = fakeData(),
   paths?: (dir: string) => string[],
 ) {
   const dir = await mkdtemp(path.join(tmpdir(), "courtlistener-"));
@@ -1372,6 +1373,82 @@ describe("com/courtlistener/www/api transform", () => {
     expect(findingMessages(byKind)).toEqual([
       "A court record naming officers of Irving Police Department and Dallas Police Department is left out of this site because CourtListener, a free website of court records, lists it without a title. You can see the record here: https://www.courtlistener.com/docket/201/doe-v-city/",
     ]);
+  });
+
+  it("names one agency once when its file lists the docket twice (owner, 2026-12-22)", async () => {
+    const { byKind } = await run({
+      "a1.dockets.json": {
+        agency: irving,
+        dockets: [
+          docket(201, { case_name: "" }),
+          docket(201, { case_name: "" }),
+        ],
+      },
+    });
+    expect(findingMessages(byKind)).toEqual([
+      "A court record naming an officer of Irving Police Department is left out of this site because CourtListener, a free website of court records, lists it without a title. You can see the record here: https://www.courtlistener.com/docket/201/doe-v-city/",
+    ]);
+  });
+
+  it("names three agencies of the linked officers with commas and and (owner, 2026-12-22)", async () => {
+    const plano = { id: "a3", name: "Plano Police Department", state: "TX" };
+    const parties = ["City of Irving", "John Smith", "Jane Roe", "Sam Poe"];
+    const { byKind } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [docket(201, { case_name: "", parties })],
+        },
+        "a2.dockets.json": {
+          agency: dallas,
+          dockets: [docket(201, { case_name: "", parties })],
+        },
+        "a3.dockets.json": {
+          agency: plano,
+          dockets: [docket(201, { case_name: "", parties })],
+        },
+      },
+      fakeData(
+        { "John Smith": "ao-1", "Jane Roe": "ao-2", "Sam Poe": "ao-3" },
+        { "ao-1": "a1", "ao-2": "a2", "ao-3": "a3" },
+      ),
+    );
+    expect(findingMessages(byKind)).toEqual([
+      "A court record naming officers of Irving Police Department, Dallas Police Department and Plano Police Department is left out of this site because CourtListener, a free website of court records, lists it without a title. You can see the record here: https://www.courtlistener.com/docket/201/doe-v-city/",
+    ]);
+  });
+
+  it("stops when a linked officer's row is at an agency that is not one of the docket's (owner, 2026-12-22)", async () => {
+    await expect(
+      run(
+        {
+          "a1.dockets.json": {
+            agency: irving,
+            dockets: [docket(201, { case_name: "" })],
+          },
+        },
+        fakeData({ "John Smith": "ao-1" }, { "ao-1": "a9" }),
+      ),
+    ).rejects.toThrow(
+      `${SOURCE}: docket 201: agency_personnel row ao-1 is at agency a9, which is not one of the docket's agencies (invariant broken).`,
+    );
+  });
+
+  it("stops when the transform data context has no agencyOfPersonnel and a record is left out (owner, 2026-12-22)", async () => {
+    const { agencyOfPersonnel: _left, ...data } = fakeData();
+    await expect(
+      run(
+        {
+          "a1.dockets.json": {
+            agency: irving,
+            dockets: [docket(201, { case_name: "" })],
+          },
+        },
+        data,
+      ),
+    ).rejects.toThrow(
+      `${SOURCE}: the transform data context has no agencyOfPersonnel.`,
+    );
   });
 
   it("does not stop when a docket of the case with no officer linked has different data, and keeps the kept docket's values (owner, 2026-12-22)", async () => {
