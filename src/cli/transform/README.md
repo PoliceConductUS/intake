@@ -82,8 +82,9 @@ transform access to personnel and agencies in the database.
   `reported` and `notSelected` counts (ADR 0042).
 - `accounting.ts:accountingTotals` - `(sourceId, accounting)` returns the log
   text of a source's row accounting; it throws when the accounting is not a
-  list, an entry names no input, a count is not a whole number of 0 or more,
-  or an entry's `emitted`, `reported` and `notSelected` do not add up to its
+  list, an entry names no input, two entries name one input, an entry has no
+  `notSelected` object or a blank reason in it, a count is not a whole number
+  of 0 or more, or an entry's `emitted`, `reported` and `notSelected` do not add up to its
   `read`.
 - `personnel-resolver.ts:TransformDataContextDeps` - type; the argument of
   `createTransformDataContext`.

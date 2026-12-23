@@ -220,7 +220,6 @@ describe("net/clearinghouse/api run", () => {
     expect(Object.keys(manifest.accounting[0].notSelected)).toEqual([
       "no defendant names the agency",
       "no officer linked",
-      "agency name has no distinctive word",
     ]);
   });
 
@@ -235,7 +234,6 @@ describe("net/clearinghouse/api run", () => {
         notSelected: {
           "no defendant names the agency": 1,
           "no officer linked": 2,
-          "agency name has no distinctive word": 0,
         },
       },
     ]);
@@ -334,7 +332,6 @@ describe("net/clearinghouse/api run", () => {
         notSelected: {
           "no defendant names the agency": 0,
           "no officer linked": 0,
-          "agency name has no distinctive word": 0,
         },
       },
     ]);
@@ -714,17 +711,12 @@ describe("net/clearinghouse/api run", () => {
         ],
       },
     ],
-    [
-      "is in the file of an agency whose name has no distinctive word",
-      { filing_date: 20230501 },
-      { id: "a5", name: "Department of Public Safety", state: "TX" },
-    ],
   ])(
     "does not check the filing date or year of a case that is not saved: one that %s (owner, 2026-12-22)",
-    async (_kind, fields, agency = austin) => {
+    async (_kind, fields) => {
       const { byKind } = await runFiles({
         "a1.cases.json": {
-          agency,
+          agency: austin,
           cases: [
             austinCase(100, { name: "Doe v. Austin", ...fields } as never),
           ],
@@ -996,45 +988,66 @@ describe("net/clearinghouse/api run", () => {
     );
   });
 
-  it("counts every case of an agency whose name has no distinctive word, and names the agency in the log", async () => {
-    const data = fakeData();
-    const { manifest, byKind, logs } = await runFiles(
-      {
+  it("stops, naming the agency, on an agency whose name has no distinctive word (owner, 2026-11-19)", async () => {
+    await expect(
+      runFiles({
         "a5.cases.json": {
           agency: {
             id: "a5",
             name: "Department of Public Safety",
             state: "TX",
           },
-          cases: [
-            {
-              id: 100,
-              name: "Doe v. DPS",
-              filing_date: "2023-05-01",
-              case_defendants: [
-                { institution: "Department of Public Safety" },
-                { name: "John Smith" },
-              ],
-            },
-          ],
+          cases: [],
         },
-      },
-      data,
+      }),
+    ).rejects.toThrow(
+      "net/clearinghouse/api: agency Department of Public Safety (a5) has no distinctive word in its name, so no case can be matched to it.",
     );
-    expect(byKind.CivilCases).toEqual({});
-    expect(data.calls).toEqual([]);
-    expect(manifest.accounting[0]).toMatchObject({
-      read: 1,
-      emitted: 0,
-      reported: 0,
-      notSelected: { "agency name has no distinctive word": 1 },
+  });
+
+  it("keeps a dotted acronym as one distinctive word: L.C.R.A. is lcra (owner, 2026-11-19)", async () => {
+    const lcraCase = (id: number, institution: string) => ({
+      id,
+      name: `Doe ${id} v. LCRA`,
+      court: "Western District of Texas",
+      filing_date: "2023-05-01",
+      filing_year: 2023,
+      dockets: [
+        {
+          court: "Western District of Texas",
+          is_main_docket: true,
+          docket_number_manual: `1:23-cv-${id}`,
+        },
+      ],
+      case_defendants: [{ institution }, { name: "John Smith" }],
     });
-    expect(
-      logs.some(
-        (line) =>
-          line.includes("Department of Public Safety (a5)") &&
-          line.includes("no distinctive word"),
-      ),
-    ).toBe(true);
+    const { manifest, byKind } = await runFiles({
+      "a6.cases.json": {
+        agency: {
+          id: "a6",
+          name: "L.C.R.A. Public Safety Department",
+          state: "TX",
+        },
+        cases: [
+          lcraCase(701, "LCRA"),
+          lcraCase(702, "L.C.R.A. Rangers"),
+          lcraCase(703, "Austin Police Department"),
+        ],
+      },
+    });
+    expect(Object.keys(byKind.CivilCases).sort()).toEqual([
+      "txwd:1:23-cv-701",
+      "txwd:1:23-cv-702",
+    ]);
+    expect(manifest.accounting[0]).toEqual({
+      input: "cases",
+      read: 3,
+      emitted: 2,
+      reported: 0,
+      notSelected: {
+        "no defendant names the agency": 1,
+        "no officer linked": 0,
+      },
+    });
   });
 });

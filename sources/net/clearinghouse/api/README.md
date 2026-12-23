@@ -149,7 +149,7 @@ Shared code used: `slugify` from
   A missing filing date, a year alone, or a date that is not a real calendar
   day gives the case no filed date; no date is made from `filing_year`
   (owner's ruling, 2026-12-20, `shared-officer-matching` decision 26: a
-  year alone leaves the case out). Such a case that names an officer is left out at step 4 and logged,
+  year alone leaves the case out). Such a case that names an officer is left out at step 3 and logged,
   with one of six reasons: `no filing date`, `only a filing year (<year>)`
   (blank date, a year given), `a filing date that is not a real day ("<raw>")`
   (a `YYYY-MM-DD` start that is not a real day),
@@ -161,15 +161,12 @@ Shared code used: `slugify` from
 - `transform.ts:transform` - every case of every file is counted as read and
   ends in one outcome. The tests are made in this order, and the first that
   applies decides:
-  1. The agency's name has no distinctive token: counted as not selected
-     under `agency name has no distinctive word`. The agency is named in one
-     log line for its file.
-  2. No defendant names the agency (`namesAgency`, not exported): counted
+  1. No defendant names the agency (`namesAgency`, not exported): counted
      under `no defendant names the agency`.
-  3. No defendant is linked to an officer: counted under `no officer linked`.
+  2. No defendant is linked to an officer: counted under `no officer linked`.
      The log names the case, its `clearinghouse_link` when it has one, and how
      many defendants have each reason.
-  4. The title is empty or the case has no filed date: no case is emitted,
+  3. The title is empty or the case has no filed date: no case is emitted,
      the case is counted as reported, and one finding with the code
      `civil-case-not-buildable` goes on the licensing authority of the
      agency's state. Its `source_record_id` is the Clearinghouse case ID, its
@@ -183,18 +180,24 @@ Shared code used: `slugify` from
      files of one state has one finding; it throws
      `net/clearinghouse/api: case <case ID> in <file> differs from the same case in another file of the same state.`
      when the `value` differs.
-  5. Otherwise the case is emitted and counted as emitted.
+  4. Otherwise the case is emitted and counted as emitted.
+- `transform.ts:transform` - throws
+  `net/clearinghouse/api: agency <name> (<agency ID>) has no distinctive word in its name, so no case can be matched to it.`
+  for a file whose agency name has no distinctive token, whether or not the
+  file has cases (owner, 2026-11-19).
 - `transform.ts:transform` - the `LicensingAuthorities` artifact holds one
   record for the state of every file read, on every run, with an empty
   `defects` list when no case of that state was reported.
 - `transform.ts:transform` - `accounting` is
   `{ input: "cases", read, emitted, reported, notSelected }`, where
-  `notSelected` holds the three reasons above. A case found in two agencies'
+  `notSelected` holds the two reasons above. A case found in two agencies'
   files is read, and counted, twice.
 - `transform.ts:namesAgency` (not exported) - true when any distinctive token
   of the agency name is a substring of the normalized institution and name of
   a defendant. A distinctive token is a token of the normalized agency name
-  with 3 or more characters that is not in `AGENCY_STOPWORDS`.
+  with 3 or more characters that is not in `AGENCY_STOPWORDS`. A dotted
+  acronym is normalized to one token, in the agency name and in a defendant:
+  `L.C.R.A.` is `lcra`.
 - `transform.ts:transform` - every defendant with a name goes to
   `data.resolvePersonnel` with the case's `filing_date`, or its `filing_year`
   when that date is absent or cannot be read, as a `filed` date, so an officer
@@ -248,9 +251,8 @@ Shared code used: `slugify` from
 - `transform.ts:transform` - database, through the data context:
   one call of `data.resolvePersonnel(...)` with the defendants of every case
   that passes the `namesAgency` test.
-- `transform.ts:transform` - logs through `logger.info` one summary line, one
-  line for each agency whose name has no distinctive token, one for each case
-  left out at step 3 or 4, and one for each case whose filing date cannot be
+- `transform.ts:transform` - logs through `logger.info` one summary line, one for each case
+  left out at step 2 or 3, and one for each case whose filing date cannot be
   read:
   `the filing date "<value>" of case <ID> is not a date, so its filing year <year> is used for officer matching only.`,
   or, when the case has no filing year,

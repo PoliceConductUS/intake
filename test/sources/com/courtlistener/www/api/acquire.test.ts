@@ -185,13 +185,17 @@ async function run(
   const sourceDir = await mkdtemp(path.join(tmpdir(), "courtlistener-out-"));
   const state = await mkdtemp(path.join(tmpdir(), "courtlistener-state-"));
   const lines: string[] = [];
+  const agencyQueries: { states?: string[] }[] = [];
   const settled = await Promise.allSettled([
     acquire({
       sourceDir,
       state,
       env: {},
       data: {
-        agencies: async () => ({ items: agencies }),
+        agencies: async (query) => {
+          agencyQueries.push(query);
+          return { items: agencies };
+        },
         agencyNamesInState: async (_state, agencyId) =>
           options.others?.[agencyId] ?? [],
       },
@@ -229,6 +233,7 @@ async function run(
       requests.filter((url) => url.pathname.startsWith(`/api/rest/v4/${kind}/`))
         .length,
     lines,
+    agencyQueries,
   };
 }
 
@@ -393,6 +398,16 @@ describe("com/courtlistener/www/api acquire", () => {
     );
     expect(result.requests).toEqual([]);
     expect(result.files).toEqual([]);
+  });
+
+  test("the acquire asks for every agency, with no list of states (owner, 2026-11-19)", async () => {
+    const h = await harness();
+    const result = await run(h, courtListener({}), [
+      agency("first", "First Police Department"),
+    ]);
+    expect(result.error).toBeUndefined();
+    expect(result.agencyQueries).toHaveLength(1);
+    expect(result.agencyQueries[0]).not.toHaveProperty("states");
   });
 
   test("an agency in a state with no court list stops the acquire before any search", async () => {

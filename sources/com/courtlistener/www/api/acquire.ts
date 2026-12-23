@@ -534,12 +534,9 @@ export const acquire: SourceAcquire = async ({
   const selectedOn = new Date().toISOString().slice(0, 10);
   let cursor: string | undefined;
   do {
-    const page = await data.agencies({
-      states: Object.keys(STATE_COURTS),
-      selectedOn,
-      cursor,
-      limit: 50,
-    });
+    // Every selected agency, whatever its state: one in a state with no
+    // court list stops the acquire below (owner, 2026-11-19).
+    const page = await data.agencies({ selectedOn, cursor, limit: 50 });
     records.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor !== undefined);

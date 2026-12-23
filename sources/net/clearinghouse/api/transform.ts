@@ -32,7 +32,6 @@ import { caseShape, type Case, type Defendant } from "./case-shape.js";
 
 const SOURCE = "net/clearinghouse/api";
 const AGENCY_NOT_NAMED = "no defendant names the agency";
-const NO_DISTINCTIVE_WORD = "agency name has no distinctive word";
 const AGENCY_STOPWORDS = new Set([
   "police",
   "department",
@@ -89,9 +88,13 @@ function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+// A dotted acronym is one word: "L.C.R.A." is `lcra` (owner, 2026-11-19).
 function normalize(value: string): string {
   return value
     .toLowerCase()
+    .replace(/\b[a-z](?:\.[a-z])+\.?/g, (acronym) =>
+      acronym.replaceAll(".", ""),
+    )
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
@@ -254,7 +257,6 @@ export const transform: SourceTransform = async ({
   let reported = 0;
   let agencyNotNamed = 0;
   let noOfficerLinked = 0;
-  let noDistinctiveWord = 0;
   const queries: PersonnelQuery[] = [];
   const found: {
     file: string;
@@ -280,8 +282,8 @@ export const transform: SourceTransform = async ({
     states.add(state);
     const tokens = distinctiveTokens(agencyName);
     if (tokens.size === 0) {
-      log.info(
-        `clearinghouse: ${agencyName} (${agencyId}) has no distinctive word in its name, so none of its ${envelope.cases.length} case(s) can be matched to it.`,
+      throw new Error(
+        `${SOURCE}: agency ${agencyName} (${agencyId}) has no distinctive word in its name, so no case can be matched to it.`,
       );
     }
 
@@ -300,10 +302,6 @@ export const transform: SourceTransform = async ({
       const sourceCaseId = text(String(civilCase.id ?? ""));
       if (sourceCaseId === "") {
         throw new Error(`${SOURCE}: ${file} case ${index + 1} has no ID.`);
-      }
-      if (tokens.size === 0) {
-        noDistinctiveWord += 1;
-        continue;
       }
       const defendants = civilCase.case_defendants ?? [];
       if (!namesAgency(defendants, tokens)) {
@@ -514,7 +512,6 @@ export const transform: SourceTransform = async ({
         notSelected: {
           [AGENCY_NOT_NAMED]: agencyNotNamed,
           [NO_OFFICER_LINKED]: noOfficerLinked,
-          [NO_DISTINCTIVE_WORD]: noDistinctiveWord,
         },
       },
     ],

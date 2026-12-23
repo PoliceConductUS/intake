@@ -356,8 +356,9 @@ number`, `... has a document ID that is not a whole number`), or
 - `acquire.ts:acquire` - reads no setting. `COURTLISTENER_API_TOKEN` is read by
   the CourtListener client.
 - `acquire.ts:acquire` - pages agencies with
-  `data.agencies({ states: Object.keys(STATE_COURTS), selectedOn, cursor, limit: 50 })`
-  (`selectedOn` is today's date as `YYYY-MM-DD`, worked out once for the
+  `data.agencies({ selectedOn, cursor, limit: 50 })`, with no list of states,
+  so an agency in a state with no `STATE_COURTS` entry is read and stops the
+  acquire (`selectedOn` is today's date as `YYYY-MM-DD`, worked out once for the
   acquire). The data context reads `public.selected_agency` once for each date,
   and again after a failed read; a row it cannot read throws
   `Cannot read <what>: <problems>`, where `<what>` is `agency <ID>`,

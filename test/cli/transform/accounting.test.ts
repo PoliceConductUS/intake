@@ -70,3 +70,47 @@ it("states no rows for a source with no input of its own", () => {
     "org/policeconduct/manual: row accounting: no rows",
   );
 });
+
+it("fails on an entry with no notSelected (owner, 2026-11-19)", () => {
+  expect(() =>
+    accountingTotals("test/source", [
+      { input: "Officers", read: 1, emitted: 1, reported: 0 },
+    ]),
+  ).toThrow(
+    "Source test/source row accounting for Officers states no notSelected.",
+  );
+  expect(() =>
+    accountingTotals("test/source", [
+      { input: "Officers", read: 1, emitted: 1, reported: 0, notSelected: [] },
+    ]),
+  ).toThrow(
+    "Source test/source row accounting for Officers states no notSelected.",
+  );
+});
+
+it("fails on a blank not-selected reason (owner, 2026-11-19)", () => {
+  expect(() =>
+    accountingTotals("test/source", [
+      {
+        input: "Officers",
+        read: 1,
+        emitted: 0,
+        reported: 0,
+        notSelected: { " ": 1 },
+      },
+    ]),
+  ).toThrow(
+    "Source test/source row accounting for Officers has a blank not-selected reason.",
+  );
+});
+
+it("fails on two entries with one input name (owner, 2026-11-19)", () => {
+  expect(() =>
+    accountingTotals("test/source", [
+      { input: "Officers", read: 1, emitted: 1, reported: 0, notSelected: {} },
+      { input: "Officers", read: 2, emitted: 2, reported: 0, notSelected: {} },
+    ]),
+  ).toThrow(
+    "Source test/source row accounting states the input Officers twice.",
+  );
+});

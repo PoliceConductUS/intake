@@ -92,7 +92,9 @@ a count does not balance.
 
 A row that cannot be built is left out and reported as one finding on the
 `dpsst` `LicensingAuthorities` record (`metadata.defects`), which is emitted on
-every run:
+every run. When the acquire's prefixes do not include every letter A to Z, the
+record is emitted with no `defects` key, so its earlier annotations stay and
+the findings of that run are not written (owner, 2026-11-19):
 
 | Finding code                    | Left out                                                                                    | Source record ID                          |
 | ------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------- |
@@ -321,8 +323,10 @@ Employments with no end date are emitted with `reported_employment`.
   city, state or ZIP code.
 - `transform.ts:transform` - every row read is counted once in `accounting` as
   emitted, reported or not selected, as the section "Rows left out" states. The
-  `dpsst` `LicensingAuthorities` record always carries `metadata.defects`,
-  empty when no row was left out.
+  `dpsst` `LicensingAuthorities` record carries `metadata.defects`, empty when
+  no row was left out, unless the acquire's prefixes do not include every
+  letter A to Z: then it has no `metadata`, and the last log line ends with
+  `the acquire did not cover every name prefix A to Z, so the authority's earlier annotations stay and this run's findings are not written`.
 - `transform.ts:transform` - every valid agency is emitted, with its
   `AgencyPhoneNumbers` record when the agency page gives a phone, and `reported_employment` is `null` on an
   employment with an end date.
