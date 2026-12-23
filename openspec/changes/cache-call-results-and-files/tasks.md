@@ -16,18 +16,18 @@ These were built with a `CallResult` envelope and a `BinaryFile` envelope beside
 ## Rework onto one cache (design section 1 and Implementation Plan step R)
 
 - [ ] Add the call entry (`request`, `outcomes`) to the entry schema of `src/cli/state/resolved-property/ResolvedProperty.ts`, with the credential checks; add reading an entry's standing outcome (with `keepSucceeded`) and appending an outcome to `src/cli/state/resolved-property/index.ts`; tests: each branch of the rule for calling again, the reset rule, a write that would drop an outcome fails, a request with an `Authorization` value is rejected.
-- [ ] Write every `ResolvedProperty` envelope to a temporary name of its own writer (the envelope's name with the process ID, a random suffix and `.tmp`) and rename it; tests: a failed rename leaves the earlier envelope whole, and two writers never share a temporary name.
+- [x] Write every `ResolvedProperty` envelope to a temporary name of its own writer (the envelope's name with the process ID, a random suffix and `.tmp`) and rename it; tests: a failed rename leaves the earlier envelope whole, and two writers never share a temporary name.
 - [ ] Write into design section 1 how the `CallResult` envelopes that exist now are carried over, before the rework starts.
 - [ ] Remove `src/shared/io/CallResult.ts`, `src/shared/io/BinaryFile.ts` and `src/cli/state/call-cache/`, their exports and their tests, and move the store tests onto the resolved-property store.
 - [ ] Implement `src/shared/services/client-base.ts:CallCache` over the resolved-property store; `cachedCall` and every client operation take the subject from the caller; keep each answer inline (the 256 KB rule goes); a download's answer is the file's facts and its bytes are stored under the caller's namespace; tests.
 - [ ] Build clients once per command in `src/cli/service-clients.ts:buildServiceClients`, with no namespace for the cache; pass each agency as the subject in `sources/com/courtlistener/www/api/acquire.ts` and the civil case in `src/cli/import/artifacts/facades/complaint-summary-resolvers.ts`; tests.
 - [x] Item failures get a `retryAfter` 24 hours on; 401 and 403 from an HTTP service are outages; after the retries the check runs again, and a call whose service answers it is an item failure; an empty answer is a success; tests.
-- [ ] 401, 403 and account or credit errors of the Anthropic API client are outages; its check confirms the model asked for exists; tests.
+- [x] 401, 403 and account or credit errors of the Anthropic API client are outages; its check confirms the model asked for exists; tests.
 - [x] Make the CourtListener acquire make every other call, then exit non-zero naming each failed or skipped search, and not be recorded as completed; tests.
 - [ ] Add the `intake cache` operation that retires a stored result, with the required `--message`, in `src/cli/cache/index.ts`; tests.
-- [ ] Record `toolVersions` on PDF text outcomes, and give each run of `pdfinfo`, `pdftotext`, `pdftoppm` and `tesseract` a time limit, recorded as a failure of that file; tests.
+- [x] Record `toolVersions` on PDF text outcomes, and give each run of `pdfinfo`, `pdftotext`, `pdftoppm` and `tesseract` a time limit, recorded as a failure of that file; tests.
 - [ ] Count calls made, calls the cache answered and calls skipped in each client, and print them per service at the end of `data reset` with the size of the cache and of the `BinaryFile` folders; tests.
-- [ ] Add tests that pin the fingerprint of a known request for every request builder and of `typedInputFingerprint`.
+- [x] Add tests that pin the fingerprint of a known request for every request builder and of `typedInputFingerprint`.
 
 ## Sources
 
@@ -38,7 +38,7 @@ These were built with a `CallResult` envelope and a `BinaryFile` envelope beside
 
 The move is a one-time script run against a clone of the workspace, kept beside `~/dev/PoliceConductUS/intake-workspace/migration-2026-11-17/` with its own `README.md`; no migration code or command is added to intake (design section 7). Order: design section 8.
 
-- [ ] Let an outcome with `producedBy` leave out `startedAt` and `intakeVersion`, and keep both required on every other outcome; tests: with `producedBy`, no `startedAt` passes and no `intakeVersion` passes; without `producedBy`, either missing fails; `commandId` missing fails with or without `producedBy`.
+- [x] Let an outcome with `producedBy` leave out `startedAt` and `intakeVersion`, and keep both required on every other outcome; tests: with `producedBy`, no `startedAt` passes and no `intakeVersion` passes; without `producedBy`, either missing fails; `commandId` missing fails with or without `producedBy`.
 - [ ] After the rework, the CourtListener and photo move, before the full CourtListener acquire and before `keep-state-under-one-root`'s move: carry up to 85 docket entries calls over from the `.api-calls.jsonl` call logs, which are then under `backup/command/` (no searches: design section 8) as call entries of the civil case design section 7 names, each request built by `docketEntriesRequest`, each outcome with `producedBy` naming its call log and no `startedAt` or `intakeVersion`; copy the 25 complaint PDFs' bytes under `com/courtlistener/www/api`; copy the photo's bytes under `org/policeconduct/manual` and write a new manual chain output that holds its `BinaryFile` record and the `photo_id` update and leaves out the `PersonnelPhoto` entry; clear the `resume` line of CourtListener's `acquire.yaml`; run twice on one clone (the second run changes nothing) and once on a fresh clone (the same output); assert each carried-over request's fingerprint equals the client's and each moved file's SHA-256 equals its name.
 - [ ] Assert each person who had a photo has a `photo_id` whose `binary_file` row exists, with bytes at its `workspace_path` whose hash and size are unchanged, after the migration and after the reset.
 - [ ] After the reset is verified, delete the `.api-calls.jsonl` files, and `docket-cache.json`. Old command folders, with their PDFs, stay. `assets/` is removed by `keep-state-under-one-root`'s one-time move, after the photo is moved. The workspace kept as the backup is kept until the next verified reset after the move.

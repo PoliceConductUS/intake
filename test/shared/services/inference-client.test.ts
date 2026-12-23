@@ -74,7 +74,7 @@ const MODELS: FakeAnswer = {
 
 function anthropic(messages: () => FakeAnswer, models: FakeAnswer = MODELS) {
   return fakeFetch((url) =>
-    new URL(url).pathname === "/v1/models" ? models : messages(),
+    new URL(url).pathname.startsWith("/v1/models") ? models : messages(),
   );
 }
 
@@ -412,7 +412,9 @@ describe("InferenceClient", () => {
       const h = await harness();
       let checks = 0;
       const web = fakeFetch((url) => {
-        if (new URL(url).pathname !== "/v1/models") return answer();
+        const { pathname } = new URL(url);
+        if (pathname === "/v1/messages") return answer();
+        if (pathname !== "/v1/models") return MODELS;
         return ++checks === 1 ? MODELS : { status: 503 };
       });
       const client = build(h.deps, web);
@@ -443,4 +445,105 @@ describe("InferenceClient", () => {
       ]);
     },
   );
+  test.each([401, 402, 403])(
+    "HTTP %i that outlasts the retries is an outage when the check fails too",
+    async (status) => {
+      const h = await harness();
+      let checks = 0;
+      const web = fakeFetch((url) => {
+        const { pathname } = new URL(url);
+        if (pathname === "/v1/messages") return error(status);
+        if (pathname !== "/v1/models") return MODELS;
+        return ++checks === 1 ? MODELS : error(status);
+      });
+      const client = build(h.deps, web);
+
+      const skipped = await client.structuredAnswer(input);
+      const later = await client.structuredAnswer({
+        ...input,
+        text: "Another complaint.",
+      });
+
+      expect(skipped).toEqual({
+        status: "skipped",
+        service: "anthropic",
+        retryAfter: "2026-11-17T13:00:00.010Z",
+      });
+      expect(later).toEqual(skipped);
+      expect(posts(web)).toHaveLength(2);
+      expect(await h.outcomes(structuredAnswerRequest(input))).toMatchObject([
+        {
+          status: "failed",
+          error: {
+            kind: "service",
+            message: `HTTP ${status} from Anthropic`,
+          },
+          httpStatus: status,
+          requestedModel: "claude-opus-5-5",
+        },
+      ]);
+    },
+  );
+
+  test.each([401, 402, 403])(
+    "HTTP %i that outlasts the retries is an item failure when the check answers",
+    async (status) => {
+      const h = await harness();
+      const web = anthropic(() => error(status));
+      const client = build(h.deps, web);
+
+      const failed = await client.structuredAnswer(input);
+
+      expect(failed).toMatchObject({
+        status: "failed",
+        error: { kind: "item", message: `HTTP ${status} from Anthropic` },
+        outcome: {
+          httpStatus: status,
+          retryAfter: "2026-11-18T12:00:00.010Z",
+        },
+      });
+      expect(posts(web)).toHaveLength(2);
+      expect(client.skips()).toEqual([]);
+    },
+  );
+
+  test("a model that does not exist stops the command naming it, and no model call is made", async () => {
+    const h = await harness();
+    const web = fakeFetch((url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/v1/models") return MODELS;
+      if (pathname === "/v1/models/claude-opus-5-5") return error(404);
+      return message("{}");
+    });
+
+    const stopped = build(h.deps, web).structuredAnswer(input);
+
+    await expect(stopped).rejects.toBeInstanceOf(ServiceUnavailableError);
+    await expect(stopped).rejects.toThrow(
+      "anthropic is not available: the model claude-opus-5-5 does not exist.",
+    );
+    expect(posts(web)).toHaveLength(0);
+    expect(await h.callResultCount()).toBe(0);
+  });
+
+  test("each model asked for is confirmed once", async () => {
+    const h = await harness();
+    const web = anthropic(() => message('{"summary":"Fine."}'));
+    const client = build(h.deps, web);
+
+    await client.structuredAnswer(input);
+    await client.structuredAnswer({ ...input, text: "A second complaint." });
+    await client.structuredAnswer({
+      ...input,
+      text: "A third complaint.",
+      model: "claude-sonnet-5-5",
+    });
+
+    expect(
+      web.calls
+        .map((call) => new URL(call.url).pathname)
+        .filter((pathname) => pathname.startsWith("/v1/models/")),
+    ).toEqual(["/v1/models/claude-opus-5-5", "/v1/models/claude-sonnet-5-5"]);
+    expect(posts(web)).toHaveLength(3);
+  });
 });

@@ -65,7 +65,7 @@ function textHash(key: string): string {
   return createHash("sha256").update(key).digest("hex");
 }
 
-function savedRequest(hash: string): CallRequest {
+export function savedRequest(hash: string): CallRequest {
   return {
     service: "claude-code",
     operation: "person-name",

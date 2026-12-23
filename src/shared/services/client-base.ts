@@ -32,6 +32,7 @@ type ServiceFacts = {
   requestedModel?: string;
   model?: string;
   usage?: Record<string, unknown>;
+  toolVersions?: { poppler: string; tesseract: string };
 };
 
 export type CallAttempt =
@@ -206,6 +207,9 @@ export function createServiceClientBase(
         : {}),
       ...("usage" in result && result.usage !== undefined
         ? { usage: result.usage }
+        : {}),
+      ...("toolVersions" in result && result.toolVersions !== undefined
+        ? { toolVersions: result.toolVersions }
         : {}),
       commandId: deps.commandId,
       intakeVersion: deps.intakeVersion(),

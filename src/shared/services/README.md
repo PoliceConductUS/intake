@@ -162,8 +162,13 @@ Clients:
   exported).
 - `pdf-text-client.ts:parsePageCount` - `(pdfinfoOutput)` returns the page
   count.
-- `pdf-text-client.ts:CommandRunner` - type; `(command, args)` returns the
-  command's standard output.
+- `pdf-text-client.ts:CommandRunner` - type; `(command, args, options?)`
+  returns the command's standard output, followed by its standard error when
+  `options.stderr` is `true`. `options.timeoutMs` is the run's time limit.
+- `pdf-text-client.ts:runCommand` - the `CommandRunner` that runs the
+  program.
+- `pdf-text-client.ts:ProgramRunFailure` - the error of a run that was
+  killed.
 
 The base:
 
@@ -267,11 +272,16 @@ The base:
   digits, and `searchComplaintsRequest` on a search with no name or no court.
 - `inference-client.ts:createInferenceClient` - the check lists one model:
   no key, no answer, 401, 403 or any other API error reports the service
-  down. The SDK's own retries are off. A stop reason other than `end_turn`,
+  down. Before the first call that names a model, the client retrieves that
+  model (`GET /v1/models/<model>`), once for each model: a 404 stops the
+  command with `anthropic is not available: the model <model> does not exist.`
+  and any other failure with the check's reason, and the call is not made.
+  The SDK's own retries are off. A stop reason other than `end_turn`,
   an answer that is not JSON, and an API error with a 4xx status other than
-  429 are item failures. An answer that does not fit `schema` is a shape
+  401, 402, 403 and 429 are item failures. An answer that does not fit `schema` is a shape
   failure, error kind `shape` (owner, 2026-12-22). A connection
-  error, 429 and 5xx are outage attempts. An outcome for a response that
+  error, 401, 403, 402 (`billing_error`, an account or credit error), 429 and
+  5xx are outage attempts. An outcome for a response that
   names a model records the HTTP status, the request ID, the stop reason and
   the token counts; a response that names no model records the HTTP status and
   the request ID only; an outage attempt records neither the request ID nor the
@@ -321,11 +331,22 @@ model.`; the design's reading of the 2026-12-22 zod rule), as in the subscriptio
   rendered at 300 dpi with `pdftoppm` and read with `tesseract`. The image is
   written under the real path of the temporary directory: on macOS tesseract
   cannot read a path that starts with `/tmp/`, which is what `os.tmpdir()` gives
-  when `TMPDIR` is not set, as under `mise.toml`. A command that exits with a
+  when `TMPDIR` is not set, as under `mise.toml`. The check reads the poppler
+  version from `pdfinfo -v` and the tesseract version from
+  `tesseract --version`; a program that reports none counts as one that cannot
+  be run (`<program> did not report its version`). Every outcome records them
+  as `toolVersions` (`{ poppler, tesseract }`). Every program run of the
+  client has a time limit of 300 seconds. A command that exits with a
   status other than zero is an item failure of that file, with the message
   `<program> could not read the file: <error>`, where `<program>` is the one
-  that failed (`pdfinfo`, `pdftotext`, `pdftoppm` or `tesseract`); any other
-  error is thrown. A status with no program run throws
+  that failed (`pdfinfo`, `pdftotext`, `pdftoppm` or `tesseract`). A run that
+  is killed (`pdf-text-client.ts:ProgramRunFailure`) is an item failure of
+  that file too, with the message
+  `<program> ran past its time limit of <n> seconds`,
+  `<program> wrote more output than is kept` (over 64 MiB) or
+  `<program> was killed (<signal>)`. Any other
+  error is thrown. `pdf-text-client.ts:extractDocumentText`, which the
+  Minnesota acquire calls, runs each program with no time limit. A status with no program run throws
   `pdf-text: a program exited with a status, but no program was run (invariant broken).`
   A saved answer of the wrong shape (a page count is a non-negative integer
   `pages`; a page is `{ page, method: "text" | "ocr", text }`), or a saved page
@@ -355,8 +376,10 @@ model.`; the design's reading of the 2026-12-22 zod rule), as in the subscriptio
   not a list).
 - `pdf-text-client.ts:parsePageCount` - throws
   `pdfinfo did not report a page count`.
-- `pdf-text-client.ts:runCommand` (not exported) - throws
-  `<command> is not installed` when the command is not on the `PATH`.
+- `pdf-text-client.ts:runCommand` - throws
+  `<command> is not installed` when the command is not on the `PATH`, and a
+  `ProgramRunFailure` for a run killed with `SIGKILL` past `timeoutMs`, a run
+  that wrote more than 64 MiB, and a run a signal ended.
 
 ## Side Effects
 
@@ -364,8 +387,8 @@ model.`; the design's reading of the 2026-12-22 zod rule), as in the subscriptio
   through the `cache` it was given.
 - `courtlistener-client.ts:createCourtListenerClient` - HTTP GET to
   `https://www.courtlistener.com/api/rest/v4/`.
-- `inference-client.ts:createInferenceClient` - `GET /v1/models` and
-  `POST /v1/messages` at the Anthropic API through `@anthropic-ai/sdk`.
+- `inference-client.ts:createInferenceClient` - `GET /v1/models`,
+  `GET /v1/models/<model>` and `POST /v1/messages` at the Anthropic API through `@anthropic-ai/sdk`.
 - `download-client.ts:createDownloadClient` - HTTP GET of the URL and of its
   host's root.
 - `pdf-text-client.ts:createPdfTextClient`,

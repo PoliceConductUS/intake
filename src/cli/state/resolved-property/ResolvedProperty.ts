@@ -2,6 +2,8 @@ import {
   requireAgencyPlaceLocationPath,
   type AgencyLocationPathLookup,
 } from "../../../shared/agency-location-path.js";
+import { randomBytes } from "node:crypto";
+import { rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { INTAKE_API_VERSION } from "../../../shared/io/import-types.js";
@@ -213,7 +215,16 @@ async function writeResolvedPropertyEnvelope(
   const parsed = parseResolvedProperty(envelope);
   await validateAgencyLocations(parsed, options.getLocationPathById);
   const filePath = yamlResourcePath(directory, parsed);
-  await writeYamlDocumentFile(filePath, parsed);
+  // Written under a name only this writer uses, then renamed, so a crash or
+  // a failed write never leaves a half-written envelope.
+  const temporary = `${filePath}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`;
+  try {
+    await writeYamlDocumentFile(temporary, parsed);
+    await rename(temporary, filePath);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
   return { path: filePath };
 }
 

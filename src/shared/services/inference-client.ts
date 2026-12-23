@@ -7,6 +7,7 @@ import type { CallOutcome, CallRequest } from "../io/CallResult.js";
 import {
   createServiceClientBase,
   retryAfterSeconds,
+  ServiceUnavailableError,
   type CallAttempt,
   type ClientDeps,
   type ItemFailure,
@@ -73,10 +74,12 @@ function outage(
       requestedModel,
       message: `no answer from Anthropic (${error.message})`,
     };
+  // 401 and 403 reject the key, and 402 is an account or credit error
+  // (`billing_error`): none is a failure of the one text asked about.
   if (
     error instanceof Anthropic.APIError &&
     typeof error.status === "number" &&
-    (error.status === 429 || error.status >= 500)
+    ([401, 402, 403, 429].includes(error.status) || error.status >= 500)
   ) {
     const seconds =
       error.headers === undefined
@@ -91,6 +94,20 @@ function outage(
     };
   }
   return undefined;
+}
+
+/** Why a check of the Anthropic API failed; throws what is not the API's. */
+function checkFailure(error: unknown): string {
+  if (
+    error instanceof Anthropic.AuthenticationError ||
+    error instanceof Anthropic.PermissionDeniedError
+  )
+    return `Anthropic rejected ANTHROPIC_API_KEY (HTTP ${error.status})`;
+  if (error instanceof Anthropic.APIConnectionError)
+    return `no answer from Anthropic (${error.message})`;
+  if (error instanceof Anthropic.APIError)
+    return `HTTP ${error.status} from Anthropic`;
+  throw error;
 }
 
 export function createInferenceClient(
@@ -119,29 +136,37 @@ export function createInferenceClient(
         await anthropic.models.list({ limit: 1 });
         return { ok: true };
       } catch (error) {
-        if (
-          error instanceof Anthropic.AuthenticationError ||
-          error instanceof Anthropic.PermissionDeniedError
-        )
-          return {
-            ok: false,
-            reason: `Anthropic rejected ANTHROPIC_API_KEY (HTTP ${error.status})`,
-          };
-        if (error instanceof Anthropic.APIConnectionError)
-          return {
-            ok: false,
-            reason: `no answer from Anthropic (${error.message})`,
-          };
-        if (error instanceof Anthropic.APIError)
-          return { ok: false, reason: `HTTP ${error.status} from Anthropic` };
-        throw error;
+        return { ok: false, reason: checkFailure(error) };
       }
     },
   });
 
+  // The check confirms that each model asked for exists, once, before the
+  // first call that names it.
+  const confirmed = new Map<string, Promise<void>>();
+  function confirmModel(model: string): Promise<void> {
+    let confirmation = confirmed.get(model);
+    if (confirmation === undefined) {
+      confirmation = anthropic!.models.retrieve(model).then(
+        () => undefined,
+        (error: unknown) => {
+          throw new ServiceUnavailableError(
+            "anthropic",
+            error instanceof Anthropic.NotFoundError
+              ? `the model ${model} does not exist`
+              : checkFailure(error),
+          );
+        },
+      );
+      confirmed.set(model, confirmation);
+    }
+    return confirmation;
+  }
+
   async function ask(
     input: StructuredAnswerInput<z.ZodType>,
   ): Promise<CallAttempt> {
+    await confirmModel(input.model);
     let message: Anthropic.Message;
     let requestId: string | null | undefined;
     try {

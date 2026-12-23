@@ -10,6 +10,8 @@ import {
   parsePageCount,
   pdfPageCountRequest,
   pdfPageTextRequest,
+  ProgramRunFailure,
+  runCommand,
 } from "../../../src/shared/services/pdf-text-client.js";
 import { harness } from "./harness.js";
 
@@ -134,7 +136,8 @@ describe("PdfTextClient", () => {
 
   function tools(failing?: string) {
     return vi.fn(async (command: string, args: readonly string[]) => {
-      if (args[0] === "-v" || args[0] === "--version") return "";
+      if (args[0] === "-v") return `${command} version 26.12.0`;
+      if (args[0] === "--version") return "tesseract 5.5.5\n leptonica-1.87.0";
       if (command === failing)
         throw Object.assign(new Error("Syntax Error: not a PDF"), { code: 1 });
       if (command === "pdfinfo") return "Pages:           2";
@@ -328,8 +331,11 @@ describe("PdfTextClient", () => {
       ...saved!,
       response: { pages: "two" },
     });
+    const working = tools();
     const broken = vi.fn(async (command: string, args: readonly string[]) =>
-      command === "pdfinfo" && args[0] !== "-v" ? "Pages:           two" : "",
+      command === "pdfinfo" && args[0] !== "-v"
+        ? "Pages:           two"
+        : working(command, args),
     );
     await expect(
       createPdfTextClient({
@@ -404,7 +410,9 @@ describe("PdfTextClient", () => {
       const run = vi.fn(async (command: string) => {
         if (missing.includes(command))
           throw new Error(`${command} is not installed`);
-        return "";
+        return command === "tesseract"
+          ? "tesseract 5.5.5"
+          : `${command} version 26.12.0`;
       });
       const stopped = createPdfTextClient({
         ...h.deps,
@@ -416,4 +424,137 @@ describe("PdfTextClient", () => {
       expect(await h.callResultCount()).toBe(0);
     },
   );
+  it("records the poppler and tesseract versions that ran on every outcome", async () => {
+    const h = await harness();
+    const file = await stored(h);
+    await createPdfTextClient({ ...h.deps, runCommand: tools() }).extractText(
+      file,
+    );
+    const sha256 = file.envelope.spec.sha256;
+    const toolVersions = { poppler: "26.12.0", tesseract: "5.5.5" };
+    expect(await h.outcomes(pdfPageCountRequest(sha256))).toMatchObject([
+      { status: "succeeded", toolVersions },
+    ]);
+    expect(await h.outcomes(pdfPageTextRequest(sha256, 2))).toMatchObject([
+      { status: "succeeded", toolVersions },
+    ]);
+
+    const other = await harness();
+    const unreadable = await stored(other);
+    await createPdfTextClient({
+      ...other.deps,
+      runCommand: tools("pdfinfo"),
+    }).extractText(unreadable);
+    expect(await other.outcomes(pdfPageCountRequest(sha256))).toMatchObject([
+      { status: "failed", toolVersions },
+    ]);
+  });
+
+  it("stops before any work when a program does not report its version", async () => {
+    const h = await harness();
+    const file = await stored(h);
+    const run = vi.fn(async (command: string) =>
+      command === "tesseract" ? "" : `${command} version 26.12.0`,
+    );
+    const stopped = createPdfTextClient({
+      ...h.deps,
+      runCommand: run,
+    }).extractText(file);
+    await expect(stopped).rejects.toThrow(ServiceUnavailableError);
+    await expect(stopped).rejects.toThrow(
+      "tesseract cannot be run; `mise install` provides the PDF tools (tesseract: tesseract did not report its version)",
+    );
+    expect(await h.callResultCount()).toBe(0);
+  });
+
+  it("gives every program run the time limit", async () => {
+    const h = await harness();
+    const file = await stored(h);
+    const run = tools();
+    await createPdfTextClient({ ...h.deps, runCommand: run }).extractText(file);
+    expect(run.mock.calls.map(([program]) => program)).toEqual([
+      "pdfinfo",
+      "pdftotext",
+      "pdftoppm",
+      "tesseract",
+      "pdfinfo",
+      "pdftotext",
+      "pdftotext",
+      "pdftoppm",
+      "tesseract",
+    ]);
+    for (const call of run.mock.calls)
+      expect((call as unknown[])[2]).toMatchObject({ timeoutMs: 300_000 });
+  });
+
+  it.each(["pdfinfo", "pdftotext", "pdftoppm", "tesseract"])(
+    "a %s run past its time limit is a failure of that file, and the next file is read",
+    async (program) => {
+      const h = await harness();
+      const file = await stored(h);
+      const working = tools();
+      let hang = true;
+      const run = vi.fn(async (command: string, args: readonly string[]) => {
+        if (hang && command === program && !/^(-v|--version)$/.test(args[0]))
+          throw new ProgramRunFailure(
+            `${program} ran past its time limit of 300 seconds`,
+          );
+        return working(command, args);
+      });
+      const client = createPdfTextClient({ ...h.deps, runCommand: run });
+
+      const result = await client.extractText(file);
+
+      expect(result).toMatchObject({
+        status: "failed",
+        error: {
+          kind: "item",
+          message: `${program} ran past its time limit of 300 seconds`,
+        },
+        outcome: { status: "failed", retryAfter: "2026-11-18T12:00:00.000Z" },
+      });
+      expect(client.skips()).toEqual([]);
+
+      hang = false;
+      const next = await h.deps.cache.writeBinaryFile({
+        bytes: Buffer.from("%PDF-1.7 another fixture"),
+        contentType: "application/pdf",
+        extension: "pdf",
+        origin: {
+          kind: "download",
+          url: "https://example.org/another.pdf",
+          retrievedAt: "2026-11-17T12:00:00.000Z",
+          httpStatus: 200,
+        },
+      });
+      expect((await client.extractText(next)).status).toBe("succeeded");
+    },
+  );
+});
+
+describe("runCommand", () => {
+  it("kills a program that runs past its time limit and says so", async () => {
+    const stopped = runCommand("sleep", ["30"], { timeoutMs: 100 });
+    await expect(stopped).rejects.toBeInstanceOf(ProgramRunFailure);
+    await expect(stopped).rejects.toThrow(
+      "sleep ran past its time limit of 0.1 seconds",
+    );
+  });
+
+  it("returns what a program writes to standard error only when asked", async () => {
+    const script = "process.stdout.write('out'); process.stderr.write('err');";
+    expect(await runCommand(process.execPath, ["-e", script])).toBe("out");
+    expect(
+      await runCommand(process.execPath, ["-e", script], { stderr: true }),
+    ).toBe("outerr");
+  });
+
+  it("a program that writes more output than is kept fails", async () => {
+    const stopped = runCommand(process.execPath, [
+      "-e",
+      "process.stdout.write('x'.repeat(65 * 1024 * 1024));",
+    ]);
+    await expect(stopped).rejects.toBeInstanceOf(ProgramRunFailure);
+    await expect(stopped).rejects.toThrow(/wrote more output than is kept/);
+  });
 });

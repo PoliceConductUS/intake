@@ -90,8 +90,11 @@ Envelope IO objects:
   each with `status`, `startedAt`, `completedAt`, `commandId`,
   `intakeVersion` and optional `response`, `file`, `error`
   (`{ kind: "item" | "shape" | "service", message }`), `httpStatus`, `requestId`,
-  `stopReason`, `requestedModel`, `model`, `usage`, `retryAfter`,
-  `producedBy`. `read(filePath)`;
+  `stopReason`, `requestedModel`, `model`, `usage`, `toolVersions`
+  (`{ poppler, tesseract }`), `retryAfter`,
+  `producedBy`. An outcome with `producedBy` (one the one-time workspace move
+  writes) may leave out `startedAt` and `intakeVersion`; every other outcome
+  needs both. `read(filePath)`;
   `write(directory, envelope)` returns `{ path }`. Also
   `CallResult.ts:callRequestFingerprint(request)`, and the types
   `CallResult.ts:CallRequest`, `CallResult.ts:CallOutcome`,

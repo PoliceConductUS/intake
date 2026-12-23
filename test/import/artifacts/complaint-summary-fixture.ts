@@ -119,7 +119,8 @@ export function outside(deps: ClientDeps, answers: Outside = {}) {
       return JSON.stringify(answers.model ?? modelAnswer());
     },
     runCommand: async (command, args) => {
-      if (args[0] === "-v" || args[0] === "--version") return "";
+      if (args[0] === "-v") return `${command} version 26.12.0`;
+      if (args[0] === "--version") return "tesseract 5.5.5";
       commands.push(command);
       if (command === "pdfinfo") return `Pages:           ${pages.length}`;
       if (command === "pdftotext")

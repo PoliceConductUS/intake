@@ -134,7 +134,7 @@ const savedMatch = z
  * the cache's namespace, then the record and the text without the marks that
  * make no difference.
  */
-function matchRequest(record: string, text: string): CallRequest {
+export function matchRequest(record: string, text: string): CallRequest {
   return {
     service: "intake",
     operation: "officer-match",

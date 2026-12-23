@@ -17,10 +17,29 @@ import {
 
 const execFileAsync = promisify(execFile);
 
+export type CommandRunOptions = {
+  /** The run is killed past this time and fails. No limit when absent. */
+  timeoutMs?: number;
+  /** Return what the program wrote to standard error after its output. */
+  stderr?: true;
+};
+
+/** Runs a program and returns what it wrote to standard output. */
 export type CommandRunner = (
   command: string,
   args: readonly string[],
+  options?: CommandRunOptions,
 ) => Promise<string>;
+
+/** A program run that was killed: past its time limit, by a signal, or for its output. */
+export class ProgramRunFailure extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProgramRunFailure";
+  }
+}
+
+export type PdfToolVersions = { poppler: string; tesseract: string };
 
 export type DocumentPage = {
   page: number;
@@ -65,6 +84,9 @@ function readSaved<T>(
 const COURT_HEADER_STAMP = /^\s*case\b.*\bpage \d+ of \d+.*$/gim;
 const OCR_DPI = 300;
 const OCR_CONCURRENCY = 4;
+// The time one run of a PDF program may take. A run past it is killed and is
+// a failure of that file (cache-call-results-and-files, design section 4).
+const PROGRAM_TIME_LIMIT_MS = 300_000;
 const TOOLS = ["pdfinfo", "pdftotext", "pdftoppm", "tesseract"] as const;
 
 /**
@@ -142,19 +164,36 @@ export function parsePageCount(pdfinfoOutput: string): number {
   return Number(match[1]);
 }
 
-async function runCommand(
+export async function runCommand(
   command: string,
   args: readonly string[],
+  options: CommandRunOptions = {},
 ): Promise<string> {
   try {
-    const { stdout } = await execFileAsync(command, [...args], {
+    const { stdout, stderr } = await execFileAsync(command, [...args], {
       maxBuffer: 64 * 1024 * 1024,
+      ...(options.timeoutMs === undefined
+        ? {}
+        : { timeout: options.timeoutMs, killSignal: "SIGKILL" as const }),
     });
-    return stdout;
+    return options.stderr === true ? stdout + stderr : stdout;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    const failure = error as {
+      code?: unknown;
+      killed?: boolean;
+      signal?: string | null;
+    };
+    if (failure.code === "ENOENT") {
       throw new Error(`${command} is not installed`);
     }
+    if (failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
+      throw new ProgramRunFailure(`${command} wrote more output than is kept`);
+    if (options.timeoutMs !== undefined && failure.killed === true)
+      throw new ProgramRunFailure(
+        `${command} ran past its time limit of ${options.timeoutMs / 1000} seconds`,
+      );
+    if (typeof failure.signal === "string")
+      throw new ProgramRunFailure(`${command} was killed (${failure.signal})`);
     throw error;
   }
 }
@@ -201,16 +240,33 @@ function exitedWithStatus(error: unknown): error is Error & { code: number } {
 export function createPdfTextClient(
   deps: ClientDeps & { runCommand?: CommandRunner },
 ): PdfTextClient {
-  const run = deps.runCommand ?? runCommand;
+  const runProgram = deps.runCommand ?? runCommand;
+  // Every program run of the client has the time limit.
+  const run: CommandRunner = (command, args, options) =>
+    runProgram(command, args, { timeoutMs: PROGRAM_TIME_LIMIT_MS, ...options });
+  // The versions the check read; every outcome records them.
+  let toolVersions: PdfToolVersions | undefined;
 
   const base = createServiceClientBase({
     ...deps,
     service: "pdf-text",
     check: async () => {
       const failures: { tool: string; message: string }[] = [];
+      const versions = new Map<string, string>();
       for (const tool of TOOLS) {
         try {
-          await run(tool, [tool === "tesseract" ? "--version" : "-v"]);
+          // The poppler programs write their version to standard error.
+          const output = await run(
+            tool,
+            [tool === "tesseract" ? "--version" : "-v"],
+            { stderr: true },
+          );
+          const version = (
+            tool === "tesseract" ? /^tesseract (\S+)/m : /^\S+ version (\S+)/m
+          ).exec(output)?.[1];
+          if (version === undefined)
+            throw new Error(`${tool} did not report its version`);
+          versions.set(tool, version);
         } catch (error) {
           failures.push({
             tool,
@@ -218,7 +274,13 @@ export function createPdfTextClient(
           });
         }
       }
-      if (failures.length === 0) return { ok: true };
+      if (failures.length === 0) {
+        toolVersions = {
+          poppler: versions.get("pdfinfo")!,
+          tesseract: versions.get("tesseract")!,
+        };
+        return { ok: true };
+      }
       const names = new Intl.ListFormat("en", { type: "conjunction" }).format(
         failures.map(({ tool }) => tool),
       );
@@ -235,13 +297,17 @@ export function createPdfTextClient(
     work: (run: CommandRunner) => Promise<unknown>,
   ): Promise<CallAttempt> {
     let program = "";
-    const tracked: CommandRunner = (command, args) => {
+    const tracked: CommandRunner = (command, args, options) => {
       program = command;
-      return run(command, args);
+      return run(command, args, options);
     };
+    // The check has run before any attempt, so the versions are known.
+    const facts = toolVersions === undefined ? {} : { toolVersions };
     try {
-      return { kind: "response", response: await work(tracked) };
+      return { kind: "response", response: await work(tracked), ...facts };
     } catch (error) {
+      if (error instanceof ProgramRunFailure)
+        return { kind: "item-failure", message: error.message, ...facts };
       if (!exitedWithStatus(error)) throw error;
       // Only a program the runner ran can exit with a status.
       if (program === "")
@@ -252,6 +318,7 @@ export function createPdfTextClient(
       return {
         kind: "item-failure",
         message: `${program} could not read the file: ${error.message}`,
+        ...facts,
       };
     }
   }
