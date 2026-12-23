@@ -871,6 +871,41 @@ describe("com/courtlistener/www/api transform", () => {
     ]);
   });
 
+  it("names a personnel record once when two names of a case match it, in the line of a case that cannot be built (owner, 2026-12-22)", async () => {
+    const { lines } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [docket(124, { case_name: "", parties: ["JODI BALSAM"] })],
+        },
+        "d1.dockets.json": {
+          agency: federal,
+          dockets: [
+            docket(124, { case_name: "", parties: ["JODI S. BALSAM"] }),
+          ],
+        },
+      },
+      fakeData({ "JODI BALSAM": "ao-1", "JODI S. BALSAM": "ao-1" }),
+    );
+    expect(lines).toContain(
+      `${SOURCE}: docket 124 (https://www.courtlistener.com/docket/124/doe-v-city/) left out: names an officer (ao-1) but has no title; reported on the licensing authority of TX.`,
+    );
+  });
+
+  it("stops on a later copy whose parties are not a list of names, naming that file and docket", async () => {
+    await expect(
+      run({
+        "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+        "d1.dockets.json": {
+          agency: federal,
+          dockets: [docket(123, { parties: ["John Smith", 5] })],
+        },
+      }),
+    ).rejects.toThrow(
+      /^com\/courtlistener\/www\/api: .*\/d1\.dockets\.json docket 123 has parties that are not a list of names: \["John Smith",5\]\.$/,
+    );
+  });
+
   it("links both personnel records when two names of a case match different records (owner, 2026-12-22)", async () => {
     const { byKind } = await run(
       {
