@@ -308,8 +308,8 @@ number`, `... has a document ID that is not a whole number`), or
   fails for a state that has no licensing authority.
 - `transform.ts:transform` - the case id is
   `civilCaseNaturalId(court, docketNumber)`. `claims_summary` is the docket's
-  `cause`, else the case name. `location_path_id` is the lower-cased state of
-  the agency in the last file that has the docket. `primary_source_url` and the
+  `cause`, else the case name. `location_path_id` is the lower-cased state that
+  all of the docket's agencies are in. `primary_source_url` and the
   `CivilCaseLinks` record carry the docket's `absolute_url`, with
   `https://www.courtlistener.com` added in front when it does not start with
   `http`.
