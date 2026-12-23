@@ -2,8 +2,8 @@
 
 > First cut landed: the officer-link path (acquire per-agency search → run
 > resolves officers → CoverageLink + CoverageLinkAgencyPersonnel) with unit tests.
-> Remaining: per-video source-state diffing (1.4), acquire-orchestration tests
-> (3.1), and the deferred case-link path (2.4). Live acquire needs `YOUTUBE_API_KEY`.
+> Remaining: per-video source-state diffing (1.4) and the deferred case-link
+> path (2.4). Live acquire needs `YOUTUBE_API_KEY`.
 
 ## 1. Source scaffold + acquire (per-agency channel search)
 
@@ -18,6 +18,10 @@
 - [ ] 1.4 Explicit source-state records for deleted/private/changed videos
       (search omits unavailable videos; detecting ones that disappeared vs. a
       prior cache is not yet implemented). Cache makes re-runs idempotent.
+      Open on 2026-12-23: design.md has no approved design for the record (its
+      shape and file, how a video counts as changed, and whether a video
+      missing from one search is checked with another call before it is
+      recorded as gone). The owner decides the design first.
 
 ## 2. Run: resolve officers at the known agency + emit cited links
 
@@ -36,7 +40,7 @@
 
 ## 3. Tests + validation
 
-- [ ] 3.1 Acquire-orchestration tests (fixtures): per-agency loop, agency-stamped
+- [x] 3.1 Acquire-orchestration tests (fixtures): per-agency loop, agency-stamped
       files, cache/idempotency. (The YouTube client — search/pagination/
       channel-id — is unit-tested in `test/sources/lib/youtube.test.ts`.)
 - [x] 3.2 Run tests (fixtures): supported officer link emitted with citation;

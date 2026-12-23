@@ -112,10 +112,25 @@ async function run(
   options: {
     env?: Record<string, string>;
     cache?: unknown;
+    data?: AcquireDataContext;
   } = {},
 ) {
   const root = await mkdtemp(path.join(tmpdir(), "youtube-pa-acquire-"));
   tempDirs.push(root);
+  return runIn(root, agencies, options);
+}
+
+// Runs the acquire in `root`, so a second call there is a later run on the
+// same source state.
+async function runIn(
+  root: string,
+  agencies: AcquireAgencyRecord[],
+  options: {
+    env?: Record<string, string>;
+    cache?: unknown;
+    data?: AcquireDataContext;
+  } = {},
+) {
   const sourceDir = path.join(root, "output");
   const state = path.join(root, "state");
   if (options.cache !== undefined) {
@@ -131,10 +146,11 @@ async function run(
     sourceDir,
     state,
     env: { YOUTUBE_API_KEY: "key", ...options.env },
-    data: dataWith(agencies),
+    data: options.data ?? dataWith(agencies),
     logger: { info: (message) => logs.push(message) },
   });
   return {
+    root,
     result,
     logs,
     files: async () =>
@@ -221,6 +237,126 @@ describe("com/youtube/policeactivity acquire", () => {
       "sa-il",
       "sa/mo",
     ]);
+  });
+
+  it("reads every page of agencies and searches the channel once for each agency, by its name and place", async () => {
+    const searches = stubFetch({
+      search: (url) => ({
+        status: 200,
+        body: {
+          items: [
+            searchItem(
+              url.searchParams.get("q") === "Irving Police Department Irving"
+                ? "vIrving"
+                : "vPlano",
+            ),
+          ],
+        },
+      }),
+    });
+    const pages: unknown[] = [];
+    const { result, files, file } = await run([], {
+      data: {
+        agencies: async (request: { cursor?: string }) => {
+          pages.push(request);
+          return request.cursor === undefined
+            ? {
+                items: [
+                  agency("sa-1", "Irving Police Department", "TX", "Irving"),
+                ],
+                nextCursor: "page-2",
+              }
+            : {
+                items: [
+                  agency("sa-2", "Plano Police Department", "TX", "Plano"),
+                ],
+              };
+        },
+      } as unknown as AcquireDataContext,
+    });
+    await result;
+
+    expect(pages).toEqual([
+      { selectedOn: "2026-06-15", cursor: undefined, limit: 50 },
+      { selectedOn: "2026-06-15", cursor: "page-2", limit: 50 },
+    ]);
+    expect(
+      searches.map((url) => [
+        url.searchParams.get("channelId"),
+        url.searchParams.get("q"),
+        url.searchParams.get("type"),
+      ]),
+    ).toEqual([
+      ["UCpa", "Irving Police Department Irving", "video"],
+      ["UCpa", "Plano Police Department Plano", "video"],
+    ]);
+    expect((await files()).sort()).toEqual([
+      "sa-1.videos.json",
+      "sa-2.videos.json",
+    ]);
+    const irving = await file("sa-1.videos.json");
+    expect(irving.agency.id).toBe("sa-1");
+    expect(irving.channelId).toBe("UCpa");
+    expect(irving.videos.map((v: { videoId: string }) => v.videoId)).toEqual([
+      "vIrving",
+    ]);
+    const plano = await file("sa-2.videos.json");
+    expect(plano.agency.id).toBe("sa-2");
+    expect(plano.videos.map((v: { videoId: string }) => v.videoId)).toEqual([
+      "vPlano",
+    ]);
+  });
+
+  it("writes the same agency file, with each video once, when a later run finds the channel unchanged", async () => {
+    stubFetch({
+      search: () => ({
+        status: 200,
+        body: { items: [searchItem("v1"), searchItem("v2")] },
+      }),
+    });
+    const agencies = [
+      agency("sa-1", "Irving Police Department", "TX", "Irving"),
+    ];
+    const first = await run(agencies);
+    await first.result;
+    const firstFile = await first.file("sa-1.videos.json");
+    const firstCache = await first.cache();
+
+    const second = await runIn(first.root, agencies);
+    await second.result;
+
+    expect(firstFile.videos.map((v: { videoId: string }) => v.videoId)).toEqual(
+      ["v1", "v2"],
+    );
+    expect(await second.file("sa-1.videos.json")).toEqual(firstFile);
+    expect(await second.cache()).toEqual(firstCache);
+  });
+
+  it("writes a video once when the searches of two years both return it", async () => {
+    const searches = stubFetch({
+      search: () => ({ status: 200, body: { items: [searchItem("v1")] } }),
+    });
+    const agencies = [
+      agency("sa-1", "Irving Police Department", "TX", "Irving"),
+    ];
+    const options = { env: { YOUTUBE_MIN_YEAR: "2025" } };
+    const first = await run(agencies, options);
+    await first.result;
+    const second = await runIn(first.root, agencies, options);
+    await second.result;
+
+    expect(
+      searches.map((url) => url.searchParams.get("publishedAfter")),
+    ).toEqual(["2026-01-01T00:00:00Z", "2025-01-01T00:00:00Z"]);
+    expect(Object.keys((await second.cache()).agencies["sa-1"].years)).toEqual([
+      "2025",
+      "2026",
+    ]);
+    expect(
+      (await second.file("sa-1.videos.json")).videos.map(
+        (v: { videoId: string }) => v.videoId,
+      ),
+    ).toEqual(["v1"]);
   });
 
   it("requests only the YouTube Data API and saves each video without caption text", async () => {
