@@ -198,8 +198,7 @@ Subdirectories:
   `LicensingAuthority` is not a valid `SourceExclusions`.
 - `ai-complaint-summary.ts:aiComplaintSummary` and
   `ai-complaint-summary.ts:complaintSummaryUnavailability` are strict; URLs
-  must be `http` or `https`, `sha1` is 40 and `sha256` 64 lower-case hex
-  characters, and `reason` is one of `missing_copy`, `pending`,
+  must be `http` or `https`, and `reason` is one of `missing_copy`, `pending`,
   `retrieval_failed`, `authentication_failed`, `generation_failed`, or
   `available_unsummarized`.
 

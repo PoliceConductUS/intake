@@ -16,13 +16,13 @@
 - [x] In the transform, stop supplying the summary fields; log dockets left out with the reason and count them; tests.
 - [x] Report `docket-not-buildable` on the licensing authority of the agency's state, emitting that record for every state the transform processed; tests for two dockets in one state and for the last one being fixed.
 - [x] Add the civil case resolvers for `ai_complaint_summary` and `complaint_summary_unavailability`, with a test per problem code, for the message text and address rule, for evidence, for a problem that goes away, and for a mismatched file that is summarized with `sha1Verified: false` and its annotation.
-- [ ] Download and summarize a complaint with no recorded SHA-1, reporting the `complaint-no-check` warning with its new message and `sha1Verified: false`; tests for it and for no recorded SHA-1 with no text.
+- [x] Download and summarize a complaint with no recorded SHA-1, reporting the `complaint-no-check` warning with its new message and `sha1Verified: false`; tests for it and for no recorded SHA-1 with no text.
 - [ ] Split `complaint-entries` into `complaint-entries` (the list could not be fetched) and `complaint-entries-unusable` (no filing in the list is a usable complaint), both warnings with their messages; tests.
 - [ ] Group resolver findings by the artifact's source namespace in `visitMutations`, and stop calling `keepFindings()` for a case that is not a CourtListener docket; test that one source's run does not resolve another source's resolver annotations.
-- [ ] Remove `publicationStatus`, `url`, `sha1` and `sha256` from the resolver's output, from `aiComplaintSummary` in `src/shared/ai-complaint-summary.ts` and from `test/ai-complaint-summary.test.ts`.
+- [x] Remove `publicationStatus`, `url`, `sha1` and `sha256` from the resolver's output, from `aiComplaintSummary` in `src/shared/ai-complaint-summary.ts` and from `test/ai-complaint-summary.test.ts`.
 - [ ] Add `civil_cases.complaint_file_id`, a foreign key to `binary_file`: the entity descriptor, one Supabase migration and regenerated types; the resolver stores the downloaded file through the resolver backend, whose `BinaryFile` record is written in the same `data generate`; test against a database built from every migration that the case points at the served file's row; reset and apply every migration; assert every `complaint_file_id` names an existing `binary_file` row.
-- [ ] Test that a PDF program past its time limit gives `complaint-no-text` and the run goes on.
-- [ ] Test "The file later matches", both branches: a refreshed entries result records a SHA-1 equal to the file already kept, with no new download; and a refreshed entries result gives a new file address whose download matches. In each, the summary records `sha1Verified: true` and the `complaint-mismatch` annotation is resolved with its ID.
+- [x] Test that a PDF program past its time limit gives `complaint-no-text` and the run goes on.
+- [x] Test "The file later matches", both branches: a refreshed entries result records a SHA-1 equal to the file already kept, with no new download; and a refreshed entries result gives a new file address whose download matches. In each, the summary records `sha1Verified: true` and the `complaint-mismatch` annotation is resolved with its ID.
 - [x] Remove CourtListener's review receipt functions, the complaint steps in acquire and their tests; edit `add-ai-complaint-summary`'s spec to match.
 
 ## Manual data

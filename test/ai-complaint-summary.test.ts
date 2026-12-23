@@ -4,21 +4,17 @@ import { CivilCaseSpec } from "../src/shared/io/index.js";
 const summary = {
   summary: "The plaintiff alleges an unlawful detention.",
   source: {
-    url: "https://example.org/complaint.pdf",
     sourcePage: "https://example.org/docket/3/",
     documentId: 123,
     documentNumber: "3",
     filingDate: "2025-01-02",
     retrievedAt: "2026-01-02T12:00:00Z",
-    sha1: "a".repeat(40),
-    sha256: "b".repeat(64),
     sha1Verified: true,
     confidence: "Fidelity to complaint only; allegations unproven",
   },
   model: "test-model",
   generatedAt: "2026-01-02",
   support: [{ paragraph: 1, pages: "1–2" }],
-  publicationStatus: "internal draft; not published",
   limitations: "Allegations, not findings.",
   proceduralContext: [
     {
@@ -81,19 +77,36 @@ describe("AI complaint summary intake contract", () => {
     });
   }
   it.each(["javascript:alert(1)", "not a URL"])(
-    "rejects unsafe source URL %s",
-    (url) => {
+    "rejects unsafe complaint link %s",
+    (sourcePage) => {
       expect(
         CivilCaseSpec.safeParse({
           ...record,
           ai_complaint_summary: {
             ...summary,
-            source: { ...summary.source, url },
+            source: { ...summary.source, sourcePage },
           },
         }).success,
       ).toBe(false);
     },
   );
+  it.each([
+    ["publicationStatus", { publicationStatus: "internal draft" }, {}],
+    ["source url", {}, { url: "https://example.org/complaint.pdf" }],
+    ["source sha1", {}, { sha1: "a".repeat(40) }],
+    ["source sha256", {}, { sha256: "b".repeat(64) }],
+  ])("rejects the removed key %s", (_key, top, source) => {
+    expect(
+      CivilCaseSpec.safeParse({
+        ...record,
+        ai_complaint_summary: {
+          ...summary,
+          ...top,
+          source: { ...summary.source, ...source },
+        },
+      }).success,
+    ).toBe(false);
+  });
   it("does not require byte verification to accept a summary", () => {
     expect(
       CivilCaseSpec.safeParse({

@@ -33,7 +33,7 @@ For a civil case whose primary source URL is a docket on `www.courtlistener.com`
 - **WHEN** a case's complaint is available, passes its checks and is summarized
 - **THEN** the case carries the summary with the complaint's CourtListener page, its filing date and the model the service's response named
 - **AND** the case's `complaint_file_id` points at the `BinaryFile` record of the file served, and the summary holds no file address or hash
-- **AND** this is not built: the resolver still writes `source.url`, `sha1`, `sha256` and `publicationStatus`, and no `complaint_file_id` exists (the open `complaint_file_id` and "Remove `publicationStatus`" tasks in `tasks.md`)
+- **AND** `complaint_file_id` is not built: no such column exists (the open `complaint_file_id` task in `tasks.md`)
 - **AND** the summary's source states that the SHA-1 matched
 
 #### Scenario: Nothing has changed since the last run
@@ -146,13 +146,11 @@ When CourtListener records no SHA-1 for the complaint's file, or one that is not
 - **WHEN** CourtListener records no SHA-1 for the complaint's file
 - **THEN** the case is written with a summary made from the served file, whose source states that the SHA-1 was not verified
 - **AND** the case carries one warning annotation with code `complaint-no-check`, and no `complaint-mismatch` annotation
-- **AND** this is not built: the code makes `complaint-no-check` an error with the `retrieval_failed` state and downloads nothing (the open task in `tasks.md`)
 
 #### Scenario: No recorded SHA-1 and no text
 
 - **WHEN** CourtListener records no SHA-1 and no text can be extracted from the file
 - **THEN** the case is written with no summary, the `available_unsummarized` state, the `complaint-no-check` annotation and the `complaint-no-text` annotation
-- **AND** this is not built (the open task in `tasks.md`)
 
 ### Requirement: A complaint whose file does not match its recorded SHA-1 is summarized and annotated
 
@@ -164,7 +162,7 @@ When a downloaded PDF's SHA-1 differs from the one CourtListener records, `data 
 - **THEN** the case is written with a summary made from the served file, whose source states that the SHA-1 did not match
 - **AND** the case carries one error annotation whose value holds the recorded SHA-1, the served file's SHA-1 and SHA-256, and its byte count
 - **AND** the case's `complaint_file_id` points at the served file's `BinaryFile` record, whose SHA-256 is the served file's
-- **AND** this is not built: the resolver still writes `source.url`, `sha1`, `sha256` and `publicationStatus`, and no `complaint_file_id` exists (the open `complaint_file_id` and "Remove `publicationStatus`" tasks in `tasks.md`)
+- **AND** `complaint_file_id` is not built: no such column exists (the open `complaint_file_id` task in `tasks.md`)
 - **AND** `data generate` continues and exits zero
 
 #### Scenario: A mismatched file that cannot be summarized
@@ -249,7 +247,6 @@ Each complaint finding's message SHALL be the text its scenario below gives, wit
 - **WHEN** a finding's code is `complaint-no-check`
 - **THEN** its message is "The summary of the complaint in this case was made from a copy that we could not check, because CourtListener does not record what the file should contain. The complaint: `<complaint>`"
 - **AND** the message does not contain "SHA-1"
-- **AND** this is not built: the code's message is "We could not summarize the complaint in this case because we could not confirm that the copy we found is the right file. The complaint: `<complaint>`"
 
 #### Scenario: Message for `complaint-mismatch`
 

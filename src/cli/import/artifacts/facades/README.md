@@ -185,25 +185,26 @@ effect goes through an adapter passed in.
 - `complaint-summary-resolvers.ts:summarizeComplaint` - the steps, each
   through its service client: the docket's entries (asked again after 120
   days), the latest identified complaint, its download from
-  `https://storage.courtlistener.com` (after a check, before the download,
-  that CourtListener records a SHA-1 of 40 lower-case hex digits), a check that
-  the bytes start with `%PDF-`, the file's SHA-1 against the recorded one, its text,
-  and the model's summary. A problem ends the work with no summary, the
+  `https://storage.courtlistener.com`, a check that the bytes start with
+  `%PDF-`, the file's SHA-1 against the recorded one when CourtListener
+  records one of 40 lower-case hex digits, its text, and the model's summary. A problem ends the work with no summary, the
   unavailability state of its code and one finding:
 
   | Code                   | Problem                                                                                                                                                                                                  | Reason                 | Type    |
   | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------- |
-  | `complaint-entries`    | The entries call failed. Entries of a changed shape, a blank or non-digit entry number included, after one forced request for a saved answer, stop generate instead, naming the case (owner, 2026-12-22) | retrieval_failed       | error   |
+  | `complaint-entries`    | The entries call failed. Entries of a changed shape, a blank or non-digit entry number included, after one forced request for a saved answer, stop generate instead, naming the case (owner, 2026-12-22) | retrieval_failed       | warning |
   | `complaint-not-found`  | No complaint is identified                                                                                                                                                                               | pending                | warning |
   | `complaint-no-copy`    | The complaint is not available, or has no file path on `storage.courtlistener.com`                                                                                                                       | missing_copy           | warning |
-  | `complaint-no-check`   | CourtListener records no 40-character SHA-1                                                                                                                                                              | retrieval_failed       | error   |
   | `complaint-download`   | The download failed                                                                                                                                                                                      | retrieval_failed       | warning |
   | `complaint-not-pdf`    | The bytes do not start with `%PDF-`                                                                                                                                                                      | retrieval_failed       | error   |
   | `complaint-no-text`    | The text call failed, or every page is blank                                                                                                                                                             | available_unsummarized | warning |
   | `complaint-no-summary` | The model call failed, the model returned no paragraphs (the text is unreadable or is not the complaint), or the summary cites a page number above the file's page count                                 | available_unsummarized | warning |
 
-  `complaint-mismatch` (error) does not end the work: the served file is
-  read and summarized, and the summary's `source.sha1Verified` is `false`.
+  `complaint-mismatch` (error) and `complaint-no-check` (warning:
+  CourtListener records no SHA-1 of 40 lower-case hex digits, so the file is
+  not compared) do not end the work: the served file is read and summarized,
+  and the summary's `source.sha1Verified` is `false`. The summary holds no
+  file address, no hash and no publication status.
   When CourtListener's `docketEntries` answers `skipped`, `summarizeComplaint`
   throws, naming the case's docket address, and the import stops; the stored
   complaint fields are not kept (owner, 2026-12-22). A chosen complaint whose
@@ -216,10 +217,12 @@ effect goes through an adapter passed in.
   field `ai_complaint_summary`, the docket ID as its source record ID, and
   evidence of the docket, the complaint document once one is identified, and
   the downloaded file (with `retrieved_at` and `sha256`) once there is one.
-  Its value is null before a complaint is identified, for
-  and for `complaint-entries`; the HTTP status for
-  `complaint-download`, `{ recordedSha1, servedSha1, servedSha256, bytes }`
-  for `complaint-mismatch`, and the document number otherwise. The state's
+  Its value is null before a complaint is identified and for
+  `complaint-entries`; the HTTP status for `complaint-download`,
+  `{ recordedSha1, servedSha1, servedSha256, bytes }` for
+  `complaint-mismatch`, `{ recordedSha1, servedSha256 }` for
+  `complaint-no-check` (`recordedSha1` as CourtListener gives it, null when
+  it gives none), and the document number otherwise. The state's
   `detail` is the finding's message, its `sourceUrl` the address the message
   gives, and its `checkedAt` the completion time of the call result that
   decided the outcome.

@@ -70,6 +70,8 @@ export type Outside = {
   pages?: string[];
   ocr?: string;
   model?: Record<string, unknown>;
+  /** What a run of this PDF program throws in place of its output. */
+  programFailure?: (command: string) => Error | undefined;
 };
 
 /** The service clients over one fake of every outside service. */
@@ -122,6 +124,8 @@ export function outside(deps: ClientDeps, answers: Outside = {}) {
       if (args[0] === "-v") return `${command} version 26.12.0`;
       if (args[0] === "--version") return "tesseract 5.5.5";
       commands.push(command);
+      const failure = answers.programFailure?.(command);
+      if (failure !== undefined) throw failure;
       if (command === "pdfinfo") return `Pages:           ${pages.length}`;
       if (command === "pdftotext")
         return pages[Number(args[args.indexOf("-f") + 1]) - 1];

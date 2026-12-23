@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import {
   complaintSummaryResolvers,
   summarizeComplaint,
 } from "../../../src/cli/import/artifacts/facades/complaint-summary-resolvers.js";
 import type { Finding } from "../../../src/shared/data-annotations.js";
+import { ProgramRunFailure } from "../../../src/shared/services/pdf-text-client.js";
 import {
   harness,
   START,
@@ -66,29 +68,38 @@ async function summarize(
 }
 
 describe("a complaint that can be summarized", () => {
-  test("carries the document's URL, page, filing date, hashes and the model that answered, and says the SHA-1 matched", async () => {
+  test("carries the document's page, filing date and the model that answered, says the SHA-1 matched, and holds no file address, hash or publication status", async () => {
     const { result, world } = await summarize();
 
     expect(result.findings).toEqual([]);
     expect(result.complaint_summary_unavailability).toBeNull();
-    expect(result.ai_complaint_summary).toMatchObject({
+    expect(result.ai_complaint_summary).toEqual({
       summary: "The plaintiff alleges an unlawful arrest.\n\nHe seeks damages.",
       source: {
-        url: FILE_URL,
         sourcePage: COMPLAINT_PAGE,
         documentId: 123,
         documentNumber: "1",
         filingDate: "2025-01-01",
         retrievedAt: START,
-        sha1: PDF_SHA1,
-        sha256: PDF_SHA256,
         sha1Verified: true,
+        confidence: "AI summary grounded in the cited complaint",
       },
       model: "claude-opus-5-5-20261001",
       generatedAt: "2026-11-17",
       support: [
         { paragraph: 1, pages: "1, 2" },
         { paragraph: 2, pages: "2" },
+      ],
+      limitations:
+        "Complaint-grounded summary; source statements remain attributed.",
+      proceduralContext: [
+        {
+          text: "Complaint document 1 filed 2025-01-01.",
+          url: DOCKET_URL,
+          sourceDate: "2025-01-01",
+          retrievedAt: START,
+          confidence: "Retrieved docket metadata",
+        },
       ],
     });
     expect(world.work()).toMatchObject({ entries: 1, files: 1, model: 1 });
@@ -169,7 +180,7 @@ describe("a complaint problem is a state and a finding, one per code", () => {
     const { result, world } = await summarize({ entries: json({}, 404) });
     expectProblem(result, {
       code: "complaint-entries",
-      type: "error",
+      type: "warning",
       reason: "retrieval_failed",
       value: null,
       message: `We could not summarize the complaint in this case because we could not get the list of documents filed in it. The case on CourtListener: ${DOCKET_URL}`,
@@ -300,22 +311,6 @@ describe("a complaint problem is a state and a finding, one per code", () => {
     expect(world.work()).toMatchObject({ files: 0, model: 0 });
   });
 
-  test("complaint-no-check: CourtListener records no SHA-1 for the file", async () => {
-    const { result, world } = await summarize({
-      entries: entries(complaintEntry({ sha1: "" })),
-    });
-    expectProblem(result, {
-      code: "complaint-no-check",
-      type: "error",
-      reason: "retrieval_failed",
-      value: "1",
-      message: `We could not summarize the complaint in this case because we could not confirm that the copy we found is the right file. The complaint: ${COMPLAINT_PAGE}`,
-      url: COMPLAINT_PAGE,
-      evidence: [docketEvidence, documentEvidence],
-    });
-    expect(world.work()).toMatchObject({ files: 0, model: 0 });
-  });
-
   test("complaint-download: the PDF cannot be downloaded", async () => {
     const { result, world } = await summarize({ file: { status: 404 } });
     expectProblem(result, {
@@ -437,7 +432,7 @@ describe("a file that does not match its recorded SHA-1", () => {
     expect(result.complaint_summary_unavailability).toBeNull();
     expect(result.ai_complaint_summary).toMatchObject({
       summary: "The plaintiff alleges an unlawful arrest.\n\nHe seeks damages.",
-      source: { sha1: recorded, sha256: PDF_SHA256, sha1Verified: false },
+      source: { sha1Verified: false },
     });
     expect(result.findings).toEqual([
       {
@@ -479,6 +474,114 @@ describe("a file that does not match its recorded SHA-1", () => {
       { code: "complaint-mismatch", type: "error" },
       { code: "complaint-no-text", type: "warning" },
     ]);
+  });
+});
+
+describe("a file with no recorded SHA-1", () => {
+  const message = `The summary of the complaint in this case was made from a copy that we could not check, because CourtListener does not record what the file should contain. The complaint: ${COMPLAINT_PAGE}`;
+
+  test.each([
+    ["none", null, null],
+    ["a blank one", "", ""],
+    ["one that is not 40 lower-case hex digits", "ABC123", "ABC123"],
+  ])(
+    "(%s) is downloaded, summarized with sha1Verified false, and reported once as a warning",
+    async (_label, sha1, recordedSha1) => {
+      const { result, world } = await summarize({
+        entries: entries(complaintEntry({ sha1 })),
+      });
+
+      expect(world.work()).toMatchObject({ files: 1, model: 1 });
+      expect(result.complaint_summary_unavailability).toBeNull();
+      expect(result.ai_complaint_summary).toMatchObject({
+        summary:
+          "The plaintiff alleges an unlawful arrest.\n\nHe seeks damages.",
+        source: { sha1Verified: false },
+      });
+      expect(result.findings).toEqual([
+        {
+          code: "complaint-no-check",
+          type: "warning",
+          field: "ai_complaint_summary",
+          value: { recordedSha1, servedSha256: PDF_SHA256 },
+          message,
+          evidence: [docketEvidence, documentEvidence, fileEvidence],
+          source_namespace: NAMESPACE,
+          source_record_id: "12",
+        },
+      ]);
+      expect(message).not.toContain("SHA-1");
+    },
+  );
+
+  test("and no text has no summary, the available_unsummarized state and both findings", async () => {
+    const { result } = await summarize({
+      entries: entries(complaintEntry({ sha1: null })),
+      pages: ["\f"],
+    });
+
+    expect(result.ai_complaint_summary).toBeNull();
+    expect(result.complaint_summary_unavailability?.reason).toBe(
+      "available_unsummarized",
+    );
+    expect(result.findings.map(({ code, type }) => ({ code, type }))).toEqual([
+      { code: "complaint-no-check", type: "warning" },
+      { code: "complaint-no-text", type: "warning" },
+    ]);
+  });
+});
+
+describe("a PDF program that runs past its time limit", () => {
+  test("gives complaint-no-text for that case, and the run goes on to summarize the next case", async () => {
+    const h = await harness();
+    const stuck = outside(h.deps, {
+      programFailure: (command) =>
+        new ProgramRunFailure(
+          `${command} ran past its time limit of 300 seconds`,
+        ),
+    });
+    const first = await summarizeComplaint({
+      docketUrl: DOCKET_URL,
+      docketId: "12",
+      sourceNamespace: NAMESPACE,
+      clients: stuck.clients,
+    });
+    if (first.status !== "done") throw new Error("The complaint was skipped.");
+    expect(first.ai_complaint_summary).toBeNull();
+    expect(first.complaint_summary_unavailability).toMatchObject({
+      reason: "available_unsummarized",
+      detail: `We could not summarize the complaint in this case because its text could not be read. The complaint: ${COMPLAINT_PAGE}`,
+    });
+    expect(first.findings.map(({ code, type }) => ({ code, type }))).toEqual([
+      { code: "complaint-no-text", type: "warning" },
+    ]);
+    expect(stuck.work()).toMatchObject({ model: 0 });
+    expect(stuck.clients.skips()).toEqual([]);
+
+    // The next case of the same command, whose file the programs can read.
+    const other = Buffer.from("%PDF-1.7 another synthetic complaint");
+    const next = outside(h.deps, {
+      entries: entries(
+        complaintEntry({
+          filepath_local: "recap/other.pdf",
+          sha1: createHash("sha1").update(other).digest("hex"),
+        }),
+      ),
+      file: {
+        status: 200,
+        headers: { "content-type": "application/pdf" },
+        body: other,
+      },
+    });
+    const second = await summarizeComplaint({
+      docketUrl: "https://www.courtlistener.com/docket/13/roe-v-city/",
+      docketId: "13",
+      sourceNamespace: NAMESPACE,
+      clients: next.clients,
+    });
+    if (second.status !== "done") throw new Error("The complaint was skipped.");
+    expect(second.findings).toEqual([]);
+    expect(second.ai_complaint_summary?.summary).toContain("unlawful arrest");
   });
 });
 

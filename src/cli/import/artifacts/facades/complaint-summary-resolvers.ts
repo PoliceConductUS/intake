@@ -57,26 +57,28 @@ type ComplaintCode =
   | "complaint-no-summary";
 
 const FINDING_TYPE: Record<ComplaintCode, Finding["type"]> = {
-  "complaint-entries": "error",
+  "complaint-entries": "warning",
   "complaint-not-found": "warning",
   "complaint-no-copy": "warning",
   "complaint-download": "warning",
-  "complaint-no-check": "error",
+  "complaint-no-check": "warning",
   "complaint-mismatch": "error",
   "complaint-not-pdf": "error",
   "complaint-no-text": "warning",
   "complaint-no-summary": "warning",
 };
 
-const REASON: Record<
-  Exclude<ComplaintCode, "complaint-mismatch">,
-  Unavailability["reason"]
-> = {
+// The two codes of a file that is still summarized have no state.
+type EndingCode = Exclude<
+  ComplaintCode,
+  "complaint-no-check" | "complaint-mismatch"
+>;
+
+const REASON: Record<EndingCode, Unavailability["reason"]> = {
   "complaint-entries": "retrieval_failed",
   "complaint-not-found": "pending",
   "complaint-no-copy": "missing_copy",
   "complaint-download": "retrieval_failed",
-  "complaint-no-check": "retrieval_failed",
   "complaint-not-pdf": "retrieval_failed",
   "complaint-no-text": "available_unsummarized",
   "complaint-no-summary": "available_unsummarized",
@@ -119,10 +121,10 @@ function complaintMessage(
     case "complaint-download":
       return because("we could not download it", "complaint");
     case "complaint-no-check":
-      return because(
-        "we could not confirm that the copy we found is the right file",
-        "complaint",
-      );
+      return {
+        message: `The summary of the complaint in this case was made from a copy that we could not check, because CourtListener does not record what the file should contain. The complaint: ${address.complaint}`,
+        url: address.complaint,
+      };
     case "complaint-not-pdf":
       return because("the file could not be opened", "complaint");
     case "complaint-no-text":
@@ -207,7 +209,7 @@ export async function summarizeComplaint(input: {
     return { message, url };
   };
   const unavailable = (
-    code: Exclude<ComplaintCode, "complaint-mismatch">,
+    code: EndingCode,
     value: Finding["value"],
     decidedBy: CallOutcome,
   ): ComplaintSummaryResult => {
@@ -306,14 +308,6 @@ export async function summarizeComplaint(input: {
       doc.document_number,
       entries.outcome,
     );
-  const recordedSha1 = doc.sha1 ?? "";
-  if (!/^[a-f0-9]{40}$/.test(recordedSha1))
-    return unavailable(
-      "complaint-no-check",
-      doc.document_number,
-      entries.outcome,
-    );
-
   const download = await clients.download.download(fileUrl);
   if (download.status === "skipped") return { status: "skipped" };
   if (download.status === "failed")
@@ -338,15 +332,24 @@ export async function summarizeComplaint(input: {
       download.outcome,
     );
 
-  const servedSha1 = createHash("sha1").update(file.bytes).digest("hex");
-  const sha1Verified = servedSha1 === recordedSha1;
-  if (!sha1Verified)
-    report("complaint-mismatch", {
-      recordedSha1,
-      servedSha1,
-      servedSha256,
-      bytes: file.bytes.length,
-    });
+  // A file with no recorded SHA-1 of 40 lower-case hex digits is not compared;
+  // it and a mismatched file are still summarized (owner, 2026-11-19 and
+  // 2026-11-17).
+  const recordedSha1 = doc.sha1 ?? null;
+  let sha1Verified = false;
+  if (recordedSha1 === null || !/^[a-f0-9]{40}$/.test(recordedSha1))
+    report("complaint-no-check", { recordedSha1, servedSha256 });
+  else {
+    const servedSha1 = createHash("sha1").update(file.bytes).digest("hex");
+    sha1Verified = servedSha1 === recordedSha1;
+    if (!sha1Verified)
+      report("complaint-mismatch", {
+        recordedSha1,
+        servedSha1,
+        servedSha256,
+        bytes: file.bytes.length,
+      });
+  }
 
   const extracted = await clients.pdfText.extractText(file);
   if (extracted.status === "skipped") return { status: "skipped" };
@@ -402,7 +405,6 @@ export async function summarizeComplaint(input: {
         .map((paragraph) => paragraph.text)
         .join("\n\n"),
       source: {
-        url: fileUrl,
         sourcePage: address.complaint,
         documentId: doc.id,
         ...(doc.document_number.trim() === ""
@@ -410,8 +412,6 @@ export async function summarizeComplaint(input: {
           : { documentNumber: doc.document_number }),
         filingDate: date,
         retrievedAt: download.outcome.completedAt,
-        sha1: recordedSha1,
-        sha256: servedSha256,
         sha1Verified,
         confidence: "AI summary grounded in the cited complaint",
       },
@@ -421,7 +421,6 @@ export async function summarizeComplaint(input: {
         paragraph: index + 1,
         pages: paragraph.pages.join(", "),
       })),
-      publicationStatus: "internal draft; not published",
       limitations:
         "Complaint-grounded summary; source statements remain attributed.",
       proceduralContext: [
