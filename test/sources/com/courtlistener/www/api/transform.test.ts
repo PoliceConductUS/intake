@@ -41,6 +41,7 @@ function fakeData(
   resolved: Record<string, string | PersonnelResult[]> = {
     "John Smith": "ao-1",
   },
+  agencyOf: Record<string, string> = {},
 ) {
   const calls: PersonnelQuery[] = [];
   return {
@@ -49,6 +50,9 @@ function fakeData(
       calls.push(query);
       return resolved[query.text];
     }),
+    // Every linked row is at agency a1 unless the test says otherwise.
+    agencyOfPersonnel: async (agencyPersonnelId: string) =>
+      agencyOf[agencyPersonnelId] ?? "a1",
   };
 }
 
@@ -1307,6 +1311,92 @@ describe("com/courtlistener/www/api transform", () => {
     expect(cases).toHaveLength(1);
     expect(cases[0]).toMatchObject({
       filed_date: "2023-04-01",
+      primary_source_url: expect.stringContaining("/docket/123/"),
+    });
+  });
+
+  const dallas = { id: "a2", name: "Dallas Police Department", state: "TX" };
+  const findingMessages = (byKind: Record<string, Record<string, unknown>>) =>
+    (
+      byKind.LicensingAuthorities?.tx as {
+        metadata: { defects: { message: string }[] };
+      }
+    ).metadata.defects.map(({ message }) => message);
+
+  it("names the agency of the linked officer, not the first agency of the docket, in the left-out record finding (owner, 2026-12-22)", async () => {
+    const { byKind } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [docket(201, { case_name: "" })],
+        },
+        "a2.dockets.json": {
+          agency: dallas,
+          dockets: [docket(201, { case_name: "" })],
+        },
+      },
+      fakeData({ "John Smith": "ao-2" }, { "ao-2": "a2" }),
+    );
+    expect(findingMessages(byKind)).toEqual([
+      "A court record naming an officer of Dallas Police Department is left out of this site because CourtListener, a free website of court records, lists it without a title. You can see the record here: https://www.courtlistener.com/docket/201/doe-v-city/",
+    ]);
+  });
+
+  it("names each agency of the linked officers in the left-out record finding (owner, 2026-12-22)", async () => {
+    const { byKind } = await run(
+      {
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [
+            docket(201, {
+              case_name: "",
+              parties: ["City of Irving", "John Smith", "Jane Roe"],
+            }),
+          ],
+        },
+        "a2.dockets.json": {
+          agency: dallas,
+          dockets: [
+            docket(201, {
+              case_name: "",
+              parties: ["City of Irving", "John Smith", "Jane Roe"],
+            }),
+          ],
+        },
+      },
+      fakeData(
+        { "John Smith": "ao-1", "Jane Roe": "ao-2" },
+        { "ao-1": "a1", "ao-2": "a2" },
+      ),
+    );
+    expect(findingMessages(byKind)).toEqual([
+      "A court record naming officers of Irving Police Department and Dallas Police Department is left out of this site because CourtListener, a free website of court records, lists it without a title. You can see the record here: https://www.courtlistener.com/docket/201/doe-v-city/",
+    ]);
+  });
+
+  it("does not stop when a docket of the case with no officer linked has different data, and keeps the kept docket's values (owner, 2026-12-22)", async () => {
+    const { byKind } = await run({
+      "a1.dockets.json": {
+        agency: irving,
+        dockets: [
+          sameCase(123, { date_terminated: "2020-08-19" }),
+          sameCase(124, {
+            case_name: "Roe v. Someone Else",
+            date_filed: "2019-01-01",
+            cause: "Cause X",
+            date_terminated: null,
+            parties: ["Nobody Known"],
+          }),
+        ],
+      },
+    });
+    const cases = caseSpecs(byKind);
+    expect(cases).toHaveLength(1);
+    expect(cases[0]).toMatchObject({
+      title: "Doe 123 v. City",
+      filed_date: "2023-04-01",
+      claims_summary: "42:1983 Civil Rights Act",
+      date_terminated: "2020-08-19",
       primary_source_url: expect.stringContaining("/docket/123/"),
     });
   });

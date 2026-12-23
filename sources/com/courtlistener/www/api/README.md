@@ -294,9 +294,14 @@ number`, `... has a document ID that is not a whole number`), or
   `docket-not-buildable` warning, with the docket ID as its source record ID, to
   the findings of the one state of the docket's agencies (a docket with an
   officer linked in agencies of different states stops the transform). The message is
-  `A court record naming an officer of <agency name> is left out of this site because CourtListener, a free website of court records, lists it without <what>. You can see the record here: <docket URL>`
+  `A court record naming <who> is left out of this site because CourtListener, a free website of court records, lists it without <what>. You can see the record here: <docket URL>`
   (it names the docket, which is left out even when another docket of the same case is kept),
-  where `<what>` is `a title`, `a filing date` (blank `date_filed`),
+  where `<who>` is `an officer of <agency name>` for the agency of the linked
+  officers' agency_personnel rows (`agencyOfPersonnel`), or
+  `officers of <agency name>, <agency name> and <agency name>` when they are at
+  more than one of the docket's agencies, in the order the docket's agencies
+  were read; a linked row at an agency that is not one of the docket's stops
+  the transform (owner, 2026-12-22). `<what>` is `<what>` is `a title`, `a filing date` (blank `date_filed`),
   `a filing date that is a real day (it gives "<date_filed>")`, or the title
   and one of those joined by `and`. The log line is
   `com/courtlistener/www/api: docket <ID> (<URL>) left out: names an officer (<agencyPersonnelId>, ...) but has no <title | filing date | filing date that is a real day (it gives "<date_filed>") | both joined by and>; reported on the licensing authority of <STATE>.`

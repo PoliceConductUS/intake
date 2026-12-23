@@ -292,13 +292,15 @@ A complaint finding's evidence SHALL hold one source record for the docket, one 
 
 ### Requirement: A docket that names an officer but cannot build a case is annotated on the licensing authority
 
-When a docket has a party who matches an officer of its agency but has no title, or no filing date that starts with `YYYY-MM-DD`, the transform SHALL write no case for it and SHALL report a warning finding with code `docket-not-buildable` on the licensing authority of the agency's state, with the docket as the finding's source record. A docket found for two agencies of one state SHALL be reported once.
+When a docket has a party who matches an officer of its agency but has no title, or no filing date that is a real `YYYY-MM-DD` day, the transform SHALL write no case for it and SHALL report a warning finding with code `docket-not-buildable` on the licensing authority of the agency's state, with the docket as the finding's source record. A docket found for two agencies of one state SHALL be reported once.
 
 #### Scenario: The finding's content
 
-- **WHEN** a docket naming an officer of an agency lacks a title, a filing date, or both
+- **WHEN** a docket naming an officer of an agency lacks a title, a filing date that is a real day, or both
 - **THEN** the finding's field is `civil_cases`, its value holds the docket's `case_name` and `date_filed` as CourtListener gave them, and its evidence holds the docket's URL
-- **AND** its message is "A court record naming an officer of `<agency name>` is left out of this site because CourtListener, a free website of court records, lists it without `<a title | a filing date | a title and a filing date>`. You can see the record here: `<address>`"
+- **AND** its message is "A court record naming `<who>` is left out of this site because CourtListener, a free website of court records, lists it without `<what>`. You can see the record here: `<address>`"
+- **AND** `<who>` is `an officer of <agency name>`, naming the agency of the linked officers' agency_personnel rows, or `officers of <agency name> and <agency name>` (commas between earlier names) when they are at more than one of the docket's agencies
+- **AND** `<what>` is one of `a title`, `a filing date` (blank `date_filed`), `a filing date that is a real day (it gives "<date_filed>")`, `a title and a filing date`, or `a title and a filing date that is a real day (it gives "<date_filed>")`
 
 #### Scenario: A state with no licensing authority
 

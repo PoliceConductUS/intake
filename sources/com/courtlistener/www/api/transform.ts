@@ -6,6 +6,7 @@ import { zodProblems } from "../../../../../src/shared/zod-problems.js";
 import type {
   EmittedRecords,
   PersonnelQuery,
+  TransformDataContext,
   TransformDeps,
   SourceTransform,
 } from "../../../../../src/cli/transform/source-transform.js";
@@ -297,7 +298,14 @@ export const transform: SourceTransform = async ({
         ...(isRealDay(filed) ? [] : [date]),
       ].join(" and ");
       // The finding goes on the licensing authority of the case's state,
-      // naming the first agency whose file has the case.
+      // naming the agency of each linked officer, from the officer's
+      // agency_personnel row (owner, 2026-12-22).
+      const named = await linkedAgencyNames(
+        data,
+        docketId,
+        agencies,
+        resolvedPersonnelIds,
+      );
       const ofState = notBuildable.get(state) ?? new Map<string, Finding>();
       notBuildable.set(state, ofState);
       if (!ofState.has(docketId))
@@ -309,7 +317,7 @@ export const transform: SourceTransform = async ({
             case_name: docket.case_name ?? null,
             date_filed: docket.date_filed ?? null,
           },
-          message: `A court record naming an officer of ${agencies[0]!.agencyName} is left out of this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the record here: ${url}`,
+          message: `A court record naming ${named} is left out of this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the record here: ${url}`,
           evidence: [{ url }],
           source_namespace: SOURCE,
           source_record_id: docketId,
@@ -353,7 +361,7 @@ export const transform: SourceTransform = async ({
     const ofCase = docketsOfCase.get(caseId);
     if (ofCase !== undefined) ofCase.dockets.push(copy);
     else {
-      // The first docket's page and link are kept (owner, 2026-12-22).
+      // The first kept docket's page and link are kept (owner, 2026-12-22).
       docketsOfCase.set(caseId, { url, dockets: [copy] });
       links[`${caseId}|courtlistener`] = {
         spec: {
@@ -445,6 +453,39 @@ async function collectEnvelopePaths(paths: string[]): Promise<string[]> {
     }
   }
   return files;
+}
+
+/**
+ * "an officer of <agency>" or "officers of <agency> and <agency>": the
+ * agencies of the docket's linked agency_personnel rows, in docket agency
+ * order. A row at an agency that is not one of the docket's stops the
+ * transform.
+ */
+async function linkedAgencyNames(
+  data: TransformDataContext,
+  docketId: string,
+  agencies: { agencyId: string; agencyName: string }[],
+  agencyPersonnelIds: string[],
+): Promise<string> {
+  if (data.agencyOfPersonnel === undefined)
+    throw new Error(
+      `${SOURCE}: the transform data context has no agencyOfPersonnel.`,
+    );
+  const ids = new Set<string>();
+  for (const agencyPersonnelId of agencyPersonnelIds) {
+    const agencyId = await data.agencyOfPersonnel(agencyPersonnelId);
+    if (!agencies.some((agency) => agency.agencyId === agencyId))
+      throw new Error(
+        `${SOURCE}: docket ${docketId}: agency_personnel row ${agencyPersonnelId} is at agency ${agencyId}, which is not one of the docket's agencies (invariant broken).`,
+      );
+    ids.add(agencyId);
+  }
+  const names = agencies
+    .filter(({ agencyId }) => ids.has(agencyId))
+    .map(({ agencyName }) => agencyName);
+  return names.length === 1
+    ? `an officer of ${names[0]}`
+    : `officers of ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /** One docket's record of a case, before the dockets of the case are joined. */

@@ -101,9 +101,10 @@ export type TransformDataContext = {
   /**
    * The source's own ID of the agency of a matched agency_personnel row,
    * read-only: it reads the recorded ID and writes no ledger record.
-   * Optional: only PSV needs it, so its mapping report names the linked
-   * row's own agency (ruling P, owner, 2026-12-22). Its throws are the
-   * design's checks.
+   * Optional: PSV needs it, so its mapping report names the linked row's own
+   * agency (ruling P, owner, 2026-12-22), and CourtListener, so a left-out
+   * record's finding names the agency of each linked officer (owner,
+   * 2026-12-22). Its throws are the design's checks.
    */
   agencyOfPersonnel?(agencyPersonnelId: string): Promise<string>;
   /**
