@@ -17,6 +17,11 @@ function timestampForPath(date: Date): string {
 export function intakeWorkspace(
   env: Record<string, string | undefined>,
 ): string {
+  if (env.INTAKE_WORKSPACE_TEST !== undefined) {
+    throw new Error(
+      "INTAKE_WORKSPACE_TEST is no longer read; unset it and set INTAKE_WORKSPACE.",
+    );
+  }
   const workspace = env.INTAKE_WORKSPACE;
   if (workspace === undefined || workspace.trim().length === 0) {
     throw new Error(

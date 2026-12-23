@@ -77,7 +77,10 @@ declarations.
   `INTAKE_WORKSPACE is required: the absolute path of an existing workspace folder.`
   when the value is unset or blank, and an error that names `INTAKE_WORKSPACE`
   and the value when the value is not an absolute path, is not an existing
-  folder, or cannot be read. No command creates the workspace folder.
+  folder, or cannot be read. Before those checks it throws
+  `INTAKE_WORKSPACE_TEST is no longer read; unset it and set INTAKE_WORKSPACE.`
+  when `INTAKE_WORKSPACE_TEST` is set, with any value including blank. No
+  command creates the workspace folder.
 
 ## Global Side Effects
 

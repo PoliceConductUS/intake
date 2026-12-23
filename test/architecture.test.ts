@@ -641,6 +641,37 @@ describe("architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
+  test("no file names INTAKE_WORKSPACE_TEST", async () => {
+    const allowed = [
+      "src/cli/command-directory.ts",
+      "test/cli/command-directory.test.ts",
+      "test/architecture.test.ts",
+    ];
+    const files = (
+      await Promise.all(
+        ["src", "scripts", "sources", "test"].map((folder) =>
+          existingFiles(path.join(repoRoot, folder)),
+        ),
+      )
+    )
+      .flat()
+      .filter((file) => /\.(?:[cm]?ts|mjs)$/.test(file))
+      .filter((file) => !allowed.includes(relative(file)));
+    const violations: string[] = [];
+
+    for (const file of files) {
+      const lines = (await readFile(file, "utf8")).split("\n");
+      lines.forEach((line, index) => {
+        if (/INTAKE_WORKSPACE_TEST/.test(line)) {
+          violations.push(`${relative(file)}:${index + 1}`);
+        }
+      });
+    }
+
+    expect(files.length).toBeGreaterThan(0);
+    expect(violations).toEqual([]);
+  });
+
   test("opens a command log wherever a command folder is created", async () => {
     const files = (await existingFiles(sourceRoot))
       .filter((file) => /\.[cm]?ts$/.test(file))

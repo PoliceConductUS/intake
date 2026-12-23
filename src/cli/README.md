@@ -147,6 +147,9 @@ Parameter Store.
 - `run-intake.ts:runIntake` - a `CommanderError` becomes a `CommandResult`
   with that error's exit code; any other error is rethrown.
 - `command-directory.ts:intakeWorkspace` - throws
+  `INTAKE_WORKSPACE_TEST is no longer read; unset it and set INTAKE_WORKSPACE.`
+  when `INTAKE_WORKSPACE_TEST` is set, with any value including blank, before
+  its other checks; throws
   `INTAKE_WORKSPACE is required: the absolute path of an existing workspace folder.`
   when the workspace is unset or blank;
   `INTAKE_WORKSPACE must be an absolute path: <value>` for a relative path;
