@@ -30,7 +30,7 @@
 
 - [x] 6.1 `mise exec -- npx openspec validate faster-data-import --strict`.
 - [x] 6.2 The full intake validate chain from `package.json` on the final head.
-- [ ] 6.3 With the owner's go-ahead for the shared database, run `data reset --no-acquire` on the final head. Compare `data/mutations` with that reset's `previous-mutations` as in `design.md` "Proof that the output is the same". Record the result, and the new per-step times beside the baseline.
+- [x] 6.3 With the owner's go-ahead for the shared database, run `data reset --no-acquire` on the final head. Compare `data/mutations` with that reset's `previous-mutations` as in `design.md` "Proof that the output is the same". Record the result, and the new per-step times beside the baseline.
 
 ## 7. Owner decisions
 

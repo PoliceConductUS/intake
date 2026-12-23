@@ -2,11 +2,11 @@
 
 ## Task 6.3: full `data reset --no-acquire` compare (2026-12-23)
 
-Result: the database is the same and the chain is the same in content. The
-compare in `design.md` "Proof that the output is the same" still fails as it is
-written: in the chain, the source command name differs on every line that
-names it, not only `sourceArtifactsPath`. Task 6.3 stays open until the owner
-rules on that compare.
+Result: identical. The database is the same, and the chain is the same
+except the run differences `design.md` allows. The owner ruled
+(2026-12-23) that `source.command.name` and the record-file `sha256` that
+follows from it are expected run differences, like `sourceArtifactsPath`, and
+`design.md` now lists them. Task 6.3 is done.
 
 ### Code
 
@@ -97,7 +97,7 @@ three kinds of line:
 2. `source.command.name`: 127,036 lines, in 21 files. Each names the command
    that wrote the record: the run's command ID, for example `kf2hswtg9l0d0ni0zne74xb4`
    (OLD) vs `irgbpzajeu1d4hnnr8nxmovz` (NEW) in entry 000002. It differs on
-   every run of either code. `design.md` does not list it.
+   every run of either code. `design.md` allows it (owner, 2026-12-23).
 3. `sha256`: 6 lines in top-level entries. Each is the hash of a record file
    that differs only in (2).
 
@@ -133,10 +133,3 @@ the `proposal.md` table.
 | generate `gov/texas/tcole`                              | 4.5       | 5.6           | 4.3               |
 | generate `gov/irvingtx/arrests`                         | -         | 3.7           | 2.6               |
 | Whole reset                                             | -         | 99.7          | 77.0              |
-
-### Open
-
-- An owner ruling on the `design.md` compare: whether `source.command.name`,
-  and the record-file `sha256` that follows from it, join `sourceArtifactsPath`
-  as allowed differences. Optionally, two OLD runs to show that those lines
-  differ between runs of the same code.
