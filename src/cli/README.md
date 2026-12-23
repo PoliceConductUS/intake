@@ -88,6 +88,8 @@ Parameter Store.
   `SEARCH_CONSOLE_CREDENTIALS`, `SERPAPI_KEY`, `YOUTUBE_API_KEY`.
 - `parameter-store-env.ts:parameterName` - `(secretName)` returns
   `/policeconduct/secrets/<secretName>`.
+- `parameter-store-env.ts:parameterStoreSecretValuesRead` - `()` returns
+  each secret value this process has read from Parameter Store.
 - `service-clients.ts:buildServiceClients` -
   `({ workspace, namespace, commandId, env, keepCachedCallResults?, logger? })`
   returns the `ServiceClients` of one command (see
@@ -179,7 +181,8 @@ Parameter Store.
   It calls `assertValidSourceId` on the namespace.
 - `parameter-store-env.ts:withParameterStoreSecrets` - the stored value
   replaces any local value. The value is trimmed. Each key is read once for
-  each wrapped `env` and then kept. A command that reads none of the keys
+  each wrapped `env` and then kept. Each value read is also kept for
+  `parameterStoreSecretValuesRead`, which the command logs redact. A command that reads none of the keys
   does not contact AWS. It throws:
   - `Could not read <name> from Parameter Store. Check AWS_PROFILE and that the parameter exists. <detail>`
     when the read fails.

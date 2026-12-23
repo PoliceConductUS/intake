@@ -75,9 +75,9 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
   exist, a glob that matches nothing, no input files, and two inputs with the
   same destination name. Inside a directory it leaves out every entry whose
   name starts with `.` and logs `--from-local: left out dotfile <path>` for
-  each one through the `logger` argument. `acquireFromLocal` calls it before
-  the command folder exists, so those lines are printed to the terminal and
-  are not in the command log.
+  each one through the `logger` argument. `acquireFromLocal` calls it after
+  it opens the command log, so those lines are progress lines in the log and
+  an input that does not resolve is the log's last record.
 - `acquire-data-context.ts:createAcquireDataContext` - `search` throws for a
   kind other than `LocationPath`, `Agency`, `AgencyPersonnel`, `Review` and
   `CivilCase`.
@@ -112,7 +112,7 @@ canonical IDs. `search` on `LocationPath` returns the row's `path`, and on
   and writes the `acquire` command pointer in the source's state directory;
   runs the source's `acquire` function; calls `recordCompletedAcquisition`.
 - `acquire-from-local.ts:acquireFromLocal` - creates a command directory and
-  opens its command log; copies the local files into the command's
+  opens its command log; resolves the `--from-local` inputs; copies the local files into the command's
   `<source-id>/output/`; reads and writes the `acquire` command pointer; runs
   the source's `acquire` function when the source has one, and throws when it
   skipped calls because a service went down; calls `recordCompletedAcquisition`; logs

@@ -144,11 +144,6 @@ export async function acquireFromLocal(
   paths: readonly string[],
   deps: AcquireFromLocalDeps,
 ): Promise<void> {
-  const items = await resolveLocalInputs(paths, deps.cwd, {
-    info: (message) => {
-      if (deps.terminal !== false) deps.terminal.write(`${message}\n`);
-    },
-  });
   const command = await deps.createCommandDirectory(deps.env, {
     namespace: sourceId,
     args: ["acquire", sourceId, "--from-local", ...paths],
@@ -156,6 +151,9 @@ export async function acquireFromLocal(
   const { outputDirectory, commandName } = command;
   const { logger, close } = createCommandLog(command, deps.env, deps.terminal);
   try {
+    const items = await resolveLocalInputs(paths, deps.cwd, {
+      info: (message) => logger.info(message),
+    });
     for (const item of items) {
       const destination = path.join(outputDirectory, item.destinationRelative);
       await mkdir(path.dirname(destination), { recursive: true });

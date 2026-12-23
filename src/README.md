@@ -16,8 +16,11 @@ declarations.
   Opens `<commandDirectory>/<commandName>.log` and builds a pino logger that
   writes each record at or above `LOG_LEVEL` (default `info`) to that file
   and, unless `terminal` is `false`, the message text of each of those records
-  to `terminal`. A record below that level reaches neither. Every command that
-  creates a command folder opens its log this way.
+  to `terminal`. A record below that level reaches neither. Before a record
+  is written to the file or the terminal, each value in
+  `cli/parameter-store-env.ts:parameterStoreSecretValuesRead` is replaced by
+  `[redacted]` wherever it appears in the record. Every command that creates
+  a command folder opens its log this way.
 - `logging.ts:IntakeLog`: type `{ logger, logPath, close }`. `close()` ends the
   log; a closed log takes no more records.
 - `logging.ts:CommandLogger`: type; the `info` and `error` methods of the
