@@ -294,7 +294,8 @@ number`, `... has a document ID that is not a whole number`), or
   `docket-not-buildable` warning, with the docket ID as its source record ID, to
   the findings of the one state of the docket's agencies (a docket with an
   officer linked in agencies of different states stops the transform). The message is
-  `A court case naming an officer of <agency name> is not shown on this site because CourtListener, a free website of court records, lists it without <what>. You can see the case here: <docket URL>`,
+  `A court record naming an officer of <agency name> is left out of this site because CourtListener, a free website of court records, lists it without <what>. You can see the record here: <docket URL>`
+  (it names the docket, which is left out even when another docket of the same case is kept),
   where `<what>` is `a title`, `a filing date` (blank `date_filed`),
   `a filing date that is a real day (it gives "<date_filed>")`, or the title
   and one of those joined by `and`. The log line is
@@ -314,18 +315,22 @@ number`, `... has a document ID that is not a whole number`), or
   `https://www.courtlistener.com` added in front when it does not start with
   `http`.
 - `transform.ts:transform` - CourtListener dockets with one court and docket
-  number give one case, written once after every docket is read, with the
-  first docket's page (`primary_source_url`) and `CivilCaseLinks` link; each
-  docket's own page is left out of the compare, and the officers of every
-  docket are linked. Every docket must match on all fields but end date
-  (`date_terminated`), cause and title. The dockets with the latest end date
-  (a blank end date counts as still open, so it is latest) supply all three,
-  and the `claims_summary` and `slug` made from them; the other dockets' end
-  date, cause and title are not compared (owner, 2026-12-22). Those latest
-  dockets must have the same title and the same filled-in cause; a blank cause
-  (the docket's own `cause` is blank) gives way to a filled-in one (owner,
-  2026-12-22). The result does not depend on file or docket order. Any other
-  difference stops the transform with
+  number give one case, written once after every docket is read. The rules
+  below choose among kept dockets only: a docket left out for no officer
+  linked, no title or a filed date that is not a real day does not count
+  (owner, 2026-12-22). The case has the first kept docket's page
+  (`primary_source_url`) and `CivilCaseLinks` link; each docket's own page is
+  left out of the compare, and the officers of every kept docket are linked.
+  Every kept docket must match on all fields but end date
+  (`date_terminated`), cause and title. The kept dockets with the latest end
+  date (a blank end date counts as still open, so it is latest) supply all
+  three, and the `claims_summary` and `slug` made from them; the other
+  dockets' end date, cause and title are not compared (owner, 2026-12-22).
+  Those latest dockets must have the same title and the same filled-in cause;
+  a blank cause (the docket's own `cause` is blank) gives way to a filled-in
+  one (owner, 2026-12-22). The end date, cause and title, and whether the
+  transform stops, do not depend on file or docket order; the page and link
+  come from the first kept docket. Any other difference stops the transform with
   `case <case ID> from docket <ID> in <file> is different from the same case from docket <ID> in <file>.`,
   naming the two dockets that differ (owner, 2026-12-22).
 - `transform.ts:transform` - `accounting` has one entry, `dockets`: every

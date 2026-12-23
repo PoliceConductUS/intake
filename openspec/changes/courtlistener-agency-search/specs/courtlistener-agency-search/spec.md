@@ -126,7 +126,7 @@ The transform SHALL stop when one docket is in several agency files with differe
 
 ### Requirement: Two dockets of one case are the same
 
-The dockets of one case SHALL match on all fields but end date, cause and title. The dockets with the latest end date, a blank one counting as latest, SHALL supply all three, sharing one title and one filled-in cause (owner, 2026-12-22). Any other difference SHALL stop the transform, naming the two dockets that differ, whatever their order. Each docket's own page SHALL NOT be compared; the first docket's page SHALL be kept (owner, 2026-12-22).
+Among kept dockets only (owner, 2026-12-22), the dockets of one case SHALL match on all fields but end date, cause and title, and those with the latest end date, a blank one counting as latest, SHALL supply all three, sharing one title and one filled-in cause (owner, 2026-12-22). Any other difference SHALL stop the transform, naming the two dockets that differ, whatever their order. The first kept docket's page SHALL be kept (owner, 2026-12-22).
 
 #### Scenario: Two dockets give the same case
 
@@ -147,6 +147,11 @@ The dockets of one case SHALL match on all fields but end date, cause and title.
 
 - **WHEN** dockets 123 and 124 have the same end date and differ only in cause, one blank and one filled in
 - **THEN** the transform keeps one case with the filled-in cause
+
+#### Scenario: A left-out docket of the case
+
+- **WHEN** docket 124 has the latest end date but no title, or a filed date that is not a real day, and docket 123 of the same case is kept
+- **THEN** the transform keeps one case with docket 123's values, does not stop, and reports that docket 124's record is left out
 
 #### Scenario: Dockets without the latest end date differ
 

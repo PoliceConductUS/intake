@@ -298,7 +298,7 @@ When a docket has a party who matches an officer of its agency but has no title,
 
 - **WHEN** a docket naming an officer of an agency lacks a title, a filing date, or both
 - **THEN** the finding's field is `civil_cases`, its value holds the docket's `case_name` and `date_filed` as CourtListener gave them, and its evidence holds the docket's URL
-- **AND** its message is "A court case naming an officer of `<agency name>` is not shown on this site because CourtListener, a free website of court records, lists it without `<a title | a filing date | a title and a filing date>`. You can see the case here: `<address>`"
+- **AND** its message is "A court record naming an officer of `<agency name>` is left out of this site because CourtListener, a free website of court records, lists it without `<a title | a filing date | a title and a filing date>`. You can see the record here: `<address>`"
 
 #### Scenario: A state with no licensing authority
 

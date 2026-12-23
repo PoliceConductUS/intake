@@ -314,7 +314,7 @@ describe("com/courtlistener/www/api transform", () => {
       type: "warning",
       field: "civil_cases",
       value,
-      message: `A court case naming an officer of Irving Police Department is not shown on this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the case here: https://www.courtlistener.com/docket/${id}/doe-v-city/`,
+      message: `A court record naming an officer of Irving Police Department is left out of this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the record here: https://www.courtlistener.com/docket/${id}/doe-v-city/`,
       evidence: [
         { url: `https://www.courtlistener.com/docket/${id}/doe-v-city/` },
       ],
@@ -1256,6 +1256,59 @@ describe("com/courtlistener/www/api transform", () => {
         },
       }),
     ).rejects.toThrow(/is different from the same case from docket 123/);
+  });
+
+  it("takes the case from the kept docket when a docket with a later end date has no title, and says only that record is left out (owner, 2026-12-22)", async () => {
+    const { byKind } = await run({
+      "a1.dockets.json": {
+        agency: irving,
+        dockets: [
+          sameCase(123, { date_terminated: "2020-08-19" }),
+          sameCase(124, { case_name: "", date_terminated: null }),
+        ],
+      },
+    });
+    const cases = caseSpecs(byKind);
+    expect(cases).toHaveLength(1);
+    expect(cases[0]).toMatchObject({
+      title: "Doe 123 v. City",
+      claims_summary: "42:1983 Civil Rights Act",
+      date_terminated: "2020-08-19",
+      primary_source_url: expect.stringContaining("/docket/123/"),
+    });
+    const tx = byKind.LicensingAuthorities?.tx as {
+      metadata: { defects: { source_record_id: string; message: string }[] };
+    };
+    expect(
+      tx.metadata.defects.map(({ source_record_id, message }) => ({
+        source_record_id,
+        message,
+      })),
+    ).toEqual([
+      {
+        source_record_id: "124",
+        message:
+          "A court record naming an officer of Irving Police Department is left out of this site because CourtListener, a free website of court records, lists it without a title. You can see the record here: https://www.courtlistener.com/docket/124/doe-v-city/",
+      },
+    ]);
+  });
+
+  it("does not stop when a left-out docket of the case has a different filed date (owner, 2026-12-22)", async () => {
+    const { byKind } = await run({
+      "a1.dockets.json": {
+        agency: irving,
+        dockets: [
+          sameCase(123, {}),
+          sameCase(124, { date_filed: "2023-02-30", date_terminated: null }),
+        ],
+      },
+    });
+    const cases = caseSpecs(byKind);
+    expect(cases).toHaveLength(1);
+    expect(cases[0]).toMatchObject({
+      filed_date: "2023-04-01",
+      primary_source_url: expect.stringContaining("/docket/123/"),
+    });
   });
 
   it("stops when two dockets of one case differ in a field other than end date, cause and title (owner, 2026-12-22)", async () => {

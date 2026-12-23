@@ -309,7 +309,7 @@ export const transform: SourceTransform = async ({
             case_name: docket.case_name ?? null,
             date_filed: docket.date_filed ?? null,
           },
-          message: `A court case naming an officer of ${agencies[0]!.agencyName} is not shown on this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the case here: ${url}`,
+          message: `A court record naming an officer of ${agencies[0]!.agencyName} is left out of this site because CourtListener, a free website of court records, lists it without ${missing}. You can see the record here: ${url}`,
           evidence: [{ url }],
           source_namespace: SOURCE,
           source_record_id: docketId,
