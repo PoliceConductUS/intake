@@ -74,7 +74,7 @@
 
 ### Requirement: Annotation type labels are manual records
 
-The manual-records table `data_annotation_type` SHALL hold each annotation `type` and its public `label`. `data_annotation.type` SHALL reference it once the records exist. `site_annotation` SHALL return the label.
+The manual-records table `data_annotation_type` SHALL hold each annotation `type` and its public `label`. `data_annotation.type` SHALL be limited to those types by a check constraint and SHALL have no foreign key to the table. `site_annotation` SHALL return the label.
 
 #### Scenario: Error label
 
