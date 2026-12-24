@@ -145,6 +145,7 @@ describe("officer matching through the data CLI", () => {
         location_path_id: id,
         path: id,
         level,
+        state_code: level === "state" ? "ZZ" : null,
         display_name: "Test City",
         parent_location_path_id: parent,
       },

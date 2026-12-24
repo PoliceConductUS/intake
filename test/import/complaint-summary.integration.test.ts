@@ -40,7 +40,7 @@ beforeAll(async () => {
   db = await startIntakeDatabase();
   root = await mkdtemp(path.join(tmpdir(), "complaint-summary-"));
   await db.query(
-    "insert into public.location_path (location_path_id,path,level,display_name) values ('texas','/tx/','state','Texas')",
+    "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('texas','/tx/','state','Texas','tx','TX')",
   );
 }, 180000);
 afterAll(async () => {

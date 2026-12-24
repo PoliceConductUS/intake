@@ -20,13 +20,13 @@ let client: DatabaseClient;
 beforeAll(async () => {
   database = await startIntakeDatabase();
   await database.query(`
-    insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id)
-      values ('lp-tx','/tx/','state','Texas',null),
-             ('lp-tx-area','/tx/test-county/','administrative_area','Test County','lp-tx'),
-             ('lp-tx-place','/tx/test-county/test-city/','place','Test City','lp-tx-area'),
-             ('lp-zz','/zz/','state','No Period',null),
-             ('lp-zz-place','/zz/x/','place','X','lp-zz'),
-             ('lp-federal','/federal/','place','Federal',null);
+    insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id,segment,state_code)
+      values ('lp-tx','/tx/','state','Texas',null,'tx','TX'),
+             ('lp-tx-area','/tx/test-county/','administrative_area','Test County','lp-tx','test-county',null),
+             ('lp-tx-place','/tx/test-county/test-city/','place','Test City','lp-tx-area','test-city',null),
+             ('lp-zz','/zz/','state','No Period',null,'zz','ZZ'),
+             ('lp-zz-place','/zz/x/','place','X','lp-zz','x',null),
+             ('lp-federal','/federal/','place','Federal',null,'federal',null);
     insert into public.state_filing_period(location_path_id,years,citation)
       values ('lp-tx',2,'Tex. Civ. Prac. & Rem. Code 16.003');
     insert into public.agency(id,name,city,state,address,zip_code,latitude,longitude,slug,location_path_id)

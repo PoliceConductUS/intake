@@ -705,8 +705,8 @@ describe("annotations", () => {
   test("each active annotation has its attachment's record, type label, message and links", async () => {
     expect(
       await rows(`
-        select data_annotation_id, entity_kind, entity_id, type_label, message,
-               links, display_value
+        select data_annotation_id, entity_kind, entity_id, record_url,
+               type_label, message, links, display_value
         from public.site_annotation order by data_annotation_id
       `),
     ).toEqual([
@@ -714,6 +714,8 @@ describe("annotations", () => {
         data_annotation_id: "ann-agency",
         entity_kind: "Agency",
         entity_id: "agency-d",
+        // agency-d is aged out: no published page, so no record_url.
+        record_url: null,
         type_label: "Data error",
         message: "Check the ZIP code.",
         links: [{ url: null, label: "Agency D" }],
@@ -723,6 +725,9 @@ describe("annotations", () => {
         data_annotation_id: "ann-authority",
         entity_kind: "LicensingAuthority",
         entity_id: "la1",
+        // An authority's page lists no annotations; its annotations link to
+        // the data-annotations page under it.
+        record_url: "/zz/licensing-authority/data-annotations/",
         type_label: "Warning",
         message: "No website.",
         links: [
@@ -734,6 +739,7 @@ describe("annotations", () => {
         data_annotation_id: "ann-link",
         entity_kind: "Personnel",
         entity_id: "p1",
+        record_url: "/personnel/pat-one/",
         type_label: "Warning",
         message: "Check the end date.",
         links: [
@@ -762,6 +768,42 @@ describe("annotations", () => {
         `update public.data_annotation set agency_id = 'agency-a', personnel_id = 'p1' where id = 'ann-agency'`,
       ),
     ).rejects.toThrow(/data_annotation_one_attachment/);
+  });
+
+  test("the database rejects an annotation without links or without an attachment", async () => {
+    await expect(
+      database.query(
+        `update public.data_annotation set links = null where id = 'ann-agency'`,
+      ),
+    ).rejects.toThrow(/null value in column "links"/);
+    await expect(
+      database.query(
+        `update public.data_annotation set agency_id = null where id = 'ann-resolved'`,
+      ),
+    ).rejects.toThrow(/data_annotation_one_attachment/);
+  });
+});
+
+describe("location_path required values", () => {
+  test("the database rejects a location without a segment", async () => {
+    await expect(
+      database.query(
+        `update public.location_path set segment = null where path = '/zz/test-county/alpha/'`,
+      ),
+    ).rejects.toThrow(/null value in column "segment"/);
+  });
+
+  test("the database requires state_code on state rows and only there", async () => {
+    await expect(
+      database.query(
+        `update public.location_path set state_code = null where path = '/zz/'`,
+      ),
+    ).rejects.toThrow(/location_path_state_code_on_state_rows/);
+    await expect(
+      database.query(
+        `update public.location_path set state_code = 'ZZ' where path = '/zz/test-county/alpha/'`,
+      ),
+    ).rejects.toThrow(/location_path_state_code/);
   });
 });
 
@@ -872,20 +914,6 @@ describe("page_path and the refresh checks", () => {
       await expect(
         database.query("select public.refresh_site_projections('2026-12-03')"),
       ).rejects.toThrow(/\/zz\/test-county\/alpha\/agency-a\/reports\//);
-    } finally {
-      await database.query("rollback");
-    }
-  });
-
-  test("an active annotation without links or an attachment fails the refresh", async () => {
-    await database.query("begin");
-    try {
-      await database.query(
-        "update public.data_annotation set links = null where id = 'ann-agency'",
-      );
-      await expect(
-        database.query("select public.refresh_site_projections('2026-12-03')"),
-      ).rejects.toThrow(/ann-agency/);
     } finally {
       await database.query("rollback");
     }

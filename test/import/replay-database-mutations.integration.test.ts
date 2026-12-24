@@ -95,8 +95,8 @@ describe("replay against a real Postgres", () => {
   beforeEach(async () => {
     await db.truncateAll();
     await db.query(
-      `insert into public.location_path (location_path_id, path, level, display_name)
-       values ($1, '/mn/saint-paul/', 'place', 'Minnesota')`,
+      `insert into public.location_path (location_path_id, path, level, display_name,segment,state_code)
+       values ($1, '/mn/saint-paul/', 'place', 'Minnesota','saint-paul',null)`,
       [LOCATION_PATH_ID],
     );
   });
@@ -302,8 +302,8 @@ describe("replay against a real Postgres", () => {
 
   test("stores a location path centroid and bbox as real PostGIS geometry", async () => {
     await db.query(
-      `insert into public.location_path (location_path_id, path, level, display_name)
-       values ('ramsey-county', '/mn/ramsey-county/', 'administrative_area', 'Minnesota')`,
+      `insert into public.location_path (location_path_id, path, level, display_name,segment,state_code)
+       values ('ramsey-county', '/mn/ramsey-county/', 'administrative_area', 'Minnesota','ramsey-county',null)`,
     );
     const rootDir = await mkdtemp(path.join(tmpdir(), "intake-replay-"));
     const mutation = await LocationPathCreate.write(
@@ -316,6 +316,7 @@ describe("replay against a real Postgres", () => {
         spec: {
           location_path_id: "lp",
           path: "/mn/ramsey-county/saint-paul/",
+          segment: "saint-paul",
           level: "place",
           resolution_class: "primary",
           display_name: "Saint Paul",
@@ -367,8 +368,8 @@ describe("replay against a real Postgres", () => {
 
   test("stores location path geometry boundary as a real PostGIS value", async () => {
     await db.query(
-      `insert into public.location_path (location_path_id, path, level, display_name)
-       values ('lp', '/mn/', 'state', 'Minnesota')`,
+      `insert into public.location_path (location_path_id, path, level, display_name,segment,state_code)
+       values ('lp', '/mn/', 'state', 'Minnesota','mn','MN')`,
     );
     const rootDir = await mkdtemp(path.join(tmpdir(), "intake-replay-"));
     const mutation = await LocationPathGeometryCreate.write(
@@ -428,9 +429,9 @@ describe("replay against a real Postgres", () => {
     // Seed the place path (+ geometry) the agency resolves into by containment,
     // and the path the streamed geometry attaches to.
     await db.query(
-      `insert into public.location_path (location_path_id, path, level, display_name) values
-       ('saint-paul-location-path-id', '/mn/ramsey-county/saint-paul/', 'place', 'Minnesota'),
-       ('mn/saint-paul/minnesota-state-patrol', '/mn/state-patrol-geometry/', 'place', 'Minnesota')`,
+      `insert into public.location_path (location_path_id, path, level, display_name,segment,state_code) values
+       ('saint-paul-location-path-id', '/mn/ramsey-county/saint-paul/', 'place', 'Minnesota','saint-paul',null),
+       ('mn/saint-paul/minnesota-state-patrol', '/mn/state-patrol-geometry/', 'place', 'Minnesota','state-patrol-geometry',null)`,
     );
     await db.query(
       "insert into public.location_path_geometry (location_path_id, boundary) values ('saint-paul-location-path-id', ST_GeomFromGeoJSON($1))",

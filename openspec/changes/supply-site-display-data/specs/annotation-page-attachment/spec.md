@@ -83,9 +83,23 @@ The manual-records table `data_annotation_type` SHALL hold each annotation `type
 
 ### Requirement: One view gives every annotation its page
 
-`site_annotation` SHALL be a materialized view with one row per active annotation, holding the attachment's `entity_kind` and `entity_id`, the licensing authority's page path when attached to one, the type and type label, the message, the links, `display_value`, `display_replacement_value`, `source_namespace` and `source_record_id`. It SHALL hold no field name, evidence or internal ID column.
+`site_annotation` SHALL be a materialized view with one row per active annotation, holding the attachment's `entity_kind` and `entity_id`, `record_url` (the page the annotation links to), the licensing authority's page path when attached to one, the type and type label, the message, the links, `display_value`, `display_replacement_value`, `source_namespace` and `source_record_id`. It SHALL hold no field name, evidence or internal ID column.
 
 #### Scenario: Agency without a page
 
 - **WHEN** an annotation is attached to an agency that has no `published` `page_path` row
 - **THEN** its `site_annotation` row holds the agency's `entity_kind` and `entity_id`, gives no url for the agency's page, and still appears on the full annotations list
+
+### Requirement: Intake names the page an annotation links to
+
+`site_annotation.record_url` SHALL be the `path` of the attached record's own `published` `page_path` row, followed by `data-annotations/` when the attachment is a licensing authority, and null when the attached record has no `published` page. The website SHALL show `record_url` as stored and build no annotation link.
+
+#### Scenario: Annotation attached to a licensing authority
+
+- **WHEN** an annotation is attached to a licensing authority whose `published` page is `/zz/licensing-authority/`
+- **THEN** its `site_annotation` row holds `record_url` `/zz/licensing-authority/data-annotations/`
+
+#### Scenario: Annotation attached to a person with a page
+
+- **WHEN** an annotation is attached to a person whose `published` page is `/personnel/pat-one/`
+- **THEN** its `site_annotation` row holds `record_url` `/personnel/pat-one/`

@@ -81,6 +81,7 @@ describe("streamed geometry updates through the data CLI", () => {
         location_path_id: "/zz/",
         path: "/zz/",
         level: "state",
+        state_code: "ZZ",
         display_name: "Test State",
         parent_location_path_id: null,
       }),

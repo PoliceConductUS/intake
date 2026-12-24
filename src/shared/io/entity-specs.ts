@@ -84,9 +84,12 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261219000000",
   "20261220000000",
   "20261222000000",
+  "20261223000000",
+  "20261223010000",
+  "20261223020000",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "c29fc0074cac5e5485684c7f7f512302a7ec9adaa40108f9cd9399c6aa9e3065";
+  "6fd36023dcfdc7f1c1bb0019fe337da7556aa3da58332adcb88d292a89d3f2e0";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations
@@ -313,7 +316,7 @@ export const JSON_REQUIRED_PROPERTIES: Record<string, readonly string[]> = {
   ReviewLink: ["data_source_values"],
   ArrestProfile: ["coverage", "breakdowns", "data_source_values"],
   AgencyArrestProfile: ["coverage", "breakdowns", "data_source_values"],
-  DataAnnotation: ["value"],
+  DataAnnotation: ["value", "links"],
   DataAnnotationType: ["data_source_values"],
 };
 

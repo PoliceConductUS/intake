@@ -18,7 +18,7 @@ beforeAll(async () => {
   db = await startIntakeDatabase();
   root = await mkdtemp(path.join(tmpdir(), "native-annotations-"));
   await db.query(
-    "insert into public.location_path (location_path_id,path,level,display_name) values ('test','/test/','state','Test')",
+    "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('test','/test/','state','Test','test','ZZ')",
   );
 }, 180000);
 afterAll(async () => {

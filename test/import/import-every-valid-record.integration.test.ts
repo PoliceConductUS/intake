@@ -33,7 +33,7 @@ describe("import loads every valid record", () => {
   test("an agency whose only assignment ended in 2024, with no case and no federal parent, is imported", async () => {
     const root = await workspace();
     await db.query(
-      "insert into public.location_path (location_path_id,path,level,display_name) values ('every-tx','/tx/','place','Texas')",
+      "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('every-tx','/tx/','place','Texas','tx',null)",
     );
     const input = await Artifacts.write(
       path.join(root, "output"),
@@ -120,7 +120,7 @@ describe("import loads every valid record", () => {
   test("closing the last assignment updates its end date and retains stored history", async () => {
     const root = await workspace();
     await db.query(
-      "insert into public.location_path (location_path_id,path,level,display_name) values ('tx-close','/tx-close/','place','Texas')",
+      "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('tx-close','/tx-close/','place','Texas','tx-close',null)",
     );
     await db.query(
       "insert into public.agency (id,name,city,state,address,zip_code,slug,location_path_id,latitude,longitude) values ('a-close','Closed Agency','Austin','TX','1 Main St','78701','agency-close','tx-close',30,-97)",
@@ -272,7 +272,7 @@ describe("import loads every valid record", () => {
     const root = await workspace();
     const namespace = "federal-office-parent";
     await db.query(
-      "insert into public.location_path (location_path_id,path,level,display_name) values ('federal-place','/federal-place/','place','Federal Place')",
+      "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('federal-place','/federal-place/','place','Federal Place','federal-place',null)",
     );
     await db.query(
       "insert into public.agency (id,name,city,state,address,zip_code,slug,location_path_id,latitude,longitude) values ('stored-office','Existing Office','Washington','DC','1 Main St','20001','preserved-office-slug','federal-place',38.9,-77)",
@@ -410,7 +410,7 @@ describe("import loads every valid record", () => {
   test("a licensing authority is imported when the artifact holds no agency", async () => {
     const root = await workspace();
     await db.query(
-      "insert into public.location_path (location_path_id,path,level,display_name) values ('authority-mn','/mn/','state','Minnesota')",
+      "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('authority-mn','/mn/','state','Minnesota','mn','MN')",
     );
     const input = await Artifacts.write(
       path.join(root, "output"),

@@ -63,7 +63,7 @@ Superseded by the owner's attachment rule (D11, 2026-11-22) and task 9.11: intak
 
 - [ ] **Step 1:** Record the website rule and count inventory in `design.md`.
 - [ ] **Step 2:** Write failing SQL tests per scenario in the selection and count specs.
-- [ ] **Step 3:** Write the view migration; make the tests pass. The five count views are done (`site_agency_personnel_employment` in `supabase/migrations/20261122000000_site_public_counts.sql`, the others in `supabase/migrations/20261123200000_site_page_views.sql`) (task 6.3); this step covers task 6.3a.
+- [ ] **Step 3:** Write the view migration; make the tests pass. The five count views are done (`site_agency_personnel_employment` in `supabase/migrations/20261122000000_site_public_counts.sql`, the others in `supabase/migrations/20261123200000_site_page_views.sql`) (task 6.3); this step covered task 6.3a, which the owner closed with task 6.2 on 2026-12-23 ("Close both"): the section 9 page views and `page_path` replace them.
 - [ ] **Step 4:** Run the comparison against current website counts; report differences; commit.
 
 ## Task 7: Build projections (tasks 7.2-7.3; 7.1 superseded)
