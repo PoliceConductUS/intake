@@ -478,11 +478,10 @@ describe("CourtListenerClient", () => {
       error: { kind: "item" },
       outcome: { status: "succeeded" },
     });
-    expect(result.status === "failed" && result.error.message).toMatch(
-      new RegExp(
-        `^CourtListener's answer for ${PARTIES.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is not JSON \\(`,
-      ),
-    );
+    const start = `CourtListener's answer for ${PARTIES} is not JSON (`;
+    expect(
+      result.status === "failed" && result.error.message.slice(0, start.length),
+    ).toBe(start);
   });
 
   test.each([
