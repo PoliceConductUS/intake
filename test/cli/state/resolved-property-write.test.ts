@@ -78,7 +78,7 @@ describe("ResolvedProperty.write", () => {
     for (const { from } of renames)
       expect(path.basename(from)).toMatch(
         new RegExp(
-          `^${path.basename(filePath).replace(/[.%]/g, "\\$&")}\\.${process.pid}\\.[a-z0-9]+\\.tmp$`,
+          `^${path.basename(filePath).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.${process.pid}\\.[a-z0-9]+\\.tmp$`,
         ),
       );
     expect(await readdir(directory)).toEqual([path.basename(filePath)]);

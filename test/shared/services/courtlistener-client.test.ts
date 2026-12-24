@@ -480,7 +480,7 @@ describe("CourtListenerClient", () => {
     });
     expect(result.status === "failed" && result.error.message).toMatch(
       new RegExp(
-        `^CourtListener's answer for ${PARTIES.replace(/[.?]/g, "\\$&")} is not JSON \\(`,
+        `^CourtListener's answer for ${PARTIES.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is not JSON \\(`,
       ),
     );
   });
