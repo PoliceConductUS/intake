@@ -60,3 +60,7 @@ Read-only, on the shared database at `127.0.0.1:54322`, after the migrations and
 **Test fixtures.** 23 test files inserted `location_path` rows, or sent `LocationPath` records, without a `segment` or without a `state_code` on a state row. Each now supplies them; no assertion changed. The test "an active annotation without links or an attachment fails the refresh" is removed: the table now refuses that write, which the new constraint test covers. `assert_site_projections()` still holds its checks for these rules; they can no longer fire.
 
 **Other intake worktrees.** `src/shared/io/entity-specs.ts` lists the migrations the envelope specs were generated against, and an import stops when the database holds a different list. A worktree without these three migrations stops with "Database schema is out of sync with the generated envelope specs" until it has this branch.
+
+## `npm run validate` on `21a2639` (2026-12-23)
+
+`mise exec -- npm run validate` on the pushed head `21a2639`, Node v26.15.1: exit 0. `format:check` passed; `lint` (shell syntax and typecheck) passed; `test:vitest` 261 test files and 3,779 tests passed, 0 failed, 0 skipped; `build` passed; `openspec:validate` 77 passed, 0 failed, no warnings. The same command passed in the pre-commit hook of `297e7b4` and `21a2639`.
