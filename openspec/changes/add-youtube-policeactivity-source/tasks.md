@@ -2,8 +2,8 @@
 
 > First cut landed: the officer-link path (acquire per-agency search → run
 > resolves officers → CoverageLink + CoverageLinkAgencyPersonnel) with unit tests.
-> Remaining: per-video source-state diffing (1.4) and the deferred case-link
-> path (2.4). Live acquire needs `YOUTUBE_API_KEY`.
+> Remaining: the deferred case-link path (2.4). Task 1.4 is dropped (owner,
+> 2026-12-23). Live acquire needs `YOUTUBE_API_KEY`.
 
 ## 1. Source scaffold + acquire (per-agency channel search)
 
@@ -15,13 +15,11 @@
 - [x] 1.3 `acquire.ts`: page agencies via `data.agencies`; per
       agency search the channel by name/place; store each hit's video
       **stamped with the agency source id** as raw evidence; per-agency cache.
-- [ ] 1.4 Explicit source-state records for deleted/private/changed videos
+- [x] 1.4 Dropped (owner, 2026-12-23: "Drop 1.4"), not built: no record is
+      kept of deleted, private or changed videos. The earlier text was:
+      Explicit source-state records for deleted/private/changed videos
       (search omits unavailable videos; detecting ones that disappeared vs. a
       prior cache is not yet implemented). Cache makes re-runs idempotent.
-      Open on 2026-12-23: design.md has no approved design for the record (its
-      shape and file, how a video counts as changed, and whether a video
-      missing from one search is checked with another call before it is
-      recorded as gone). The owner decides the design first.
 
 ## 2. Run: resolve officers at the known agency + emit cited links
 

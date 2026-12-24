@@ -14,10 +14,10 @@ its `videoId`, `title`, `description`, `publishedAt`, `channelId`, canonical
 - **WHEN** acquire searches the channel for a given agency and gets a video hit
 - **THEN** the video is stored with its videoId, title, description, publishedAt, channelId, url, and the agency source id it was found for
 
-#### Scenario: an unavailable or changed video is a visible source-state result
+#### Scenario: a video that is gone drops out of the year's search
 
-- **WHEN** a previously seen video is deleted, private, or its content changed
-- **THEN** acquire writes an explicit source-state record for it rather than dropping it silently
+- **WHEN** a search of a year no longer returns a previously seen video
+- **THEN** that year's cached videos are replaced by the search result and no record of the gone video is written
 
 #### Scenario: re-running an unchanged channel is idempotent
 

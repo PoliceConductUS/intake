@@ -20,8 +20,8 @@ resolution and no agency guessing — the agency is the search key (ADR 0023).
    `{ agency: { id, name, state, county, place }, channelId, videos, searchFailure? }`.
 4. **Not built.** Built instead: a search of a year replaces that year's cached
    videos, so a video that is gone drops out with no record.
-   Planned, not built: **Source-state, not silent success**: a deleted / private / unavailable /
-   changed video is written as an explicit source-state record, never dropped.
+   The planned source-state record for a deleted / private / unavailable /
+   changed video is dropped (owner, 2026-12-23); no such record is written.
    Re-running is idempotent (evidence keyed by agency source id + videoId).
 
 All access to YouTube is here.
