@@ -14,6 +14,9 @@ The migration was applied with `supabase migration up` and the data with `data u
 | ---------------------------------------------- | ------ | ------------------------ | -------- |
 | `gov/texas/tcole`                              | 000026 | 2,409                    | 2,409    |
 | `com/site/my/mnitservices/post-license-search` | 000027 | 381                      | 381      |
+| `net/bpl-orsnapshot/www/public-inquiry-cj`     | 000028 | 2                        | 2        |
+
+Entry 000028 also holds everything Oregon changed since the last full acquire.
 
 Entry 000027 changes nothing else. Entry 000026 also spells out CSCD; see `expand-agency-abbreviations/verify.md`.
 
