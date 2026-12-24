@@ -14,8 +14,8 @@
 
 ## 4. Data
 
-- [ ] 4.1 Apply the migration locally; `data generate` and `data up` for each agency source; record in `verify.md` the alternate names added per source.
+- [x] 4.1 Apply the migration locally; `data generate` and `data up` for each agency source; record in `verify.md` the alternate names added per source. Recorded on 2026-12-19 for Texas and Minnesota and on 2026-12-23, from a read of the shared database, for Oregon.
 
 ## 5. Validation
 
-- [ ] 5.1 `npm run validate` and `npx openspec validate agency-alternate-names --strict` on the final head.
+- [x] 5.1 `npm run validate` and `npx openspec validate agency-alternate-names --strict` on the final head. Recorded in `verify.md` (2026-12-23).

@@ -1,5 +1,7 @@
 ## Why
 
+**Closed (ADR 0045, 2026-11-30; marked here on 2026-12-23).** ADR 0045, Consequences: "`keep-state-under-one-root` is closed; the two moves above replace it." The two moves are the records-request move to `state/<namespace>/RecordsRequest/` (archived change `2026-12-17-one-workspace-layout`) and Irving arrests taking its input through `data acquire --from-local`. ADR 0045 keeps `ResolvedProperty` under `state/intake/namespaces/<namespace>/<Kind>/` and does not adopt the acquire list (`acquires` in `acquire.yaml`, pending acquires, acquires recorded on chain entries, `manual: true` sources): the EGM review of 2026-11-27 found blockers in that part. Nothing below is built and nothing below is planned. The text below is kept as the record of the closed design. The folder is not archived, because archiving would apply its spec deltas.
+
 State is kept in three places: `state/<source id>/`, `state/intake/namespaces/<namespace>/` and `intake/state/`, while AGENTS.md, ADR 0010 and the `artifacts-database-import` spec name a fourth layout. The owner ruled (2026-11-17) that the workspace has one state root, `state/`. A namespace's acquire state is also one pointer, `latest`, so a phase reads only the last acquire, and an earlier acquire not yet processed waits for the next `data reset`. The owner ruled (2026-11-18) that this change fixes both.
 
 ## What Changes

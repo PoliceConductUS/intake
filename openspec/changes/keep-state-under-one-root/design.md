@@ -1,5 +1,7 @@
 # Design: keep state under one root and process every acquire in order
 
+**Closed (ADR 0045, 2026-11-30; marked here on 2026-12-23).** This design is not built and not planned; see the note at the top of [proposal.md](proposal.md).
+
 Related documents: [proposal](proposal.md), [tasks](tasks.md), [workspace state layout spec](specs/workspace-state-layout/spec.md), and the deltas for [artifacts-database-import](specs/artifacts-database-import/spec.md), [data-reset](specs/data-reset/spec.md), [intake-stage-completion](specs/intake-stage-completion/spec.md) and [workspace-source-inputs](specs/workspace-source-inputs/spec.md). This change depends on [`cache-call-results-and-files`](../cache-call-results-and-files/design.md).
 
 The owner's rulings of 2026-11-17 and 2026-11-18 decide the layout and the acquire model; they were given in the owner's working sessions and are cited here by date. Where a decision rests on a ruling, the design also gives the technical reason.

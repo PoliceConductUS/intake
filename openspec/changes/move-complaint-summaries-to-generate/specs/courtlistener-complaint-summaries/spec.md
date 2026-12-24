@@ -48,7 +48,7 @@ For a civil case whose primary source URL is a docket on `www.courtlistener.com`
 
 ### Requirement: The latest identified complaint is selected
 
-Of the documents in a docket's entries that `ai-complaint-summary` identifies as a complaint, the resolver SHALL select by this order: a complaint with text first, then the highest entry number, then an explicitly labelled complaint attachment before its main document, then the highest document ID.
+Of the documents in a docket's entries that `ai-complaint-summary` identifies as a complaint, the resolver SHALL select by this order: a complaint with text first, then the highest entry number (an entry with no number after every numbered one), then an explicitly labelled complaint attachment before its main document, then the highest document ID.
 
 #### Scenario: An amended complaint filed later
 
@@ -59,6 +59,11 @@ Of the documents in a docket's entries that `ai-complaint-summary` identifies as
 
 - **WHEN** entry 1 holds a complaint with text and entry 20 holds an amended complaint without text
 - **THEN** the complaint in entry 1 is selected
+
+#### Scenario: A complaint in an entry with no number
+
+- **WHEN** a complaint is in an entry with no entry number (a missing or null `entry_number`)
+- **THEN** it stays a candidate and comes after every numbered complaint in the order (owner, 2026-12-20, `courtlistener-agency-search`, "The latest complaint"), and no finding is made for the missing number
 
 ### Requirement: A case that is not a CourtListener docket keeps what its source supplied
 
@@ -77,12 +82,6 @@ When a case's complaint cannot be summarized, `data generate` SHALL write the ca
 
 - **WHEN** the docket's entries cannot be fetched
 - **THEN** the case is written with no summary and the `retrieval_failed` state, and carries a warning annotation with code `complaint-entries`
-
-#### Scenario: No filing in the entries is a usable complaint
-
-- **WHEN** a complaint candidate in readable entries has no entry number
-- **THEN** the case is written with no summary and the `pending` state, and carries a warning annotation with code `complaint-entries-unusable`
-- **AND** this is not built: the open `complaint-entries` split task in `tasks.md`
 
 #### Scenario: The chosen complaint has no date
 
@@ -221,11 +220,6 @@ Each complaint finding's message SHALL be the text its scenario below gives, wit
 
 - **WHEN** a finding's code is `complaint-entries`
 - **THEN** its message is "We could not summarize the complaint in this case because we could not get the list of documents filed in it. The case on CourtListener: `<docket>`"
-
-#### Scenario: Message for `complaint-entries-unusable`
-
-- **WHEN** a finding's code is `complaint-entries-unusable`
-- **THEN** its message is "We could not summarize the complaint in this case because the list of documents filed in it does not show clearly which document is the complaint or when it was filed. The case on CourtListener: `<docket>`"
 
 #### Scenario: Message for `complaint-not-found`
 
