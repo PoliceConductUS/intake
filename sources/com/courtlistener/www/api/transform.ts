@@ -113,11 +113,9 @@ export const transform: SourceTransform = async ({
     { url: string; dockets: CaseDocket[] }
   >();
   const states = new Set<string>();
-  // The findings of each state's licensing authority, by docket.
-  const findingsOf = new Map<string, Map<string, Finding>>();
+  const notBuildable = new Map<string, Map<string, Finding>>();
   let emitted = 0;
-  let notBuildable = 0;
-  let severalAgenciesNoOfficer = 0;
+  let reported = 0;
   let noOfficerLinked = 0;
   // A case in several agencies' files is one record: its parties are matched
   // once, at the agencies it names as a party (design decision 24).
@@ -279,7 +277,6 @@ export const transform: SourceTransform = async ({
     return {
       ...found,
       docketId,
-      agencyCount: allAgencyIds.length,
       firstQuery,
       queryCount: queries.length - firstQuery,
     };
@@ -290,7 +287,6 @@ export const transform: SourceTransform = async ({
   for (const {
     file,
     agencies,
-    agencyCount,
     docketId,
     url,
     docket,
@@ -306,33 +302,9 @@ export const transform: SourceTransform = async ({
     // (owner, 2026-12-22). `linkedPersonnel` keeps each record's first match.
     const resolvedPersonnelIds = linkedPersonnel(results);
     if (resolvedPersonnelIds.length === 0) {
-      const left = `${SOURCE}: docket ${docketId} (${url}) left out: ${NO_OFFICER_LINKED}: ${whyNoLink(results)}`;
-      if (agencyCount === 1) {
-        noOfficerLinked += 1;
-        log.info(`${left}.`);
-        continue;
-      }
-      // A case found for several agencies with no officer linked is reported
-      // on the licensing authority of each state of its agencies (design
-      // decision 24).
-      const ofStates = [...new Set(agencies.map(({ state }) => state))];
-      for (const state of ofStates) {
-        const ofState = findingsOf.get(state) ?? new Map<string, Finding>();
-        findingsOf.set(state, ofState);
-        ofState.set(docketId, {
-          code: "docket-no-officer-linked",
-          type: "warning",
-          field: "civil_cases",
-          value: { case_name: docket.case_name ?? null },
-          message: `A court record found in searches for ${agencyCount} agencies is left out of this site because no officer is linked to it. An officer is linked to such a record only at a department that the record names as a party. You can see the record here: ${url}`,
-          evidence: [{ url }],
-          source_namespace: SOURCE,
-          source_record_id: docketId,
-        });
-      }
-      severalAgenciesNoOfficer += 1;
+      noOfficerLinked += 1;
       log.info(
-        `${left}; found for ${agencyCount} agencies, so reported on the licensing authority of ${ofStates.join(" and ")}.`,
+        `${SOURCE}: docket ${docketId} (${url}) left out: ${NO_OFFICER_LINKED}: ${whyNoLink(results)}.`,
       );
       continue;
     }
@@ -370,8 +342,8 @@ export const transform: SourceTransform = async ({
         agencies,
         resolvedPersonnelIds,
       );
-      const ofState = findingsOf.get(state) ?? new Map<string, Finding>();
-      findingsOf.set(state, ofState);
+      const ofState = notBuildable.get(state) ?? new Map<string, Finding>();
+      notBuildable.set(state, ofState);
       if (!ofState.has(docketId))
         ofState.set(docketId, {
           code: "docket-not-buildable",
@@ -386,7 +358,7 @@ export const transform: SourceTransform = async ({
           source_namespace: SOURCE,
           source_record_id: docketId,
         });
-      notBuildable += 1;
+      reported += 1;
       log.info(
         `${SOURCE}: docket ${docketId} (${url}) left out: names an officer (${resolvedPersonnelIds.join(", ")}) but has no ${lacks}; reported on the licensing authority of ${state}.`,
       );
@@ -468,7 +440,7 @@ export const transform: SourceTransform = async ({
   log.info(
     `${SOURCE}: ${Object.keys(civilCases).length} cases written, ` +
       `${Object.keys(personnel).length} case-personnel links, ${Object.keys(links).length} source links; ` +
-      `dockets left out: ${noOfficerLinked} with ${NO_OFFICER_LINKED}, ${notBuildable} that cannot build a case, ${severalAgenciesNoOfficer} found for several agencies with no officer linked.`,
+      `dockets left out: ${noOfficerLinked} with ${NO_OFFICER_LINKED}, ${reported} that cannot build a case.`,
   );
 
   return {
@@ -481,7 +453,7 @@ export const transform: SourceTransform = async ({
         records: stateAuthorityRecords(
           states,
           new Map(
-            [...findingsOf].map(([state, findings]) => [
+            [...notBuildable].map(([state, findings]) => [
               state,
               [...findings.values()],
             ]),
@@ -494,7 +466,7 @@ export const transform: SourceTransform = async ({
         input: "dockets",
         read: cases.size,
         emitted,
-        reported: notBuildable + severalAgenciesNoOfficer,
+        reported,
         notSelected: { [NO_OFFICER_LINKED]: noOfficerLinked },
       },
     ],

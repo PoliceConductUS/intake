@@ -691,29 +691,34 @@ A case SHALL name an agency only when one of its party texts is one of the names
 - **WHEN** the party texts are `City of Irving`, `Dallas County`, `Dallas County Jail` and `Irving Police Department Officer John Smith`
 - **THEN** the case names no agency
 
-### Requirement: A case found for several agencies with no officer linked has a data annotation
+### Requirement: A case found for several agencies with no officer linked has no data annotation
 
-A CourtListener case in several agency files that ends with no officer linked SHALL be left out and SHALL get one finding, `docket-no-officer-linked`, of type `warning`, on the licensing authority of the state of its agencies, and SHALL count as reported. A case in one agency's file with no officer linked SHALL get no finding and SHALL count under `no officer linked`, as before (owner, 2026-12-24; design decision 24).
+A CourtListener case in several agency files that ends with no officer linked SHALL be left out, logged, and counted under `no officer linked`, as a case in one agency's file is. It SHALL get no finding and SHALL NOT count as reported. No result of "no officer" SHALL be saved: its party texts are matched again on each run (owner, 2026-12-24: "Only matches stay fixed"; design decision 24).
 
 #### Scenario: No department named
 
 - **WHEN** a case is in the files of three Texas agencies, names none of them as a party, and no party text has a saved match
-- **THEN** no case is written, and the licensing authority of Texas has one finding for the docket, with the message "A court record found in searches for 3 agencies is left out of this site because no officer is linked to it. An officer is linked to such a record only at a department that the record names as a party. You can see the record here: <url>"
+- **THEN** no case is written, the case is counted once under `no officer linked`, and the licensing authority of Texas has no finding for the docket
 
 #### Scenario: Department named and no officer fits
 
 - **WHEN** a case in two agency files names one of them as a party, and no officer of that agency fits any party
-- **THEN** no case is written, and the licensing authority has one finding for the docket
+- **THEN** no case is written, the case is counted under `no officer linked`, and the licensing authority has no finding for the docket
 
-#### Scenario: Several parties
+#### Scenario: Agencies in different states
 
-- **WHEN** such a case has five party texts
-- **THEN** it has one finding, not five
+- **WHEN** a case is in the files of agencies of two states and no party is linked
+- **THEN** the licensing authority of neither state has a finding for the docket
 
 #### Scenario: Case in one file with no officer
 
 - **WHEN** a case in one agency's file links no officer
 - **THEN** it is left out, logged and counted under `no officer linked`, with no finding
+
+#### Scenario: Tried again on a later run
+
+- **WHEN** such a case linked no officer, and in a later run an officer of a department it names fits a party
+- **THEN** the later run links that officer
 
 ### Requirement: A match is saved
 
