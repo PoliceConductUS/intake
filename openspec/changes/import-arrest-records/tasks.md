@@ -1,7 +1,7 @@
 ## 1. Approval and records
 
-- [ ] 1.1 Get owner answers to the open questions in `design.md` and record them there.
-- [ ] 1.2 Write an ADR, status Proposed, that supersedes ADR 0032: arrest records are imported as rows with every source field; aggregates are views; the website build reads only the counts and breakdowns.
+- [x] 1.1 Get owner answers to the open questions in `design.md` and record them there.
+- [x] 1.2 Write an ADR, status Proposed, that supersedes ADR 0032: arrest records are imported as rows with every source field; aggregates are views; the website build reads only the counts and breakdowns.
 - [ ] 1.3 Tell the owner of `map-arrests-by-beat` that beat polygons move to `police_beat`; update that change's tasks only with its owner's approval.
 
 ## 2. Officer identity
@@ -14,7 +14,7 @@
 - [ ] 3.2 In the migration of task 3.1, give each table it adds its `meta.catalog` role (`publish-from-selected-agencies`).
 - [ ] 3.3 List the workbook's header names (names only) and add one `arrest` column for each source field D1 does not already name.
 - [ ] 3.4 Change `sources/gov/irvingtx/arrests/` to produce the new kinds with every source field, including arrestee name, home address, home ZIP, home coordinates, booking number and arrest location, storing redacted fields as released, with tests for each spec scenario.
-- [ ] 3.5 Add the four arrest annotation codes and their messages; produce the findings in the source, with tests.
+- [ ] 3.5 Add the four arrest annotation codes and their messages; produce the findings in the source, with tests: `arrest_officer_not_identified` and `arrest_without_beat` once for each agency with a count, the other two as D3 states.
 - [ ] 3.6 Add `HouseholdIncomeBand` to the manual source handled kinds and add the band records.
 - [ ] 3.7 Before the reset, report expected counts: bookings, charge rows, offense rows, resolved officer links, and annotations per code.
 

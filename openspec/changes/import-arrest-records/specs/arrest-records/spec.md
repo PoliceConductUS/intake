@@ -62,7 +62,7 @@ For each source officer name that resolves to an `agency_personnel` row at the a
 
 ### Requirement: Arrests without an identified officer are annotated
 
-An arrest with no officer name SHALL get an annotation with code `arrest_officer_not_identified`. Each officer name that does not resolve SHALL give the arrest an annotation with code `arrest_officer_not_matched` holding the name. A booking with no linked charge row SHALL get an annotation with code `arrest_without_charge_records` whose message does not say that no charge existed.
+An agency with bookings that name no officer SHALL get one annotation with code `arrest_officer_not_identified`, on the agency, holding the number of those bookings. Each officer name that does not resolve SHALL give the arrest an annotation with code `arrest_officer_not_matched` holding the name. A booking with no linked charge row SHALL get an annotation with code `arrest_without_charge_records` whose message does not say that no charge existed.
 
 #### Scenario: Name not on the roster
 
@@ -71,8 +71,22 @@ An arrest with no officer name SHALL get an annotation with code `arrest_officer
 
 #### Scenario: Booking names no officer
 
-- **WHEN** a booking has no officer name
-- **THEN** the arrest is stored with its agency and an annotation with code `arrest_officer_not_identified`
+- **WHEN** three of an agency's bookings have no officer name
+- **THEN** each arrest is stored with its agency, and the agency has one annotation with code `arrest_officer_not_identified` holding the count 3
+
+#### Scenario: Every booking names an officer
+
+- **WHEN** every booking of an agency names an officer
+- **THEN** the agency has no annotation with code `arrest_officer_not_identified`
+
+### Requirement: Arrests with no beat are counted in one annotation on the agency
+
+An agency with arrests that have no beat recorded SHALL get one annotation with code `arrest_without_beat`, on the agency, holding the number of those arrests. No arrest SHALL get an annotation with that code.
+
+#### Scenario: Arrests with no beat
+
+- **WHEN** 40 of an agency's arrests have no beat
+- **THEN** the agency has one annotation with code `arrest_without_beat` holding the count 40, and no arrest has one
 
 ### Requirement: Employee and badge numbers identify officers when supplied
 
@@ -90,7 +104,7 @@ An arrest with no officer name SHALL get an annotation with code `arrest_officer
 
 ### Requirement: Reference rows for beats and income
 
-Intake SHALL store official beat polygons in `police_beat`, ACS tract income in `census_tract_household_income`, and income band labels and limits in the manual-records table `household_income_band`. Arrest rows SHALL link to a beat by foreign key.
+Intake SHALL store official beat polygons in `police_beat`, ACS tract income in `census_tract_household_income`, and income band labels and limits in the manual-records table `household_income_band`. The bands SHALL be the six the website showed: Under $25,000, $25,000–$49,999, $50,000–$74,999, $75,000–$99,999, $100,000–$149,999 and $150,000 or more. Arrest rows SHALL link to a beat by foreign key.
 
 #### Scenario: Topcoded tract
 
