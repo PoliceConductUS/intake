@@ -39,10 +39,18 @@ const PROVIDER_OPTIONAL = new Set(["latitude", "longitude"]);
 const SPEC_REQUIRED = new Set(["Personnel.last_name"]);
 
 // Internal geography, derived summaries, annotations, and intake's photo files
-// are not provider-supplied records.
+// are not provider-supplied records. The data request does not ask for arrest
+// records or their reference rows.
 const OMITTED_KINDS = new Set([
   "AgencyArrestProfile",
   "ArrestProfile",
+  "PoliceBeat",
+  "Arrest",
+  "ArrestAgencyPersonnel",
+  "ArrestCharge",
+  "ArrestOffense",
+  "CensusTractHouseholdIncome",
+  "HouseholdIncomeBand",
   "DataAnnotation",
   "PersonnelPhoto",
   "LocationPath",

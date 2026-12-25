@@ -319,6 +319,44 @@ const DESCRIPTORS: EntityDescriptor[] = [
     table: "agency_arrest_profile",
     createRequired: ["id"],
   },
+  // Arrest records as rows (import-arrest-records, design D1). Each ID is
+  // minted from the record's source name. PoliceBeat precedes Arrest, which
+  // references it.
+  {
+    recordKind: "PoliceBeat",
+    table: "police_beat",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "Arrest",
+    table: "arrest",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "ArrestAgencyPersonnel",
+    table: "arrest_agency_personnel",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "ArrestCharge",
+    table: "arrest_charge",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "ArrestOffense",
+    table: "arrest_offense",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "CensusTractHouseholdIncome",
+    table: "census_tract_household_income",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "HouseholdIncomeBand",
+    table: "household_income_band",
+    createRequired: ["id"],
+  },
   {
     recordKind: "DataAnnotation",
     table: "data_annotation",
@@ -513,6 +551,13 @@ const ENTITY_NAME_BY_RECORD_KIND: Record<string, string> = {
   ReviewLink: "reviewLinks",
   ArrestProfile: "arrestProfiles",
   AgencyArrestProfile: "agencyArrestProfiles",
+  PoliceBeat: "policeBeats",
+  Arrest: "arrests",
+  ArrestAgencyPersonnel: "arrestAgencyPersonnel",
+  ArrestCharge: "arrestCharges",
+  ArrestOffense: "arrestOffenses",
+  CensusTractHouseholdIncome: "censusTractHouseholdIncomes",
+  HouseholdIncomeBand: "householdIncomeBands",
   DataAnnotationType: "dataAnnotationTypes",
 };
 

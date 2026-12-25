@@ -34,13 +34,17 @@ Module entry point:
   - The IO objects `Reviews`, `ReviewPersonnel`, `ReviewLinks`,
     `CoverageHomepageWindows`, `CoverageHomepagePlacements`,
     `AgencyAlternateNames`, `DataAnnotationTypes`,
-    `LicensingAuthorityExplanations`, `StateFilingPeriods`,
+    `LicensingAuthorityExplanations`, `StateFilingPeriods`, `PoliceBeats`,
+    `Arrests`, `ArrestAgencyPersonnel`, `ArrestCharges`, `ArrestOffenses`,
+    `CensusTractHouseholdIncomes`, `HouseholdIncomeBands`,
     `PersonnelRecord`, and `AgencyPersonnelRecord`.
   - The specs `ReviewSpec`, `ReviewPersonnelSpec`, `ReviewLinkSpec`,
     `ArrestProfileSpec`, `CoverageHomepageWindowSpec`,
     `CoverageHomepagePlacementSpec`, `AgencyAlternateNameSpec`,
-    `DataAnnotationTypeSpec`, `LicensingAuthorityExplanationSpec`, and
-    `StateFilingPeriodSpec`.
+    `DataAnnotationTypeSpec`, `LicensingAuthorityExplanationSpec`,
+    `StateFilingPeriodSpec`, `PoliceBeatSpec`, `ArrestSpec`,
+    `ArrestAgencyPersonnelSpec`, `ArrestChargeSpec`, `ArrestOffenseSpec`,
+    `CensusTractHouseholdIncomeSpec`, and `HouseholdIncomeBandSpec`.
   - The `Envelope` and `Input` types of `PersonnelRecord`,
     `AgencyPersonnelRecord`, `PersonnelPhotos`, `CoverageHomepageWindows`,
     `CoverageHomepagePlacements`, `CoverageLinks`,
@@ -48,8 +52,10 @@ Module entry point:
     `AgencyAlternateNames`, `DataAnnotationTypes`,
     `LicensingAuthorityExplanations`, `StateFilingPeriods`, `FederalAgencies`,
     `CivilCases`, `CivilCasePersonnel`, `CivilCaseLinks`, `Reviews`,
-    `ReviewPersonnel`, `ReviewLinks`, `ArrestProfiles`, and
-    `AgencyArrestProfiles`.
+    `ReviewPersonnel`, `ReviewLinks`, `ArrestProfiles`,
+    `AgencyArrestProfiles`, `PoliceBeats`, `Arrests`, `ArrestAgencyPersonnel`,
+    `ArrestCharges`, `ArrestOffenses`, `CensusTractHouseholdIncomes`, and
+    `HouseholdIncomeBands`.
 
 Envelope IO objects:
 
@@ -447,21 +453,24 @@ The generated files are:
 
 - `entity-specs.ts`: one zod spec per entity plus per-kind tables derived
   from the database schema.
-- One file per plural artifact kind (31 files), all following one pattern.
+- One file per plural artifact kind (38 files), all following one pattern.
 - `artifact-modules.ts`: a lookup of the per-kind modules keyed by kind,
   and a lookup of the singular record IO objects.
 
-The 31 artifact kinds are `Agencies`, `AgencyAlternateNames`,
+The 38 artifact kinds are `Agencies`, `AgencyAlternateNames`,
 `AgencyArrestProfiles`,
-`AgencyPersonnel`, `AgencyPhoneNumbers`, `ArrestProfiles`,
-`AuthorityLicenses`, `CivilCaseLinks`, `CivilCasePersonnel`, `CivilCases`,
+`AgencyPersonnel`, `AgencyPhoneNumbers`, `ArrestAgencyPersonnel`,
+`ArrestCharges`, `ArrestOffenses`, `ArrestProfiles`, `Arrests`,
+`AuthorityLicenses`, `CensusTractHouseholdIncomes`, `CivilCaseLinks`,
+`CivilCasePersonnel`, `CivilCases`,
 `CoverageHomepagePlacements`, `CoverageHomepageWindows`,
 `CoverageLinkAgencyPersonnel`, `CoverageLinks`, `DataAnnotations`,
-`DataAnnotationTypes`, `FederalAgencies`,
+`DataAnnotationTypes`, `FederalAgencies`, `HouseholdIncomeBands`,
 `LicenseActions`, `Licenses`, `LicensingAuthorities`,
 `LicensingAuthorityExplanations`, `LocationPathAliases`,
 `LocationPathGeometries`, `LocationPaths`, `Personnel`,
-`PersonnelEducations`, `PersonnelPhotos`, `ReviewLinks`, `ReviewPersonnel`,
+`PersonnelEducations`, `PersonnelPhotos`, `PoliceBeats`, `ReviewLinks`,
+`ReviewPersonnel`,
 `Reviews`, and `StateFilingPeriods`.
 
 ### Generated interface
@@ -531,7 +540,7 @@ Other files:
   `PersonnelRecord` and `AgencyPersonnelRecord`.
 - `entity-specs.ts:AgencySpec` and `entity-specs.ts:AgencyCreateSpec`: the
   spec of a record and the spec of its create mutation, repeated for each of
-  the 31 entities.
+  the 38 entities.
 - `entity-specs.ts:importTypeMetadata` gives each plural kind its `kind`,
   `recordKind`, `entityName`, `targetTable`, and `dependsOn`;
   `entity-specs.ts:IMPORT_ARTIFACT_KINDS`,

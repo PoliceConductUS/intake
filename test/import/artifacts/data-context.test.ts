@@ -2785,3 +2785,127 @@ test("ReviewPersonnel preserves a mapped historical identity and its resolved re
     },
   });
 });
+
+test("an Arrest and its rows take stable IDs from their source names and link the agency and officer of the roster", async () => {
+  const rootDir = await mkdtemp(path.join(os.tmpdir(), "arrest-records-"));
+  const namespace = "gov/example/arrests";
+  for (const [kind, name, canonicalId] of [
+    ["Agency", "agency", "agency-id"],
+    ["AgencyPersonnel", "assignment", "assignment-id"],
+  ]) {
+    await SourceNameToCanonicalId.write(
+      path.join(
+        resolveSourceNameToCanonicalIdPath(namespace, { rootDir }),
+        kind,
+      ),
+      SourceNameToCanonicalId.new({
+        metadata: { namespace, name },
+        spec: { kind, canonicalId },
+      }),
+    );
+  }
+  const records: [string, string, Record<string, unknown>][] = [
+    [
+      "PoliceBeat",
+      "A1",
+      {
+        agency_id: "agency",
+        code: "A1",
+        name: "Beat A1",
+        geometry: { type: "Polygon", coordinates: [] },
+      },
+    ],
+    [
+      "Arrest",
+      "1000001",
+      {
+        agency_id: "agency",
+        booking_number: "1000001",
+        arrestee_name: "EXAMPLE,PERSON",
+        arrest_date: "2024-01-03",
+        police_beat_id: "A1",
+        beat_status: "matched",
+        income_status: "missing_residential_address",
+        source_row_count: 1,
+      },
+    ],
+    [
+      "ArrestAgencyPersonnel",
+      "1000001:officer:assignment",
+      {
+        arrest_id: "1000001",
+        agency_personnel_id: "assignment",
+        source_officer_name: "SYNTHETIC,OFFICER",
+      },
+    ],
+    [
+      "ArrestCharge",
+      "1000001:charge:1",
+      {
+        arrest_id: "1000001",
+        charge_code: "C1",
+        charge_literal: "SYNTHETIC CHARGE  ",
+        charge_level: "MA",
+        source_ordinal: 1,
+      },
+    ],
+    [
+      "ArrestOffense",
+      "1000001:offense:1",
+      {
+        arrest_id: "1000001",
+        offense_code: "O1",
+        description: "SYNTHETIC OFFENSE",
+        source_offenses: "1",
+        source_ordinal: 1,
+      },
+    ],
+  ];
+  const mutationsOfARun = async () => {
+    const context = new DataContext({
+      client: new EmptyDatabaseClient(),
+      ledger: createSourceNameToCanonicalIdLedger({ rootDir }),
+    });
+    for (const [kind, name, spec] of records)
+      context.facadeFromSource(kind, {
+        apiVersion: INTAKE_API_VERSION,
+        namespace,
+        name,
+        spec,
+      });
+    return (await context.toMutations()) as {
+      kind: string;
+      spec: Record<string, unknown>;
+    }[];
+  };
+  const mutations = await mutationsOfARun();
+  const specOf = (kind: string) =>
+    mutations.find((mutation) => mutation.kind === kind)!.spec;
+  const arrestId = specOf("ArrestCreate").id;
+  const beatId = specOf("PoliceBeatCreate").id;
+  expect(arrestId).not.toBe("1000001");
+  expect(specOf("PoliceBeatCreate")).toMatchObject({ agency_id: "agency-id" });
+  expect(specOf("ArrestCreate")).toMatchObject({
+    agency_id: "agency-id",
+    booking_number: "1000001",
+    arrestee_name: "EXAMPLE,PERSON",
+    police_beat_id: beatId,
+  });
+  expect(specOf("ArrestAgencyPersonnelCreate")).toMatchObject({
+    arrest_id: arrestId,
+    agency_personnel_id: "assignment-id",
+  });
+  expect(specOf("ArrestChargeCreate")).toMatchObject({
+    arrest_id: arrestId,
+    charge_literal: "SYNTHETIC CHARGE  ",
+  });
+  expect(specOf("ArrestOffenseCreate")).toMatchObject({ arrest_id: arrestId });
+
+  // A second run on the same workspace gives every row the same ID.
+  expect(
+    (await mutationsOfARun()).map((mutation) => [
+      mutation.kind,
+      mutation.spec.id,
+    ]),
+  ).toEqual(mutations.map((mutation) => [mutation.kind, mutation.spec.id]));
+});

@@ -666,7 +666,7 @@ there are no records or that the data is not maintained. If you do not know the
 columns, an availability entry without a file is enough. Do not use a redaction
 marker for data you do not have.
 
-**Format version: `20261223020000`.** If you use the Simplified Export Format,
+**Format version: `20261225091900`.** If you use the Simplified Export Format,
 include this number as `spec_version` in the file list described below.
 
 ## File naming and layout
@@ -697,7 +697,7 @@ which record type each file holds. It carries:
 `manifest.json`:
 
     {
-      "spec_version": "20261223020000",
+      "spec_version": "20261225091900",
       "request_id": "az-post-2026-06",
       "files": [
         { "file": "az-post-2026-06.Agency.csv", "kind": "Agency", "rows": 1234 },
@@ -811,6 +811,7 @@ One row per AgencyPersonnel.
 | `license_id`          | text                               | optional | non-empty                                                   | → **License**: your id for the linked License, present in the same export.     |
 | `reported_employment` | one of: `employed`, `not_employed` | optional | one of `employed`, `not_employed`                           | —                                                                              |
 | `labels`              | object (JSON)                      | yes      | —                                                           | —                                                                              |
+| `employee_number`     | text                               | optional | non-empty                                                   | —                                                                              |
 
 ### LicensingAuthority
 
