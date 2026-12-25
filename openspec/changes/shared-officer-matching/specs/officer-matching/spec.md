@@ -608,16 +608,112 @@ When a source gives more than one agency for a text, AI SHALL be asked about the
 #### Scenario: Two agencies and a long text
 
 - **WHEN** the text `Officer Smith, individually and as an employee of the City` is given with two agencies, and neither has a candidate for whom it is a plain name
-- **THEN** AI is asked once, and each name it returns is matched at the first agency, then the second
+- **THEN** AI is asked once, and each name it returns is matched at each of the two agencies
 
-### Requirement: The first agency where an officer fits is used
+### Requirement: Officers must fit at one agency only
 
-When a source gives more than one agency for a text, the matcher SHALL try them with the most `agency_personnel` rows in the database first, then by the lowest `agency.id`, and SHALL match each person at the first agency where an officer fits. CourtListener SHALL give each party of a case every agency whose saved file has the case, and SHALL match a case in several files once.
+When a source gives more than one agency for a text, the matcher SHALL try each of them, in no order of size. When officers fit a person at one agency only, it SHALL link the first of them (requirement "The first officer that fits is linked"). When officers fit at more than one agency, it SHALL link nobody, with the reason `no-officer` (owner, 2026-12-24; design decision 24).
 
-#### Scenario: Case found for two agencies
+#### Scenario: Officer at one of two agencies
 
-- **WHEN** a case is saved for Harris County Sheriff's Office and for Houston Police Department, and the party `J. Taylor` fits an officer at each
-- **THEN** only the officer of the agency with more officers is linked
+- **WHEN** the text `Mary Lee` is given with two agencies, and only the second has an officer who fits
+- **THEN** that officer is linked
+
+#### Scenario: Officers at both agencies
+
+- **WHEN** the text `J. Taylor` is given with Harris County Sheriff's Office and Houston Police Department, and an officer fits at each
+- **THEN** nobody is linked, the reason is `no-officer`, and nothing is saved
+
+### Requirement: A text given with no agency
+
+When a source gives no agency for a text, the matcher SHALL return the text's saved match, or else `not-a-person` for a Doe text and `no-officer` for any other, and SHALL NOT ask AI (design decision 24).
+
+#### Scenario: No agency
+
+- **WHEN** the text `John Smith` is given with no agency and has no saved match
+- **THEN** the reason is `no-officer`, and AI is not asked
+
+#### Scenario: No agency and a saved match
+
+- **WHEN** the text `John Smith` was matched to an officer in an earlier run and is now given with no agency
+- **THEN** the saved officer is linked
+
+### Requirement: A case found for several agencies links only at a department it names
+
+CourtListener SHALL match a case in several agency files once. It SHALL give each party text of such a case only the agencies that the case names as a party, and no agency when it names none. A case in one agency's file SHALL be matched at that agency. A saved match SHALL be returned as it is (owner, 2026-12-24; design decision 24).
+
+#### Scenario: Department named as a party
+
+- **WHEN** a case is in the files of Irving Police Department and Dallas County Sheriff's Office, and its parties are `Irving Police Department` and `John Smith`
+- **THEN** `John Smith` is matched at Irving Police Department only
+
+#### Scenario: Only the city is a party
+
+- **WHEN** a case is in the files of two agencies, and its parties are `City of Irving` and `John Smith`
+- **THEN** each party text is given to the matcher with no agency, and no officer is linked unless the text has a saved match
+
+#### Scenario: Two departments named, an officer at one
+
+- **WHEN** a case names both of its two agencies as parties, and `John Smith` fits an officer of one only
+- **THEN** that officer is linked
+
+#### Scenario: Two departments named, an officer at each
+
+- **WHEN** a case names both of its two agencies as parties, and `John Smith` fits an officer of each
+- **THEN** nobody is linked
+
+#### Scenario: Case in one file
+
+- **WHEN** a case is in one agency's file, and its parties are `City of Irving` and `John Smith`
+- **THEN** `John Smith` is matched at that agency, as before
+
+#### Scenario: Saved match in a case that names no department
+
+- **WHEN** a party of a case in two agency files was matched to an officer in an earlier run, and the case names no department
+- **THEN** the saved officer is linked, and the case is kept
+
+### Requirement: A case names an agency by the agency's own name
+
+A case SHALL name an agency only when one of its party texts is one of the names in the agency's file (`agency.name`, and `agency.names` when the file has it), compared as `resolveAgency` compares an agency name: abbreviations spelled out, capitals and punctuation ignored. A city or county SHALL NOT count as its department (owner, 2026-12-24: "Department name only").
+
+#### Scenario: Abbreviation and capitals
+
+- **WHEN** a party text is `IRVING POLICE DEPT.` and the agency's name is `Irving Police Department`
+- **THEN** the case names the agency
+
+#### Scenario: A name the file lists
+
+- **WHEN** a party text is `Irving PD`, and the agency's file lists the names `Irving Police Department`, `Irving Police` and `Irving PD`
+- **THEN** the case names the agency
+
+#### Scenario: City, county, jail or a longer text
+
+- **WHEN** the party texts are `City of Irving`, `Dallas County`, `Dallas County Jail` and `Irving Police Department Officer John Smith`
+- **THEN** the case names no agency
+
+### Requirement: A case found for several agencies with no officer linked has a data annotation
+
+A CourtListener case in several agency files that ends with no officer linked SHALL be left out and SHALL get one finding, `docket-no-officer-linked`, of type `warning`, on the licensing authority of the state of its agencies, and SHALL count as reported. A case in one agency's file with no officer linked SHALL get no finding and SHALL count under `no officer linked`, as before (owner, 2026-12-24; design decision 24).
+
+#### Scenario: No department named
+
+- **WHEN** a case is in the files of three Texas agencies, names none of them as a party, and no party text has a saved match
+- **THEN** no case is written, and the licensing authority of Texas has one finding for the docket, with the message "A court record found in searches for 3 agencies is left out of this site because no officer is linked to it. An officer is linked to such a record only at a department that the record names as a party. You can see the record here: <url>"
+
+#### Scenario: Department named and no officer fits
+
+- **WHEN** a case in two agency files names one of them as a party, and no officer of that agency fits any party
+- **THEN** no case is written, and the licensing authority has one finding for the docket
+
+#### Scenario: Several parties
+
+- **WHEN** such a case has five party texts
+- **THEN** it has one finding, not five
+
+#### Scenario: Case in one file with no officer
+
+- **WHEN** a case in one agency's file links no officer
+- **THEN** it is left out, logged and counted under `no officer linked`, with no finding
 
 ### Requirement: A match is saved
 
@@ -626,7 +722,7 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 #### Scenario: Saved match in another agency's file
 
 - **WHEN** a party was matched to an officer of agency A, and in a later run the case is in agency B's file only
-- **THEN** the later run returns the saved match as is, with no new outcome (owner, 2026-12-20); a record found in several agency files in one run is matched once against all of their agencies, and that saved match is used by every file (owner, 2026-12-22)
+- **THEN** the later run returns the saved match as is, with no new outcome (owner, 2026-12-20); a record found in several agency files in one run is matched once, and that saved match is used by every file (owner, 2026-12-22)
 
 #### Scenario: Saved match whose agency_personnel row is gone
 
@@ -641,7 +737,7 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 
 #### Scenario: Agencies in another order
 
-- **WHEN** a party was matched to an officer of agency A, the larger of two agencies of the case, and in a later run agency B is the larger and has an officer who fits
+- **WHEN** a party was matched to an officer of agency A, one of two agencies of the case, and in a later run the agencies are given in the other order and agency B has an officer who fits
 - **THEN** the later run links the saved officer of agency A (owner, 2026-12-24)
 
 #### Scenario: Name read differently

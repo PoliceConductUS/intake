@@ -63,9 +63,10 @@ The owner can leave one out afterwards with `data exclude`. The matcher is
   several agency_personnel rows, the link goes to the agency_personnel row in range that started last by that date;
   among agency_personnel rows that started the same day, the Peace Officer agency_personnel row, then a title other
   than Jailer or Telecommunications Operator, then the first by ID.
-- When a record gives more than one agency, the agency with the most
-  `agency_personnel` rows is tried first, and the person is matched at the first
-  agency where an officer fits.
+- When a record gives more than one agency, each is tried, and the person is
+  matched only when officers fit at one agency and no other. A CourtListener
+  case found in the searches of several agencies gives only the agencies it
+  names as a party (owner, 2026-12-24).
 - AI is asked who a text names when the text is more than a plain name. It sees
   only the text. The names it returns are matched by the same rules. A name or
   no-person answer is saved, so the text is not asked about again. When AI is

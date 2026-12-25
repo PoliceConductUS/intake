@@ -10,7 +10,7 @@ Six sources (CourtListener, Clearinghouse, submissions, the Police Sexual Violen
 - A clear AI answer, a name or not a name, is saved by the text it was asked about, and that source does not ask about it again until the prompt or the effort changes. Anything else is not saved as an answer, and the next run asks again.
 - The date is required. A source with no date says so.
 - An officer can match a court case filed from the start of the agency_personnel row until the end of the agency_personnel row plus the state's filing period (owner, 2026-12-20).
-- When several officers fit a person, the closest name fit is linked, then the longest service, then the first by ID. When a source gives several agencies, the first where an officer fits is used. A match is saved and not made again (owner, 2026-12-20).
+- When several officers fit a person, the closest name fit is linked, then the longest service, then the first by ID. When a source gives several agencies, an officer is linked only when officers fit at one of them and no other; a CourtListener case found for several agencies gives only the agencies it names as a party, and gets a data annotation when no officer is linked (owner, 2026-12-24). A match is saved and not made again (owner, 2026-12-20).
 - `data transform` can read an older acquisition, so that the links of every acquisition can be shown to the owner before a reset loads them. The option does not change which acquisition is the latest.
 - A link the owner does not want can be left out with the source's `excluded.yaml`, which today works only when a licensing authority (the state body that licenses officers, on whose page the exclusion is shown) can hold it.
 - The similarity score and its 0.85 limit are removed.

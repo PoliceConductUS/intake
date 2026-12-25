@@ -103,9 +103,9 @@ phase that needs it:
   (`resolvePersonnel([{ record, agencyIds, text, recordDate }])`): the source's
   transform phase calls a resolver injected into it. `record` is the source's
   key of the record the text is in. Scoped by the agency **source ids**, the
-  resolver resolves them to canonical agencies, tries them with the most
-  `agency_personnel` rows first, finds the people each text names among those
-  rosters, **decides each match itself** (by the rule of ADR 0041, because the
+  resolver resolves them to canonical agencies, finds the people each text
+  names among those rosters, links a person only when officers fit at one
+  agency and no other, **decides each match itself** (by the rule of ADR 0041, because the
   accept decision is where the canonical is known), and — **only on a match** —
   mints (or reuses) the source id for that person-at-agency. It saves the match of
   a text under a key of the source, the record and a SHA-256 of
