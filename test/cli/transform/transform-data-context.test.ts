@@ -1136,6 +1136,60 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       expect(later.lines).toEqual([NONE_NOT_REACHED]);
     });
 
+    // Owner, 2026-12-24: "once matched, it should never move".
+    it("keeps the match at its agency when a later run would try the agencies in another order", async () => {
+      const saved = memoryCache();
+      const rosters = {
+        a: [agencyPersonnelRow("of-a", "p1", "John Smith")],
+        b: [agencyPersonnelRow("of-b", "p2", "John Smith")],
+      };
+      const first = context(
+        rosters,
+        {},
+        { saved, agencies: { a: { size: 20 }, b: { size: 10 } } },
+      );
+      expect(await first.resolve(["John Smith", null, ["a", "b"]])).toEqual([
+        link("of-a"),
+      ]);
+      // Without the saved match, the later run links the officer of agency b.
+      const sizes = { a: { size: 10 }, b: { size: 20 } };
+      expect(
+        await context(rosters, {}, { agencies: sizes }).resolve([
+          "John Smith",
+          null,
+          ["a", "b"],
+        ]),
+      ).toEqual([link("of-b")]);
+      const later = context(rosters, {}, { saved, agencies: sizes });
+      expect(await later.resolve(["John Smith", null, ["b", "a"]])).toEqual([
+        link("of-a"),
+      ]);
+      expect(later.loaded).toEqual([]);
+    });
+
+    it("keeps the match at its agency when a later run is given only another agency of the record", async () => {
+      const saved = memoryCache();
+      const rosters = {
+        a: [agencyPersonnelRow("of-a", "p1", "John Smith")],
+        b: [agencyPersonnelRow("of-b", "p2", "John Smith")],
+      };
+      const first = context(
+        rosters,
+        {},
+        { saved, agencies: { a: { size: 20 }, b: { size: 10 } } },
+      );
+      expect(await first.resolve(["John Smith", null, ["a", "b"]])).toEqual([
+        link("of-a"),
+      ]);
+      const later = context(rosters, {}, { saved });
+      expect(await later.resolve(["John Smith", null, ["b"]])).toEqual([
+        link("of-a"),
+      ]);
+      expect(later.loaded).toEqual([]);
+      const [envelope] = [...saved.envelopes.values()];
+      expect(envelope!.spec.outcomes).toHaveLength(1);
+    });
+
     it("stops on a saved match it cannot read, naming the record and the source", async () => {
       const saved = memoryCache();
       const first = context(

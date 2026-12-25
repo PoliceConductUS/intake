@@ -639,6 +639,11 @@ When a source gives more than one agency for a text, the matcher SHALL try them 
 - **WHEN** a party was matched to an officer, and a later run has another officer who fits better
 - **THEN** the later run links the saved officer
 
+#### Scenario: Agencies in another order
+
+- **WHEN** a party was matched to an officer of agency A, the larger of two agencies of the case, and in a later run agency B is the larger and has an officer who fits
+- **THEN** the later run links the saved officer of agency A (owner, 2026-12-24)
+
 #### Scenario: Name read differently
 
 - **WHEN** a party was matched under the name AI read, and after a change of prompt AI would read another name from the same text
