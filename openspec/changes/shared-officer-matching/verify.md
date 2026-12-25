@@ -25,3 +25,61 @@ The `several-officers` result no longer exists: decision 23 links the first offi
 
 - Claude accepted the schema. One call took 10 seconds.
 - 50 of 50 answers had type `name`: 45 texts with one name and 5 with several. None had a word that is not in the text.
+
+## 2.1 Officer links compared with production (2026-12-24)
+
+The owner's decision of 2026-12-24: "you can compare to prod". The task as written could not run, because the workspace copies with the links of the old matcher no longer exist.
+
+### Method
+
+- Production side: the pages of the production release `e79d54c461cc61701faab2b34849487767d7ff51` (policeconduct.org commit `e79d54c4`, `release.json` written 2026-12-19 UTC with data version `000021`), the release CloudFront serves as `current`. Its links were made by the old matcher. Production has no database: the site is static pages built from the local database of that day. The pages were read from the production site bucket with `ListObjectsV2` and `GetObject` only: all 817 civil case pages, all 162,250 officer pages and the 3 report pages. Nothing was written to AWS.
+- Local side: the shared local database, read with `SELECT` in read-only transactions. It was rebuilt by the reset of 2026-12-23, with the new matcher, and its data version is `000019`.
+- A link is compared by what the site publishes, not by a database ID: the record (case slug, article URL, report path, or the months of an arrest profile), the officer's page slug, and the agency. On a production case page the agency of an officer is the agency of the case page that the officer's own page also lists. No officer is looked up by name alone.
+- All 792 cases that both sides have carry the same slug, court and cause number on both sides.
+- The two sides differ in more than the matcher: production loaded the CourtListener acquisitions made with the old search, and local loaded the acquisition of 2026-12-19, made with the new search of `courtlistener-agency-search`. A difference in one case can come from either.
+- The database holds no reason for a link. For a link only in production, the cause below is worked out from the local rows, the party texts of the loaded acquisition, and the log of the CourtListener transform of the reset.
+- The script, the list of all differences and a sample of 25 links only in production and 25 only in local are kept outside the repository.
+
+### Counts
+
+| Source                          | Link                          | Production | Local | In both | Only in production | Only in local |
+| ------------------------------- | ----------------------------- | ---------- | ----- | ------- | ------------------ | ------------- |
+| `com/courtlistener/www/api`     | `CivilCasePersonnel`          | 1,890      | 6,598 | 1,729   | 161                | 4,869         |
+| `org/psvproject/arrest-tracker` | `CoverageLinkAgencyPersonnel` | 29         | 43    | 28      | 1                  | 15            |
+| `gov/irvingtx/arrests`          | `ArrestProfile`               | 322        | 330   | 319     | 3                  | 11            |
+| `org/policeconduct/manual`      | `ReviewPersonnel`             | 5          | 5     | 5       | 0                  | 0             |
+| `org/policeconduct/manual`      | `CoverageLinkAgencyPersonnel` | 1          | 1     | 1       | 0                  | 0             |
+| `net/clearinghouse/api`         | `CivilCasePersonnel`          | 0          | 0     | 0       | 0                  | 0             |
+| `com/youtube/policeactivity`    | `CoverageLinkAgencyPersonnel` | 0          | 0     | 0       | 0                  | 0             |
+| `org/policeconduct/submissions` | `ReviewPersonnel`             | 0          | 0     | 0       | 0                  | 0             |
+
+The links of `org/policeconduct/manual` are not made by the matcher. Every production case page has a CourtListener docket link, so its links are counted under CourtListener.
+
+Cases: 817 in production, 2,707 in local, 792 in both, 25 only in production, 1,915 only in local.
+
+### CourtListener links
+
+- In both, 1,729: 1,682 at the same agency, 36 where production lists the officer at several agencies of the case and local has one of them, and 11 at another agency in local than in production.
+- Only in local, 4,869: 4,162 are in the 1,915 cases production does not have. 707 are in cases both have. Of the 707, a party text of the case has the officer's first and last name as stored for 470, the last name with another first name of the same initial ("Josh" for Joshua, "R." for Raul) for 223, and the last name with a first name of another initial ("Bill" for William, "Bob" for Robert) for 14. 93 of the 707 are at an agency the production case page does not list.
+- Only in production, 161:
+  - 28 are in the 25 cases only production has. The local transform left each of these cases out with "no officer linked" in its log.
+  - 133 are in cases both have:
+    - 30: production linked several officers with one last name, and local keeps another of them. Example: for the party text "Officer M A. Reyes" in Adimora-Nweke v. Harris County, production linked Mario A Reyes III, Mercedes A Reyes and Miguel Reyes, at three agencies, and local keeps Miguel Reyes of the Houston Police Department.
+    - 19: local links another officer with that last name, whom production did not link. Example: for the party text "C. Johnson" in Brack v. City of College Station, production linked three officers named Johnson at three agencies, and local links a fourth, Cedric D Johnson of the Harris County Sheriff's Office.
+    - 16: every `agency_personnel` row of the officer at the production agency started after the case was filed (decision 2).
+    - 17: every such row ended longer before the filing date than the filing period of the state (decision 2).
+    - 51: no cause found in the data. For 31 of these the nearest party text differs from the stored name by one or two letters, in the last name for 18 ("Christopher Cooke" for Christopher Cook) and in the first name for 13 ("Phillip Rolan" for Philip Rolan). For 7 a party text has the stored first and last name as whole words. For 5 it has the last name and the first initial ("Z J Weigle" for Zachary Weigle). For 3 no party text is close. For the other 5 the row ended before the filing date, but within the filing period.
+
+### Findings for the owner
+
+No matcher code was changed. These are the links that look wrong or that were lost, for the owner to decide on.
+
+1. **A first initial links one officer.** 625 of the 6,598 local case links come from a party text that gives the first name only as an initial. For 117 of them the linked agency has two or more people with that last name and initial, so decision 23 chose one. Example: the party text "N. Johnson" in Nghiem v. Johnson links Naronta Johnson of the Harris County Sheriff's Office in local; production linked Nicholas Johnson of the Johnson County Sheriff's Office.
+2. **The largest agency wins a case found in several agencies' files** (decision 24). 576 of the 625 links from an initial are in cases that several agency files of the acquisition hold. Example: the party text "L. Smith" in Anderson v. L. Smith links Larry B Smith of the Harris County Sheriff's Office in local; production linked Larry R Smith of the Smith County Sheriff's Office.
+3. **A name spelled differently in the source is no longer linked.** In the Irving arrest records, "MATHEW DERONCEY" (271 arrests) and "DARYL MOORE" (46 arrests) linked Matthew DeRoncey and Darryl Moore in production and link nobody in local, so both officers lost their arrest profile. The same holds for the 31 lost case links above whose party text differs from the stored name by one or two letters.
+4. **Two officers with one name at one agency.** The Irving Police Department has Arturo L Torres and Arturo Torres. The source has "ARTURO L TORRES" (218 arrests) and "ARTURO TORRES" (127 arrests). Production gave the officer with no middle name a profile of 218 arrests and the other none. Local gives Arturo L Torres one profile of 345 arrests and the officer with no middle name none.
+5. **11 links moved to another agency** for the same officer and case. Example: Garrett Hardin in Brooks v. Harris County Sheriffs Office, from Harris County Constable Precinct 4 to the Harris County Sheriff's Office.
+6. **Short names now link**, as the change intends: the 11 new Irving arrest profiles include officers the source names "JOSH", "CHRIS", "ED", "MONA", "JIM" and "BILL", and "Bob Fletcher" links Robert Butler Fletcher of the Ramsey County Sheriff's Office in four cases.
+7. **PSV.** The one link only in production is a second agency for an officer and article that local links at one agency. The 15 links only in local are articles production does not link to that officer; all have the confidence `named-in-article`.
+
+Every local case link is in range by decision 2: none has an `agency_personnel` row that started after the filing date or that ended longer before it than the filing period.
