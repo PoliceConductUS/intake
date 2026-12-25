@@ -288,3 +288,36 @@ export function normalizedAgencyName(name: string): string {
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
+
+// Stored names write "Sanger ISD Police Department" and "Harris County
+// Constable Precinct 7"; sources also write "Independent School District",
+// "Precinct 7 Constable" and "Constable Precinct No. 7's Office".
+function storedAgencySpelling(normalized: string): string {
+  return normalized
+    .replace(/\bindependent school district\b/, "isd")
+    .replace(
+      /^(.+) county (?:constable precinct(?: no)? (\d+)|precinct (\d+) constable)(?: s)?(?: office)?$/,
+      (_match, county: string, after?: string, before?: string) =>
+        `${county} county constable precinct ${after ?? before}`,
+    );
+}
+
+/**
+ * The spellings under which a text is an agency's name: the text is the name
+ * when one of them is the name as `normalizedAgencyName` gives it. The first
+ * has the abbreviations spelled out. Stored names use either spelling of a
+ * school district or constable precinct, so both are given; alternate names
+ * also hold the spelling a source uses.
+ */
+export function agencyNameSpellings(agencyName: string): string[] {
+  const normalized = normalizedAgencyName(
+    expandAgencyAbbreviations(agencyName),
+  );
+  return [
+    ...new Set([
+      normalized,
+      storedAgencySpelling(normalized),
+      normalizedAgencyName(agencyName),
+    ]),
+  ];
+}

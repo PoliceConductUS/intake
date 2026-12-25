@@ -1,7 +1,4 @@
-import {
-  expandAgencyAbbreviations,
-  normalizedAgencyName,
-} from "../import/artifacts/case-normalization.js";
+import { agencyNameSpellings } from "../import/artifacts/case-normalization.js";
 import { rowsFromResult, type DatabaseClient } from "../database/index.js";
 import type { SourceNameToCanonicalIdLedger } from "../state/source-name-to-canonical-id/index.js";
 import { createHash } from "node:crypto";
@@ -35,25 +32,11 @@ import type {
   TransformDataContext,
 } from "./source-transform.js";
 
-// Stored names write "Sanger ISD Police Department" and "Harris County
-// Constable Precinct 7"; sources also write "Independent School District",
-// "Precinct 7 Constable" and "Constable Precinct No. 7's Office".
-function storedAgencySpelling(normalized: string): string {
-  return normalized
-    .replace(/\bindependent school district\b/, "isd")
-    .replace(
-      /^(.+) county (?:constable precinct(?: no)? (\d+)|precinct (\d+) constable)(?: s)?(?: office)?$/,
-      (_match, county: string, after?: string, before?: string) =>
-        `${county} county constable precinct ${after ?? before}`,
-    );
-}
-
 type RosterOfficer = Officer & { agencyPersonnel: AgencyPersonnel[] };
 
-/** An agency of a query, with its officers and what orders it among others. */
+/** An agency of a query, with its officers. */
 type Agency = {
   id: string;
-  size: number;
   officers: RosterOfficer[];
   /** The filing period of the agency's state; throws when there is none. */
   filingYears: () => number;
@@ -192,9 +175,7 @@ export function createTransformDataContext({
     const rows = rowsFromResult(
       await client.query(
         `select a.id::text as id, a.name, lp.path as location_path,
-                period.years as filing_years,
-                (select count(*) from agency_personnel as ap
-                  where ap.agency_id = a.id)::int as size
+                period.years as filing_years
            from agency as a
            join location_path as lp on lp.location_path_id = a.location_path_id
            left join site_location_ancestor as ancestor
@@ -242,7 +223,6 @@ export function createTransformDataContext({
       about.filing_years == null ? null : Number(about.filing_years);
     return {
       id: String(about.id),
-      size: Number(about.size),
       officers,
       filingYears: () => {
         if (years !== null) return years;
@@ -358,14 +338,15 @@ export function createTransformDataContext({
     });
   }
 
-  // Links one person: the first officer that fits at the first agency where
-  // one fits (design decisions 23 and 24).
+  // Links one person: the first officer that fits (design decision 23), when
+  // officers fit at one of the agencies and no other (design decision 24).
   async function matchPerson(
     query: PersonnelQuery,
     name: PersonName,
     of: readonly { agency: Agency; candidates: RosterOfficer[] }[],
     on: RecordDay | null,
   ): Promise<PersonnelResult> {
+    const fits = [];
     for (const { agency: at, candidates } of of) {
       const ranked = matcher
         .fitting(name, candidates)
@@ -399,15 +380,17 @@ export function createTransformDataContext({
             byId(left.agencyPersonnelRow.id, right.agencyPersonnelRow.id),
         );
       const first = ranked[0];
-      if (first === undefined) continue;
-      const agencyPersonnelId = await ledger.sourceIdFor(
-        namespace,
-        "AgencyPersonnel",
-        first.agencyPersonnelRow.id,
-      );
-      return { agencyPersonnelId };
+      if (first !== undefined) fits.push(first);
     }
-    return { reason: "no-officer", name: name.shown };
+    const [only] = fits;
+    if (only === undefined || fits.length > 1)
+      return { reason: "no-officer", name: name.shown };
+    const agencyPersonnelId = await ledger.sourceIdFor(
+      namespace,
+      "AgencyPersonnel",
+      only.agencyPersonnelRow.id,
+    );
+    return { agencyPersonnelId };
   }
 
   // The database ID of the agency or the person of a matched agency_personnel
@@ -528,17 +511,13 @@ export function createTransformDataContext({
           continue;
         }
         const on = dayOf(query);
-        const ordered = (
+        // Each agency once, though two source IDs may be one agency.
+        const given = (
           await Promise.all([...new Set(query.agencyIds)].map(agency))
-        )
-          .filter(
-            (at, index, all) =>
-              all.findIndex(({ id }) => id === at.id) === index,
-          )
-          .sort(
-            (left, right) => right.size - left.size || byId(left.id, right.id),
-          );
-        const inRangeOf = ordered.map((at) => officersOn(at, on));
+        ).filter(
+          (at, index, all) => all.findIndex(({ id }) => id === at.id) === index,
+        );
+        const inRangeOf = given.map((at) => officersOn(at, on));
         const found = matcher.readText(query.text, inRangeOf.flat());
         if ("reason" in found) {
           results[index] = [{ reason: found.reason }];
@@ -548,7 +527,7 @@ export function createTransformDataContext({
         read.push({
           index,
           on,
-          of: ordered.map((at, position) => ({
+          of: given.map((at, position) => ({
             agency: at,
             candidates: inRangeOf[position]!.filter((officer) =>
               candidates.has(officer),
@@ -642,19 +621,8 @@ export function createTransformDataContext({
       // single space) so punctuation/casing never blocks a hit. A unique match
       // mints (or reuses) its source id (ADR 0023); anything else — no match or
       // more than one agency sharing the name — is null.
-      const normalized = normalizedAgencyName(
-        expandAgencyAbbreviations(agencyName),
-      );
-      if (normalized.length < 3) return null;
-      // Stored names use either spelling, so look for both; alternate names
-      // also hold the spelling the source uses.
-      const spellings = [
-        ...new Set([
-          normalized,
-          storedAgencySpelling(normalized),
-          normalizedAgencyName(agencyName),
-        ]),
-      ];
+      const spellings = agencyNameSpellings(agencyName);
+      if (spellings[0]!.length < 3) return null;
       const rows = rowsFromResult(
         await client.query(
           `select id

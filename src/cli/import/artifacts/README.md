@@ -136,7 +136,8 @@ serviceSkips }` or `{ ok: false, error }`. A dry import writes no file and retur
 - `case-normalization.ts:titleCase`, `case-normalization.ts:nameCase`,
   `case-normalization.ts:nameSuffix`, `case-normalization.ts:lowerCaseEmail`,
   `case-normalization.ts:expandAgencyAbbreviations`,
-  `case-normalization.ts:normalizedAgencyName` - text helpers.
+  `case-normalization.ts:normalizedAgencyName`,
+  `case-normalization.ts:agencyNameSpellings` - text helpers.
 - [facades](./facades/README.md) - `EntityFacade` and the per-kind resolver
   registry.
 - [io](./io/README.md) - canonical IO for the mutation envelope kinds.

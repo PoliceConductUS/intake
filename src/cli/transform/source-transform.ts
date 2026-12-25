@@ -45,8 +45,9 @@ export type PersonnelQuery = {
   /** The source's key of the record the text is in (design decision 19). */
   record: string;
   /**
-   * The agencies to look in. The matcher tries them largest first and matches a
-   * person at the first where an officer fits (design decision 24).
+   * The agencies to look in. A person is linked only when officers fit at one
+   * of them and no other. With none, only a saved match is returned (design
+   * decision 24).
    */
   agencyIds: readonly string[];
   /** Never blank. */

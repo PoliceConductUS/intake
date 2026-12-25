@@ -182,8 +182,10 @@ transform access to personnel and agencies in the database.
     [`src/shared/names`](../../shared/names/README.md), and only with officers
     of the given agencies whose agency_personnel row is in range on the record date: started by
     it, and for a `filed` date not ended more than the state's filing period
-    before it. It tries the agencies with the most `agency_personnel` rows
-    first. When several officers of one agency fit, it links the closest name
+    before it. It tries each agency given, and links a person only when
+    officers fit at one agency and no other; with no agency it returns the
+    saved match or a reason, and asks AI nothing (owner, 2026-12-24). When
+    several officers of one agency fit, it links the closest name
     fit, then the longest service, then the first agency_personnel row by ID.
   - It throws, naming the agency and its location path, for a `filed` text
     with no saved match when any officer of the agency has an

@@ -285,8 +285,10 @@ describe("com/courtlistener/www/api transform", () => {
         notSelected: { "no officer linked": 2 },
       },
     ]);
+    // A case in one agency's file with no officer linked has no finding.
+    expect(byKind.LicensingAuthorities.tx!.metadata!.defects).toEqual([]);
     expect(lines.at(-1)).toBe(
-      `${SOURCE}: 1 cases written, 1 case-personnel links, 1 source links; dockets left out: 2 with no officer linked, 0 that cannot build a case.`,
+      `${SOURCE}: 1 cases written, 1 case-personnel links, 1 source links; dockets left out: 2 with no officer linked, 0 that cannot build a case, 0 found for several agencies with no officer linked.`,
     );
   });
 
@@ -672,19 +674,27 @@ describe("com/courtlistener/www/api transform", () => {
   // A second Texas agency: a docket's agencies are all in one state.
   const federal = { id: "d1", name: "Federal Protective Service", state: "TX" };
 
-  it("matches a case in several files once, with every agency whose file has it", async () => {
+  it("matches a case in several files once, at the agency it names as a party", async () => {
     const data = fakeData();
+    const parties = ["Irving Police Department", "John Smith"];
     const { byKind, manifest } = await run(
       {
-        "d1.dockets.json": { agency: federal, dockets: [docket(123)] },
-        "a1.dockets.json": { agency: irving, dockets: [docket(123)] },
+        "d1.dockets.json": {
+          agency: federal,
+          dockets: [docket(123, { parties })],
+        },
+        "a1.dockets.json": {
+          agency: irving,
+          dockets: [docket(123, { parties })],
+        },
       },
       data,
     );
     expect(data.calls.map(({ text, agencyIds }) => [text, agencyIds])).toEqual([
-      ["City of Irving", ["a1", "d1"]],
-      ["John Smith", ["a1", "d1"]],
+      ["Irving Police Department", ["a1"]],
+      ["John Smith", ["a1"]],
     ]);
+    expect(byKind.LicensingAuthorities.tx!.metadata!.defects).toEqual([]);
     expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
     expect(Object.keys(byKind.CivilCasePersonnel)).toEqual([
       "txnd:3:23-cv-123|ao-1",
@@ -692,8 +702,8 @@ describe("com/courtlistener/www/api transform", () => {
     expect(manifest.accounting[0]).toMatchObject({ read: 1, emitted: 1 });
   });
 
-  it("counts a case in several files with no link once, with one line in the log", async () => {
-    const { lines, manifest } = await run(
+  it("counts a case in several files with no link once, with one line in the log and one finding", async () => {
+    const { byKind, lines, manifest } = await run(
       {
         "a1.dockets.json": { agency: irving, dockets: [docket(7)] },
         "d1.dockets.json": { agency: federal, dockets: [docket(7)] },
@@ -705,12 +715,252 @@ describe("com/courtlistener/www/api transform", () => {
         (line) => line.includes("docket 7 ") && line.includes("left out"),
       ),
     ).toEqual([
-      `${SOURCE}: docket 7 (https://www.courtlistener.com/docket/7/doe-v-city/) left out: no officer linked: no-officer 2.`,
+      `${SOURCE}: docket 7 (https://www.courtlistener.com/docket/7/doe-v-city/) left out: no officer linked: no-officer 2; found for 2 agencies, so reported on the licensing authority of TX.`,
     ]);
     expect(manifest.accounting[0]).toMatchObject({
       read: 1,
       emitted: 0,
-      notSelected: { "no officer linked": 1 },
+      reported: 1,
+      notSelected: { "no officer linked": 0 },
+    });
+    expect(byKind.LicensingAuthorities.tx!.metadata!.defects).toHaveLength(1);
+    expect(lines.at(-1)).toBe(
+      `${SOURCE}: 0 cases written, 0 case-personnel links, 0 source links; dockets left out: 0 with no officer linked, 0 that cannot build a case, 1 found for several agencies with no officer linked.`,
+    );
+  });
+
+  describe("a case found for several agencies (design decision 24; owner, 2026-12-24)", () => {
+    const sheriff = {
+      id: "s1",
+      name: "Dallas County Sheriff's Office",
+      state: "TX",
+    };
+    // Officers by agency and text. As the matcher does, it links a text only
+    // when officers fit at one of the agencies given and no other.
+    function officers(at: Record<string, Record<string, string>>) {
+      const calls: PersonnelQuery[] = [];
+      return {
+        calls,
+        resolvePersonnel: personnelResolver((query) => {
+          calls.push(query);
+          const found = query.agencyIds.flatMap((agencyId) => {
+            const id = at[agencyId]?.[query.text];
+            return id === undefined ? [] : [id];
+          });
+          return found.length === 1 ? found[0] : undefined;
+        }),
+        agencyOfPersonnel: async (agencyPersonnelId: string) =>
+          Object.entries(at).find(([, texts]) =>
+            Object.values(texts).includes(agencyPersonnelId),
+          )![0],
+      };
+    }
+    const everywhere = {
+      a1: { "John Smith": "ao-irving" },
+      s1: { "John Smith": "ao-sheriff" },
+    };
+    const inBoth = (parties: string[], more: Record<string, unknown> = {}) => ({
+      "a1.dockets.json": {
+        agency: { ...irving, ...more },
+        dockets: [docket(123, { parties })],
+      },
+      "s1.dockets.json": {
+        agency: sheriff,
+        dockets: [docket(123, { parties })],
+      },
+    });
+    const url = "https://www.courtlistener.com/docket/123/doe-v-city/";
+    const finding = (agencies: number) => ({
+      code: "docket-no-officer-linked",
+      type: "warning",
+      field: "civil_cases",
+      value: { case_name: "Doe 123 v. City" },
+      message: `A court record found in searches for ${agencies} agencies is left out of this site because no officer is linked to it. An officer is linked to such a record only at a department that the record names as a party. You can see the record here: ${url}`,
+      evidence: [{ url }],
+      source_namespace: SOURCE,
+      source_record_id: "123",
+    });
+
+    it("links the officer of the department the case names as a party, though an officer fits at another agency of the case", async () => {
+      const data = officers(everywhere);
+      const { byKind } = await run(
+        inBoth([
+          "City of Dallas",
+          "Dallas County Sheriff's Office",
+          "John Smith",
+        ]),
+        data,
+      );
+      expect(data.calls.map(({ agencyIds }) => agencyIds)).toEqual([
+        ["s1"],
+        ["s1"],
+        ["s1"],
+      ]);
+      expect(Object.keys(byKind.CivilCasePersonnel)).toEqual([
+        "txnd:3:23-cv-123|ao-sheriff",
+      ]);
+      expect(byKind.LicensingAuthorities.tx!.metadata!.defects).toEqual([]);
+    });
+
+    it.each([
+      ["with abbreviations, capitals and punctuation", "IRVING POLICE DEPT."],
+      ["by a name the agency's file lists", "Irving PD"],
+    ])("reads a department named %s", async (_how, party) => {
+      const data = officers(everywhere);
+      await run(
+        inBoth([party, "John Smith"], {
+          names: ["Irving Police Department", "Irving Police", "Irving PD"],
+        }),
+        data,
+      );
+      expect(data.calls.map(({ agencyIds }) => agencyIds)).toEqual([
+        ["a1"],
+        ["a1"],
+      ]);
+    });
+
+    it.each([
+      "City of Irving",
+      "Irving",
+      "Dallas County",
+      "Dallas County Jail",
+      "Irving Police Department Officer John Smith",
+      "Sheriff, Dallas County",
+      // A short form counts only when the agency's file lists it.
+      "Irving PD",
+    ])(
+      "links nobody and records one finding when the only other party is %s, which names no department",
+      async (party) => {
+        const data = officers(everywhere);
+        const { byKind, lines, manifest } = await run(
+          inBoth([party, "John Smith", "Jane Roe"]),
+          data,
+        );
+        // Every text is still asked, with no agency, so a saved match returns.
+        expect(
+          data.calls.map(({ text, agencyIds }) => [text, agencyIds]),
+        ).toEqual([
+          [party, []],
+          ["John Smith", []],
+          ["Jane Roe", []],
+        ]);
+        expect(byKind.CivilCases ?? {}).toEqual({});
+        expect(byKind.CivilCasePersonnel ?? {}).toEqual({});
+        expect(byKind.LicensingAuthorities.tx!.metadata!.defects).toEqual([
+          finding(2),
+        ]);
+        expect(manifest.accounting[0]).toMatchObject({
+          read: 1,
+          emitted: 0,
+          reported: 1,
+          notSelected: { "no officer linked": 0 },
+        });
+        expect(lines).toContain(
+          `${SOURCE}: docket 123 (${url}) left out: no officer linked: no-officer 3; found for 2 agencies, so reported on the licensing authority of TX.`,
+        );
+      },
+    );
+
+    it("links nobody and records one finding when the named department has no officer who fits", async () => {
+      const data = officers({ s1: { "John Smith": "ao-sheriff" } });
+      const { byKind } = await run(
+        inBoth(["Irving Police Department", "John Smith"]),
+        data,
+      );
+      expect(data.calls.map(({ agencyIds }) => agencyIds)).toEqual([
+        ["a1"],
+        ["a1"],
+      ]);
+      expect(byKind.CivilCasePersonnel ?? {}).toEqual({});
+      expect(byKind.LicensingAuthorities.tx!.metadata!.defects).toEqual([
+        finding(2),
+      ]);
+    });
+
+    const bothNamed = [
+      "Irving Police Department",
+      "Dallas County Sheriff's Office",
+      "John Smith",
+    ];
+
+    it("tries each of two named departments and links the officer of the one where an officer fits", async () => {
+      const data = officers({ s1: { "John Smith": "ao-sheriff" } });
+      const { byKind } = await run(inBoth(bothNamed), data);
+      expect(data.calls.map(({ agencyIds }) => agencyIds)).toEqual([
+        ["a1", "s1"],
+        ["a1", "s1"],
+        ["a1", "s1"],
+      ]);
+      expect(Object.keys(byKind.CivilCasePersonnel)).toEqual([
+        "txnd:3:23-cv-123|ao-sheriff",
+      ]);
+      expect(byKind.LicensingAuthorities.tx!.metadata!.defects).toEqual([]);
+    });
+
+    it("links nobody and records one finding when officers fit at both of two named departments", async () => {
+      const { byKind } = await run(inBoth(bothNamed), officers(everywhere));
+      expect(byKind.CivilCasePersonnel ?? {}).toEqual({});
+      expect(byKind.LicensingAuthorities.tx!.metadata!.defects).toEqual([
+        finding(2),
+      ]);
+    });
+
+    it("keeps a saved match of a case that names no department, with no finding", async () => {
+      // The matcher returns a saved match whatever agencies it is given.
+      const data = fakeData({ "John Smith": "ao-1" });
+      const { byKind } = await run(
+        inBoth(["City of Irving", "John Smith"]),
+        data,
+      );
+      expect(data.calls.map(({ agencyIds }) => agencyIds)).toEqual([[], []]);
+      expect(Object.keys(byKind.CivilCasePersonnel)).toEqual([
+        "txnd:3:23-cv-123|ao-1",
+      ]);
+      expect(byKind.LicensingAuthorities.tx!.metadata!.defects).toEqual([]);
+    });
+
+    it("matches a case in one agency's file at that agency, whoever its parties are, with no finding when nobody is linked", async () => {
+      const data = officers({});
+      const { byKind, manifest } = await run(
+        {
+          "a1.dockets.json": {
+            agency: irving,
+            dockets: [
+              docket(123, {
+                parties: ["Dallas County Sheriff's Office", "John Smith"],
+              }),
+            ],
+          },
+          "s1.dockets.json": { agency: sheriff, dockets: [] },
+        },
+        data,
+      );
+      expect(data.calls.map(({ agencyIds }) => agencyIds)).toEqual([
+        ["a1"],
+        ["a1"],
+      ]);
+      expect(byKind.LicensingAuthorities.tx!.metadata!.defects).toEqual([]);
+      expect(manifest.accounting[0]).toMatchObject({
+        reported: 0,
+        notSelected: { "no officer linked": 1 },
+      });
+    });
+
+    it("counts the agencies of the case, each once, in the finding", async () => {
+      const parties = ["City of Irving", "John Smith"];
+      const { byKind } = await run(
+        {
+          ...inBoth(parties),
+          "d1.dockets.json": {
+            agency: federal,
+            dockets: [docket(123, { parties }), docket(123, { parties })],
+          },
+        },
+        officers(everywhere),
+      );
+      expect(byKind.LicensingAuthorities.tx!.metadata!.defects).toEqual([
+        finding(3),
+      ]);
     });
   });
 
@@ -765,8 +1015,8 @@ describe("com/courtlistener/www/api transform", () => {
       data,
     );
     expect(data.calls.map(({ text, agencyIds }) => [text, agencyIds])).toEqual([
-      ["John Smith", ["a1", "d1"]],
-      ["City of Irving", ["a1", "d1"]],
+      ["John Smith", []],
+      ["City of Irving", []],
     ]);
     expect(Object.keys(byKind.CivilCases)).toEqual(["txnd:3:23-cv-123"]);
   });
@@ -827,7 +1077,8 @@ describe("com/courtlistener/www/api transform", () => {
         data.calls.map(({ text, agencyIds }) => [text, agencyIds]),
       ).toEqual(
         // The third file adds "Ann Lee", a name no earlier copy has.
-        [...names, "Ann Lee"].map((name) => [name, ["a1", "d1", "e1"]]),
+        // The case names none of its three agencies as a party.
+        [...names, "Ann Lee"].map((name) => [name, []]),
       );
       expect(manifest.accounting[0]).toMatchObject({ read: 1 });
     });
@@ -945,7 +1196,7 @@ describe("com/courtlistener/www/api transform", () => {
     );
   });
 
-  it("leaves out, with the no-officer log line, a docket in the files of agencies in different states when no party is linked, and completes (owner, 2026-12-22)", async () => {
+  it("leaves out, with the no-officer log line and a finding on each state's licensing authority, a docket in the files of agencies in different states when no party is linked, and completes (owner, 2026-12-22)", async () => {
     const data = fakeData({});
     const { byKind, lines } = await run(
       {
@@ -962,17 +1213,23 @@ describe("com/courtlistener/www/api transform", () => {
     );
     expect(byKind.CivilCases ?? {}).toEqual({});
     expect(lines).toContain(
-      `${SOURCE}: docket 123 (https://www.courtlistener.com/docket/123/doe-v-city/) left out: no officer linked: no-officer 2.`,
+      `${SOURCE}: docket 123 (https://www.courtlistener.com/docket/123/doe-v-city/) left out: no officer linked: no-officer 2; found for 2 agencies, so reported on the licensing authority of TX and DC.`,
     );
-    // Matching for the two-state docket uses all its agencies.
+    expect(
+      ["tx", "dc"].map((state) =>
+        (
+          byKind.LicensingAuthorities[state]!.metadata!.defects as {
+            source_record_id: string;
+          }[]
+        ).map(({ source_record_id }) => source_record_id),
+      ),
+    ).toEqual([["123"], ["123"]]);
+    // The two-state docket names neither agency as a party.
     expect(
       data.calls
         .filter(({ record }) => record === "123")
         .map(({ agencyIds }) => agencyIds),
-    ).toEqual([
-      [irving.id, federal.id],
-      [irving.id, federal.id],
-    ]);
+    ).toEqual([[], []]);
   });
 
   it("keeps one case, with the first docket's link, when two dockets give the same record apart from their own page (owner, 2026-12-22)", async () => {

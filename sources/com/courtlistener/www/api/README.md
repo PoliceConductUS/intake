@@ -25,7 +25,8 @@ Every docket row the transform reads ends in one of these outcomes:
 | The docket                                                                                                                                           | Outcome                                                                                                                                                                        |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Names an officer and has a title and a filing date                                                                                                   | A case is emitted.                                                                                                                                                             |
-| Names no officer of the agency                                                                                                                       | Left out, logged, and counted as not selected under `no officer linked`.                                                                                                       |
+| Is in one agency's file and names no officer of the agency                                                                                           | Left out, logged, and counted as not selected under `no officer linked`.                                                                                                       |
+| Is in several agencies' files and has no officer linked                                                                                              | Left out and logged; a `docket-no-officer-linked` warning on the licensing authority of the state of its agencies.                                                             |
 | Names an officer but has no title or no valid filing date                                                                                            | No case; a `docket-not-buildable` warning on the licensing authority of the agency's state.                                                                                    |
 | Has no ID, no address, or names an officer, has a title and filing date, and has no court, no docket number or a termination date that is not a date | The transform throws, naming the file and the docket. The acquire leaves out a case with no address, court or docket number, so only an older acquisition's file can hold one. |
 | Has a field of the wrong type, or parties that are not a list of names                                                                               | The transform throws, naming the file and the docket.                                                                                                                          |
@@ -269,9 +270,18 @@ number`, `... has a document ID that is not a whole number`), or
   for any docket whose `parties` is present and not a list of strings.
 - `transform.ts:transform` - reads the files in the order of their names sorted.
   A docket in several agencies' files is one record: its parties are matched
-  once, each with every agency whose file has the docket, the docket ID as
-  `record`, and the docket's `date_filed` as a `filed` date, or no date when
-  `date_filed` is blank. A docket whose records differ between files, apart
+  once, with the docket ID as `record`, and the docket's `date_filed` as a
+  `filed` date, or no date when `date_filed` is blank. A docket in one
+  agency's file is matched at that agency. A docket in several agencies' files
+  is matched only at the agencies it names as a party (owner, 2026-12-24): those
+  with a name that one of the docket's party texts is, compared as
+  `resolveAgency` compares an agency name (`agencyNameSpellings` in
+  `src/cli/import/artifacts/case-normalization.ts`). An agency's names are
+  `agency.name` of its file and, when the file has it, `agency.names`. A city
+  or county is not its department. When the docket names none of its agencies,
+  each party text is still given to the matcher, with no agency, so that a
+  saved match is returned. An officer is linked only when officers fit at one of
+  the agencies given and no other. A docket whose records differ between files, apart
   from its parties, stops the transform. Parties are not compared: the case has
   every distinct name of every copy, the first file's names in their order, then
   each new name of a later file in file order (owner, 2026-12-22). A personnel
@@ -282,12 +292,20 @@ number`, `... has a document ID that is not a whole number`), or
   docket with a party linked to agency personnel whose agencies are in
   different states stops it with
   `docket <ID> is in the files of agencies in different states: <states>.`
-  The check runs after matching, which uses all the docket's agencies; a
-  docket in agencies of different states with no party linked is left out as
-  any docket with no officer linked (owner, 2026-12-22).
+  The check runs after matching; a docket in agencies of different states with
+  no party linked is left out as any docket in several agencies' files with no
+  officer linked (owner, 2026-12-22).
 - `transform.ts:transform` - a docket with no party linked to agency personnel
   is left out; the log line is
   `com/courtlistener/www/api: docket <ID> (<URL>) left out: no officer linked: <how many parties have each reason>.`
+- `transform.ts:transform` - a docket in several agencies' files with no party
+  linked also adds one `docket-no-officer-linked` warning, with the docket ID
+  as its source record ID, to the findings of each state of its agencies
+  (owner, 2026-12-24). The message is
+  `A court record found in searches for <n> agencies is left out of this site because no officer is linked to it. An officer is linked to such a record only at a department that the record names as a party. You can see the record here: <docket URL>`,
+  and its log line ends
+  `; found for <n> agencies, so reported on the licensing authority of <states>.`
+  in place of the full stop.
 - `transform.ts:transform` - officer matching runs before the title and date
   check. A docket that names an officer but has no `case_name`, or no
   `date_filed` that is a real `YYYY-MM-DD` day, writes no case and adds one
@@ -346,7 +364,8 @@ number`, `... has a document ID that is not a whole number`), or
   `case <case ID> from docket <ID> in <file> is different from the same case from docket <ID> in <file>.`,
   naming the two dockets that differ (owner, 2026-12-22).
 - `transform.ts:transform` - `accounting` has one entry, `dockets`: every
-  docket, counted once however many files have it, is emitted, reported, or not
+  docket, counted once however many files have it, is emitted, reported (a
+  `docket-not-buildable` or `docket-no-officer-linked` warning), or not
   selected under `no officer linked`. The last log line of the transform counts
   the cases, case-personnel links and source links written and the dockets left
   out by reason.

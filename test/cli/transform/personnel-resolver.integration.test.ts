@@ -12,8 +12,8 @@ import {
 } from "../database/intake-postgres.js";
 
 // The resolver's queries of agencies and officers against the real schema: the
-// start and end of each agency_personnel row, the filing period through the agency's state, and
-// the count that orders agencies (design decisions 2 and 24).
+// start and end of each agency_personnel row, and the filing period through the agency's state
+// (design decision 2); several agencies of one text (design decision 24).
 let database: IntakeDatabase;
 let client: DatabaseClient;
 
@@ -114,15 +114,16 @@ test("reads a start and an end held only in data_source_values", async () => {
   ]);
 });
 
-test("matches at the agency with more agency_personnel rows first", async () => {
+test("links nobody when officers fit at two agencies, and the officer of the one agency where one fits", async () => {
   expect(
-    await resolve([
-      "John Smith",
-      "agency-tx,agency-big",
-      "2019-01-01",
-      "filed",
-    ]),
-  ).toEqual([[{ agencyPersonnelId: "ap-big-1" }]]);
+    await resolve(
+      ["John Smith", "agency-tx,agency-big", "2019-01-01", "filed"],
+      ["John Smith", "agency-tx,agency-big", "2023-01-01", "filed"],
+    ),
+  ).toEqual([
+    [{ reason: "no-officer", name: "John Smith" }],
+    [{ agencyPersonnelId: "ap-big-1" }],
+  ]);
 });
 
 test.each([

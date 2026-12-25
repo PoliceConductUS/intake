@@ -389,7 +389,6 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     };
   };
   type Agency = {
-    size?: number;
     years?: number | null;
     path?: string;
     name?: string;
@@ -424,7 +423,6 @@ describe("createTransformDataContext.resolvePersonnel", () => {
               name: agency.name ?? `Agency ${id}`,
               location_path: agency.path ?? `/tx/${id}/`,
               filing_years: agency.years === undefined ? 2 : agency.years,
-              size: agency.size ?? rosters[id]?.length ?? 0,
             }),
           };
         }
@@ -903,35 +901,90 @@ describe("createTransformDataContext.resolvePersonnel", () => {
   });
 
   describe("several agencies (design decision 24)", () => {
-    it("matches at the agency with more officers", async () => {
-      const { resolve } = context(
-        {
-          small: [
-            agencyPersonnelRow("houston", "p1", "J Taylor", "2001-01-01"),
-          ],
-          large: [
-            agencyPersonnelRow("harris", "p2", "James Taylor", "2015-01-01"),
-          ],
-        },
-        {},
-        { agencies: { small: { size: 10 }, large: { size: 20 } } },
-      );
-      expect(await resolve(["J. Taylor", null, ["small", "large"]])).toEqual([
-        link("harris"),
-      ]);
+    // Owner, 2026-12-24: no agency is picked by its size.
+    it("links nobody, and saves nothing, when officers fit at two agencies, whatever their sizes and order", async () => {
+      const rosters = {
+        small: [agencyPersonnelRow("houston", "p1", "J Taylor", "2001-01-01")],
+        large: [
+          agencyPersonnelRow("harris", "p2", "James Taylor", "2015-01-01"),
+          agencyPersonnelRow("other", "p3", "Ann Jones", "2015-01-01"),
+        ],
+      };
+      for (const agencies of [
+        ["small", "large"],
+        ["large", "small"],
+      ]) {
+        const sql: string[] = [];
+        const { resolve, saved } = context(rosters, {}, { sql });
+        expect(await resolve(["J. Taylor", null, agencies])).toEqual([
+          [{ reason: "no-officer", name: "J. Taylor" }],
+        ]);
+        expect(saved.envelopes.size).toBe(0);
+        // The agencies' agency_personnel rows are not counted.
+        expect(sql.join("\n")).not.toContain("count(");
+      }
     });
 
-    it("takes the lowest agency ID of two the same size", async () => {
+    it("links nobody when one person fits at two agencies", async () => {
       const { resolve } = context({
-        b: [agencyPersonnelRow("of-b", "p2", "John Smith", "2001-01-01")],
+        b: [agencyPersonnelRow("of-b", "p1", "John Smith", "2001-01-01")],
         a: [agencyPersonnelRow("of-a", "p1", "John Smith", "2015-01-01")],
       });
       expect(await resolve(["John Smith", null, ["b", "a"]])).toEqual([
-        link("of-a"),
+        [{ reason: "no-officer", name: "John Smith" }],
       ]);
     });
 
-    it("goes on to the next agency when no officer fits at the first", async () => {
+    it("links the first officer in the order of decision 23 at the one agency where officers fit", async () => {
+      const { resolve } = context({
+        a: [agencyPersonnelRow("x", "p1", "Ann Jones")],
+        b: [
+          agencyPersonnelRow("late", "p2", "John Smith", "2015-01-01"),
+          agencyPersonnelRow("early", "p3", "John Smith", "2001-01-01"),
+        ],
+      });
+      expect(await resolve(["John Smith", null, ["a", "b"]])).toEqual([
+        link("early"),
+      ]);
+    });
+
+    it("with no agency, gives a reason without asking AI or reading an agency", async () => {
+      const text = "Officer Smith, individually and as an employee of the City";
+      const { resolve, asked, loaded, saved } = context({
+        a: [agencyPersonnelRow("x", "p1", "John Smith")],
+      });
+      expect(
+        await resolve(
+          ["John Smith", null, []],
+          [text, null, []],
+          ["John Doe", null, []],
+        ),
+      ).toEqual([
+        [{ reason: "no-officer" }],
+        [{ reason: "no-officer" }],
+        [{ reason: "not-a-person" }],
+      ]);
+      expect(asked).toEqual([]);
+      expect(loaded).toEqual([]);
+      expect(saved.envelopes.size).toBe(0);
+    });
+
+    it("with no agency, returns the saved match", async () => {
+      const saved = memoryCache();
+      const rosters = { a: [agencyPersonnelRow("of-a", "p1", "John Smith")] };
+      await context(rosters, {}, { saved }).resolve([
+        "John Smith",
+        null,
+        ["a"],
+      ]);
+      const later = context(rosters, {}, { saved });
+      expect(await later.resolve(["John Smith", null, []])).toEqual([
+        link("of-a"),
+      ]);
+      expect(later.loaded).toEqual([]);
+    });
+
+    it("links the officer of the one agency where an officer fits", async () => {
       const { resolve } = context(
         {
           large: [
@@ -947,7 +1000,7 @@ describe("createTransformDataContext.resolvePersonnel", () => {
       ]);
     });
 
-    it("asks AI once and matches each name at the first agency, then the second", async () => {
+    it("asks AI once and matches each name at each agency", async () => {
       const text = "Officer Smith, individually and as an employee of the City";
       const { resolve, asked } = context(
         {
@@ -1137,30 +1190,21 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     });
 
     // Owner, 2026-12-24: "once matched, it should never move".
-    it("keeps the match at its agency when a later run would try the agencies in another order", async () => {
+    it("keeps the match at its agency when a later run is given more agencies where an officer fits", async () => {
       const saved = memoryCache();
       const rosters = {
         a: [agencyPersonnelRow("of-a", "p1", "John Smith")],
         b: [agencyPersonnelRow("of-b", "p2", "John Smith")],
       };
-      const first = context(
-        rosters,
-        {},
-        { saved, agencies: { a: { size: 20 }, b: { size: 10 } } },
-      );
-      expect(await first.resolve(["John Smith", null, ["a", "b"]])).toEqual([
+      const first = context(rosters, {}, { saved });
+      expect(await first.resolve(["John Smith", null, ["a"]])).toEqual([
         link("of-a"),
       ]);
-      // Without the saved match, the later run links the officer of agency b.
-      const sizes = { a: { size: 10 }, b: { size: 20 } };
+      // Without the saved match, the later run links nobody.
       expect(
-        await context(rosters, {}, { agencies: sizes }).resolve([
-          "John Smith",
-          null,
-          ["a", "b"],
-        ]),
-      ).toEqual([link("of-b")]);
-      const later = context(rosters, {}, { saved, agencies: sizes });
+        await context(rosters).resolve(["John Smith", null, ["b", "a"]]),
+      ).toEqual([[{ reason: "no-officer", name: "John Smith" }]]);
+      const later = context(rosters, {}, { saved });
       expect(await later.resolve(["John Smith", null, ["b", "a"]])).toEqual([
         link("of-a"),
       ]);
@@ -1173,12 +1217,8 @@ describe("createTransformDataContext.resolvePersonnel", () => {
         a: [agencyPersonnelRow("of-a", "p1", "John Smith")],
         b: [agencyPersonnelRow("of-b", "p2", "John Smith")],
       };
-      const first = context(
-        rosters,
-        {},
-        { saved, agencies: { a: { size: 20 }, b: { size: 10 } } },
-      );
-      expect(await first.resolve(["John Smith", null, ["a", "b"]])).toEqual([
+      const first = context(rosters, {}, { saved });
+      expect(await first.resolve(["John Smith", null, ["a"]])).toEqual([
         link("of-a"),
       ]);
       const later = context(rosters, {}, { saved });
@@ -1665,7 +1705,8 @@ describe("createTransformDataContext.resolvePersonnel", () => {
     const saved = memoryCache();
     const rosters = {
       a1: [agencyPersonnelRow("x", "p1", "John Smith")],
-      a2: [agencyPersonnelRow("y", "p2", "John Smith")],
+      // An officer who fits at both agencies would link nobody (decision 24).
+      a2: [agencyPersonnelRow("y", "p2", "Ann Jones")],
     };
     const first = context(rosters, {}, { saved });
     const once = await first.resolve(
