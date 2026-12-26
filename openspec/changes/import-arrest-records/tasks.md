@@ -12,8 +12,8 @@
 
 - [x] 3.1 Write the migration for `arrest`, `arrest_agency_personnel`, `arrest_charge`, `arrest_offense`, `police_beat`, `census_tract_household_income` and `household_income_band`; regenerate envelope types.
 - [x] 3.2 In the migration of task 3.1, give each table it adds its `meta.catalog` role (`publish-from-selected-agencies`).
-- [ ] 3.3 List the workbook's header names (names only) and add one `arrest` column for each source field D1 does not already name.
-- [ ] 3.4 Change `sources/gov/irvingtx/arrests/` to produce the new kinds with every source field, including arrestee name, home address, home ZIP, home coordinates, booking number and arrest location, storing redacted fields as released, with tests for each spec scenario.
+- [x] 3.3 List the workbook's header names (names only) and add one `arrest` column for each source field D1 does not already name. `incident number` is `arrest.incident_numbers`, a list (`supabase/migrations/20261225110000_arrest_incident_numbers.sql`).
+- [ ] 3.4 Change `sources/gov/irvingtx/arrests/` to produce the new kinds with every source field, including arrestee name, home address, home ZIP, home coordinates, booking number and arrest location, storing redacted fields as released, with tests for each spec scenario. The source fills `incident_numbers` with every incident number of the booking in source order. Not started: an `arrest` row needs one `Booking_Address` and one `arrest location`, which differ between rows in 8 bookings (open question 1).
 - [ ] 3.5 Add the four arrest annotation codes and their messages; produce the findings in the source, with tests: `arrest_officer_not_identified` and `arrest_without_beat` once for each agency with a count, the other two as D3 states.
 - [ ] 3.6 Add `HouseholdIncomeBand` to the manual source handled kinds and add the band records.
 - [ ] 3.7 Before the reset, report expected counts: bookings, charge rows, offense rows, resolved officer links, and annotations per code.

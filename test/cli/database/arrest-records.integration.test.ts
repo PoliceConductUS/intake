@@ -68,6 +68,30 @@ describe("arrest", () => {
     ]);
   });
 
+  test("keeps every incident number of a booking in source order", async () => {
+    await database.query(
+      "insert into public.arrest(id,agency_id,booking_number,arrest_date,beat_status,income_status,source_row_count,incident_numbers) values ('arrest-incidents','agency-a','1000009','2024-01-04','matched','matched',2,array['24-000002','24-000001'])",
+    );
+    expect(
+      (
+        await database.query(
+          "select id, incident_numbers from public.arrest where id in ('arrest-incidents','arrest-1') order by id",
+        )
+      ).rows,
+    ).toEqual([
+      { id: "arrest-1", incident_numbers: [] },
+      { id: "arrest-incidents", incident_numbers: ["24-000002", "24-000001"] },
+    ]);
+  });
+
+  test("an incident number is never null", async () => {
+    await expect(
+      database.query(
+        "insert into public.arrest(id,agency_id,booking_number,arrest_date,beat_status,income_status,source_row_count,incident_numbers) values ('arrest-x','agency-a','1000010','2024-01-04','matched','matched',1,array['24-000003',null])",
+      ),
+    ).rejects.toThrow(/arrest_incident_numbers_check/);
+  });
+
   test("a booking number is used once at an agency", async () => {
     await expect(
       database.query(

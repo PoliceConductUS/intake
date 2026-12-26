@@ -71,18 +71,19 @@ Source files and record values are not committed to the repository, as today. Te
 
 The columns D1 does not name above, each named for its field:
 
-| Source field            | `arrest` column         | Type   |
-| ----------------------- | ----------------------- | ------ |
-| `Report_No`             | `report_no`             | `text` |
-| `Arr_Officer_Badge`     | `arr_officer_badge`     | `text` |
-| `Arrest_Officer_Name`   | `arrest_officer_name`   | `text` |
-| `booking date`          | `booking_date`          | `date` |
-| `booking time`          | `booking_time`          | `time` |
-| `assisting officers`    | `assisting_officers`    | `text` |
-| `transporting officers` | `transporting_officers` | `text` |
-| `booking officer`       | `booking_officer`       | `text` |
+| Source field            | `arrest` column         | Type     |
+| ----------------------- | ----------------------- | -------- |
+| `Report_No`             | `report_no`             | `text`   |
+| `incident number`       | `incident_numbers`      | `text[]` |
+| `Arr_Officer_Badge`     | `arr_officer_badge`     | `text`   |
+| `Arrest_Officer_Name`   | `arrest_officer_name`   | `text`   |
+| `booking date`          | `booking_date`          | `date`   |
+| `booking time`          | `booking_time`          | `time`   |
+| `assisting officers`    | `assisting_officers`    | `text`   |
+| `transporting officers` | `transporting_officers` | `text`   |
+| `booking officer`       | `booking_officer`       | `text`   |
 
-`incident number` has no column yet: it differs between the rows of one booking (open question 1). `arr_officer_badge` is the value on the arrest record. It is not copied to `agency_personnel.badge_number`, which only the roster fills (D2).
+`incident_numbers` holds every incident number of the booking (answered question 7). One booking can be on several `Arrest Data` rows with different incident numbers; the list holds each one once, in the order the source gives them. A blank cell and the text `NULL` are not incident numbers, as `clean()` in `sources/gov/irvingtx/arrests/arrest.ts` already reads every Irving cell; a booking with none has an empty list. `arr_officer_badge` is the value on the arrest record. It is not copied to `agency_personnel.badge_number`, which only the roster fills (D2).
 
 `arrest_agency_personnel`: `id`, `arrest_id`, `agency_personnel_id` (`not null`), `source_officer_name` (the name as the source wrote it). One row per resolved officer of a booking.
 
@@ -200,7 +201,7 @@ Rollback: revert migrations and source, then `data reset` from the previous comm
 
 ## Answered Questions
 
-These were the open questions of this design. Questions 3 to 5 are owner answers of 2026-12-25. Questions 1 and 2 are questions of fact, answered from the acquired Irving data on 2026-12-25. Question 6 is answered by ADR 0050.
+These were the open questions of this design. Questions 3 to 5 are owner answers of 2026-12-25. Questions 1 and 2 are questions of fact, answered from the acquired Irving data on 2026-12-25. Question 6 is answered by ADR 0050. Question 7 is an owner answer of 2026-12-25.
 
 1. **Is the order of charge and offense rows within a booking stable across Irving exports? If not, which source field can key a charge row?**
    - The dev workspace holds one Irving export. Every copy of `arrests.xlsx` (the private input and the one acquire folder that kept a copy) has the same SHA-256, so no two exports exist to compare. Order across exports is not confirmed.
@@ -215,12 +216,13 @@ These were the open questions of this design. Questions 3 to 5 are owner answers
 4. **One annotation per booking without an identified officer, or one per agency with a count?** Owner, 2026-12-25: "One per agency, with a count" (D3).
 5. **Income band limits and labels: keep today's website bands, or new ones?** Owner, 2026-12-25: "Keep today's bands" (D1).
 6. **Which names do the views take, and are their rows limited to reached records?** This was open question 3. ADR 0050 (Proposed, 2026-12-23) is later than this design and answers it: the website reads `site_*` views, so the views are `site_arrest_coverage` and `site_arrest_breakdown`, and they count reached records only, as the sibling `site_*` views do (D4). Owner ruling, 2026-12-23: task and design text that contradicts the current architecture is rewritten to match it.
+7. **398 bookings are on more than one row of Irving's file, and those rows carry different incident numbers. What does the one `arrest` row store for the incident number?** This was part of open question 1. Owner, 2026-12-25: "keep every incident number". The option the owner chose reads: "One arrest record per booking, with all of its incident numbers stored as a list in the order Irving gives them. Nothing from the source is dropped." The column is `arrest.incident_numbers` (D1).
 
 ## Open Questions
 
 Found while starting the tasks on 2026-12-25. Each stops the task named.
 
-1. **Fields that differ between the rows of one booking** (tasks 3.3 and 3.4). 398 bookings have more than one `Arrest Data` row. In all 398 the rows differ in `incident number`; in 5 they differ in `Booking_Address`; in 3 they differ in `arrest location`. No other column differs. D1 stores one `arrest` row for each booking with one value for each field. What is stored for these fields?
+1. **`Booking_Address` and `arrest location` that differ between the rows of one booking** (task 3.4). 398 bookings have more than one `Arrest Data` row. In 5 of them the rows differ in `Booking_Address`; in 3 they differ in `arrest location`. D1 stores one `arrest` row for each booking with one value for each of these fields. What is stored for them? (`incident number` also differs, in all 398; answered question 7 settles it.)
 2. **`arrest_officer_not_matched`** (task 3.5). Is a booking whose named officer matches no roster entry one annotation for each arrest (D3 today), or one for each agency with a count, like the two codes the owner answered? One for each arrest gives about 6,589 annotations.
 3. **Rows of `site_arrest_breakdown` that D4 does not define** (task 4.1). D4 does not say what the bucket is for a booking with no value in a dimension (no `arrest_time`, no `source_district`, no beat, no tract, or a tract with no income estimate). The website change `show-neighborhood-income` also asks for rows D4 does not define: the agency count for each personnel row, an Unknown row and a No recorded date row. What are these rows?
 4. **How the source reports a finding about the agency, and message codes** (task 3.5). The source emits no `Agency` record, and the findings were on `AgencyArrestProfile`, which this change drops. The table `data_annotation_message` does not exist yet (task 4.1 of `supply-site-display-data`).

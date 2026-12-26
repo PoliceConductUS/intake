@@ -2,12 +2,22 @@
 
 ### Requirement: One arrest row per booking
 
-Intake SHALL store one `arrest` row per distinct source booking number, with `agency_id`, `booking_number`, `arrest_date`, `arrest_time`, `source_district`, beat, beat status, income status, `source_row_count` and every other field the source supplies. The row ID SHALL come from the source-name mapping with the booking number as source ID.
+Intake SHALL store one `arrest` row per distinct source booking number, with `agency_id`, `booking_number`, `arrest_date`, `arrest_time`, `source_district`, beat, beat status, income status, `source_row_count` and every other field the source supplies. `incident_numbers` SHALL hold every incident number of the booking, each once, in the order the source gives them. The row ID SHALL come from the source-name mapping with the booking number as source ID.
 
 #### Scenario: Booking repeated on two source rows
 
 - **WHEN** a booking appears on two `Arrest Data` rows
 - **THEN** intake stores one `arrest` row with `source_row_count` 2
+
+#### Scenario: Booking with two incident numbers
+
+- **WHEN** a booking appears on two `Arrest Data` rows with different incident numbers
+- **THEN** its one `arrest` row holds both in `incident_numbers`, in source order
+
+#### Scenario: Row with no incident number
+
+- **WHEN** a booking's only row has a blank incident number or the text `NULL`
+- **THEN** its `arrest` row holds an empty `incident_numbers` list
 
 #### Scenario: Booking without charges
 

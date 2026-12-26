@@ -87,8 +87,8 @@ only from a roster the agency supplies. Intake never infers a number.
 ## Open
 
 The open questions of `openspec/changes/import-arrest-records/design.md` stay
-with the owner. They include what is stored for a field that differs between
-the rows of one booking, and the rows of `site_arrest_breakdown` that the
+with the owner. They include what is stored for a home address or an arrest location that
+differs between the rows of one booking, and the rows of `site_arrest_breakdown` that the
 design does not define.
 
 ## Alternatives Considered

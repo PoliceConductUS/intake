@@ -42,6 +42,7 @@ const kinds: [string, Record<string, unknown>][] = [
       assisting_officers: "SYNTHETIC,HELPER",
       transporting_officers: "SYNTHETIC,DRIVER",
       booking_officer: "2002",
+      incident_numbers: ["24-000002", "24-000001"],
     },
   ],
   [
@@ -152,4 +153,29 @@ test("a charge keeps the whitespace of its source text", () => {
       },
     },
   });
+});
+
+test("an arrest's incident numbers are a list with no blank entry", () => {
+  const { schema } = (
+    ARTIFACT_MODULES as unknown as Record<
+      string,
+      { envelope: { schema: { parse(value: unknown): unknown } } }
+    >
+  ).Arrests!.envelope;
+  const spec = {
+    agency_id: "agency",
+    booking_number: "1000001",
+    arrest_date: "2024-01-03",
+    beat_status: "matched",
+    income_status: "matched",
+    source_row_count: 2,
+  };
+  expect(() =>
+    schema.parse(envelope("Arrests", { ...spec, incident_numbers: [""] })),
+  ).toThrow();
+  expect(() =>
+    schema.parse(
+      envelope("Arrests", { ...spec, incident_numbers: "24-000001" }),
+    ),
+  ).toThrow();
 });

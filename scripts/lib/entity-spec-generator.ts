@@ -330,6 +330,7 @@ const DESCRIPTORS: EntityDescriptor[] = [
   {
     recordKind: "Arrest",
     table: "arrest",
+    override: { incident_numbers: "z.array(nonEmptyString).optional()" },
     createRequired: ["id"],
   },
   {

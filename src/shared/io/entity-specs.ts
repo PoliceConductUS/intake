@@ -91,9 +91,10 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261225010000",
   "20261225091900",
   "20261225100000",
+  "20261225110000",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "fc7f297346c0eac958cbc2810666cfb34724a920f360f15a1aed99c65c24714b";
+  "7f08e1aaec6f805df0ab63bea673a8466903ae06a6bb44459d211b6e6a6459fb";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations
@@ -1579,6 +1580,7 @@ export const ArrestSpec = z
     transporting_officers: z.string().nullable().optional(),
     booking_officer: z.string().nullable().optional(),
     data_source_values: SourceValues.optional(),
+    incident_numbers: z.array(nonEmptyString).optional(),
   })
   .strict();
 
