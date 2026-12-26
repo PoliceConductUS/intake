@@ -14,7 +14,7 @@ import { z } from "zod";
 import type { SourceAcquire } from "../../../../src/cli/transform/source-transform.js";
 import { readXlsx } from "../../../../src/cli/transform/read-xlsx.js";
 import { intakeWorkspace } from "../../../../src/cli/command-directory.js";
-import { clean, normalizeWorkbook } from "./arrest.js";
+import { clean, normalizeWorkbook, SOURCE_FIELDS } from "./arrest.js";
 import { readChildSheets } from "./workbook.js";
 import { enrichBookings, type GeographyEvidence } from "./enrichment.js";
 
@@ -48,13 +48,17 @@ const tractMapSchema = z.record(
     .strict(),
 );
 
-/** Verify the reusable residential matches against raw Census responses and input addresses. */
+/**
+ * Verify the reusable residential matches against raw Census responses and input addresses.
+ * Returns the Census point of each matched address, by address ID.
+ */
 async function verifyResidentialEvidence(
   geo: string,
   files: string[],
   rows: Record<string, string>[],
   mapping: GeographyEvidence["addressTracts"],
-): Promise<void> {
+): Promise<GeographyEvidence["addressPoints"]> {
+  const points: GeographyEvidence["addressPoints"] = {};
   const addresses = new Map(
     rows.map((row) => {
       const raw = clean(row.Booking_Address);
@@ -128,6 +132,16 @@ async function verifyResidentialEvidence(
           responseState !== state
         )
           throw new Error("Census geocoder tract evidence mismatch");
+        // The response gives the point as "longitude,latitude".
+        const point = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(
+          output[5] ?? "",
+        );
+        if (point === null)
+          throw new Error("Census geocoder response has no point for a match");
+        points[id!] = {
+          latitude: Number(point[2]),
+          longitude: Number(point[1]),
+        };
       } else if (cached.status === "pending")
         throw new Error("Unfinished Census geocoder evidence");
     }
@@ -135,6 +149,7 @@ async function verifyResidentialEvidence(
   for (const [id, value] of Object.entries(mapping))
     if (value.status === "matched" && !submitted.has(id))
       throw new Error("Matched Census geocoder tract lacks raw response");
+  return points;
 }
 
 /** Acquire an explicit, source-hash-matched evidence bundle; no old truncated-input fallback. */
@@ -175,12 +190,7 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
   const files = (await readdir(geo)).sort();
   const arrests = await readXlsx(workbook, "Arrest Data", [
     "Booking_No",
-    "Arrest_Officer_Name",
-    "Arrest_Date",
-    "Arrest_Time",
-    "District",
-    "Booking_Address",
-    "arrest location",
+    ...SOURCE_FIELDS,
   ]);
   const { charges, offenses } = await readChildSheets(workbook);
   const addressTracts = tractMapSchema.parse(
@@ -188,7 +198,12 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
       await readFile(path.join(geo, "address-tract-map.json"), "utf8"),
     ),
   );
-  await verifyResidentialEvidence(geo, files, arrests, addressTracts);
+  const addressPoints = await verifyResidentialEvidence(
+    geo,
+    files,
+    arrests,
+    addressTracts,
+  );
   const acsFiles = files.filter((name) =>
     /^acs2024-state-\d{2}\.json$/.test(name),
   );
@@ -209,6 +224,7 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
   ) as GeographyEvidence["beatGeojson"];
   const enrichment = enrichBookings(arrests, {
     addressTracts,
+    addressPoints,
     acsRows,
     arrestLocationRows,
     beatGeojson,

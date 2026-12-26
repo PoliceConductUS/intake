@@ -15,18 +15,20 @@ const header = [
   "county",
   "tract",
 ];
+const homeId = createHash("sha256")
+  .update("10 HOME ST, TEST, TX")
+  .digest("hex")
+  .slice(0, 24);
 function evidence(): GeographyEvidence {
   return {
     addressTracts: {
-      [createHash("sha256")
-        .update("10 HOME ST, TEST, TX")
-        .digest("hex")
-        .slice(0, 24)]: {
+      [homeId]: {
         status: "matched",
         quality: "Exact",
         geoid: "48113000100",
       },
     },
+    addressPoints: { [homeId]: { latitude: 32.5, longitude: -96.5 } },
     acsRows: [
       [header, ["Tract", "54321", "1234", null, null, "48", "113", "000100"]],
     ],
@@ -162,8 +164,64 @@ describe("private source geographic enrichment", () => {
           topcoded: false,
         },
         incomeStatus: "matched",
+        arrestGeocode: {
+          latitude: 1,
+          longitude: 1,
+          method: "official exact address",
+          quality: "HIGH",
+        },
+        homePoint: { latitude: 32.5, longitude: -96.5 },
       },
     });
+  });
+  it("keeps the audit's point, method and quality as the audit records them, also when the point gives no beat", () => {
+    const low = evidence();
+    low.arrestLocationRows[0]!.Geocode_Quality = "LOW";
+    expect(enrichBookings([row], low).one?.arrestGeocode).toEqual({
+      latitude: 1,
+      longitude: 1,
+      method: "official exact address",
+      quality: "LOW",
+    });
+    const unmatched = evidence();
+    Object.assign(unmatched.arrestLocationRows[0]!, {
+      Latitude: "",
+      Longitude: "",
+      Geocode_Quality: "UNMATCHED",
+    });
+    expect(enrichBookings([row], unmatched).one?.arrestGeocode).toEqual({
+      latitude: null,
+      longitude: null,
+      method: "official exact address",
+      quality: "UNMATCHED",
+    });
+    const notANumber = evidence();
+    Object.assign(notANumber.arrestLocationRows[0]!, {
+      Latitude: "north",
+      Geocode_Quality: "LOW",
+    });
+    expect(() => enrichBookings([row], notANumber)).toThrow(
+      "Invalid arrest geocode coordinate",
+    );
+  });
+  it("has no arrest point without exactly one audit row, and no home point without a matched address", () => {
+    const none = evidence();
+    none.arrestLocationRows = [];
+    Object.values(none.addressTracts)[0]!.status = "geocoder_no_match";
+    expect(enrichBookings([row], none).one).toMatchObject({
+      arrestGeocode: null,
+      homePoint: null,
+    });
+    const two = evidence();
+    two.arrestLocationRows.push({ ...two.arrestLocationRows[0]! });
+    expect(enrichBookings([row], two).one?.arrestGeocode).toBeNull();
+  });
+  it("throws when a matched home address has no Census point", () => {
+    const e = evidence();
+    e.addressPoints = {};
+    expect(() => enrichBookings([row], e)).toThrow(
+      "Matched residential address lacks a Census point",
+    );
   });
   it("retains conflicting observed residences and arrest sites without choosing row order", () => {
     const rows = [

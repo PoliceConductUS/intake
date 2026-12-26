@@ -6,6 +6,8 @@ export type GeographyEvidence = {
     string,
     { status: string; quality?: string; geoid?: string }
   >;
+  // The Census geocoder's point of each matched home address, by address ID.
+  addressPoints: Record<string, { latitude: number; longitude: number }>;
   acsRows: (string | null)[][][];
   beatGeojson: {
     type: "FeatureCollection";
@@ -142,6 +144,8 @@ export function enrichBookings(
       incomeTract: null,
       income: null,
       incomeStatus: "missing_residential_address",
+      arrestGeocode: null,
+      homePoint: null,
     };
     const arrestLocations = new Set(
       sourceRows.map((row) => clean(row["arrest location"])),
@@ -158,6 +162,18 @@ export function enrichBookings(
         const audit = audits[0]!;
         const x = Number(audit.Longitude),
           y = Number(audit.Latitude);
+        const coordinate = (raw: string | undefined, value: number) => {
+          if (clean(raw) === "") return null;
+          if (!Number.isFinite(value))
+            throw new Error("Invalid arrest geocode coordinate");
+          return value;
+        };
+        item.arrestGeocode = {
+          latitude: coordinate(audit.Latitude, y),
+          longitude: coordinate(audit.Longitude, x),
+          method: clean(audit.Geocode_Method) || null,
+          quality: clean(audit.Geocode_Quality) || null,
+        };
         if (!["HIGH", "MEDIUM"].includes(audit.Geocode_Quality ?? ""))
           item.beatStatus = "unreliable_geocode";
         else if (
@@ -237,6 +253,10 @@ export function enrichBookings(
         else {
           if (!match.geoid || !/^\d{11}$/.test(match.geoid) || !match.quality)
             throw new Error("Invalid matched residential tract evidence");
+          const point = evidence.addressPoints[id];
+          if (point === undefined)
+            throw new Error("Matched residential address lacks a Census point");
+          item.homePoint = point;
           item.incomeTract = match.geoid;
           item.income = incomeByTract[match.geoid] ?? null;
           item.incomeStatus =

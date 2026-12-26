@@ -47,12 +47,28 @@ These aggregates support counts, charge distributions and charges per booking. P
 
 `breakdowns.arrest_beat_boundaries` on the agency profile contains the official patrol snapshot as `{code, name, geometry}` records. Geometry is Polygon or MultiPolygon. Personnel profiles reuse their agency's boundaries with their own beat counts; boundaries are not duplicated into every personnel profile. Reacquire and transform existing inputs to produce this required map contract. The website currently displays beat maps on personnel and agency pages only; city and higher rollups remain deferred.
 
+## Arrest records
+
+Beside the two profile kinds, `transform.ts:transform` returns the arrest record kinds of the OpenSpec change `import-arrest-records` (design D1 to D3), built by `records.ts:arrestRecords`:
+
+- `Arrests`: one record for each booking, named by `Booking_No`, with every `Arrest Data` field, the beat, both statuses, the home point and tract, and the arrest location's point, method and quality as the audit records them. `incident_numbers` holds each incident number of the booking once, in source order. A blank field is null. `arrestee_home_zip`, `arrestee_race`, `arrestee_sex` and `arrestee_age` are not set: the workbook has no such column.
+- `ArrestCharges` and `ArrestOffenses`: one record for each source row, named `<Booking_No>:charge:<n>` and `<Booking_No>:offense:<n>`, where `<n>` is the row's position among the booking's rows, from 1. Exact repeats stay separate records.
+- `ArrestAgencyPersonnel`: one record for each officer a booking's officer name resolves to, named `<Booking_No>|<agency_personnel ID>`, with `Arrest_Officer_Name` as the source wrote it.
+- `PoliceBeats`: one record for each patrol beat of the snapshot, named by its code. An arrest names its beat by that code.
+- `CensusTractHouseholdIncomes`: one record for each residential tract that has ACS income, named by its GEOID. `vintage` is `provenance.income.vintage` of `analytics-provenance.json`.
+- `Agencies`: one partial update, named `irving-police-department`, that names the agency by the selector `{ name: "Irving Police Department" }`, changes no field and carries the findings about the agency in `metadata.defects`, as `sources/lib/state-authority-findings.ts` does for a licensing authority. Each finding is reported once with its count as `value`: `arrest_without_beat` (bookings with no beat), `arrest_officer_not_identified` (bookings that name no officer) and `arrest_officer_not_matched` (bookings that name an officer, none of whose names resolves). A count of zero reports no finding; the record is emitted every time, so an earlier finding is resolved (ADR 0040).
+
+`arrest_without_charge_records` is not reported: an annotation on an `Arrest` has no page attachment rule (`annotation-page.ts`), and the owner has not ruled on one.
+
 ## Interface
 
-- `intake.source.ts:source` - the `IntakeSource` for the source namespace `gov/irvingtx/arrests`: `acquire`, `transform`, and `produces` listing `ArrestProfiles` and `AgencyArrestProfiles`.
+- `intake.source.ts:source` - the `IntakeSource` for the source namespace `gov/irvingtx/arrests`: `acquire`, `transform`, and `produces` listing the arrest record kinds (`Agencies`, `PoliceBeats`, `Arrests`, `ArrestAgencyPersonnel`, `ArrestCharges`, `ArrestOffenses`, `CensusTractHouseholdIncomes`) and `ArrestProfiles` and `AgencyArrestProfiles`.
 - `acquire.ts:acquire` - a `SourceAcquire` taking `{ sourceDir, env, logger }`. It verifies the private workbook and the geographic evidence, enriches and normalizes the bookings, and writes the normalized bookings, the provenance file, and a copy of the evidence into `sourceDir`.
-- `transform.ts:transform` - a `SourceTransform` taking `{ paths, state, data, logger }`. It reads the normalized bookings and the provenance file, resolves the agency and each officer name, and returns the `ArrestProfiles` and `AgencyArrestProfiles` artifacts and its row accounting.
+- `transform.ts:transform` - a `SourceTransform` taking `{ paths, state, data, logger }`. It reads the normalized bookings and the provenance file, resolves the agency and each officer name, and returns the arrest record artifacts, the `ArrestProfiles` and `AgencyArrestProfiles` artifacts and its row accounting.
 - `arrest.ts:normalizeWorkbook` - `(arrestRows, chargeRows, offenseRows, enrichment) => { arrests, audit }`; groups the source rows by `Booking_No` and counts orphan charge and offense rows.
+- `arrest.ts:SOURCE_FIELDS` - the 15 `Arrest Data` columns other than `Booking_No`, under their source names. A normalized booking's `fieldValues` holds, for each of them, every distinct value on the booking's rows in source order, read with `arrest.ts:clean`.
+- `records.ts:bookingValues` - `(arrests) => Map<bookingNo, BookingValues>`; the one value of each field an arrest record stores once (every field of `SOURCE_FIELDS` but `incident number`), null for a blank.
+- `records.ts:arrestRecords` - `({ arrests, values, agencyId, agencyName, officersByName, beatBoundaries, incomeVintage }) => { agencies, policeBeats, arrests, arrestAgencyPersonnel, arrestCharges, arrestOffenses, censusTractHouseholdIncomes }`; the records described under Arrest records.
 - `arrest.ts:buildProfile` - `(arrests) => { coverage, breakdowns }`; the coverage counts, the breakdowns, and the `cells` described under Website data contract.
 - `arrest.ts:parseNormalizedArrest` - `(value: unknown) => NormalizedArrest`.
 - `arrest.ts:clean` - `(value: string | undefined) => string`; the one cleaning rule of this source: trims, and turns the exact text `NULL` into the empty string. Text in another letter case, such as `null`, is kept.
@@ -60,7 +76,7 @@ These aggregates support counts, charge distributions and charges per booking. P
 - `arrest.ts:NormalizedArrest`, `arrest.ts:BookingEnrichment`, `arrest.ts:ArrestRow` - the normalized booking, its beat and income enrichment, and a raw source row.
 - `enrichment.ts:enrichBookings` - `(rows, evidence: GeographyEvidence) => Record<bookingNo, BookingEnrichment>`; assigns the arrest beat and the residential tract and income, each with a status.
 - `enrichment.ts:parseAcsIncome` - `(rows) => Record<geoid, Income>`; parses the raw ACS B19013 responses.
-- `enrichment.ts:GeographyEvidence` - `{ addressTracts, acsRows, beatGeojson, arrestLocationRows }`.
+- `enrichment.ts:GeographyEvidence` - `{ addressTracts, addressPoints, acsRows, beatGeojson, arrestLocationRows }`. `addressPoints` is the Census geocoder's point of each matched home address, which `acquire.ts:verifyResidentialEvidence` reads from the raw responses.
 - `beats.ts:patrolBeatBoundaries` - `(input: unknown)` returning the array type inferred from `beats.ts:BeatBoundariesSchema` (no named type is declared); the PD1 and PD2 features of the polygon snapshot as `{ code, name, geometry }` records.
 - `beats.ts:BeatBoundariesSchema` - the Zod schema for those records.
 - `workbook.ts:readChildSheets` - `(file) => Promise<{ charges, offenses }>`; reads the Charges and Offenses sheets without trimming values.
@@ -77,11 +93,12 @@ These aggregates support counts, charge distributions and charges per booking. P
   - For an input row whose map entry has status `matched`, the output row is a `Match` whose tract, quality and state agree with the entry.
   - No input row has a map entry with status `pending`. An entry that is in no input CSV is not checked for `pending` here.
   - Every map entry with status `matched` is in an input CSV. An entry with another status need not be.
+  - The output row of a `matched` entry gives its point as `longitude,latitude` (else `Census geocoder response has no point for a match`).
 - `acquire.ts:acquire` writes nothing until every check has passed, including the beat feature checks in `beats.ts:patrolBeatBoundaries`.
 - `workbook.ts:readChildSheets` throws `Missing source worksheet <name>` and `Unsupported raw source cell type` for a cell that is not empty, a string, or a number, and requires the columns `Booking_No`, `Charge`, `Charge_Literal`, `Level` on Charges and `Booking_No`, `Offense`, `Description`, `Offenses` on Offenses.
 - `arrest.ts:normalizeWorkbook`:
   - It throws `Missing booking enrichment`, and `conflicting booking dimension <key>` when repeated rows of one booking disagree on a date, hour, or district value.
-  - It validates each arrest, charge and offense row with an inline Zod object and throws a `ZodError` for a missing column, and for an empty `Booking_No` on a charge or offense row.
+  - It validates each arrest, charge and offense row with an inline Zod object and throws a `ZodError` for a missing column (an arrest row needs `Booking_No` and every column of `arrest.ts:SOURCE_FIELDS`), and for an empty `Booking_No` on a charge or offense row.
   - It links a charge or offense row to its booking by `arrest.ts:bookingNumber`. A row whose booking is not on the Arrest Data sheet is counted in `orphanChargeRows` or `orphanOffenseRows`, which are published in the agency `audit`.
   - A date or time that does not parse is not an error. An unparsed date gives `unknown` for year, month, ISO week and day of week; an unparsed time gives `unknown` for the hour; a blank or `NULL` district gives `unknown`.
   - It rewrites an officer name `LAST,FIRST` to `FIRST LAST` and drops a blank or `NULL` name (`arrest.ts:officerName`, not exported). These are the names that `transform.ts:transform` passes to `data.resolvePersonnel`. A name that is still blank in the normalized file is skipped by `transform.ts:transform`, logged once for each booking as `gov/irvingtx/arrests: booking <number> has a blank officer name; it is skipped.` (or `has <n> blank officer names; they are skipped.`), (owner, 2026-12-22), and not counted in `unresolvedNameCount` (the design's choice).
@@ -96,12 +113,16 @@ These aggregates support counts, charge distributions and charges per booking. P
   - Exactly one PD1 or PD2 polygon contains the point, and the point is on the boundary of no PD1 or PD2 polygon (else `ambiguous_polygon_match`).
   - When no PD1 or PD2 polygon contains or borders the point, the other polygons decide the status: `other_polygon`, `outside_irving`, `ambiguous_polygon_match`, or `outside_polygon_coverage` when none contains it.
 - `enrichment.ts:enrichBookings` and `beats.ts:patrolBeatBoundaries` do not read a beat polygon's `IsActive` value and do not require it. `beats.ts:patrolBeatBoundaries` requires `Code`, `Name` and `BattalionC` to be strings on every feature and throws a `ZodError` otherwise; other properties are ignored. It keeps only the PD1 and PD2 features, the patrol beats; the other features of the snapshot are not published.
-- `enrichment.ts:enrichBookings` throws `Invalid reliable arrest geocode evidence`, `Invalid beat polygon coordinate`, `Empty beat polygon`, `Residential geocode is pending`, and `Invalid matched residential tract evidence`.
+- `enrichment.ts:enrichBookings` sets `arrestGeocode` to the latitude, longitude, method and quality of the audit row when exactly one audit row has the booking's one arrest location, whatever its quality; a blank value is null. It sets `homePoint` for a home address whose map entry is `matched`.
+- `enrichment.ts:enrichBookings` throws `Invalid arrest geocode coordinate`, `Matched residential address lacks a Census point`, `Invalid reliable arrest geocode evidence`, `Invalid beat polygon coordinate`, `Empty beat polygon`, `Residential geocode is pending`, and `Invalid matched residential tract evidence`.
 - `enrichment.ts:parseAcsIncome` throws on an invalid header, row width, tract identity, or income value, and on `Conflicting ACS tract income`.
 - `transform.ts:transform` throws:
   - when `data` is absent;
   - when the normalized bookings or `analytics-provenance.json` are missing (`run acquire first`);
   - with a `ZodError` when `analytics-provenance.json` fails its strict `{ beatBoundaries, provenance, audit }` schema;
+  - through `records.ts:bookingValues`, before the agency or any officer is looked up, when the rows of a booking disagree on a field that an arrest record stores once. The message names each such booking and field. In the Irving workbook this is `Booking_Address` in 5 bookings and `arrest location` in 3 of those 5; which value is stored waits for the owner (`import-arrest-records`, open question 1), so the transform of that workbook stops here;
+  - through `records.ts:arrestRecords`, for a booking with no `Arrest_Date`, a date field that is not an ISO date, or a time field that is not a time of day (`HH:MM`, `HH:MM:SS`, or the workbook's time cell, a time on the date `1899-12-30`);
+  - with a `ZodError` when a tract has income and `analytics-provenance.json` has no `provenance.income.vintage`;
   - with `Duplicate normalized booking`, through `arrest.ts:buildProfile`;
   - with `Missing patrol boundary for beat <beat>`;
   - with `gov/irvingtx/arrests: the data context has no resolveAgency.` when the data context has no `resolveAgency` method;

@@ -15,6 +15,22 @@ const EnrichmentSchema = z
     incomeTract: z.string().nullable(),
     income: IncomeSchema.nullable(),
     incomeStatus: z.string(),
+    // The arrest location's point, method and quality as the audit records
+    // them; null unless exactly one audit row has the booking's arrest location.
+    arrestGeocode: z
+      .object({
+        latitude: z.number().nullable(),
+        longitude: z.number().nullable(),
+        method: z.string().nullable(),
+        quality: z.string().nullable(),
+      })
+      .strict()
+      .nullable(),
+    // The Census geocoder's point of a matched home address.
+    homePoint: z
+      .object({ latitude: z.number(), longitude: z.number() })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type BookingEnrichment = z.infer<typeof EnrichmentSchema>;
@@ -28,10 +44,44 @@ const OffenseSchema = z
     sourceOffenses: z.string(),
   })
   .strict();
+// The `Arrest Data` columns other than `Booking_No`, under their source names.
+export const SOURCE_FIELDS = [
+  "Report_No",
+  "Arrest_Date",
+  "Arrest_Time",
+  "Arr_Officer_Badge",
+  "Arrest_Officer_Name",
+  "Booking_Name",
+  "Booking_Address",
+  "incident number",
+  "booking date",
+  "booking time",
+  "arrest location",
+  "District",
+  "assisting officers",
+  "transporting officers",
+  "booking officer",
+] as const;
+export type SourceField = (typeof SOURCE_FIELDS)[number];
+const sourceRowShape = {
+  Booking_No: z.string().min(1),
+  ...(Object.fromEntries(
+    SOURCE_FIELDS.map((field) => [field, z.string()]),
+  ) as Record<SourceField, z.ZodString>),
+};
 const NormalizedArrestSchema = z
   .object({
     bookingNo: z.string().min(1),
     sourceRowCount: z.number().int().positive(),
+    // Every distinct value of each field on the booking's rows, in source
+    // order, read with `clean` (so a blank cell and `NULL` are both "").
+    fieldValues: z
+      .object(
+        Object.fromEntries(
+          SOURCE_FIELDS.map((field) => [field, z.array(z.string()).min(1)]),
+        ) as Record<SourceField, z.ZodArray<z.ZodString>>,
+      )
+      .strict(),
     officerNames: z.array(z.string()),
     year: z.string(),
     month: z.string(),
@@ -123,13 +173,7 @@ export function normalizeWorkbook(
     const bookingEnrichment = enrichment[bookingNo];
     if (bookingEnrichment === undefined)
       throw new Error("Missing booking enrichment");
-    z.object({
-      Booking_No: z.string().min(1),
-      Arrest_Date: z.string(),
-      Arrest_Time: z.string(),
-      District: z.string(),
-      Arrest_Officer_Name: z.string(),
-    }).parse(row);
+    const sourceRow = z.object(sourceRowShape).parse(row);
     const date = parseDate(row.Arrest_Date);
     const dimensions = {
       year: date === undefined ? UNKNOWN : String(date.year),
@@ -157,12 +201,20 @@ export function normalizeWorkbook(
         if (previous[key] !== dimensions[key])
           throw new Error(`conflicting booking dimension ${key}`);
       previous.sourceRowCount++;
+      for (const field of SOURCE_FIELDS) {
+        const value = clean(sourceRow[field]);
+        if (!previous.fieldValues[field].includes(value))
+          previous.fieldValues[field].push(value);
+      }
       if (name !== undefined && !previous.officerNames.includes(name))
         previous.officerNames.push(name);
     } else {
       byBooking.set(bookingNo, {
         bookingNo,
         sourceRowCount: 1,
+        fieldValues: Object.fromEntries(
+          SOURCE_FIELDS.map((field) => [field, [clean(sourceRow[field])]]),
+        ) as Record<SourceField, string[]>,
         officerNames: name === undefined ? [] : [name],
         ...dimensions,
         enrichment: bookingEnrichment,

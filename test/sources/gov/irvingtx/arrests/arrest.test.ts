@@ -6,12 +6,24 @@ import {
   parseNormalizedArrest,
 } from "../../../../../sources/gov/irvingtx/arrests/arrest.js";
 import { enrichBookings } from "../../../../../sources/gov/irvingtx/arrests/enrichment.js";
+// Every value is synthetic.
 const row = {
-  Booking_No: "1",
-  Arrest_Officer_Name: "JONES,MATTHEW",
+  Report_No: "200000001",
   Arrest_Date: "2020-01-01",
   Arrest_Time: "00:17:00",
+  Arr_Officer_Badge: "1001",
+  Arrest_Officer_Name: "JONES,MATTHEW",
+  Booking_No: "1",
+  Booking_Name: "EXAMPLE,PERSON",
+  Booking_Address: "1 EXAMPLE ST, A PLACE, TX 00001",
+  "incident number": "200000011",
+  "booking date": "2020-01-01",
+  "booking time": "01:05:00",
+  "arrest location": "100 EXAMPLE RD",
   District: "3",
+  "assisting officers": "NULL",
+  "transporting officers": "SYNTHETIC,DRIVER",
+  "booking officer": "2002",
 };
 const charge = {
   Booking_No: "1",
@@ -32,6 +44,8 @@ const enrichment = {
       topcoded: false,
     },
     incomeStatus: "matched",
+    arrestGeocode: null,
+    homePoint: null,
   },
 };
 describe("complete booking normalization and aggregation", () => {
@@ -130,6 +144,50 @@ describe("complete booking normalization and aggregation", () => {
       }),
     ).toThrow();
   });
+  it("keeps every distinct value of each Arrest Data field, in source order", () => {
+    const { arrests } = normalizeWorkbook(
+      [
+        row,
+        {
+          ...row,
+          Booking_Address: "2 OTHER ST, A PLACE, TX 00001",
+          "incident number": "200000012",
+        },
+        { ...row, "incident number": "NULL" },
+        { ...row, "incident number": "200000011" },
+      ],
+      [],
+      [],
+      enrichment,
+    );
+    expect(arrests[0]?.sourceRowCount).toBe(4);
+    expect(arrests[0]?.fieldValues).toEqual({
+      Report_No: ["200000001"],
+      Arrest_Date: ["2020-01-01"],
+      Arrest_Time: ["00:17:00"],
+      Arr_Officer_Badge: ["1001"],
+      Arrest_Officer_Name: ["JONES,MATTHEW"],
+      Booking_Name: ["EXAMPLE,PERSON"],
+      Booking_Address: [
+        "1 EXAMPLE ST, A PLACE, TX 00001",
+        "2 OTHER ST, A PLACE, TX 00001",
+      ],
+      "incident number": ["200000011", "200000012", ""],
+      "booking date": ["2020-01-01"],
+      "booking time": ["01:05:00"],
+      "arrest location": ["100 EXAMPLE RD"],
+      District: ["3"],
+      "assisting officers": [""],
+      "transporting officers": ["SYNTHETIC,DRIVER"],
+      "booking officer": ["2002"],
+    });
+  });
+  it("rejects an Arrest Data row that lacks a source field", () => {
+    const { Booking_Name: _dropped, ...withoutName } = row;
+    expect(() =>
+      normalizeWorkbook([withoutName], [], [], enrichment),
+    ).toThrow();
+  });
   it("treats only the exact text NULL as blank, after trimming", () => {
     expect(clean(" NULL ")).toBe("");
     expect(clean(undefined)).toBe("");
@@ -147,6 +205,7 @@ describe("complete booking normalization and aggregation", () => {
         [{ ...padded, Booking_Address: "NULL", "arrest location": "NULL" }],
         {
           addressTracts: {},
+          addressPoints: {},
           acsRows: [],
           arrestLocationRows: [],
           beatGeojson: { type: "FeatureCollection", features: [] },

@@ -28,43 +28,54 @@ async function fixture(
   await mkdir(geo, { recursive: true });
   const workbook = new ExcelJS.Workbook();
   const arrests = workbook.addWorksheet("Arrest Data");
+  // The workbook's 16 Arrest Data columns, in its order. Every value is synthetic.
   arrests.addRow([
-    "Booking_No",
-    "Arrest_Officer_Name",
+    "Report_No",
     "Arrest_Date",
     "Arrest_Time",
-    "District",
+    "Arr_Officer_Badge",
+    "Arrest_Officer_Name",
+    "Booking_No",
+    "Booking_Name",
     "Booking_Address",
+    "incident number",
+    "booking date",
+    "booking time",
     "arrest location",
+    "District",
+    "assisting officers",
+    "transporting officers",
+    "booking officer",
   ]);
-  arrests.addRow([
-    "123",
-    "OFFICER ONE",
-    "2020-01-01",
+  const arrestRow = (
+    booking: string,
+    date: string,
+    address: string,
+    incident: string,
+  ) => [
+    "200000001",
+    date,
     "12:00",
-    "3",
-    homeAddress,
-    "2 MAIN ST",
-  ]);
-  arrests.addRow([
-    "123",
+    "1001",
     "OFFICER ONE",
-    "2020-01-01",
-    "12:00",
-    "3",
-    homeAddress,
+    booking,
+    "EXAMPLE,PERSON",
+    address,
+    incident,
+    date,
+    "12:30",
     "2 MAIN ST",
-  ]);
+    "3",
+    "NULL",
+    "OFFICER TWO",
+    "2002",
+  ];
+  arrests.addRow(arrestRow("123", "2020-01-01", homeAddress, "200000011"));
+  arrests.addRow(arrestRow("123", "2020-01-01", homeAddress, "200000012"));
   if (withNoMatch)
-    arrests.addRow([
-      "456",
-      "OFFICER ONE",
-      "2020-01-02",
-      "12:00",
-      "3",
-      "3 MAIN ST, IRVING, TX",
-      "2 MAIN ST",
-    ]);
+    arrests.addRow(
+      arrestRow("456", "2020-01-02", "3 MAIN ST, IRVING, TX", "NULL"),
+    );
   const charges = workbook.addWorksheet("Charges");
   charges.addRow(["Booking_No", "Charge", "Charge_Literal", "Level"]);
   charges.addRow(["123", "A", "FIRST", "MC"]);
@@ -170,7 +181,7 @@ async function fixture(
   );
   await writeFile(
     path.join(geo, "geocode-acs2024-01-output.csv"),
-    `${addressId},"1 MAIN ST, IRVING, TX",Match,Exact,"1 MAIN ST, IRVING, TX, 75060","1,1",1,L,48,113,000100,1000\n` +
+    `${addressId},"1 MAIN ST, IRVING, TX",Match,Exact,"1 MAIN ST, IRVING, TX, 75060","1.25,1.5",1,L,48,113,000100,1000\n` +
       (withNoMatch ? `${noMatchId},"3 MAIN ST, IRVING, TX",No_Match\n` : ""),
   );
   return { workspace, input, geo, output: path.join(workspace, "output") };
@@ -255,6 +266,32 @@ describe("Irving complete acquisition", () => {
       beat: "21",
       incomeTract: "48113000100",
       income: { estimate: 45000, marginOfError: 1500 },
+    });
+    expect(records[0].enrichment).toMatchObject({
+      arrestGeocode: {
+        latitude: 1,
+        longitude: 1,
+        method: "address_point",
+        quality: "HIGH",
+      },
+      homePoint: { latitude: 1.5, longitude: 1.25 },
+    });
+    expect(records[0].fieldValues).toEqual({
+      Report_No: ["200000001"],
+      Arrest_Date: ["2020-01-01"],
+      Arrest_Time: ["12:00"],
+      Arr_Officer_Badge: ["1001"],
+      Arrest_Officer_Name: ["OFFICER ONE"],
+      Booking_Name: ["EXAMPLE,PERSON"],
+      Booking_Address: ["1 MAIN ST, IRVING, TX"],
+      "incident number": ["200000011", "200000012"],
+      "booking date": ["2020-01-01"],
+      "booking time": ["12:30"],
+      "arrest location": ["2 MAIN ST"],
+      District: ["3"],
+      "assisting officers": [""],
+      "transporting officers": ["OFFICER TWO"],
+      "booking officer": ["2002"],
     });
     expect(
       await readFile(path.join(f.output, "evidence", "arrests.xlsx")),

@@ -18,6 +18,7 @@ import {
   parseNormalizedArrest,
   type NormalizedArrest,
 } from "./arrest.js";
+import { arrestRecords, bookingValues } from "./records.js";
 
 // The per-officer summary resolves names against the imported roster, so it must
 // run after AgencyPersonnel is applied. That ordering falls out of the FK
@@ -73,6 +74,9 @@ export const transform: SourceTransform = async ({
     })
     .strict()
     .parse(JSON.parse(await readFile(provenanceFile, "utf8")));
+  // Stop before any officer is looked up when a booking does not fit one
+  // arrest record.
+  const values = bookingValues(arrests);
   // Validate uniqueness even if a duplicate booking has no resolvable officer.
   const agencyProfile = buildProfile(arrests);
   bookings.emitted = agencyProfile.coverage.totalArrests;
@@ -152,6 +156,19 @@ export const transform: SourceTransform = async ({
     if (!linked) arrestsWithNoOfficer += 1;
   }
 
+  const rows = arrestRecords({
+    arrests,
+    values,
+    agencyId,
+    agencyName: AGENCY_NAME,
+    officersByName,
+    beatBoundaries: evidence.beatBoundaries,
+    incomeVintage: () =>
+      z
+        .object({ income: z.object({ vintage: z.string().trim().min(1) }) })
+        .parse(evidence.provenance).income.vintage,
+  });
+
   const records: EmittedRecords = {};
   for (const [officerId, officerArrests] of byOfficer) {
     const profile = buildProfile(officerArrests);
@@ -189,6 +206,16 @@ export const transform: SourceTransform = async ({
 
   return {
     artifacts: [
+      { kind: "Agencies", records: rows.agencies },
+      { kind: "PoliceBeats", records: rows.policeBeats },
+      { kind: "Arrests", records: rows.arrests },
+      { kind: "ArrestAgencyPersonnel", records: rows.arrestAgencyPersonnel },
+      { kind: "ArrestCharges", records: rows.arrestCharges },
+      { kind: "ArrestOffenses", records: rows.arrestOffenses },
+      {
+        kind: "CensusTractHouseholdIncomes",
+        records: rows.censusTractHouseholdIncomes,
+      },
       { kind: "ArrestProfiles", records },
       {
         kind: "AgencyArrestProfiles",

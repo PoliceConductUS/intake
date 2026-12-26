@@ -3,7 +3,17 @@ import { acquire } from "./acquire.js";
 import { transform } from "./transform.js";
 
 export const source = {
-  produces: ["ArrestProfiles", "AgencyArrestProfiles"],
+  produces: [
+    "Agencies",
+    "PoliceBeats",
+    "Arrests",
+    "ArrestAgencyPersonnel",
+    "ArrestCharges",
+    "ArrestOffenses",
+    "CensusTractHouseholdIncomes",
+    "ArrestProfiles",
+    "AgencyArrestProfiles",
+  ],
   acquire,
   transform,
 } satisfies IntakeSource;
