@@ -72,12 +72,12 @@ For each source officer name that resolves to an `agency_personnel` row at the a
 
 ### Requirement: Arrests without an identified officer are annotated
 
-An agency with bookings that name no officer SHALL get one annotation with code `arrest_officer_not_identified`, on the agency, holding the number of those bookings. Each officer name that does not resolve SHALL give the arrest an annotation with code `arrest_officer_not_matched` holding the name. A booking with no linked charge row SHALL get an annotation with code `arrest_without_charge_records` whose message does not say that no charge existed.
+An agency with bookings that name no officer SHALL get one annotation with code `arrest_officer_not_identified`, on the agency, holding the number of those bookings. An agency with bookings whose named officer does not resolve SHALL get one annotation with code `arrest_officer_not_matched`, on the agency, holding the number of those bookings. A booking with no linked charge row SHALL get an annotation with code `arrest_without_charge_records` whose message does not say that no charge existed.
 
 #### Scenario: Name not on the roster
 
 - **WHEN** a booking's officer name matches no Irving roster entry
-- **THEN** the arrest is stored with its agency, no `arrest_agency_personnel` row is stored for that name, and an annotation holds the name
+- **THEN** the arrest is stored with its agency, no `arrest_agency_personnel` row is stored for that name, and the booking is counted in the agency's `arrest_officer_not_matched` annotation
 
 #### Scenario: Booking names no officer
 

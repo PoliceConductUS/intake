@@ -127,7 +127,7 @@ Both are filled only by a source for the roster Irving returns to the Public Inf
 These findings become annotations through the ADR 0040 rules, with message codes from `data_annotation_message`:
 
 - `arrest_officer_not_identified`: bookings that name no officer. One annotation for each agency. Subject: the agency. Value: the number of those bookings. Owner, 2026-12-25, asked how a booking that does not identify the arresting officer is recorded: "One per agency, with a count".
-- `arrest_officer_not_matched`: the booking names an officer who does not match the Irving roster. Subject: the arrest. Value: the name as written. Whether the owner's answer above also covers this code is open question 2.
+- `arrest_officer_not_matched`: bookings name an officer who does not match the agency's roster. Subject: the agency. Value: the number of those bookings. One annotation for each agency (owner, 2026-12-26: "One per agency, with a count").
 - `arrest_without_charge_records`: the booking has no linked charge row. Subject: the arrest. The message says the supplied data is incomplete; it does not say no charge existed.
 - `arrest_without_beat`: arrests with no beat recorded. One annotation for each agency. Subject: the agency. Value: the number of those arrests. Owner, 2026-12-25, asked where the annotation goes when an arrest has no police beat recorded: "One per agency, with a count". This agrees with the owner's earlier answer Q34.
 
@@ -185,7 +185,7 @@ The website build reads arrest data only through `site_arrest_coverage`, `site_a
 - [A later website change reads a record field by accident] → D7 is a spec requirement; a website change that reads more must come with its own OpenSpec change.
 - [A source ingests a field the agency did not release] → Each source stores only what the agency's public release shows; redacted fields stay redacted.
 - [Child-row IDs depend on source order] → If Irving re-exports with rows reordered, child IDs move to other rows. Detect it: a re-import that changes a child row's content under the same ID fails the comparison and is reported (answered question 1).
-- [Thousands of annotations if `arrest_officer_not_matched` stays one for each arrest] → The transform of 2026-12-23 left 6,589 of 41,211 bookings with no resolved officer, from 264 unmatched names (open question 2). Every booking in the workbook names an officer, so `arrest_officer_not_identified` has nothing to count for Irving today.
+- [Many bookings with an officer who is not matched] → The transform of 2026-12-23 left 6,589 of 41,211 bookings with no resolved officer, from 264 unmatched names. They give one `arrest_officer_not_matched` annotation on the agency, with the count. Every booking in the workbook names an officer, so `arrest_officer_not_identified` has nothing to count for Irving today.
 - [The roster request takes weeks or is narrowed] → Employee and badge numbers stay null until it arrives; the workbook import does not wait for it.
 - [`map-arrests-by-beat` is in flight against the JSON contract] → Its beat data moves to `police_beat`; that change's tasks need updating.
 - [Website arrest sections break until the website follow-up] → Accepted by the owner.
@@ -223,7 +223,7 @@ These were the open questions of this design. Questions 3 to 5 are owner answers
 Found while starting the tasks on 2026-12-25. Each stops the task named.
 
 1. **`Booking_Address` and `arrest location` that differ between the rows of one booking** (task 3.4). 398 bookings have more than one `Arrest Data` row. In 5 of them the rows differ in `Booking_Address`; in 3 they differ in `arrest location`. D1 stores one `arrest` row for each booking with one value for each of these fields. What is stored for them? (`incident number` also differs, in all 398; answered question 7 settles it.)
-2. **`arrest_officer_not_matched`** (task 3.5). Is a booking whose named officer matches no roster entry one annotation for each arrest (D3 today), or one for each agency with a count, like the two codes the owner answered? One for each arrest gives about 6,589 annotations.
+2. **`arrest_officer_not_matched`** (task 3.5). Answered by the owner on 2026-12-26: "One per agency, with a count". One annotation on the agency holds the number of bookings whose named officer matches no roster entry.
 3. **Rows of `site_arrest_breakdown` that D4 does not define** (task 4.1). D4 does not say what the bucket is for a booking with no value in a dimension (no `arrest_time`, no `source_district`, no beat, no tract, or a tract with no income estimate). The website change `show-neighborhood-income` also asks for rows D4 does not define: the agency count for each personnel row, an Unknown row and a No recorded date row. What are these rows?
 4. **How the source reports a finding about the agency, and message codes** (task 3.5). The source emits no `Agency` record, and the findings were on `AgencyArrestProfile`, which this change drops. The table `data_annotation_message` does not exist yet (task 4.1 of `supply-site-display-data`).
 5. **The richer CSV is not in the dev workspace** (task 6.1). `Police_Arrests_20250718.csv` must be placed in the private inputs before its headers can be recorded.
