@@ -16,7 +16,11 @@ import { readXlsx } from "../../../../src/cli/transform/read-xlsx.js";
 import { intakeWorkspace } from "../../../../src/cli/command-directory.js";
 import { clean, normalizeWorkbook, SOURCE_FIELDS } from "./arrest.js";
 import { readChildSheets } from "./workbook.js";
-import { enrichBookings, type GeographyEvidence } from "./enrichment.js";
+import {
+  enrichBookings,
+  enrichRows,
+  type GeographyEvidence,
+} from "./enrichment.js";
 
 const digest = (value: string | Buffer) =>
   createHash("sha256").update(value).digest("hex");
@@ -222,14 +226,21 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
   const beatGeojson = JSON.parse(
     beatBytes.toString("utf8"),
   ) as GeographyEvidence["beatGeojson"];
-  const enrichment = enrichBookings(arrests, {
+  const geography: GeographyEvidence = {
     addressTracts,
     addressPoints,
     acsRows,
     arrestLocationRows,
     beatGeojson,
-  });
-  const normalized = normalizeWorkbook(arrests, charges, offenses, enrichment);
+  };
+  const enrichment = enrichBookings(arrests, geography);
+  const normalized = normalizeWorkbook(
+    arrests,
+    charges,
+    offenses,
+    enrichment,
+    enrichRows(arrests, geography),
+  );
   const incomeReceipt = JSON.parse(
     await readFile(path.join(geo, "income-receipt.json"), "utf8"),
   ) as Record<string, unknown>;

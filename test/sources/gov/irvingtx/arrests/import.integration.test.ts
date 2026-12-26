@@ -67,6 +67,26 @@ function arrest(
   officer: string,
   overrides: Partial<NormalizedArrest> = {},
 ): NormalizedArrest {
+  const booking = bookingOf(bookingNo, officer, overrides);
+  // Without `incidents`, the booking is on one row, with the booking's enrichment.
+  return {
+    incidents: [
+      {
+        incidentNumber: "200000012",
+        bookingAddress: "1 EXAMPLE ST, A PLACE, TX 00001",
+        arrestLocation: "100 EXAMPLE RD",
+        enrichment: booking.enrichment,
+      },
+    ],
+    ...booking,
+  };
+}
+
+function bookingOf(
+  bookingNo: string,
+  officer: string,
+  overrides: Partial<NormalizedArrest>,
+): Omit<NormalizedArrest, "incidents"> & Partial<NormalizedArrest> {
   return {
     bookingNo,
     sourceRowCount: 1,
@@ -204,14 +224,37 @@ async function importArrests(arrests: NormalizedArrest[]) {
 }
 
 const rows = async (sql: string) => (await db.query(sql)).rows;
+
+// A booking on two rows: two incidents with different home addresses and
+// arrest locations. The first is placed in a beat and a tract; the second is not.
+const twoIncidents = {
+  sourceRowCount: 2,
+  incidents: [
+    arrest("1000001", "OFFICER ONE").incidents[0]!,
+    {
+      incidentNumber: "",
+      bookingAddress: "2 OTHER ST, A PLACE, TX 00001",
+      arrestLocation: "EXAMPLE RD/OTHER RD",
+      enrichment: {
+        beat: null,
+        beatStatus: "missing_geocode_evidence",
+        incomeTract: null,
+        income: null,
+        incomeStatus: "geocoder_no_match",
+        arrestGeocode: null,
+        homePoint: null,
+      },
+    },
+  ],
+};
 const agencyAnnotations = () =>
   rows(
     "select id, subject_kind, agency_id, field, value, message, status from public.data_annotation where subject_id = 'agency-irving' and source_namespace = 'gov/irvingtx/arrests' order by message",
   );
 
-test("the transform's records become arrest rows with their beat, charges, offenses and officer links", async () => {
+test("the transform's records become arrest rows with their incidents, charges, offenses and officer links", async () => {
   await importArrests([
-    arrest("1000001", "OFFICER ONE"),
+    arrest("1000001", "OFFICER ONE", twoIncidents),
     arrest("1000002", "OFFICER TWO", { charges: [], offenses: [] }),
     arrest("1000003", "NOBODY KNOWN", {
       charges: [],
@@ -229,14 +272,12 @@ test("the transform's records become arrest rows with their beat, charges, offen
   ]);
   expect(
     await rows(
-      `select a.booking_number, a.agency_id, a.arrestee_name, a.arrestee_home_address,
-              a.arrestee_home_latitude, a.residential_tract_geoid, a.arrest_date::text,
-              a.arrest_time::text, a.arrest_location, a.arrest_latitude, a.arrest_geocode_quality,
-              a.source_district, b.code as beat, a.beat_status, a.income_status,
+      `select a.booking_number, a.agency_id, a.arrestee_name, a.arrest_date::text,
+              a.arrest_time::text, a.source_district,
               a.source_row_count, a.report_no, a.arr_officer_badge, a.arrest_officer_name,
               a.booking_date::text, a.booking_time::text, a.assisting_officers,
-              a.transporting_officers, a.booking_officer, a.incident_numbers
-         from public.arrest a left join public.police_beat b on b.id = a.police_beat_id
+              a.transporting_officers, a.booking_officer
+         from public.arrest a
         order by a.booking_number`,
     ),
   ).toMatchObject([
@@ -244,19 +285,10 @@ test("the transform's records become arrest rows with their beat, charges, offen
       booking_number: "1000001",
       agency_id: "agency-irving",
       arrestee_name: "EXAMPLE,PERSON",
-      arrestee_home_address: "1 EXAMPLE ST, A PLACE, TX 00001",
-      arrestee_home_latitude: 32.5,
-      residential_tract_geoid: "48113000100",
       arrest_date: "2024-01-02",
       arrest_time: "13:45:00",
-      arrest_location: "100 EXAMPLE RD",
-      arrest_latitude: 32.6,
-      arrest_geocode_quality: "HIGH",
       source_district: "A1",
-      beat: "A1",
-      beat_status: "matched",
-      income_status: "matched",
-      source_row_count: 1,
+      source_row_count: 2,
       report_no: "200000001",
       arr_officer_badge: "1001",
       arrest_officer_name: "OFFICER ONE",
@@ -265,10 +297,80 @@ test("the transform's records become arrest rows with their beat, charges, offen
       assisting_officers: null,
       transporting_officers: "SYNTHETIC,DRIVER",
       booking_officer: "2002",
-      incident_numbers: ["200000012", "200000011"],
     },
-    { booking_number: "1000002", beat: "A1" },
-    { booking_number: "1000003", beat: null, arrestee_home_latitude: null },
+    { booking_number: "1000002" },
+    { booking_number: "1000003" },
+  ]);
+  // Each row of a booking is an incident with its own number, address,
+  // location and beat, in source order.
+  expect(
+    await rows(
+      `select a.booking_number, i.source_ordinal, i.incident_number, i.arrestee_home_address,
+              i.arrestee_home_latitude, i.residential_tract_geoid, i.arrest_location,
+              i.arrest_latitude, i.arrest_geocode_quality, b.code as beat, i.beat_status,
+              i.income_status
+         from public.arrest_incident i
+         join public.arrest a on a.id = i.arrest_id
+         left join public.police_beat b on b.id = i.police_beat_id
+        order by a.booking_number, i.source_ordinal`,
+    ),
+  ).toEqual([
+    {
+      booking_number: "1000001",
+      source_ordinal: 1,
+      incident_number: "200000012",
+      arrestee_home_address: "1 EXAMPLE ST, A PLACE, TX 00001",
+      arrestee_home_latitude: 32.5,
+      residential_tract_geoid: "48113000100",
+      arrest_location: "100 EXAMPLE RD",
+      arrest_latitude: 32.6,
+      arrest_geocode_quality: "HIGH",
+      beat: "A1",
+      beat_status: "matched",
+      income_status: "matched",
+    },
+    {
+      booking_number: "1000001",
+      source_ordinal: 2,
+      incident_number: null,
+      arrestee_home_address: "2 OTHER ST, A PLACE, TX 00001",
+      arrestee_home_latitude: null,
+      residential_tract_geoid: null,
+      arrest_location: "EXAMPLE RD/OTHER RD",
+      arrest_latitude: null,
+      arrest_geocode_quality: null,
+      beat: null,
+      beat_status: "missing_geocode_evidence",
+      income_status: "geocoder_no_match",
+    },
+    {
+      booking_number: "1000002",
+      source_ordinal: 1,
+      incident_number: "200000012",
+      arrestee_home_address: "1 EXAMPLE ST, A PLACE, TX 00001",
+      arrestee_home_latitude: 32.5,
+      residential_tract_geoid: "48113000100",
+      arrest_location: "100 EXAMPLE RD",
+      arrest_latitude: 32.6,
+      arrest_geocode_quality: "HIGH",
+      beat: "A1",
+      beat_status: "matched",
+      income_status: "matched",
+    },
+    {
+      booking_number: "1000003",
+      source_ordinal: 1,
+      incident_number: "200000012",
+      arrestee_home_address: "1 EXAMPLE ST, A PLACE, TX 00001",
+      arrestee_home_latitude: null,
+      residential_tract_geoid: null,
+      arrest_location: "100 EXAMPLE RD",
+      arrest_latitude: null,
+      arrest_geocode_quality: null,
+      beat: null,
+      beat_status: "missing_arrest_location",
+      income_status: "missing_residential_address",
+    },
   ]);
   expect(
     await rows(
@@ -368,7 +470,11 @@ test("each agency finding is one annotation on the agency with its count; a chan
     homePoint: null,
   };
   await importArrests([
-    arrest("1000001", "OFFICER ONE", { charges: [], offenses: [] }),
+    arrest("1000001", "OFFICER ONE", {
+      ...twoIncidents,
+      charges: [],
+      offenses: [],
+    }),
     arrest("1000002", "OFFICER TWO", {
       charges: [],
       offenses: [],
@@ -398,7 +504,7 @@ test("each agency finding is one annotation on the agency with its count; a chan
 
   // Every booking has a charge record again: the finding is resolved.
   await importArrests([
-    arrest("1000001", "OFFICER ONE"),
+    arrest("1000001", "OFFICER ONE", twoIncidents),
     arrest("1000002", "OFFICER TWO", { enrichment: noBeat }),
     arrest("1000003", "OFFICER ONE", { enrichment: noBeat }),
   ]);
@@ -425,7 +531,7 @@ test("a repeated import of the same bookings writes nothing", async () => {
     homePoint: null,
   };
   const plan = await importArrests([
-    arrest("1000001", "OFFICER ONE"),
+    arrest("1000001", "OFFICER ONE", twoIncidents),
     arrest("1000002", "OFFICER TWO", { enrichment: noBeat }),
     arrest("1000003", "OFFICER ONE", { enrichment: noBeat }),
   ]);

@@ -82,13 +82,12 @@ export const transform: SourceTransform = async ({
   bookings.emitted = agencyProfile.coverage.totalArrests;
   const beatCodes = new Set(evidence.beatBoundaries.map((beat) => beat.code));
   for (const arrest of arrests) {
-    if (
-      arrest.enrichment.beat !== null &&
-      !beatCodes.has(arrest.enrichment.beat)
-    )
-      throw new Error(
-        `Missing patrol boundary for beat ${arrest.enrichment.beat}`,
-      );
+    for (const { beat } of [
+      arrest.enrichment,
+      ...arrest.incidents.map((incident) => incident.enrichment),
+    ])
+      if (beat !== null && !beatCodes.has(beat))
+        throw new Error(`Missing patrol boundary for beat ${beat}`);
   }
   if (data.resolveAgency === undefined)
     throw new Error(
@@ -211,6 +210,7 @@ export const transform: SourceTransform = async ({
       { kind: "Arrests", records: rows.arrests },
       { kind: "ArrestAgencyPersonnel", records: rows.arrestAgencyPersonnel },
       { kind: "ArrestCharges", records: rows.arrestCharges },
+      { kind: "ArrestIncidents", records: rows.arrestIncidents },
       { kind: "ArrestOffenses", records: rows.arrestOffenses },
       {
         kind: "CensusTractHouseholdIncomes",

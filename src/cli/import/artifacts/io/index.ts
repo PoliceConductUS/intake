@@ -98,6 +98,9 @@ import { ArrestAgencyPersonnelUpdate } from "./ArrestAgencyPersonnelUpdate.js";
 import { ArrestChargeCreate } from "./ArrestChargeCreate.js";
 import { ArrestChargeRead } from "./ArrestChargeRead.js";
 import { ArrestChargeUpdate } from "./ArrestChargeUpdate.js";
+import { ArrestIncidentCreate } from "./ArrestIncidentCreate.js";
+import { ArrestIncidentRead } from "./ArrestIncidentRead.js";
+import { ArrestIncidentUpdate } from "./ArrestIncidentUpdate.js";
 import { ArrestOffenseCreate } from "./ArrestOffenseCreate.js";
 import { ArrestOffenseRead } from "./ArrestOffenseRead.js";
 import { ArrestOffenseUpdate } from "./ArrestOffenseUpdate.js";
@@ -214,6 +217,9 @@ export const importMutationEnvelopeTypes = {
   ArrestChargeCreate,
   ArrestChargeRead,
   ArrestChargeUpdate,
+  ArrestIncidentCreate,
+  ArrestIncidentRead,
+  ArrestIncidentUpdate,
   ArrestOffenseCreate,
   ArrestOffenseRead,
   ArrestOffenseUpdate,

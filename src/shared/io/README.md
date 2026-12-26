@@ -35,7 +35,7 @@ Module entry point:
     `CoverageHomepageWindows`, `CoverageHomepagePlacements`,
     `AgencyAlternateNames`, `DataAnnotationTypes`,
     `LicensingAuthorityExplanations`, `StateFilingPeriods`, `PoliceBeats`,
-    `Arrests`, `ArrestAgencyPersonnel`, `ArrestCharges`, `ArrestOffenses`,
+    `Arrests`, `ArrestAgencyPersonnel`, `ArrestCharges`, `ArrestIncidents`, `ArrestOffenses`,
     `CensusTractHouseholdIncomes`, `HouseholdIncomeBands`,
     `PersonnelRecord`, and `AgencyPersonnelRecord`.
   - The specs `ReviewSpec`, `ReviewPersonnelSpec`, `ReviewLinkSpec`,
@@ -43,7 +43,7 @@ Module entry point:
     `CoverageHomepagePlacementSpec`, `AgencyAlternateNameSpec`,
     `DataAnnotationTypeSpec`, `LicensingAuthorityExplanationSpec`,
     `StateFilingPeriodSpec`, `PoliceBeatSpec`, `ArrestSpec`,
-    `ArrestAgencyPersonnelSpec`, `ArrestChargeSpec`, `ArrestOffenseSpec`,
+    `ArrestAgencyPersonnelSpec`, `ArrestChargeSpec`, `ArrestIncidentSpec`, `ArrestOffenseSpec`,
     `CensusTractHouseholdIncomeSpec`, and `HouseholdIncomeBandSpec`.
   - The `Envelope` and `Input` types of `PersonnelRecord`,
     `AgencyPersonnelRecord`, `PersonnelPhotos`, `CoverageHomepageWindows`,
@@ -54,7 +54,7 @@ Module entry point:
     `CivilCases`, `CivilCasePersonnel`, `CivilCaseLinks`, `Reviews`,
     `ReviewPersonnel`, `ReviewLinks`, `ArrestProfiles`,
     `AgencyArrestProfiles`, `PoliceBeats`, `Arrests`, `ArrestAgencyPersonnel`,
-    `ArrestCharges`, `ArrestOffenses`, `CensusTractHouseholdIncomes`, and
+    `ArrestCharges`, `ArrestIncidents`, `ArrestOffenses`, `CensusTractHouseholdIncomes`, and
     `HouseholdIncomeBands`.
 
 Envelope IO objects:
@@ -460,7 +460,7 @@ The generated files are:
 The 38 artifact kinds are `Agencies`, `AgencyAlternateNames`,
 `AgencyArrestProfiles`,
 `AgencyPersonnel`, `AgencyPhoneNumbers`, `ArrestAgencyPersonnel`,
-`ArrestCharges`, `ArrestOffenses`, `ArrestProfiles`, `Arrests`,
+`ArrestCharges`, `ArrestIncidents`, `ArrestOffenses`, `ArrestProfiles`, `Arrests`,
 `AuthorityLicenses`, `CensusTractHouseholdIncomes`, `CivilCaseLinks`,
 `CivilCasePersonnel`, `CivilCases`,
 `CoverageHomepagePlacements`, `CoverageHomepageWindows`,

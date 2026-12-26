@@ -293,6 +293,21 @@ describe("Irving complete acquisition", () => {
       "transporting officers": ["OFFICER TWO"],
       "booking officer": ["2002"],
     });
+    // Each row of the booking is an incident, placed on its own.
+    expect(records[0].incidents).toMatchObject([
+      {
+        incidentNumber: "200000011",
+        bookingAddress: "1 MAIN ST, IRVING, TX",
+        arrestLocation: "2 MAIN ST",
+        enrichment: { beat: "21", incomeTract: "48113000100" },
+      },
+      {
+        incidentNumber: "200000012",
+        bookingAddress: "1 MAIN ST, IRVING, TX",
+        arrestLocation: "2 MAIN ST",
+        enrichment: { beat: "21", incomeTract: "48113000100" },
+      },
+    ]);
     expect(
       await readFile(path.join(f.output, "evidence", "arrests.xlsx")),
     ).toEqual(await readFile(path.join(f.input, "arrests.xlsx")));

@@ -36,13 +36,13 @@ beforeAll(async () => {
       ('ap-s1','agency-s','p-1','Officer','2016-01-01',null,'[]'),
       ('ap-s2','agency-s','p-2','Officer','2016-01-01',null,'[]'),
       ('ap-b','agency-b','p-3','Officer','2010-01-01','2015-01-01','[]');
-    insert into public.arrest(id,agency_id,booking_number,arrest_date,beat_status,income_status,source_row_count)
+    insert into public.arrest(id,agency_id,booking_number,arrest_date,source_row_count)
     values
-      ('arrest-1','agency-s','1000001','2024-01-15','matched','matched',2),
-      ('arrest-2','agency-s','1000002','2024-03-02','matched','matched',1),
-      ('arrest-3','agency-s','1000003','2023-11-30','matched','matched',1),
-      ('arrest-b','agency-b','2000001','2012-05-05','matched','matched',1),
-      ('arrest-u','agency-u','3000001','2024-02-02','matched','matched',1);
+      ('arrest-1','agency-s','1000001','2024-01-15',2),
+      ('arrest-2','agency-s','1000002','2024-03-02',1),
+      ('arrest-3','agency-s','1000003','2023-11-30',1),
+      ('arrest-b','agency-b','2000001','2012-05-05',1),
+      ('arrest-u','agency-u','3000001','2024-02-02',1);
     insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,source_officer_name)
     values
       ('link-1','arrest-1','ap-s1','SYNTHETIC,ONE'),

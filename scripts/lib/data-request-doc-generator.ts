@@ -48,6 +48,7 @@ const OMITTED_KINDS = new Set([
   "Arrest",
   "ArrestAgencyPersonnel",
   "ArrestCharge",
+  "ArrestIncident",
   "ArrestOffense",
   "CensusTractHouseholdIncome",
   "HouseholdIncomeBand",

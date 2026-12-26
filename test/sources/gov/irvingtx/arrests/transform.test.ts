@@ -81,7 +81,26 @@ function fields(
   };
 }
 
+// Without `incidents`, the booking is on one row: the first value of each of
+// the row's three fields, with the booking's enrichment.
 function arrest(overrides: Partial<NormalizedArrest>): NormalizedArrest {
+  const booking = bookingOf(overrides);
+  return {
+    incidents: [
+      {
+        incidentNumber: booking.fieldValues["incident number"][0]!,
+        bookingAddress: booking.fieldValues.Booking_Address[0]!,
+        arrestLocation: booking.fieldValues["arrest location"][0]!,
+        enrichment: booking.enrichment,
+      },
+    ],
+    ...booking,
+  };
+}
+
+function bookingOf(
+  overrides: Partial<NormalizedArrest>,
+): Omit<NormalizedArrest, "incidents"> & Partial<NormalizedArrest> {
   return {
     fieldValues: fields(),
     officerNames: ["MATTHEW JONES"],
@@ -600,33 +619,36 @@ describe("arrest records (import-arrest-records)", () => {
       }
     ).defects;
 
-  it("emits one arrest for a booking with every source field, and each incident number once in source order", async () => {
+  const matched = {
+    beat: "1",
+    beatStatus: "matched",
+    incomeTract: "48113000100",
+    income,
+    incomeStatus: "matched",
+    arrestGeocode: {
+      latitude: 32.6,
+      longitude: -96.6,
+      method: "exact official full address",
+      quality: "HIGH",
+    },
+    homePoint: { latitude: 32.5, longitude: -96.5 },
+  };
+  const unplaced = {
+    beat: null,
+    beatStatus: "missing_geocode_evidence",
+    incomeTract: null,
+    income: null,
+    incomeStatus: "geocoder_no_match",
+    arrestGeocode: null,
+    homePoint: null,
+  };
+
+  it("emits one arrest for a booking with every field the source gives once for the booking", async () => {
     const manifest = await run([
-      arrest({
-        bookingNo: "1000001",
-        sourceRowCount: 3,
-        fieldValues: fields({
-          "incident number": ["200000012", "", "200000011"],
-        }),
-        enrichment: {
-          beat: "1",
-          beatStatus: "matched",
-          incomeTract: "48113000100",
-          income,
-          incomeStatus: "matched",
-          arrestGeocode: {
-            latitude: 32.6,
-            longitude: -96.6,
-            method: "exact official full address",
-            quality: "HIGH",
-          },
-          homePoint: { latitude: 32.5, longitude: -96.5 },
-        },
-      }),
+      arrest({ bookingNo: "1000001", sourceRowCount: 3, enrichment: matched }),
       arrest({
         bookingNo: "1000002",
         fieldValues: fields({
-          "incident number": [""],
           Arrest_Time: [""],
           "booking date": [""],
           "booking time": [""],
@@ -640,21 +662,9 @@ describe("arrest records (import-arrest-records)", () => {
       agency_id: "irving",
       booking_number: "1000001",
       arrestee_name: "EXAMPLE,PERSON",
-      arrestee_home_address: "1 EXAMPLE ST, A PLACE, TX 00001",
-      arrestee_home_latitude: 32.5,
-      arrestee_home_longitude: -96.5,
-      residential_tract_geoid: "48113000100",
       arrest_date: "2020-01-01",
       arrest_time: "13:45:00",
-      arrest_location: "100 EXAMPLE RD",
-      arrest_latitude: 32.6,
-      arrest_longitude: -96.6,
-      arrest_geocode_method: "exact official full address",
-      arrest_geocode_quality: "HIGH",
       source_district: "3",
-      police_beat_id: "1",
-      beat_status: "matched",
-      income_status: "matched",
       source_row_count: 3,
       report_no: "200000001",
       arr_officer_badge: "1001",
@@ -664,18 +674,12 @@ describe("arrest records (import-arrest-records)", () => {
       assisting_officers: null,
       transporting_officers: "SYNTHETIC,DRIVER",
       booking_officer: "2002",
-      incident_numbers: ["200000012", "200000011"],
     });
     expect(arrests["1000002"]!.spec).toMatchObject({
       arrest_time: null,
       booking_date: null,
       booking_time: null,
       source_district: null,
-      police_beat_id: null,
-      arrestee_home_latitude: null,
-      arrest_latitude: null,
-      arrest_geocode_method: null,
-      incident_numbers: [],
     });
     validRecords("Arrests", arrests);
     expect(records(manifest, "PoliceBeats")).toEqual({
@@ -708,6 +712,191 @@ describe("arrest records (import-arrest-records)", () => {
     );
   });
 
+  it("emits one incident for each row of a booking, with its own incident number, home address, arrest location and beat, in source order", async () => {
+    const manifest = await run([
+      arrest({
+        bookingNo: "1000001",
+        sourceRowCount: 2,
+        // The booking as a whole has conflict statuses; each row has its own.
+        fieldValues: fields({
+          Booking_Address: [
+            "1 EXAMPLE ST, A PLACE, TX 00001",
+            "2 OTHER ST, A PLACE, TX 00001",
+          ],
+          "incident number": ["200000012", "200000011"],
+          "arrest location": ["100 EXAMPLE RD", "EXAMPLE RD/OTHER RD"],
+        }),
+        incidents: [
+          {
+            incidentNumber: "200000012",
+            bookingAddress: "1 EXAMPLE ST, A PLACE, TX 00001",
+            arrestLocation: "100 EXAMPLE RD",
+            enrichment: matched,
+          },
+          {
+            incidentNumber: "200000011",
+            bookingAddress: "2 OTHER ST, A PLACE, TX 00001",
+            arrestLocation: "EXAMPLE RD/OTHER RD",
+            enrichment: unplaced,
+          },
+        ],
+      }),
+      arrest({ bookingNo: "1000002" }),
+    ]);
+    expect(Object.keys(records(manifest, "Arrests"))).toEqual([
+      "1000001",
+      "1000002",
+    ]);
+    const incidents = records(manifest, "ArrestIncidents");
+    expect(incidents).toEqual({
+      "1000001:incident:1": {
+        spec: {
+          arrest_id: "1000001",
+          source_ordinal: 1,
+          incident_number: "200000012",
+          arrestee_home_address: "1 EXAMPLE ST, A PLACE, TX 00001",
+          arrestee_home_latitude: 32.5,
+          arrestee_home_longitude: -96.5,
+          residential_tract_geoid: "48113000100",
+          arrest_location: "100 EXAMPLE RD",
+          arrest_latitude: 32.6,
+          arrest_longitude: -96.6,
+          arrest_geocode_method: "exact official full address",
+          arrest_geocode_quality: "HIGH",
+          police_beat_id: "1",
+          beat_status: "matched",
+          income_status: "matched",
+        },
+      },
+      "1000001:incident:2": {
+        spec: {
+          arrest_id: "1000001",
+          source_ordinal: 2,
+          incident_number: "200000011",
+          arrestee_home_address: "2 OTHER ST, A PLACE, TX 00001",
+          arrestee_home_latitude: null,
+          arrestee_home_longitude: null,
+          residential_tract_geoid: null,
+          arrest_location: "EXAMPLE RD/OTHER RD",
+          arrest_latitude: null,
+          arrest_longitude: null,
+          arrest_geocode_method: null,
+          arrest_geocode_quality: null,
+          police_beat_id: null,
+          beat_status: "missing_geocode_evidence",
+          income_status: "geocoder_no_match",
+        },
+      },
+      "1000002:incident:1": {
+        spec: {
+          arrest_id: "1000002",
+          source_ordinal: 1,
+          incident_number: "200000011",
+          arrestee_home_address: "1 EXAMPLE ST, A PLACE, TX 00001",
+          arrestee_home_latitude: null,
+          arrestee_home_longitude: null,
+          residential_tract_geoid: null,
+          arrest_location: "100 EXAMPLE RD",
+          arrest_latitude: null,
+          arrest_longitude: null,
+          arrest_geocode_method: null,
+          arrest_geocode_quality: null,
+          police_beat_id: null,
+          beat_status: "unavailable",
+          income_status: "unavailable",
+        },
+      },
+    });
+    validRecords("ArrestIncidents", incidents);
+    // The tract of an incident's home address has its income row.
+    expect(
+      Object.keys(records(manifest, "CensusTractHouseholdIncomes")),
+    ).toEqual(["48113000100"]);
+  });
+
+  it("keeps a row with no incident number, home address or arrest location as an incident with null fields", async () => {
+    const manifest = await run([
+      arrest({
+        sourceRowCount: 2,
+        incidents: [
+          {
+            incidentNumber: "",
+            bookingAddress: "",
+            arrestLocation: "",
+            enrichment: unplaced,
+          },
+          {
+            incidentNumber: "200000011",
+            bookingAddress: "1 EXAMPLE ST, A PLACE, TX 00001",
+            arrestLocation: "100 EXAMPLE RD",
+            enrichment: matched,
+          },
+        ],
+      }),
+    ]);
+    const incidents = records(manifest, "ArrestIncidents");
+    expect(Object.keys(incidents)).toEqual(["1:incident:1", "1:incident:2"]);
+    expect(incidents["1:incident:1"]!.spec).toMatchObject({
+      source_ordinal: 1,
+      incident_number: null,
+      arrestee_home_address: null,
+      arrest_location: null,
+    });
+    expect(incidents["1:incident:2"]!.spec).toMatchObject({
+      source_ordinal: 2,
+      incident_number: "200000011",
+    });
+    validRecords("ArrestIncidents", incidents);
+  });
+
+  it("counts an arrest in arrest_without_beat only when none of its incidents has a beat", async () => {
+    const incident = (enrichment: typeof matched | typeof unplaced) => ({
+      incidentNumber: "200000011",
+      bookingAddress: "1 EXAMPLE ST, A PLACE, TX 00001",
+      arrestLocation: "100 EXAMPLE RD",
+      enrichment,
+    });
+    const manifest = await run([
+      arrest({
+        bookingNo: "1",
+        sourceRowCount: 2,
+        incidents: [incident(unplaced), incident(matched)],
+      }),
+      arrest({
+        bookingNo: "2",
+        sourceRowCount: 2,
+        incidents: [incident(unplaced), incident(unplaced)],
+      }),
+    ]);
+    expect(agencyDefects(manifest)).toMatchObject([
+      { code: "arrest_without_beat", value: 1 },
+    ]);
+  });
+
+  it("stops on an incident whose beat has no patrol boundary", async () => {
+    await expect(
+      run([
+        arrest({
+          sourceRowCount: 2,
+          incidents: [
+            {
+              incidentNumber: "200000011",
+              bookingAddress: "",
+              arrestLocation: "100 EXAMPLE RD",
+              enrichment: unplaced,
+            },
+            {
+              incidentNumber: "200000012",
+              bookingAddress: "",
+              arrestLocation: "EXAMPLE RD/OTHER RD",
+              enrichment: { ...unplaced, beat: "99", beatStatus: "matched" },
+            },
+          ],
+        }),
+      ]),
+    ).rejects.toThrow("Missing patrol boundary for beat 99");
+  });
+
   it("stores a redacted field as the release shows it", async () => {
     const manifest = await run([
       arrest({
@@ -719,6 +908,10 @@ describe("arrest records (import-arrest-records)", () => {
     ]);
     expect(records(manifest, "Arrests")["1"]!.spec).toMatchObject({
       arrestee_name: "[REDACTED]",
+    });
+    expect(
+      records(manifest, "ArrestIncidents")["1:incident:1"]!.spec,
+    ).toMatchObject({
       arrestee_home_address: "[REDACTED]",
       arrestee_home_latitude: null,
       arrestee_home_longitude: null,
@@ -938,7 +1131,7 @@ describe("arrest records (import-arrest-records)", () => {
     expect(agencyDefects(manifest)).toEqual([]);
   });
 
-  it("stops before any officer is looked up when the rows of a booking disagree on a field stored once, naming each booking and field", async () => {
+  it("stops before any officer is looked up when the rows of a booking disagree on a field an arrest stores once, naming each booking and field", async () => {
     let asked = false;
     await expect(
       run(
@@ -946,18 +1139,24 @@ describe("arrest records (import-arrest-records)", () => {
           arrest({
             bookingNo: "1000001",
             fieldValues: fields({
+              Booking_Name: ["EXAMPLE,PERSON", "EXAMPLE,OTHER"],
+            }),
+          }),
+          // Rows that differ in the three fields an incident holds do not stop it.
+          arrest({
+            bookingNo: "1000002",
+            fieldValues: fields({
               Booking_Address: [
                 "1 EXAMPLE ST, A PLACE, TX 00001",
                 "2 OTHER ST, A PLACE, TX 00001",
               ],
-            }),
-          }),
-          arrest({ bookingNo: "1000002" }),
-          arrest({
-            bookingNo: "1000003",
-            fieldValues: fields({
+              "incident number": ["200000011", ""],
               "arrest location": ["100 EXAMPLE RD", ""],
             }),
+          }),
+          arrest({
+            bookingNo: "1000003",
+            fieldValues: fields({ "booking officer": ["2002", ""] }),
           }),
         ],
         async (queries) => {
@@ -966,7 +1165,7 @@ describe("arrest records (import-arrest-records)", () => {
         },
       ),
     ).rejects.toThrow(
-      "gov/irvingtx/arrests: an arrest record stores one value for each of these fields, but the rows of a booking disagree: booking 1000001 on Booking_Address; booking 1000003 on arrest location. No ruling says which value is stored (import-arrest-records, open question 1), so nothing is produced.",
+      "gov/irvingtx/arrests: an arrest record stores one value for each of these fields, but the rows of a booking disagree: booking 1000001 on Booking_Name; booking 1000003 on booking officer. No value is picked, so nothing is produced.",
     );
     expect(asked).toBe(false);
   });

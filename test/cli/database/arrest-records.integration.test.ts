@@ -26,8 +26,8 @@ beforeAll(async () => {
       ('ap-b3','agency-b','p-3','Officer','[]');
     insert into public.police_beat(id,agency_id,code,name,geometry)
     values ('beat-a1','agency-a','A1','Beat A1','{"type":"Polygon","coordinates":[[[0,0],[0,1],[1,1],[0,0]]]}');
-    insert into public.arrest(id,agency_id,booking_number,arrest_date,beat_status,income_status,source_row_count)
-    values ('arrest-1','agency-a','1000001','2024-01-02','missing_arrest_location','missing_residential_address',1);
+    insert into public.arrest(id,agency_id,booking_number,arrest_date,source_row_count)
+    values ('arrest-1','agency-a','1000001','2024-01-02',1);
   `);
 }, 180_000);
 
@@ -39,63 +39,48 @@ describe("arrest", () => {
   test("holds every field of a booking", async () => {
     await database.query(`
       insert into public.arrest(
-        id,agency_id,booking_number,arrestee_name,arrestee_home_address,arrestee_home_zip,
-        arrestee_home_latitude,arrestee_home_longitude,residential_tract_geoid,
-        arrestee_race,arrestee_sex,arrestee_age,arrest_date,arrest_time,arrest_location,
-        arrest_latitude,arrest_longitude,arrest_geocode_method,arrest_geocode_quality,
-        source_district,police_beat_id,beat_status,income_status,source_row_count,
+        id,agency_id,booking_number,arrestee_name,arrestee_home_zip,
+        arrestee_race,arrestee_sex,arrestee_age,arrest_date,arrest_time,
+        source_district,source_row_count,
         report_no,arr_officer_badge,arrest_officer_name,booking_date,booking_time,
         assisting_officers,transporting_officers,booking_officer)
       values (
-        'arrest-full','agency-a','1000002','EXAMPLE,PERSON','1 EXAMPLE ST, A PLACE, TX 00001','00001',
-        32.5,-96.5,'48113000100','W','F','30','2024-01-03','13:45','100 EXAMPLE RD',
-        32.6,-96.6,'address point','HIGH','A1','beat-a1','matched','matched',2,
+        'arrest-full','agency-a','1000002','EXAMPLE,PERSON','00001',
+        'W','F','30','2024-01-03','13:45',
+        'A1',2,
         '240000001','1001','SYNTHETIC,OFFICER','2024-01-03','14:10',
         'SYNTHETIC,HELPER','SYNTHETIC,DRIVER','2002')`);
     expect(
       (
         await database.query(
-          "select arrestee_name, arrest_time::text, police_beat_id, source_row_count from public.arrest where id = 'arrest-full'",
+          "select arrestee_name, arrest_time::text, source_row_count from public.arrest where id = 'arrest-full'",
         )
       ).rows,
     ).toEqual([
       {
         arrestee_name: "EXAMPLE,PERSON",
         arrest_time: "13:45:00",
-        police_beat_id: "beat-a1",
         source_row_count: 2,
       },
     ]);
   });
 
-  test("keeps every incident number of a booking in source order", async () => {
-    await database.query(
-      "insert into public.arrest(id,agency_id,booking_number,arrest_date,beat_status,income_status,source_row_count,incident_numbers) values ('arrest-incidents','agency-a','1000009','2024-01-04','matched','matched',2,array['24-000002','24-000001'])",
-    );
+  test("holds no incident number, home address, arrest location or value placed from them", async () => {
     expect(
       (
         await database.query(
-          "select id, incident_numbers from public.arrest where id in ('arrest-incidents','arrest-1') order by id",
+          `select column_name from information_schema.columns
+           where table_schema = 'public' and table_name = 'arrest'
+             and column_name in ('incident_numbers','arrestee_home_address','arrestee_home_latitude','arrestee_home_longitude','residential_tract_geoid','arrest_location','arrest_latitude','arrest_longitude','arrest_geocode_method','arrest_geocode_quality','police_beat_id','beat_status','income_status')`,
         )
       ).rows,
-    ).toEqual([
-      { id: "arrest-1", incident_numbers: [] },
-      { id: "arrest-incidents", incident_numbers: ["24-000002", "24-000001"] },
-    ]);
-  });
-
-  test("an incident number is never null", async () => {
-    await expect(
-      database.query(
-        "insert into public.arrest(id,agency_id,booking_number,arrest_date,beat_status,income_status,source_row_count,incident_numbers) values ('arrest-x','agency-a','1000010','2024-01-04','matched','matched',1,array['24-000003',null])",
-      ),
-    ).rejects.toThrow(/arrest_incident_numbers_check/);
+    ).toEqual([]);
   });
 
   test("a booking number is used once at an agency", async () => {
     await expect(
       database.query(
-        "insert into public.arrest(id,agency_id,booking_number,arrest_date,beat_status,income_status,source_row_count) values ('arrest-dup','agency-a','1000001','2024-01-02','matched','matched',1)",
+        "insert into public.arrest(id,agency_id,booking_number,arrest_date,source_row_count) values ('arrest-dup','agency-a','1000001','2024-01-02',1)",
       ),
     ).rejects.toThrow(/arrest_agency_id_booking_number_key/);
   });
@@ -103,22 +88,94 @@ describe("arrest", () => {
   test("an arrest needs its agency and its date", async () => {
     await expect(
       database.query(
-        "insert into public.arrest(id,booking_number,arrest_date,beat_status,income_status,source_row_count) values ('arrest-x','1000003','2024-01-02','matched','matched',1)",
+        "insert into public.arrest(id,booking_number,arrest_date,source_row_count) values ('arrest-x','1000003','2024-01-02',1)",
       ),
     ).rejects.toThrow(/agency_id/);
     await expect(
       database.query(
-        "insert into public.arrest(id,agency_id,booking_number,beat_status,income_status,source_row_count) values ('arrest-x','agency-a','1000003','matched','matched',1)",
+        "insert into public.arrest(id,agency_id,booking_number,source_row_count) values ('arrest-x','agency-a','1000003',1)",
       ),
     ).rejects.toThrow(/arrest_date/);
   });
+});
 
-  test("a beat must exist", async () => {
+describe("arrest_incident", () => {
+  test("holds each source row of a booking with its own incident number, home address, arrest location and beat, in source order", async () => {
+    await database.query(`
+      insert into public.arrest_incident(
+        id,arrest_id,source_ordinal,incident_number,arrestee_home_address,
+        arrestee_home_latitude,arrestee_home_longitude,residential_tract_geoid,
+        arrest_location,arrest_latitude,arrest_longitude,arrest_geocode_method,
+        arrest_geocode_quality,police_beat_id,beat_status,income_status)
+      values
+        ('incident-1','arrest-1',1,'24-000002','1 EXAMPLE ST, A PLACE, TX 00001',
+         32.5,-96.5,'48113000100','100 EXAMPLE RD',32.6,-96.6,'address point',
+         'HIGH','beat-a1','matched','matched'),
+        ('incident-2','arrest-1',2,'24-000001','2 OTHER ST, A PLACE, TX 00001',
+         null,null,null,'EXAMPLE RD/OTHER RD',null,null,null,
+         null,null,'missing_geocode_evidence','geocoder_no_match')`);
+    expect(
+      (
+        await database.query(
+          "select source_ordinal, incident_number, arrestee_home_address, arrest_location, police_beat_id from public.arrest_incident where arrest_id = 'arrest-1' order by source_ordinal",
+        )
+      ).rows,
+    ).toEqual([
+      {
+        source_ordinal: 1,
+        incident_number: "24-000002",
+        arrestee_home_address: "1 EXAMPLE ST, A PLACE, TX 00001",
+        arrest_location: "100 EXAMPLE RD",
+        police_beat_id: "beat-a1",
+      },
+      {
+        source_ordinal: 2,
+        incident_number: "24-000001",
+        arrestee_home_address: "2 OTHER ST, A PLACE, TX 00001",
+        arrest_location: "EXAMPLE RD/OTHER RD",
+        police_beat_id: null,
+      },
+    ]);
+  });
+
+  test("keeps a row with no incident number, home address or arrest location", async () => {
+    await database.query(
+      "insert into public.arrest_incident(id,arrest_id,source_ordinal,beat_status,income_status) values ('incident-3','arrest-1',3,'missing_arrest_location','missing_residential_address')",
+    );
+    expect(
+      (
+        await database.query(
+          "select incident_number, arrestee_home_address, arrest_location from public.arrest_incident where id = 'incident-3'",
+        )
+      ).rows,
+    ).toEqual([
+      {
+        incident_number: null,
+        arrestee_home_address: null,
+        arrest_location: null,
+      },
+    ]);
+  });
+
+  test("a position is used once in a booking", async () => {
     await expect(
       database.query(
-        "insert into public.arrest(id,agency_id,booking_number,arrest_date,police_beat_id,beat_status,income_status,source_row_count) values ('arrest-x','agency-a','1000003','2024-01-02','no-beat','matched','matched',1)",
+        "insert into public.arrest_incident(id,arrest_id,source_ordinal,beat_status,income_status) values ('incident-4','arrest-1',3,'matched','matched')",
       ),
-    ).rejects.toThrow(/arrest_police_beat_id_fkey/);
+    ).rejects.toThrow(/arrest_incident_arrest_id_source_ordinal_key/);
+  });
+
+  test("an incident needs its arrest, and its beat must exist", async () => {
+    await expect(
+      database.query(
+        "insert into public.arrest_incident(id,source_ordinal,beat_status,income_status) values ('incident-x',1,'matched','matched')",
+      ),
+    ).rejects.toThrow(/arrest_id/);
+    await expect(
+      database.query(
+        "insert into public.arrest_incident(id,arrest_id,source_ordinal,police_beat_id,beat_status,income_status) values ('incident-x','arrest-1',9,'no-beat','matched','matched')",
+      ),
+    ).rejects.toThrow(/arrest_incident_police_beat_id_fkey/);
   });
 });
 
@@ -245,7 +302,7 @@ test("each new table has its graph role", async () => {
     (
       await database.query(
         `select table_name, properties ->> 'graph' as role from meta.catalog
-         where table_name in ('arrest','arrest_agency_personnel','arrest_charge','arrest_offense','police_beat','census_tract_household_income','household_income_band')
+         where table_name in ('arrest','arrest_agency_personnel','arrest_charge','arrest_incident','arrest_offense','police_beat','census_tract_household_income','household_income_band')
          order by table_name`,
       )
     ).rows,
@@ -253,6 +310,7 @@ test("each new table has its graph role", async () => {
     { table_name: "arrest", role: "record" },
     { table_name: "arrest_agency_personnel", role: "record" },
     { table_name: "arrest_charge", role: "record" },
+    { table_name: "arrest_incident", role: "record" },
     { table_name: "arrest_offense", role: "record" },
     { table_name: "census_tract_household_income", role: "operational" },
     { table_name: "household_income_band", role: "operational" },

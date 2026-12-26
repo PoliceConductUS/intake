@@ -2823,10 +2823,20 @@ test("an Arrest and its rows take stable IDs from their source names and link th
         booking_number: "1000001",
         arrestee_name: "EXAMPLE,PERSON",
         arrest_date: "2024-01-03",
+        source_row_count: 1,
+      },
+    ],
+    [
+      "ArrestIncident",
+      "1000001:incident:1",
+      {
+        arrest_id: "1000001",
+        source_ordinal: 1,
+        incident_number: "24-000001",
+        arrest_location: "100 EXAMPLE RD",
         police_beat_id: "A1",
         beat_status: "matched",
         income_status: "missing_residential_address",
-        source_row_count: 1,
       },
     ],
     [
@@ -2889,6 +2899,11 @@ test("an Arrest and its rows take stable IDs from their source names and link th
     agency_id: "agency-id",
     booking_number: "1000001",
     arrestee_name: "EXAMPLE,PERSON",
+  });
+  expect(specOf("ArrestIncidentCreate")).toMatchObject({
+    arrest_id: arrestId,
+    source_ordinal: 1,
+    incident_number: "24-000001",
     police_beat_id: beatId,
   });
   expect(specOf("ArrestAgencyPersonnelCreate")).toMatchObject({

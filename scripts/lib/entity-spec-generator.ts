@@ -330,7 +330,6 @@ const DESCRIPTORS: EntityDescriptor[] = [
   {
     recordKind: "Arrest",
     table: "arrest",
-    override: { incident_numbers: "z.array(nonEmptyString).optional()" },
     createRequired: ["id"],
   },
   {
@@ -341,6 +340,11 @@ const DESCRIPTORS: EntityDescriptor[] = [
   {
     recordKind: "ArrestCharge",
     table: "arrest_charge",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "ArrestIncident",
+    table: "arrest_incident",
     createRequired: ["id"],
   },
   {
@@ -556,6 +560,7 @@ const ENTITY_NAME_BY_RECORD_KIND: Record<string, string> = {
   Arrest: "arrests",
   ArrestAgencyPersonnel: "arrestAgencyPersonnel",
   ArrestCharge: "arrestCharges",
+  ArrestIncident: "arrestIncidents",
   ArrestOffense: "arrestOffenses",
   CensusTractHouseholdIncome: "censusTractHouseholdIncomes",
   HouseholdIncomeBand: "householdIncomeBands",

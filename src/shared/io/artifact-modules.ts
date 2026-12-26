@@ -208,6 +208,12 @@ import {
   write as writeArrestCharges,
 } from "./ArrestCharges.js";
 import {
+  ArrestIncidents,
+  ArrestIncidentSpec,
+  read as readArrestIncidents,
+  write as writeArrestIncidents,
+} from "./ArrestIncidents.js";
+import {
   ArrestOffenses,
   ArrestOffenseSpec,
   read as readArrestOffenses,
@@ -437,6 +443,12 @@ export const ARTIFACT_MODULES = {
     recordSpec: ArrestChargeSpec,
     read: readArrestCharges,
     write: writeArrestCharges,
+  },
+  ArrestIncidents: {
+    envelope: ArrestIncidents,
+    recordSpec: ArrestIncidentSpec,
+    read: readArrestIncidents,
+    write: writeArrestIncidents,
   },
   ArrestOffenses: {
     envelope: ArrestOffenses,

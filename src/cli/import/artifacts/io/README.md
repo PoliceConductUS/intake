@@ -106,7 +106,7 @@ The 38 record kinds, each with a Create, Read and Update module (114 modules):
 
 - `Agency`, `AgencyArrestProfile`, `AgencyPersonnel`, `AgencyPhoneNumber`,
   `AgencyAlternateName`
-- `Arrest`, `ArrestAgencyPersonnel`, `ArrestCharge`, `ArrestOffense`,
+- `Arrest`, `ArrestAgencyPersonnel`, `ArrestCharge`, `ArrestIncident`, `ArrestOffense`,
   `ArrestProfile`, `AuthorityLicense`
 - `CensusTractHouseholdIncome`
 - `CivilCase`, `CivilCaseLink`, `CivilCasePersonnel`

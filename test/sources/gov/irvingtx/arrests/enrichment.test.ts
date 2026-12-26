@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   enrichBookings,
+  enrichRows,
   parseAcsIncome,
   type GeographyEvidence,
 } from "../../../../../sources/gov/irvingtx/arrests/enrichment.js";
@@ -242,6 +243,76 @@ describe("private source geographic enrichment", () => {
     expect(enrichBookings([...rows].reverse(), evidence())).toEqual(
       enrichBookings(rows, evidence()),
     );
+  });
+  it("places each row of a booking from its own arrest location and home address, in source order", () => {
+    const e = evidence();
+    const otherHomeId = createHash("sha256")
+      .update("20 OTHER ST, TEST, TX")
+      .digest("hex")
+      .slice(0, 24);
+    e.addressTracts[otherHomeId] = {
+      status: "matched",
+      quality: "Exact",
+      geoid: "48113000200",
+    };
+    e.addressPoints[otherHomeId] = { latitude: 32.7, longitude: -96.7 };
+    e.beatGeojson.features.push({
+      properties: { Code: "55", BattalionC: "PD2" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [10, 10],
+            [12, 10],
+            [12, 12],
+            [10, 12],
+            [10, 10],
+          ],
+        ],
+      },
+    });
+    e.arrestLocationRows.push({
+      "arrest location": "OTHER ARREST",
+      Latitude: "11",
+      Longitude: "11",
+      Geocode_Method: "official exact address",
+      Geocode_Quality: "HIGH",
+    });
+    const rows = [
+      row,
+      {
+        ...row,
+        Booking_Address: "20 OTHER ST, TEST, TX",
+        "arrest location": "OTHER ARREST",
+      },
+      { ...row, Booking_Address: "NULL", "arrest location": "" },
+    ];
+    expect(enrichRows(rows, e)).toMatchObject([
+      {
+        beat: "54",
+        beatStatus: "matched",
+        incomeTract: "48113000100",
+        incomeStatus: "matched",
+        arrestGeocode: { latitude: 1, longitude: 1 },
+        homePoint: { latitude: 32.5, longitude: -96.5 },
+      },
+      {
+        beat: "55",
+        beatStatus: "matched",
+        incomeTract: "48113000200",
+        incomeStatus: "missing_acs_tract",
+        arrestGeocode: { latitude: 11, longitude: 11 },
+        homePoint: { latitude: 32.7, longitude: -96.7 },
+      },
+      {
+        beat: null,
+        beatStatus: "missing_arrest_location",
+        incomeTract: null,
+        incomeStatus: "missing_residential_address",
+        arrestGeocode: null,
+        homePoint: null,
+      },
+    ]);
   });
   it.each(["LOW", "UNMATCHED", "UNUSABLE"])(
     "does not turn %s coordinate evidence into beat",

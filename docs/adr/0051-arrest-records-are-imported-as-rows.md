@@ -31,8 +31,10 @@ JSON hides the data from SQL.
 ## Decision
 
 **1. Arrest records are rows.** Intake stores one `arrest` row for each
-booking, one `arrest_charge` row for each source charge row, one
-`arrest_offense` row for each source offense row, and one
+booking, one `arrest_incident` row for each source arrest row of a booking
+(its incident number, home address and arrest location), one `arrest_charge`
+row for each source charge row, one `arrest_offense` row for each source
+offense row, and one
 `arrest_agency_personnel` row for each resolved arresting officer of a booking.
 Each row holds every field the source supplies. No charge is chosen as primary.
 
@@ -87,9 +89,9 @@ only from a roster the agency supplies. Intake never infers a number.
 ## Open
 
 The open questions of `openspec/changes/import-arrest-records/design.md` stay
-with the owner. They include what is stored for a home address or an arrest location that
-differs between the rows of one booking, and the rows of `site_arrest_breakdown` that the
-design does not define.
+with the owner. They include how an arrest whose incidents are in different
+beats is counted, and the rows of `site_arrest_breakdown` that the design does
+not define.
 
 ## Alternatives Considered
 

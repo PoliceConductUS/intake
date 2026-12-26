@@ -15,8 +15,18 @@ const SOURCE = "gov/irvingtx/arrests";
 /** The name of the record that carries the findings about the agency. */
 export const AGENCY_RECORD = "irving-police-department";
 
+// The fields an incident record holds, one for each row of a booking.
+const INCIDENT_FIELDS: ReadonlySet<SourceField> = new Set<SourceField>([
+  "incident number",
+  "Booking_Address",
+  "arrest location",
+]);
+
 /** The fields an arrest record stores once. */
-type SingleField = Exclude<SourceField, "incident number">;
+type SingleField = Exclude<
+  SourceField,
+  "incident number" | "Booking_Address" | "arrest location"
+>;
 export type BookingValues = Record<SingleField, string | null>;
 
 /**
@@ -32,17 +42,17 @@ export function bookingValues(
   for (const arrest of arrests) {
     const values = {} as BookingValues;
     for (const field of SOURCE_FIELDS) {
-      if (field === "incident number") continue;
+      if (INCIDENT_FIELDS.has(field)) continue;
       const distinct = arrest.fieldValues[field];
       if (distinct.length > 1)
         disagreements.push(`booking ${arrest.bookingNo} on ${field}`);
-      values[field] = distinct[0] === "" ? null : distinct[0]!;
+      values[field as SingleField] = distinct[0] === "" ? null : distinct[0]!;
     }
     result.set(arrest.bookingNo, values);
   }
   if (disagreements.length > 0)
     throw new Error(
-      `${SOURCE}: an arrest record stores one value for each of these fields, but the rows of a booking disagree: ${disagreements.join("; ")}. No ruling says which value is stored (import-arrest-records, open question 1), so nothing is produced.`,
+      `${SOURCE}: an arrest record stores one value for each of these fields, but the rows of a booking disagree: ${disagreements.join("; ")}. No value is picked, so nothing is produced.`,
     );
   return result;
 }
@@ -109,6 +119,7 @@ export function arrestRecords(input: {
   arrests: EmittedRecords;
   arrestAgencyPersonnel: EmittedRecords;
   arrestCharges: EmittedRecords;
+  arrestIncidents: EmittedRecords;
   arrestOffenses: EmittedRecords;
   censusTractHouseholdIncomes: EmittedRecords;
 } {
@@ -127,6 +138,7 @@ export function arrestRecords(input: {
   const arrests: EmittedRecords = {};
   const arrestAgencyPersonnel: EmittedRecords = {};
   const arrestCharges: EmittedRecords = {};
+  const arrestIncidents: EmittedRecords = {};
   const arrestOffenses: EmittedRecords = {};
   const censusTractHouseholdIncomes: EmittedRecords = {};
   let withoutBeat = 0;
@@ -134,7 +146,7 @@ export function arrestRecords(input: {
   let officerNotMatched = 0;
   let withoutChargeRecords = 0;
   for (const arrest of input.arrests) {
-    const { bookingNo, enrichment } = arrest;
+    const { bookingNo } = arrest;
     const values = input.values.get(bookingNo);
     if (values === undefined)
       throw new Error(
@@ -145,27 +157,17 @@ export function arrestRecords(input: {
       throw new Error(
         `${SOURCE}: booking ${bookingNo} has no Arrest_Date; an arrest record needs one.`,
       );
-    if (enrichment.beat === null) withoutBeat += 1;
+    // No beat is recorded for an arrest when none of its incidents has one.
+    if (arrest.incidents.every((incident) => incident.enrichment.beat === null))
+      withoutBeat += 1;
     arrests[bookingNo] = {
       spec: {
         agency_id: agencyId,
         booking_number: bookingNo,
         arrestee_name: values.Booking_Name,
-        arrestee_home_address: values.Booking_Address,
-        arrestee_home_latitude: enrichment.homePoint?.latitude ?? null,
-        arrestee_home_longitude: enrichment.homePoint?.longitude ?? null,
-        residential_tract_geoid: enrichment.incomeTract,
         arrest_date: arrestDate,
         arrest_time: timeOf(bookingNo, "Arrest_Time", values.Arrest_Time),
-        arrest_location: values["arrest location"],
-        arrest_latitude: enrichment.arrestGeocode?.latitude ?? null,
-        arrest_longitude: enrichment.arrestGeocode?.longitude ?? null,
-        arrest_geocode_method: enrichment.arrestGeocode?.method ?? null,
-        arrest_geocode_quality: enrichment.arrestGeocode?.quality ?? null,
         source_district: values.District,
-        police_beat_id: enrichment.beat,
-        beat_status: enrichment.beatStatus,
-        income_status: enrichment.incomeStatus,
         source_row_count: arrest.sourceRowCount,
         report_no: values.Report_No,
         arr_officer_badge: values.Arr_Officer_Badge,
@@ -175,11 +177,47 @@ export function arrestRecords(input: {
         assisting_officers: values["assisting officers"],
         transporting_officers: values["transporting officers"],
         booking_officer: values["booking officer"],
-        incident_numbers: arrest.fieldValues["incident number"].filter(
-          (value) => value !== "",
-        ),
       },
     };
+
+    // One incident for each `Arrest Data` row of the booking, in source order,
+    // with what is placed from that row's own home address and arrest location.
+    for (const [index, incident] of arrest.incidents.entries()) {
+      const { enrichment } = incident;
+      arrestIncidents[`${bookingNo}:incident:${index + 1}`] = {
+        spec: {
+          arrest_id: bookingNo,
+          source_ordinal: index + 1,
+          incident_number: incident.incidentNumber || null,
+          arrestee_home_address: incident.bookingAddress || null,
+          arrestee_home_latitude: enrichment.homePoint?.latitude ?? null,
+          arrestee_home_longitude: enrichment.homePoint?.longitude ?? null,
+          residential_tract_geoid: enrichment.incomeTract,
+          arrest_location: incident.arrestLocation || null,
+          arrest_latitude: enrichment.arrestGeocode?.latitude ?? null,
+          arrest_longitude: enrichment.arrestGeocode?.longitude ?? null,
+          arrest_geocode_method: enrichment.arrestGeocode?.method ?? null,
+          arrest_geocode_quality: enrichment.arrestGeocode?.quality ?? null,
+          police_beat_id: enrichment.beat,
+          beat_status: enrichment.beatStatus,
+          income_status: enrichment.incomeStatus,
+        },
+      };
+      // `parseAcsIncome` has already thrown on two incomes for one tract.
+      if (enrichment.incomeTract !== null && enrichment.income !== null)
+        censusTractHouseholdIncomes[enrichment.incomeTract] ??= {
+          spec: {
+            tract_geoid: enrichment.incomeTract,
+            estimate: enrichment.income.estimate,
+            margin_of_error: enrichment.income.marginOfError,
+            estimate_annotation: enrichment.income.annotation,
+            margin_of_error_annotation:
+              enrichment.income.marginOfErrorAnnotation,
+            topcoded: enrichment.income.topcoded,
+            vintage: input.incomeVintage(),
+          },
+        };
+    }
 
     const names = arrest.officerNames.filter((name) => name.trim() !== "");
     const officerIds = new Set(
@@ -220,20 +258,6 @@ export function arrestRecords(input: {
           description: offense.description,
           source_offenses: offense.sourceOffenses,
           source_ordinal: index + 1,
-        },
-      };
-
-    // `buildProfile` has already thrown on two incomes for one tract.
-    if (enrichment.incomeTract !== null && enrichment.income !== null)
-      censusTractHouseholdIncomes[enrichment.incomeTract] ??= {
-        spec: {
-          tract_geoid: enrichment.incomeTract,
-          estimate: enrichment.income.estimate,
-          margin_of_error: enrichment.income.marginOfError,
-          estimate_annotation: enrichment.income.annotation,
-          margin_of_error_annotation: enrichment.income.marginOfErrorAnnotation,
-          topcoded: enrichment.income.topcoded,
-          vintage: input.incomeVintage(),
         },
       };
   }
@@ -290,6 +314,7 @@ export function arrestRecords(input: {
     arrests,
     arrestAgencyPersonnel,
     arrestCharges,
+    arrestIncidents,
     arrestOffenses,
     censusTractHouseholdIncomes,
   };

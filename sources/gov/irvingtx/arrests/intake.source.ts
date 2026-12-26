@@ -9,6 +9,7 @@ export const source = {
     "Arrests",
     "ArrestAgencyPersonnel",
     "ArrestCharges",
+    "ArrestIncidents",
     "ArrestOffenses",
     "CensusTractHouseholdIncomes",
     "ArrestProfiles",

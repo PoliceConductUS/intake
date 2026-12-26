@@ -92,9 +92,11 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261225091900",
   "20261225100000",
   "20261225110000",
+  "20261226000000",
+  "20261226203155",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "7f08e1aaec6f805df0ab63bea673a8466903ae06a6bb44459d211b6e6a6459fb";
+  "65c1ef5d13f81823eac8370f01e45d9fa94de6e1b9c3af20b37aea1c4d9068d6";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations
@@ -133,6 +135,7 @@ export const RECORD_KINDS_IN_DEPENDENCY_ORDER = [
   "Arrest",
   "ArrestAgencyPersonnel",
   "ArrestCharge",
+  "ArrestIncident",
   "ArrestOffense",
   "CensusTractHouseholdIncome",
   "HouseholdIncomeBand",
@@ -211,15 +214,16 @@ export const FK_REFERENCES: Record<
   ],
   AgencyArrestProfile: [{ field: "agency_id", targetKind: "Agency" }],
   PoliceBeat: [{ field: "agency_id", targetKind: "Agency" }],
-  Arrest: [
-    { field: "agency_id", targetKind: "Agency" },
-    { field: "police_beat_id", targetKind: "PoliceBeat" },
-  ],
+  Arrest: [{ field: "agency_id", targetKind: "Agency" }],
   ArrestAgencyPersonnel: [
     { field: "agency_personnel_id", targetKind: "AgencyPersonnel" },
     { field: "arrest_id", targetKind: "Arrest" },
   ],
   ArrestCharge: [{ field: "arrest_id", targetKind: "Arrest" }],
+  ArrestIncident: [
+    { field: "arrest_id", targetKind: "Arrest" },
+    { field: "police_beat_id", targetKind: "PoliceBeat" },
+  ],
   ArrestOffense: [{ field: "arrest_id", targetKind: "Arrest" }],
   DataAnnotation: [
     { field: "agency_id", targetKind: "Agency" },
@@ -262,6 +266,7 @@ export const BUSINESS_KEYS: Record<string, readonly string[]> = {
   Arrest: ["agency_id", "booking_number"],
   ArrestAgencyPersonnel: ["arrest_id", "agency_personnel_id"],
   ArrestCharge: ["arrest_id", "source_ordinal"],
+  ArrestIncident: ["arrest_id", "source_ordinal"],
   ArrestOffense: ["arrest_id", "source_ordinal"],
   CensusTractHouseholdIncome: ["tract_geoid"],
   HouseholdIncomeBand: ["label"],
@@ -316,6 +321,7 @@ export const RESOLVED_PROPERTIES: Record<string, readonly string[]> = {
   Arrest: ["id"],
   ArrestAgencyPersonnel: ["id"],
   ArrestCharge: ["id"],
+  ArrestIncident: ["id"],
   ArrestOffense: ["id"],
   CensusTractHouseholdIncome: ["id"],
   HouseholdIncomeBand: ["id"],
@@ -357,6 +363,7 @@ export const JSON_REQUIRED_PROPERTIES: Record<string, readonly string[]> = {
   Arrest: ["data_source_values"],
   ArrestAgencyPersonnel: ["data_source_values"],
   ArrestCharge: ["data_source_values"],
+  ArrestIncident: ["data_source_values"],
   ArrestOffense: ["data_source_values"],
   CensusTractHouseholdIncome: ["data_source_values"],
   HouseholdIncomeBand: ["data_source_values"],
@@ -402,6 +409,7 @@ export const JSON_PROPERTIES: Record<string, readonly string[]> = {
   Arrest: ["data_source_values"],
   ArrestAgencyPersonnel: ["data_source_values"],
   ArrestCharge: ["data_source_values"],
+  ArrestIncident: ["data_source_values"],
   ArrestOffense: ["data_source_values"],
   CensusTractHouseholdIncome: ["data_source_values"],
   HouseholdIncomeBand: ["data_source_values"],
@@ -443,6 +451,7 @@ export const DATE_PROPERTIES: Record<string, readonly string[]> = {
   Arrest: ["arrest_date", "booking_date"],
   ArrestAgencyPersonnel: [],
   ArrestCharge: [],
+  ArrestIncident: [],
   ArrestOffense: [],
   CensusTractHouseholdIncome: [],
   HouseholdIncomeBand: [],
@@ -491,6 +500,7 @@ export const TABLE_BY_KIND: Record<string, string> = {
   Arrest: "public.arrest",
   ArrestAgencyPersonnel: "public.arrest_agency_personnel",
   ArrestCharge: "public.arrest_charge",
+  ArrestIncident: "public.arrest_incident",
   ArrestOffense: "public.arrest_offense",
   CensusTractHouseholdIncome: "public.census_tract_household_income",
   HouseholdIncomeBand: "public.household_income_band",
@@ -535,6 +545,7 @@ export type SupportedTableName =
   | "public.arrest"
   | "public.arrest_agency_personnel"
   | "public.arrest_charge"
+  | "public.arrest_incident"
   | "public.arrest_offense"
   | "public.census_tract_household_income"
   | "public.household_income_band"
@@ -578,6 +589,7 @@ export const PRIMARY_KEY_BY_KIND: Record<string, string> = {
   Arrest: "id",
   ArrestAgencyPersonnel: "id",
   ArrestCharge: "id",
+  ArrestIncident: "id",
   ArrestOffense: "id",
   CensusTractHouseholdIncome: "id",
   HouseholdIncomeBand: "id",
@@ -805,7 +817,7 @@ export const importTypeMetadata = {
     recordKind: "Arrest",
     entityName: "arrests",
     targetTable: "public.arrest",
-    dependsOn: ["Agencies", "PoliceBeats"],
+    dependsOn: ["Agencies"],
   },
   ArrestAgencyPersonnel: {
     kind: "ArrestAgencyPersonnel",
@@ -820,6 +832,13 @@ export const importTypeMetadata = {
     entityName: "arrestCharges",
     targetTable: "public.arrest_charge",
     dependsOn: ["Arrests"],
+  },
+  ArrestIncidents: {
+    kind: "ArrestIncidents",
+    recordKind: "ArrestIncident",
+    entityName: "arrestIncidents",
+    targetTable: "public.arrest_incident",
+    dependsOn: ["PoliceBeats", "Arrests"],
   },
   ArrestOffenses: {
     kind: "ArrestOffenses",
@@ -904,6 +923,7 @@ export const IMPORT_ARTIFACT_KINDS = [
   "Arrests",
   "ArrestAgencyPersonnel",
   "ArrestCharges",
+  "ArrestIncidents",
   "ArrestOffenses",
   "CensusTractHouseholdIncomes",
   "HouseholdIncomeBands",
@@ -1551,25 +1571,13 @@ export const ArrestSpec = z
     agency_id: z.string(),
     booking_number: nonEmptyString,
     arrestee_name: z.string().nullable().optional(),
-    arrestee_home_address: z.string().nullable().optional(),
     arrestee_home_zip: z.string().nullable().optional(),
-    arrestee_home_latitude: z.number().finite().nullable().optional(),
-    arrestee_home_longitude: z.number().finite().nullable().optional(),
-    residential_tract_geoid: z.string().nullable().optional(),
     arrestee_race: z.string().nullable().optional(),
     arrestee_sex: z.string().nullable().optional(),
     arrestee_age: z.string().nullable().optional(),
     arrest_date: z.string(),
     arrest_time: nullableNonEmptyString.optional(),
-    arrest_location: z.string().nullable().optional(),
-    arrest_latitude: z.number().finite().nullable().optional(),
-    arrest_longitude: z.number().finite().nullable().optional(),
-    arrest_geocode_method: z.string().nullable().optional(),
-    arrest_geocode_quality: z.string().nullable().optional(),
     source_district: z.string().nullable().optional(),
-    police_beat_id: z.string().nullable().optional(),
-    beat_status: nonEmptyString,
-    income_status: nonEmptyString,
     source_row_count: z.number().int(),
     report_no: z.string().nullable().optional(),
     arr_officer_badge: z.string().nullable().optional(),
@@ -1580,7 +1588,6 @@ export const ArrestSpec = z
     transporting_officers: z.string().nullable().optional(),
     booking_officer: z.string().nullable().optional(),
     data_source_values: SourceValues.optional(),
-    incident_numbers: z.array(nonEmptyString).optional(),
   })
   .strict();
 
@@ -1616,6 +1623,32 @@ export const ArrestChargeSpec = z
   .strict();
 
 export const ArrestChargeCreateSpec = ArrestChargeSpec.safeExtend({
+  id: z.string(),
+});
+
+export const ArrestIncidentSpec = z
+  .object({
+    id: z.string().optional(),
+    arrest_id: z.string(),
+    source_ordinal: z.number().int(),
+    incident_number: z.string().nullable().optional(),
+    arrestee_home_address: z.string().nullable().optional(),
+    arrestee_home_latitude: z.number().finite().nullable().optional(),
+    arrestee_home_longitude: z.number().finite().nullable().optional(),
+    residential_tract_geoid: z.string().nullable().optional(),
+    arrest_location: z.string().nullable().optional(),
+    arrest_latitude: z.number().finite().nullable().optional(),
+    arrest_longitude: z.number().finite().nullable().optional(),
+    arrest_geocode_method: z.string().nullable().optional(),
+    arrest_geocode_quality: z.string().nullable().optional(),
+    police_beat_id: z.string().nullable().optional(),
+    beat_status: nonEmptyString,
+    income_status: nonEmptyString,
+    data_source_values: SourceValues.optional(),
+  })
+  .strict();
+
+export const ArrestIncidentCreateSpec = ArrestIncidentSpec.safeExtend({
   id: z.string(),
 });
 

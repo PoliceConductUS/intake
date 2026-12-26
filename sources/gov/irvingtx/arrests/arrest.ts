@@ -34,6 +34,17 @@ const EnrichmentSchema = z
   })
   .strict();
 export type BookingEnrichment = z.infer<typeof EnrichmentSchema>;
+// One `Arrest Data` row of a booking: its incident number, home address and
+// arrest location, read with `clean`, and the beat and income found from that
+// row's own location and address.
+const IncidentSchema = z
+  .object({
+    incidentNumber: z.string(),
+    bookingAddress: z.string(),
+    arrestLocation: z.string(),
+    enrichment: EnrichmentSchema,
+  })
+  .strict();
 const ChargeSchema = z
   .object({ code: z.string(), offense: z.string(), level: z.string() })
   .strict();
@@ -89,7 +100,11 @@ const NormalizedArrestSchema = z
     dayOfWeek: z.string(),
     hour: z.string(),
     sourceDistrict: z.string(),
+    // The booking as a whole, for the arrest profiles: a booking whose rows
+    // name several arrest locations or home addresses has a conflict status.
     enrichment: EnrichmentSchema,
+    // Every `Arrest Data` row of the booking, in source order.
+    incidents: z.array(IncidentSchema).min(1),
     charges: z.array(ChargeSchema),
     offenses: z.array(OffenseSchema),
   })
@@ -166,6 +181,8 @@ export function normalizeWorkbook(
   chargeRows: ArrestRow[],
   offenseRows: ArrestRow[],
   enrichment: Record<string, BookingEnrichment>,
+  // The enrichment of each `Arrest Data` row alone, in the order of `arrestRows`.
+  rowEnrichment: readonly BookingEnrichment[],
 ): { arrests: NormalizedArrest[]; audit: Record<string, number> } {
   const byBooking = new Map<string, NormalizedArrest>();
   for (const [index, row] of arrestRows.entries()) {
@@ -174,6 +191,15 @@ export function normalizeWorkbook(
     if (bookingEnrichment === undefined)
       throw new Error("Missing booking enrichment");
     const sourceRow = z.object(sourceRowShape).parse(row);
+    const incidentEnrichment = rowEnrichment[index];
+    if (incidentEnrichment === undefined)
+      throw new Error("Missing row enrichment");
+    const incident = {
+      incidentNumber: clean(sourceRow["incident number"]),
+      bookingAddress: clean(sourceRow.Booking_Address),
+      arrestLocation: clean(sourceRow["arrest location"]),
+      enrichment: incidentEnrichment,
+    };
     const date = parseDate(row.Arrest_Date);
     const dimensions = {
       year: date === undefined ? UNKNOWN : String(date.year),
@@ -201,6 +227,7 @@ export function normalizeWorkbook(
         if (previous[key] !== dimensions[key])
           throw new Error(`conflicting booking dimension ${key}`);
       previous.sourceRowCount++;
+      previous.incidents.push(incident);
       for (const field of SOURCE_FIELDS) {
         const value = clean(sourceRow[field]);
         if (!previous.fieldValues[field].includes(value))
@@ -218,6 +245,7 @@ export function normalizeWorkbook(
         officerNames: name === undefined ? [] : [name],
         ...dimensions,
         enrichment: bookingEnrichment,
+        incidents: [incident],
         charges: [],
         offenses: [],
       });

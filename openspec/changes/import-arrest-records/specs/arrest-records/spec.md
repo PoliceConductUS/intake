@@ -2,27 +2,55 @@
 
 ### Requirement: One arrest row per booking
 
-Intake SHALL store one `arrest` row per distinct source booking number, with `agency_id`, `booking_number`, `arrest_date`, `arrest_time`, `source_district`, beat, beat status, income status, `source_row_count` and every other field the source supplies. `incident_numbers` SHALL hold every incident number of the booking, each once, in the order the source gives them. The row ID SHALL come from the source-name mapping with the booking number as source ID.
+Intake SHALL store one `arrest` row per distinct source booking number, with `agency_id`, `booking_number`, `arrest_date`, `arrest_time`, `source_district`, `source_row_count` and every other field the source supplies once for the booking. The row ID SHALL come from the source-name mapping with the booking number as source ID.
 
 #### Scenario: Booking repeated on two source rows
 
 - **WHEN** a booking appears on two `Arrest Data` rows
 - **THEN** intake stores one `arrest` row with `source_row_count` 2
 
-#### Scenario: Booking with two incident numbers
-
-- **WHEN** a booking appears on two `Arrest Data` rows with different incident numbers
-- **THEN** its one `arrest` row holds both in `incident_numbers`, in source order
-
-#### Scenario: Row with no incident number
-
-- **WHEN** a booking's only row has a blank incident number or the text `NULL`
-- **THEN** its `arrest` row holds an empty `incident_numbers` list
-
 #### Scenario: Booking without charges
 
 - **WHEN** a booking has no matching `Charges` row
 - **THEN** its `arrest` row is stored and counted
+
+### Requirement: One incident row per source arrest row
+
+Intake SHALL store one `arrest_incident` row for each `Arrest Data` row of a booking, linked to the booking's `arrest` row, with `source_ordinal` as the row's position among the booking's rows in source order. Each row SHALL hold that source row's incident number, home address and arrest location together. A blank cell and the text `NULL` SHALL be stored as null, and the row SHALL still be stored.
+
+#### Scenario: Booking with two incidents at different places
+
+- **WHEN** a booking appears on two `Arrest Data` rows that differ in incident number, `Booking_Address` and `arrest location`
+- **THEN** intake stores one `arrest` row and two `arrest_incident` rows in source order, each with its own incident number, home address and arrest location
+
+#### Scenario: Row with no incident number
+
+- **WHEN** an `Arrest Data` row has a blank incident number or the text `NULL`
+- **THEN** its `arrest_incident` row is stored with a null `incident_number`
+
+#### Scenario: Booking on one row
+
+- **WHEN** a booking appears on one `Arrest Data` row
+- **THEN** intake stores one `arrest` row and one `arrest_incident` row with `source_ordinal` 1
+
+#### Scenario: Incident row ID
+
+- **WHEN** intake stores the second `Arrest Data` row of booking 1000001
+- **THEN** the row's ID comes from the source-name mapping with the source ID `1000001:incident:2`
+
+### Requirement: Each incident is placed from its own address and location
+
+An `arrest_incident` row SHALL hold the home point, residential tract, income status, arrest point, geocode method and quality, beat and beat status found from that row's own home address and arrest location. `arrest` SHALL NOT hold an incident number, a home address, an arrest location or a value found from them.
+
+#### Scenario: Two incidents in different beats
+
+- **WHEN** a booking's two `Arrest Data` rows name arrest locations in two different beats
+- **THEN** each `arrest_incident` row links to the beat of its own arrest location, and the `arrest` row links to no beat
+
+#### Scenario: One incident with no arrest location
+
+- **WHEN** one of a booking's two `Arrest Data` rows has no arrest location
+- **THEN** that `arrest_incident` row has no beat and the beat status of a missing arrest location, and the other row keeps its beat
 
 ### Requirement: Every publicly released field is imported
 
@@ -31,16 +59,16 @@ Intake SHALL store every field of a publicly released arrest record, including t
 #### Scenario: Workbook with booking name and address
 
 - **WHEN** the workbook supplies a booking name and `Booking_Address`
-- **THEN** the arrest row holds `arrestee_name` and `arrestee_home_address` as the source wrote them
+- **THEN** the arrest row holds `arrestee_name`, and its `arrest_incident` row holds `arrestee_home_address`, as the source wrote them
 
 #### Scenario: Redacted field
 
 - **WHEN** the release shows a field as redacted
-- **THEN** the arrest row holds the value as released and no other input fills it
+- **THEN** the row holds the value as released and no other input fills it
 
 ### Requirement: Website build reads only arrest counts and breakdowns
 
-The website build SHALL read arrest data only through `site_arrest_coverage`, `site_arrest_breakdown`, `police_beat`, `census_tract_household_income`, `household_income_band` and the arrest annotations, to show the counts and breakdowns the site already shows. It SHALL NOT read or publish any other field of `arrest`, `arrest_charge`, `arrest_offense` or `arrest_agency_personnel`. Publishing any other arrest-record field SHALL require a new OpenSpec change.
+The website build SHALL read arrest data only through `site_arrest_coverage`, `site_arrest_breakdown`, `police_beat`, `census_tract_household_income`, `household_income_band` and the arrest annotations, to show the counts and breakdowns the site already shows. It SHALL NOT read or publish any other field of `arrest`, `arrest_incident`, `arrest_charge`, `arrest_offense` or `arrest_agency_personnel`. Publishing any other arrest-record field SHALL require a new OpenSpec change.
 
 #### Scenario: Arrestee name in the database
 
@@ -100,7 +128,7 @@ An agency with bookings that have no linked charge row SHALL get one annotation 
 
 ### Requirement: Arrests with no beat are counted in one annotation on the agency
 
-An agency with arrests that have no beat recorded SHALL get one annotation with code `arrest_without_beat`, on the agency, holding the number of those arrests. No arrest SHALL get an annotation with that code.
+An agency with arrests that have no beat recorded SHALL get one annotation with code `arrest_without_beat`, on the agency, holding the number of those arrests. An arrest has no beat recorded when none of its `arrest_incident` rows has a beat. No arrest SHALL get an annotation with that code.
 
 #### Scenario: Arrests with no beat
 
@@ -123,7 +151,7 @@ An agency with arrests that have no beat recorded SHALL get one annotation with 
 
 ### Requirement: Reference rows for beats and income
 
-Intake SHALL store official beat polygons in `police_beat`, ACS tract income in `census_tract_household_income`, and income band labels and limits in the manual-records table `household_income_band`. The bands SHALL be the six the website showed: Under $25,000, $25,000–$49,999, $50,000–$74,999, $75,000–$99,999, $100,000–$149,999 and $150,000 or more. Arrest rows SHALL link to a beat by foreign key.
+Intake SHALL store official beat polygons in `police_beat`, ACS tract income in `census_tract_household_income`, and income band labels and limits in the manual-records table `household_income_band`. The bands SHALL be the six the website showed: Under $25,000, $25,000–$49,999, $50,000–$74,999, $75,000–$99,999, $100,000–$149,999 and $150,000 or more. `arrest_incident` rows SHALL link to a beat by foreign key.
 
 #### Scenario: Topcoded tract
 
