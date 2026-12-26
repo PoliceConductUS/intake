@@ -1,26 +1,30 @@
 ## Why
 
-Irving's arrest file gives the arresting officer twice on every row: a badge number (`Arr_Officer_Badge`) and a name (`Arrest_Officer_Name`). Intake links arrests by the name only. Two names can then land on one officer: "ARTURO TORRES" (badge 1257) and "ARTURO L TORRES" (badge 1268) are both linked to Arturo L Torres, and the officer named Arturo Torres has no arrests. The owner called this "bad" on 2026-12-24 and asked for "some way to detect when this happens".
+Irving's arrest file names up to four officers on every row: the arresting officer (a badge number and a name), an assisting officer, a transporting officer and a booking officer. Intake links only the arresting officer, and only by name. Two names can then land on one officer: "ARTURO TORRES" (badge 1257) and "ARTURO L TORRES" (badge 1268) are both linked to Arturo L Torres, and the officer named Arturo Torres has no arrests. The owner called this "bad" on 2026-12-24 and asked for "some way to detect when this happens".
 
 Owner decisions, 2026-12-26:
 
 - "use the badge list to link officers".
-- Card answer "Automatic, plus your fills": "Intake sets the badge on an officer when the name on that badge matches exactly one Irving officer. For the blank ones, you fill the PID in the spreadsheet and intake imports your rows as manual records. Arrests then link by badge first, by name only when a badge has no officer."
 - "I think that needs to come out of irvingtx source in some way - the file needs to be part of an acquire,etc - everything follows the same workflow".
 - "it can be input, but the first version can and should be derrived from the existing doc - adding more can be done via cache and the cli, right? the matching going forward needs to be by source id, not name - only the initial matching is by name".
-
-The last decision replaces two parts of the card answer: the spreadsheet of fills (the owner adds through the cache and the CLI) and the fall back to the name (an arrest is linked by badge only).
+- "show the badge on the officer in the database".
+- "there is already a way to cache a property for a record".
+- "going forward, arrests can match on badge number, TCOLE ID, employee id, and then name, in that order".
+- "it should include linking N officers with various roles like arresting, assisting, et al".
+- On a badge with more than one name: "I assume badge numbers can be reissued but only one is active at a time - in this case, does the data support that? if not, if they have overlapping service time for example, they don't set wagners badge number since it is only one instance". Then, asked "A badge has one holder at a time. A name that appears on a badge only inside another name's period (Wagner's 1 row on badge 1266) does not set the badge. The holder is the name whose rows cover the period.": "Yes, that rule".
+- On two officers with one first and last name: "middle initial decides, but also are you 100% sure that they are two different people? they sound like the same person and the records use middle initial inconsistently". They are two people (design, Measured).
 
 ## What Changes
 
-- The badge number is the Irving source's own ID for an officer. Intake keeps which `agency_personnel` row a badge names in the source-name mapping of the namespace `gov/irvingtx/arrests`, where every other source ID is kept. Once a badge is mapped, it never moves.
-- `data acquire gov/irvingtx/arrests` writes the badge list: each badge of the `Arrest Data` sheet with the officer names written beside it and the number of rows for each name.
-- `data transform gov/irvingtx/arrests` links each arrest by its badge. A badge that is already mapped is used as it is, and no name is read. A badge that is not mapped is matched once, by the names on the badge list, with the rule of design decision 3. A badge that gets no officer is tried again on the next run; nothing is saved for it.
-- **BREAKING:** the Irving source no longer calls `resolvePersonnel`. An arrest whose badge has no officer has no officer link, whatever its name. The saved name matches of `gov/irvingtx/arrests` are no longer read (design decision 6).
-- The owner adds or corrects a badge with a cache command (design decision 5). `cache set` cannot do it; the design says why.
-- Annotations, one for each agency with a count: arrests whose badge is not linked (the existing `arrest_officer_not_matched`), badge numbers with no officer, and arrests whose badge and name point to two different officers.
-- A report in the source's state folder lists every badge with its names, its rows and what became of it, and every officer who holds more than one badge.
-- Assisting, transporting and booking officers are not linked. They stay as text on `arrest`.
+- The badge is stored on the officer: `agency_personnel.badge_number`. That column is the one place that says which officer a badge names.
+- An arrest's officers are identified, always within the agency, by the first of: badge number, TCOLE ID, employee ID, name. Irving's file carries a badge and a name. The name step is the existing name matching with its saved matches, unchanged.
+- **BREAKING:** `arrest_agency_personnel` gains `role` (`arresting`, `assisting`, `transporting`, `booking`). One row is one officer in one role on one arrest. `source_officer_name` becomes nullable, because the booking officer is given by badge only. The tables are empty.
+- `data acquire gov/irvingtx/arrests` writes the badge list: each badge with the names written beside it, the number of cells for each name, and the first and last arrest date of those cells.
+- `data transform gov/irvingtx/arrests` derives the officer of a badge that no officer has yet, once, from the names on the badge list (design decision 4), and emits the badge as a partial update of the officer's row.
+- The owner adds or corrects a badge with the existing `cache set <namespace> AgencyPersonnel <source-id> badge_number <value> --message "..."` on the officer's roster record. No new command and no new option.
+- Annotations, one for each agency with a count: badge numbers with no officer, and, for each role, arrests whose officer is not matched (design decision 8).
+- A report in the source's state folder lists every badge with its names and what became of it.
+- The site's arrest counts keep their meaning: arrests where the officer is the arresting officer.
 
 ## Capabilities
 
@@ -30,16 +34,16 @@ None.
 
 ### Modified Capabilities
 
-- `arrest-records` (added by `import-arrest-records`, not yet archived): officer links are made by badge; two new agency annotations; the badge report.
+- `arrest-records` (added by `import-arrest-records`, not yet archived): officers are identified by badge first and name last; four roles; the badge on the officer's row; new agency annotations; the badge report.
 
 ## Impact
 
-- **Supabase migrations:** none, unless the owner chooses to store the badge on `agency_personnel` as well (open question 1).
-- **Intake sources:** `sources/gov/irvingtx/arrests/` (`acquire.ts`, `arrest.ts`, `transform.ts`, `records.ts`, README). A new `data acquire gov/irvingtx/arrests` is needed: the normalized booking gains the badge, and an older normalized file is rejected.
-- **Shared code:** one new method of the transform data context in `src/cli/transform/personnel-resolver.ts` and `source-transform.ts`; the exact-name comparison in `src/shared/names/`; one new option of a `cache` command in `src/cli/cache/index.ts` (open question 6).
-- **Generated types:** none.
-- **Data reset:** none. The arrest tables are empty: the first import of the Irving workbook has not run. This change must be built before that import, so that no link row gets a new ID later.
-- **Production migration plan:** none of its own. The links reach production with the first arrest import of `import-arrest-records`.
-- **Downstream contract (website, cross-repo note):** none. The website reads the same views and annotations. Two annotation codes are new; the site shows a finding's stored message and does not read codes.
-- **Related changes:** `import-arrest-records` design D2 and its requirement "Resolved officers are recorded links" are rewritten to match (task 1.2). `shared-officer-matching` decision 19 loses its Irving row, and its "Later" item "Irving: arrest records that identify the officer, so that no name is looked up" is done by this change (task 1.3).
-- **ADR:** ADR 0051 gets the badge link. ADR 0023 gets the new data context method.
+- **Supabase migrations:** one forward migration: `arrest_agency_personnel.role`, the new unique key, the nullable `source_officer_name`, and the arrest views reading `arresting` links only.
+- **Intake sources:** `sources/gov/irvingtx/arrests/` (`acquire.ts`, `arrest.ts`, `transform.ts`, `records.ts`, README). A new `data acquire gov/irvingtx/arrests` is needed: the normalized booking gains the four officers, and an older normalized file is rejected.
+- **Shared code:** the order and the first derivation of a badge in the transform data context (`src/cli/transform/personnel-resolver.ts`, `source-transform.ts`); the exact-name comparison in `src/shared/names/`; `PATCH` by name in `src/cli/import/artifacts/resolver-kit.ts`. No change to `src/cli/cache/`.
+- **Generated types:** the envelope types, for `ArrestAgencyPersonnel.role`.
+- **Data reset:** none. The arrest tables are empty: the first import of the Irving workbook has not run. This change must be built before that import.
+- **Production migration plan:** none of its own. The migration and the links reach production with the first arrest import of `import-arrest-records`.
+- **Downstream contract (website, cross-repo note):** `agency_personnel.badge_number` is now filled for Irving and is already in the site's views. The arrest views keep their columns and their meaning. The site shows a finding's stored message and does not read codes.
+- **Related changes:** `import-arrest-records` is rewritten to match (task 1.2): design D1 and D2, the requirement "Resolved officers are recorded links", the requirement that says "Intake SHALL NOT infer a number", and the views. `shared-officer-matching` decision 19 keeps its Irving row as the last step of the order (task 1.3).
+- **ADR:** ADR 0051 gets the roles and the order. ADR 0023 gets the new data context methods. ADR 0034 gets `PATCH` by name.

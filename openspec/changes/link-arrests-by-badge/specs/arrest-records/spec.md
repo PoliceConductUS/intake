@@ -1,65 +1,160 @@
 ## ADDED Requirements
 
-### Requirement: The badge is the source's ID of the officer
+### Requirement: The badge on the officer's row says which officer a badge names
 
-In the namespace `gov/irvingtx/arrests`, the arresting officer's badge number, as the source wrote it, SHALL be a source ID of kind `AgencyPersonnel`. The source-name mapping of that namespace SHALL be the only record of which `agency_personnel` row a badge names. A mapped badge SHALL name the same row on every later run and after a reset.
+`agency_personnel.badge_number` SHALL be the only record of which officer a badge names. Intake SHALL fill it from an arrest file by the first derivation of a badge, and from a property correction of the officer's roster record. Intake SHALL keep no other mapping of badges to officers.
 
-#### Scenario: Mapped badge, changed roster
+#### Scenario: Badge from the arrest file
 
-- **WHEN** badge 1257 is mapped to an officer, and a later run has another officer whose name fits the names on the badge better
-- **THEN** the later run links the arrests of badge 1257 to the mapped officer and reads no name
+- **WHEN** the first derivation gives badge 1257 to Arturo Torres
+- **THEN** his Irving `agency_personnel` row holds `badge_number` 1257
 
-#### Scenario: Mapped badge at another agency
+#### Scenario: Badge set by the owner
 
-- **WHEN** a badge is mapped to an `agency_personnel` row of an agency other than the arresting agency
-- **THEN** the transform stops and names the badge
+- **WHEN** a property correction sets `badge_number` 1020 on Kenneth D Stump's Irving roster record, and `data generate gov/texas/tcole` and `data up` have run
+- **THEN** his Irving `agency_personnel` row holds `badge_number` 1020
 
-#### Scenario: Two badges of one officer
+### Requirement: An officer of an arrest is identified by badge, TCOLE ID, employee ID, then name
 
-- **WHEN** badges 1209 and C2321 are both mapped to one `agency_personnel` row
-- **THEN** the arrests of both badges are linked to that row
+For each officer an arrest record names, intake SHALL identify the officer among the officers of the arresting agency only, by the first of these that identifies an officer: the badge number; the TCOLE ID, when the source record carries one; the employee ID, when the source record carries one; the name. A later step SHALL be used only when no earlier step identifies an officer. The source SHALL have no matching rule of its own.
+
+#### Scenario: Badge before a saved name match
+
+- **WHEN** an arrest has badge 1257 and the name `TORRES,ARTURO`, badge 1257 is on Arturo Torres's row, and a saved name match names Arturo L Torres for that text
+- **THEN** the arrest is linked to Arturo Torres, and the saved name match is unchanged
+
+#### Scenario: Badge of one officer, name of another
+
+- **WHEN** an arrest has a badge that is on officer A's row and the name of officer B
+- **THEN** the arrest is linked to officer A, and no annotation counts it
+
+#### Scenario: Officer of another agency
+
+- **WHEN** the only officer with a badge is at another agency
+- **THEN** the badge identifies nobody
+
+#### Scenario: Badge on two people
+
+- **WHEN** rows of two different people at the agency hold badge 1300
+- **THEN** badge 1300 identifies nobody, and the badge report lists it
+
+### Requirement: The name step is the shared name matching, unchanged
+
+The name step SHALL be the shared name matching with its saved matches. It SHALL be used only when badge, TCOLE ID and employee ID identify nobody. An officer given by badge only SHALL NOT be linked when the badge identifies nobody. No saved name match SHALL be deleted or changed.
+
+#### Scenario: Badge with no officer
+
+- **WHEN** an arrest has badge 1266 and the name `DERONCEY,MATHEW`, no officer of the agency has badge 1266, and the record carries no TCOLE ID and no employee ID
+- **THEN** the officer is the one the shared name matching gives for `DERONCEY,MATHEW` at that agency
+
+#### Scenario: Badge only
+
+- **WHEN** a booking officer is given as badge `C1245` and no officer of the agency has that badge
+- **THEN** no booking officer is linked for that arrest
+
+### Requirement: An arrest links each officer with a role
+
+`arrest_agency_personnel` SHALL hold one row for each officer in each role on an arrest, with `role` one of `arresting`, `assisting`, `transporting` and `booking`. The row SHALL be unique by arrest, `agency_personnel` row and role. `source_officer_name` SHALL hold the name as the source wrote it and SHALL be empty when the source gives no name.
+
+#### Scenario: Four officers
+
+- **WHEN** a booking has four different identified officers as arresting, assisting, transporting and booking officer
+- **THEN** the arrest has four `arrest_agency_personnel` rows, one for each role
+
+#### Scenario: One officer in three roles
+
+- **WHEN** badge 1105 is the arresting, transporting and booking officer of a booking, and the badge is on one officer's row
+- **THEN** the arrest has three `arrest_agency_personnel` rows for that officer, with the roles `arresting`, `transporting` and `booking`
+
+#### Scenario: Booking officer has no name
+
+- **WHEN** the booking officer of an arrest is identified by badge
+- **THEN** the `booking` row has no `source_officer_name`
+
+### Requirement: Irving's four officer columns give the four roles
+
+For `gov/irvingtx/arrests`, `Arr_Officer_Badge` and `Arrest_Officer_Name` SHALL give the `arresting` officer, `assisting officers` the `assisting` officer, `transporting officers` the `transporting` officer, and `booking officer` the `booking` officer. In `assisting officers` and `transporting officers`, the badge SHALL be the text after the last `#` and the name the text before it.
+
+#### Scenario: Name and badge in one cell
+
+- **WHEN** `assisting officers` is `PATTERSON,KENNETH #1167`
+- **THEN** the assisting officer is identified with the badge `1167` and the name `PATTERSON,KENNETH`
+
+#### Scenario: Outside agent
+
+- **WHEN** `assisting officers` is `ATF-JENTRY YOST #5758 #X`
+- **THEN** the badge is `X` and the name is `ATF-JENTRY YOST #5758`
 
 ### Requirement: Acquire writes the badge list
 
-`data acquire gov/irvingtx/arrests` SHALL write one entry for each distinct `Arr_Officer_Badge` of the `Arrest Data` sheet, with each `Arrest_Officer_Name` written beside it, as the source wrote it, and the number of rows for that name. It SHALL NOT read the assisting, transporting or booking officer columns for this list, and SHALL match nothing.
+`data acquire gov/irvingtx/arrests` SHALL write one entry for each distinct badge of the arresting, assisting and transporting officers of the `Arrest Data` sheet, with each name written beside it, the number of cells for that name, and the first and the last `Arrest_Date` of those cells. Two spellings that read as the same name SHALL be one name. It SHALL take no entry from the `booking officer` column, and SHALL match nothing.
 
 #### Scenario: Badge with two names
 
-- **WHEN** badge 1266 is on 280 rows with the name `DERONCEY,MATHEW` and on 1 row with the name `WAGNER,ANIBAL`
-- **THEN** the list has one entry for badge 1266 with those two names and the counts 280 and 1
+- **WHEN** badge 1266 has the name `DERONCEY,MATHEW` from 2020-01-01 to 2026-04-25 and the name `WAGNER,ANIBAL` in 1 cell on 2024-10-18
+- **THEN** the list has one entry for badge 1266 with those two names, their numbers of cells and those first and last dates
 
-#### Scenario: Badge only on an assisting officer
+#### Scenario: Two spellings
 
-- **WHEN** a badge is written only in the `assisting officers` column
+- **WHEN** badge 1277 is written with `MALONE,KARLI` and with `MALONE, KARLI`
+- **THEN** the entry for badge 1277 has one name
+
+#### Scenario: Badge only on a booking officer
+
+- **WHEN** a badge is written only in the `booking officer` column
 - **THEN** the list has no entry for it
 
-### Requirement: A badge is matched to an officer once, by name
+### Requirement: A badge has one holder at a time
 
-For a badge that is not mapped, the transform SHALL ask the data context for its officer, giving the arresting agency, the badge and the names with their row counts. The source SHALL have no matching rule of its own. The badge SHALL get an officer only when the names of one officer are on more than half of the badge's rows. A badge that gets an officer SHALL be mapped. A badge that gets no officer SHALL save nothing and SHALL be tried again on the next run.
+The period of a name on a badge SHALL be from the first to the last `Arrest_Date` of the cells with that badge and that name, both dates included. A name whose cells all fall inside the period of another name on that badge SHALL NOT be a holder of the badge. Every other name on the badge SHALL be a holder.
+
+#### Scenario: Stray row inside another name's period
+
+- **WHEN** badge 1266 has `DERONCEY,MATHEW` from 2020-01-01 to 2026-04-25 and `WAGNER,ANIBAL` on 1 row on 2024-10-18
+- **THEN** `DERONCEY,MATHEW` is the one holder of badge 1266
+
+#### Scenario: Names one after another
+
+- **WHEN** badge 1249 has `HOPSON,SABINE` to 2022-01, `BROWN,SABINE` to 2024-12 and `FOUST,SABINE` from 2025-03
+- **THEN** the badge has three holders
+
+#### Scenario: Two names with the same period
+
+- **WHEN** a badge has two names, each on cells of the same first and last date
+- **THEN** neither name is a holder
+
+### Requirement: A badge's officer is derived once, from the one holder of the badge
+
+For a badge that no officer of the agency has, the transform SHALL ask the data context for its officer, giving the arresting agency, the badge and the names with their periods. The badge SHALL get an officer only when it has exactly one holder and the holder's name is the name of exactly one officer of the agency. A badge that gets no officer SHALL save nothing and SHALL be derived again on the next run.
 
 #### Scenario: Stray row of another officer
 
-- **WHEN** a badge has the name of officer A on 398 rows and the name of officer B on 1 row
-- **THEN** the badge is mapped to officer A
+- **WHEN** a badge has the name of officer A on 398 rows from 2020 to 2026 and the name of officer B on 1 row in 2023
+- **THEN** officer A's name is the one holder, and the badge is derived for officer A
 
-#### Scenario: The only roster name is on one row
+#### Scenario: The holder is no roster name
 
-- **WHEN** badge 1266 has `DERONCEY,MATHEW` on 280 rows, which is no officer's name, and `WAGNER,ANIBAL` on 1 row, which is the name of one officer
-- **THEN** badge 1266 gets no officer
+- **WHEN** badge 1266 has `DERONCEY,MATHEW` on 280 rows from 2020-01-01 to 2026-04-25, which is no officer's name, and `WAGNER,ANIBAL` on 1 row on 2024-10-18, which is the name of one officer
+- **THEN** the one holder is `DERONCEY,MATHEW`, and badge 1266 gets no officer
+
+#### Scenario: More than one holder
+
+- **WHEN** badge 1249 has three holders
+- **THEN** badge 1249 gets no officer
+
+#### Scenario: No holder
+
+- **WHEN** a badge has two names with the same period, so that neither is a holder
+- **THEN** the badge gets no officer
 
 #### Scenario: Officer added later
 
-- **WHEN** a badge got no officer, and a later run has an officer whose name is on more than half of the badge's rows
-- **THEN** the later run maps the badge to that officer
-
-#### Scenario: Person with two rows at the agency
-
-- **WHEN** the officer of a badge has two `agency_personnel` rows at the agency
-- **THEN** the badge is mapped to the row that started last
+- **WHEN** a badge got no officer, and a later run has an officer whose name is the name of the badge's one holder
+- **THEN** the later run derives the badge for that officer
 
 ### Requirement: A name on a badge is an officer's name only when first and last name are the same
 
-In the first match of a badge, a name SHALL be the name of an officer only when its first name and last name are the same as the stored names of exactly one officer of that agency, with capitals, accents and punctuation ignored, and spaces and hyphens in a last name ignored. No short name, initial or other variant of a first or last name SHALL fit.
+In the first derivation of a badge, a name SHALL be the name of an officer only when its first name and last name are the same as the stored names of an officer of that agency, with capitals, accents and punctuation ignored, and spaces and hyphens in a last name ignored. No short name, initial or other variant of a first or last name SHALL fit.
 
 #### Scenario: Name that is a variant
 
@@ -71,101 +166,137 @@ In the first match of a badge, a name SHALL be the name of an officer only when 
 - **WHEN** the only officer with the name on a badge is at another agency
 - **THEN** the badge gets no officer
 
-### Requirement: A middle name decides between officers with one first and last name
+### Requirement: The middle initial decides between officers with one first and last name
 
-In the first match of a badge, when several officers of the agency have the first and last name of a source name, a middle initial in the source name SHALL fit the officer's middle name, and a source name with no middle name SHALL be the officer with no middle name when there is exactly one.
+In the first derivation of a badge, when several officers of the agency have the first and last name of a source name, a middle initial in the source name SHALL fit the officer's middle name, and a source name with no middle name SHALL be the officer with no middle name when there is exactly one.
 
-#### Scenario: One name, one officer
+#### Scenario: No middle initial
 
 - **WHEN** badge 1257 has only the name `TORRES,ARTURO`, and the agency has Arturo Torres and Arturo L Torres
-- **THEN** badge 1257 is mapped to Arturo Torres
+- **THEN** badge 1257 is derived for Arturo Torres
 
 #### Scenario: Middle initial
 
 - **WHEN** badge 1268 has only the name `TORRES,ARTURO L`, and the agency has Arturo Torres and Arturo L Torres
-- **THEN** badge 1268 is mapped to Arturo L Torres
+- **THEN** badge 1268 is derived for Arturo L Torres
 
-### Requirement: An arrest is linked by its badge
+### Requirement: A derived badge is stored on the officer's row and replaces nothing
 
-For each booking whose badge has an officer, intake SHALL store one `arrest_agency_personnel` row with that officer's `agency_personnel` row and the source officer name as written. For a booking whose badge has no officer, intake SHALL store no `arrest_agency_personnel` row. The officer name SHALL NOT be used to link an arrest, and the source SHALL NOT call `resolvePersonnel`.
+For each derived badge, the source SHALL emit a partial update of the officer's `agency_personnel` row that sets `badge_number` and no other field. A badge SHALL NOT be derived for an officer whose row has a badge. After a badge is on a row, intake SHALL read no name to decide whose badge it is.
 
-#### Scenario: Two names, two badges
+#### Scenario: Derived badge
 
-- **WHEN** 127 bookings have badge 1257 and the name `TORRES,ARTURO`, 221 bookings have badge 1268 and the name `TORRES,ARTURO L`, and the badges are mapped to Arturo Torres and Arturo L Torres
-- **THEN** Arturo Torres has 127 arrest links and Arturo L Torres has 221
+- **WHEN** badge 1257 is derived for Arturo Torres, whose row has no badge
+- **THEN** the source emits one partial update that sets `badge_number` 1257 on his row
 
-#### Scenario: Badge with no officer and a roster name
+#### Scenario: Officer already has a badge
 
-- **WHEN** a booking's badge has no officer and its officer name is the name of one officer of the agency
-- **THEN** the arrest is stored with its agency and no `arrest_agency_personnel` row
+- **WHEN** the owner has set badge 1300 on an officer's row, and the first derivation gives that officer badge 1209
+- **THEN** no update is emitted, and the row keeps badge 1300
 
-#### Scenario: Badge of one officer, name of another
+#### Scenario: Later run
 
-- **WHEN** a booking has a badge mapped to officer A and the name of officer B
-- **THEN** the arrest is linked to officer A
+- **WHEN** badge 1257 is on Arturo Torres's row, and a later run has another officer whose name fits the names on the badge
+- **THEN** the later run derives nothing for badge 1257 and links its arrests to Arturo Torres
 
-#### Scenario: Saved name match
+### Requirement: An officer who is the holder of several badges gets at most one
 
-- **WHEN** the call cache of `gov/irvingtx/arrests` holds a saved match of the text `ARTURO TORRES` to Arturo L Torres
-- **THEN** the transform does not read it, and the saved match is unchanged
+When one officer is the holder of several badges, a badge whose cells for that officer all fall inside the officer's period on another badge SHALL NOT be derived. When more than one badge is left, none SHALL be derived.
 
-### Requirement: The owner adds a badge with a cache command
+#### Scenario: Stray cell on another badge
 
-A cache command SHALL map a badge of `gov/irvingtx/arrests` to an `agency_personnel` row that is named by its source ID in the roster's namespace. It SHALL record the evidence text and the command, SHALL change no database row, and SHALL refuse a badge that is already mapped to another row.
+- **WHEN** one officer is the one holder of badge 1209 from 2020-01-02 to 2026-04-28 and of badge C2321 in 1 cell on 2024-01-11
+- **THEN** badge 1209 is derived for that officer and badge C2321 is not
+
+#### Scenario: Two badges that overlap in part
+
+- **WHEN** one officer is the one holder of badge 470 from 2020-07-26 to 2023-02-15 and of badge R470 from 2021-12-02 to 2025-08-01
+- **THEN** no badge is derived for that officer
+
+### Requirement: The owner sets a badge with the existing property correction
+
+The owner SHALL add or correct a badge with `cache set <namespace> AgencyPersonnel <source-id> badge_number <value> --message "..."` on the officer's roster record. This change SHALL add no cache command and no cache option.
 
 #### Scenario: Badge added
 
-- **WHEN** the owner runs `cache alias gov/irvingtx/arrests AgencyPersonnel 1020 '<TCOLE key of Kenneth D Stump's Irving row>' --existing-namespace gov/texas/tcole --evidence "..."`
-- **THEN** badge 1020 is mapped to that row, and the next transform links the bookings with badge 1020 to it
+- **WHEN** the owner runs `cache set gov/texas/tcole AgencyPersonnel '<TCOLE source ID of Kenneth D Stump's Irving row>' badge_number 1020 --message "..."`, then `data generate gov/texas/tcole` and `data up`
+- **THEN** his row holds badge 1020 with a `correction` annotation, and the next transform, generate and `data up` of `gov/irvingtx/arrests` link the arrests with badge 1020 to him
 
-#### Scenario: Badge already mapped
+### Requirement: A link follows the order on every run
 
-- **WHEN** badge 1257 is mapped to Arturo Torres and the owner runs the command for badge 1257 with Arturo L Torres's row
-- **THEN** the command fails, names both rows' canonical IDs, and changes nothing
+The link of an arrest in a role SHALL be one record, named by the booking and the role, whose officer is the one the order gives in that run. When a later run gives another officer, the same `arrest_agency_personnel` row SHALL change its officer.
 
-#### Scenario: Row not in the roster's namespace
+#### Scenario: Badge set after a link by name
 
-- **WHEN** the source ID given is not mapped in the namespace given
-- **THEN** the command fails and changes nothing
+- **WHEN** an arrest with badge 1266 and the name `WAGNER,ANIBAL` is linked to Anibal J Wagner by name, and the owner then sets badge 1266 on Matthew R DeRoncey's row
+- **THEN** the next run links that arrest to Matthew R DeRoncey, in the same `arrest_agency_personnel` row
 
-### Requirement: Badge findings are counted in annotations on the agency
+#### Scenario: Same officer
 
-An agency with bookings whose badge has no officer SHALL get one annotation with code `arrest_officer_not_matched` holding the number of those bookings. An agency with badge numbers that have no officer SHALL get one annotation with code `arrest_badge_without_officer` holding the number of those badge numbers. No arrest and no officer SHALL get an annotation with these codes. A count of zero SHALL give no annotation.
+- **WHEN** an arrest is linked by name to an officer, and the badge is then set on that same officer's row
+- **THEN** the link does not change
+
+### Requirement: Officers that are not matched are counted in annotations on the agency
+
+For each role, an agency SHALL get one annotation holding the number of its bookings that give an officer in that role whom no step identifies. The codes SHALL be `arrest_officer_not_matched` for the arresting officer, `arrest_assisting_officer_not_matched`, `arrest_transporting_officer_not_matched` and `arrest_booking_officer_not_matched`. No arrest and no officer SHALL get an annotation with these codes. A count of zero SHALL give no annotation.
+
+#### Scenario: Transporting officer of another agency
+
+- **WHEN** `transporting officers` is `AGENT MILLER #X` on a booking, and no step identifies an officer
+- **THEN** the booking is counted in the agency's `arrest_transporting_officer_not_matched` annotation, with the message "The records for 3,557 of this agency's arrests name a transporting officer who is not matched to an officer on this agency's roster." when the count is 3,557
+
+#### Scenario: No assisting officer
+
+- **WHEN** a booking has no value in `assisting officers`
+- **THEN** it is not counted in `arrest_assisting_officer_not_matched`
+
+#### Scenario: Every officer matched
+
+- **WHEN** every officer of every role of an agency's arrests is identified
+- **THEN** the agency has none of these annotations
+
+### Requirement: Badge numbers with no officer are counted in an annotation on the agency
+
+An agency SHALL get one annotation with code `arrest_badge_without_officer` holding the number of badge numbers, in any of the four officer columns, that are on no officer's row at the agency. No arrest and no officer SHALL get an annotation with this code. A count of zero SHALL give no annotation.
 
 #### Scenario: Badges with no officer
 
-- **WHEN** 139 badge numbers of an agency have no officer, on 7,000 bookings
-- **THEN** the agency has one `arrest_badge_without_officer` annotation with the count 139 and the message "139 badge numbers in this agency's arrest records are not linked to an officer.", and one `arrest_officer_not_matched` annotation with the count 7,000
+- **WHEN** 159 badge numbers of an agency's arrest records are on no officer's row
+- **THEN** the agency has one `arrest_badge_without_officer` annotation with the count 159 and the message "159 badge numbers in this agency's arrest records are not linked to an officer."
 
 #### Scenario: Every badge has an officer
 
-- **WHEN** every badge of an agency has an officer
+- **WHEN** every badge of an agency's arrest records is on an officer's row
 - **THEN** the agency has no `arrest_badge_without_officer` annotation
-
-### Requirement: A badge and a name of two officers are counted in an annotation on the agency
-
-An agency with bookings whose badge has an officer and whose officer name is the name of another officer of the agency SHALL get one annotation with code `arrest_badge_and_name_differ` holding the number of those bookings. No arrest and no officer SHALL get an annotation with this code. A count of zero SHALL give no annotation.
-
-#### Scenario: Badge and name differ
-
-- **WHEN** 46 bookings have a badge mapped to one officer and the name of another officer
-- **THEN** the agency has one `arrest_badge_and_name_differ` annotation with the count 46 and the message "In 46 of this agency's arrest records, the badge number and the officer's name point to two different officers. Each arrest is linked to the officer with that badge."
-
-#### Scenario: No badge and name differ
-
-- **WHEN** no booking of an agency has a badge mapped to one officer and the name of another officer
-- **THEN** the agency has no `arrest_badge_and_name_differ` annotation
 
 ### Requirement: The badge report
 
-`data transform gov/irvingtx/arrests` SHALL write a report to the source's state folder with every badge, its names and row counts, whether it has an officer and whether this run mapped it; for a badge with no officer, how many of its names are the name of one officer, of several, or of none; every officer who holds more than one badge; and every badge and name counted in `arrest_badge_and_name_differ`. The report SHALL name an officer only by the source's own ID.
+`data transform gov/irvingtx/arrests` SHALL write a report to the source's state folder with every badge, its names with their numbers of cells and periods, which names are holders, and whether an officer has it from an earlier run, by derivation in this run, or not. For a badge with no officer, it SHALL say how many of its names are the name of one officer, of several, or of none. The report SHALL name an officer only by the source's own ID.
 
-#### Scenario: Two badges on one officer
-
-- **WHEN** badges 1257 and 1268 are both mapped to one officer
-- **THEN** the report lists that officer with both badges and the rows of each
-
-#### Scenario: Badge to add
+#### Scenario: Badge to set
 
 - **WHEN** badge 1020 has no officer and its one name is no officer's name
-- **THEN** the report lists badge 1020 with the name `STUMP,DAVID`, its 33 rows, and one name that is no officer's
+- **THEN** the report lists badge 1020 with the name `STUMP,DAVID`, its cells, and one name that is no officer's
+
+### Requirement: The badge report lists what needs the owner
+
+The badge report SHALL list every badge that two people at the agency hold, every officer who is the holder of more than one badge, for each role the cells that no step identified, and every pair of a badge and a name where the badge is one officer's and the name is another's.
+
+#### Scenario: Officer with two badges
+
+- **WHEN** one officer is the holder of badges 1209 and C2321
+- **THEN** the report lists that officer with both badges and the cells of each
+
+#### Scenario: Cell that no step identified
+
+- **WHEN** `transporting officers` is `AGENT MILLER #X` on 2 bookings and no step identifies an officer
+- **THEN** the report lists `AGENT MILLER #X` under the role `transporting` with 2 bookings
+
+### Requirement: Arrest counts for an officer count arresting links
+
+The arrest views SHALL count, for an `agency_personnel` row, only the arrests linked to it with the role `arresting`.
+
+#### Scenario: Transporting officer only
+
+- **WHEN** an officer is linked to an arrest only with the role `transporting`
+- **THEN** `site_arrest_coverage` does not count that arrest for the officer
