@@ -134,8 +134,27 @@ An agency with no such booking gets no annotation for that code.
 
 ### D4. Views replace the aggregate tables
 
-- `arrest_coverage`: one row per scope (`agency_id`, or `agency_id` plus `agency_personnel_id`): first and last month, distinct bookings, source arrest rows, charge rows, distinct charge records (complete code, literal and level tuples per booking), bookings with and without linked charges, offense rows, distinct offense records, bookings with linked offenses, bookings with no resolved officer (agency scope only).
-- `arrest_breakdown`: one row per scope, dimension and bucket, with `arrest_count`, `charge_row_count` and `distinct_charge_record_count`. Dimensions: year, month, ISO week, day of week, hour, source district, arrest beat, beat status, residential tract, income band, charge code, charge level.
+The views follow ADR 0050, as the sibling `site_*` views do. Each name starts with `site_`. Each is a materialized view defined in `supabase/migrations/`, created `with no data`, with a unique index on its own key. `public.refresh_site_projections(as_of)` refreshes each one after it fills `reached_record`. Each counts reached records only: `arrest` rows in `reached_record` with `published` true, the `arrest_charge` and `arrest_offense` rows of those arrests, and officer links whose `arrest_agency_personnel` row and `agency_personnel` row are both in `reached_record` with `published` true. A scope with no reached arrest has no row. A view has no `meta.catalog` role (the catalog holds tables) and no grant (no migration grants on a `site_*` view).
+
+- `site_arrest_coverage`: one row per scope (`agency_id`, or `agency_id` plus `agency_personnel_id`): first and last month, distinct bookings, source arrest rows, charge rows, distinct charge records (complete code, literal and level tuples per booking), bookings with and without linked charges, offense rows, distinct offense records, bookings with linked offenses, bookings with no resolved officer (agency scope only). Its key is `(agency_id, agency_personnel_id)`; `agency_personnel_id` is null on the agency's row. Its columns:
+
+  | Column                          | Measure                                                                                        |
+  | ------------------------------- | ---------------------------------------------------------------------------------------------- |
+  | `agency_id`                     | the scope's agency: the arrest's agency, or the agency of the officer's `agency_personnel` row |
+  | `agency_personnel_id`           | null on the agency's row                                                                       |
+  | `first_month`, `last_month`     | first and last month of `arrest_date`, as `YYYY-MM`                                            |
+  | `arrest_count`                  | distinct bookings                                                                              |
+  | `source_arrest_row_count`       | source arrest rows (the sum of `source_row_count`)                                             |
+  | `charge_row_count`              | charge rows                                                                                    |
+  | `distinct_charge_record_count`  | distinct charge records                                                                        |
+  | `arrest_with_charge_count`      | bookings with linked charges                                                                   |
+  | `arrest_without_charge_count`   | bookings without linked charges                                                                |
+  | `offense_row_count`             | offense rows                                                                                   |
+  | `distinct_offense_record_count` | distinct offense records (complete code, description and source offenses tuples per booking)   |
+  | `arrest_with_offense_count`     | bookings with linked offenses                                                                  |
+  | `arrest_without_officer_count`  | bookings with no resolved officer; null on an officer's row                                    |
+
+- `site_arrest_breakdown`: one row per scope, dimension and bucket, with `arrest_count`, `charge_row_count` and `distinct_charge_record_count`. Dimensions: year, month, ISO week, day of week, hour, source district, arrest beat, beat status, residential tract, income band, charge code, charge level. This view is not built yet: four of its dimensions (arrest beat, beat status, residential tract, income band) come from `arrest location` and `Booking_Address`, which open question 1 covers, and D4 does not say what the bucket is for a booking with no value in a dimension (open question 3).
 
 An agency's numbers come from all its bookings. An officer's numbers come from bookings linked through `arrest_agency_personnel`. Agency totals are never sums of officer rows. A booking with several charge categories counts once in each category, as today.
 
@@ -151,11 +170,11 @@ Before any import, task 6.1 records the CSV's headers (names only, never values)
 
 ### D7. Website boundary
 
-The website build reads arrest data only through `arrest_coverage`, `arrest_breakdown`, `police_beat`, `census_tract_household_income`, `household_income_band` and the arrest annotations, to show the counts and breakdowns the site already shows. It does not read or publish any other `arrest`, `arrest_charge`, `arrest_offense` or `arrest_agency_personnel` field, such as an arrestee's name, address, booking number or arrest location. Publishing any of them needs a new OpenSpec change.
+The website build reads arrest data only through `site_arrest_coverage`, `site_arrest_breakdown`, `police_beat`, `census_tract_household_income`, `household_income_band` and the arrest annotations, to show the counts and breakdowns the site already shows. It does not read or publish any other `arrest`, `arrest_charge`, `arrest_offense` or `arrest_agency_personnel` field, such as an arrestee's name, address, booking number or arrest location. Publishing any of them needs a new OpenSpec change.
 
 ### Website follow-up (cross-repo note, not intake tasks)
 
-- Read `arrest_coverage`, `arrest_breakdown`, `police_beat`, `census_tract_household_income` and `household_income_band` instead of `arrest_profile.coverage`, `arrest_profile.breakdowns` and `agency_arrest_profile`.
+- Read `site_arrest_coverage`, `site_arrest_breakdown`, `police_beat`, `census_tract_household_income` and `household_income_band` instead of `arrest_profile.coverage`, `arrest_profile.breakdowns` and `agency_arrest_profile`.
 - The personnel beat map gets its polygons from `police_beat` through the officer's agency, a recorded foreign key.
 - Show the arrest annotations where the arrest counts appear.
 - Read no other arrest-record field (D7).
@@ -181,7 +200,7 @@ Rollback: revert migrations and source, then `data reset` from the previous comm
 
 ## Answered Questions
 
-These were the open questions of this design. Questions 3 to 5 are owner answers of 2026-12-25. Questions 1 and 2 are questions of fact, answered from the acquired Irving data on 2026-12-25.
+These were the open questions of this design. Questions 3 to 5 are owner answers of 2026-12-25. Questions 1 and 2 are questions of fact, answered from the acquired Irving data on 2026-12-25. Question 6 is answered by ADR 0050.
 
 1. **Is the order of charge and offense rows within a booking stable across Irving exports? If not, which source field can key a charge row?**
    - The dev workspace holds one Irving export. Every copy of `arrests.xlsx` (the private input and the one acquire folder that kept a copy) has the same SHA-256, so no two exports exist to compare. Order across exports is not confirmed.
@@ -195,6 +214,7 @@ These were the open questions of this design. Questions 3 to 5 are owner answers
 3. **Attach "no beat" findings to the arrest or to the agency?** Owner, 2026-12-25: "One per agency, with a count" (D3).
 4. **One annotation per booking without an identified officer, or one per agency with a count?** Owner, 2026-12-25: "One per agency, with a count" (D3).
 5. **Income band limits and labels: keep today's website bands, or new ones?** Owner, 2026-12-25: "Keep today's bands" (D1).
+6. **Which names do the views take, and are their rows limited to reached records?** This was open question 3. ADR 0050 (Proposed, 2026-12-23) is later than this design and answers it: the website reads `site_*` views, so the views are `site_arrest_coverage` and `site_arrest_breakdown`, and they count reached records only, as the sibling `site_*` views do (D4). Owner ruling, 2026-12-23: task and design text that contradicts the current architecture is rewritten to match it.
 
 ## Open Questions
 
@@ -202,6 +222,6 @@ Found while starting the tasks on 2026-12-25. Each stops the task named.
 
 1. **Fields that differ between the rows of one booking** (tasks 3.3 and 3.4). 398 bookings have more than one `Arrest Data` row. In all 398 the rows differ in `incident number`; in 5 they differ in `Booking_Address`; in 3 they differ in `arrest location`. No other column differs. D1 stores one `arrest` row for each booking with one value for each field. What is stored for these fields?
 2. **`arrest_officer_not_matched`** (task 3.5). Is a booking whose named officer matches no roster entry one annotation for each arrest (D3 today), or one for each agency with a count, like the two codes the owner answered? One for each arrest gives about 6,589 annotations.
-3. **View names and scope** (task 4.1). D4 and D7 name `arrest_coverage` and `arrest_breakdown` as what the website reads. ADR 0050 (Proposed, 2026-12-23, later than this design) says the website reads `page_path` and `site_*` views, limited to reached records. Which names do the views take, and are their rows limited to reached agencies? The website change `show-neighborhood-income` also asks for rows D4 does not define: the agency count for each personnel row, an Unknown row and a No recorded date row.
+3. **Rows of `site_arrest_breakdown` that D4 does not define** (task 4.1). D4 does not say what the bucket is for a booking with no value in a dimension (no `arrest_time`, no `source_district`, no beat, no tract, or a tract with no income estimate). The website change `show-neighborhood-income` also asks for rows D4 does not define: the agency count for each personnel row, an Unknown row and a No recorded date row. What are these rows?
 4. **How the source reports a finding about the agency, and message codes** (task 3.5). The source emits no `Agency` record, and the findings were on `AgencyArrestProfile`, which this change drops. The table `data_annotation_message` does not exist yet (task 4.1 of `supply-site-display-data`).
 5. **The richer CSV is not in the dev workspace** (task 6.1). `Police_Arrests_20250718.csv` must be placed in the private inputs before its headers can be recorded.

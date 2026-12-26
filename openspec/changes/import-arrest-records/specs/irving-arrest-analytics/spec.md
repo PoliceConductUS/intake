@@ -4,7 +4,7 @@
 
 **Reason**: The owner asked for a complete import of arrest records (2026-11-22). Aggregates become views over `arrest`, `arrest_charge`, `arrest_offense` and `arrest_agency_personnel`.
 
-**Migration**: Use `arrest_coverage` and `arrest_breakdown` from the `arrest-records` capability. The tables `arrest_profile` and `agency_arrest_profile` are dropped.
+**Migration**: Use `site_arrest_coverage` and `site_arrest_breakdown` from the `arrest-records` capability. The tables `arrest_profile` and `agency_arrest_profile` are dropped.
 
 ### Requirement: Expose missing-charge source quality
 

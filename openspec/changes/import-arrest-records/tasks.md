@@ -20,7 +20,10 @@
 
 ## 4. Views and removal
 
-- [ ] 4.1 Write the migration for `arrest_coverage` and `arrest_breakdown`, with SQL tests that compare each measure with the current `arrest_profile` and `agency_arrest_profile` values on a copy of the current data.
+- [ ] 4.1 Write the migration for the materialized views `site_arrest_coverage` and `site_arrest_breakdown` (ADR 0050; design D4): reached records only, created `with no data`, each with a unique index on its key, refreshed by `public.refresh_site_projections(as_of)`, with SQL tests that compare each measure with the current `arrest_profile` and `agency_arrest_profile` values on a copy of the current data.
+  - [x] 4.1a `site_arrest_coverage` and its refresh, with tests on synthetic rows (`supabase/migrations/20261225100000_site_arrest_coverage.sql`, `test/cli/database/site-arrest-coverage.integration.test.ts`). None of its measures depends on an open question.
+  - [ ] 4.1b `site_arrest_breakdown`. Not built: its arrest beat, beat status, residential tract and income band dimensions come from `arrest location` and `Booking_Address` (open question 1), and its rows for a booking with no value in a dimension are not defined (open question 3).
+  - [ ] 4.1c Compare each measure with the current `arrest_profile` and `agency_arrest_profile` values on a copy of the current data. Not done: no `arrest` rows exist until task 3.4, which waits on open question 1.
 - [ ] 4.2 Write the migration that drops `arrest_profile` and `agency_arrest_profile`; remove their entity descriptors and envelope kinds.
 
 ## 5. Employee and badge number requests

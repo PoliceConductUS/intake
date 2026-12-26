@@ -1,0 +1,186 @@
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
+
+// site_arrest_coverage after a refresh at as-of 2026-12-03 with a two-year
+// filing period (import-arrest-records, design D4; ADR 0050). Every value is
+// synthetic.
+//
+// agency-s: selected (p-1 and p-2 Current)
+//   arrest-1  2024-01-15, 2 source rows, links ap-s1 and ap-s2
+//             charges: 3 rows, 2 distinct records; offenses: 2 rows, 1 distinct
+//   arrest-2  2024-03-02, 1 source row, links ap-s1, no charge, no offense
+//   arrest-3  2023-11-30, 1 source row, no officer, 1 charge, 1 offense
+// agency-b: aged out (p-3 Former, ended 2015); arrest-b links ap-b
+// agency-u: no staff, not selected; arrest-u
+let database: IntakeDatabase;
+
+beforeAll(async () => {
+  database = await startIntakeDatabase();
+  await database.query(`
+    insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id,segment,state_code)
+    values
+      ('lp-tx','/tx/','state','Texas',null,'tx','TX'),
+      ('lp-area','/tx/test-county/','administrative_area','Test County','lp-tx','test-county',null),
+      ('lp-a','/tx/test-county/a-place/','place','A Place','lp-area','a-place',null);
+    insert into public.state_filing_period(location_path_id,years,citation)
+    values ('lp-tx',2,'Tex. Civ. Prac. & Rem. Code § 16.003');
+    insert into public.agency(id,name,city,state,address,zip_code,latitude,longitude,slug,location_path_id)
+    values
+      ('agency-s','Agency S','A Place','TX','1 St','00001',1,1,'agency-s','lp-a'),
+      ('agency-b','Agency B','A Place','TX','2 St','00002',1,1,'agency-b','lp-a'),
+      ('agency-u','Agency U','A Place','TX','3 St','00003',1,1,'agency-u','lp-a');
+    insert into public.personnel(id,first_name,slug)
+    values ('p-1','Pat','p-1'), ('p-2','Sam','p-2'), ('p-3','Lee','p-3');
+    insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,labels)
+    values
+      ('ap-s1','agency-s','p-1','Officer','2016-01-01',null,'[]'),
+      ('ap-s2','agency-s','p-2','Officer','2016-01-01',null,'[]'),
+      ('ap-b','agency-b','p-3','Officer','2010-01-01','2015-01-01','[]');
+    insert into public.arrest(id,agency_id,booking_number,arrest_date,beat_status,income_status,source_row_count)
+    values
+      ('arrest-1','agency-s','1000001','2024-01-15','matched','matched',2),
+      ('arrest-2','agency-s','1000002','2024-03-02','matched','matched',1),
+      ('arrest-3','agency-s','1000003','2023-11-30','matched','matched',1),
+      ('arrest-b','agency-b','2000001','2012-05-05','matched','matched',1),
+      ('arrest-u','agency-u','3000001','2024-02-02','matched','matched',1);
+    insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,source_officer_name)
+    values
+      ('link-1','arrest-1','ap-s1','SYNTHETIC,ONE'),
+      ('link-2','arrest-1','ap-s2','SYNTHETIC,TWO'),
+      ('link-3','arrest-2','ap-s1','SYNTHETIC,ONE'),
+      ('link-b','arrest-b','ap-b','SYNTHETIC,THREE');
+    insert into public.arrest_charge(id,arrest_id,charge_code,charge_literal,charge_level,source_ordinal)
+    values
+      ('charge-1','arrest-1','C1','SYNTHETIC CHARGE','MA',1),
+      ('charge-2','arrest-1','C1','SYNTHETIC CHARGE','MA',2),
+      ('charge-3','arrest-1','C2','OTHER CHARGE','MB',3),
+      ('charge-4','arrest-3','C1','SYNTHETIC CHARGE','MA',1),
+      ('charge-b','arrest-b','C1','SYNTHETIC CHARGE','MA',1),
+      ('charge-u','arrest-u','C1','SYNTHETIC CHARGE','MA',1);
+    insert into public.arrest_offense(id,arrest_id,offense_code,description,source_offenses,source_ordinal)
+    values
+      ('offense-1','arrest-1','O1','SYNTHETIC OFFENSE','1',1),
+      ('offense-2','arrest-1','O1','SYNTHETIC OFFENSE','1',2),
+      ('offense-3','arrest-3','O1','SYNTHETIC OFFENSE','1',1);
+  `);
+  await database.query("select public.refresh_site_projections('2026-12-03')");
+}, 180_000);
+
+afterAll(async () => {
+  await database?.stop();
+});
+
+async function rows(sql: string): Promise<Record<string, unknown>[]> {
+  return (await database.query(sql)).rows;
+}
+
+const coverage = (where: string): Promise<Record<string, unknown>[]> =>
+  rows(`
+    select
+      agency_id, agency_personnel_id, first_month, last_month, arrest_count,
+      source_arrest_row_count, charge_row_count, distinct_charge_record_count,
+      arrest_with_charge_count, arrest_without_charge_count, offense_row_count,
+      distinct_offense_record_count, arrest_with_offense_count,
+      arrest_without_officer_count
+    from public.site_arrest_coverage
+    where ${where}`);
+
+describe("site_arrest_coverage", () => {
+  test("the fixture's agencies are selected, aged out and not reached", async () => {
+    expect(
+      await rows(
+        "select row_id, published from public.reached_record where table_name = 'public.agency' order by row_id",
+      ),
+    ).toEqual([
+      { row_id: "agency-b", published: false },
+      { row_id: "agency-s", published: true },
+    ]);
+  });
+
+  test("an agency's row counts all its bookings, with or without an officer", async () => {
+    expect(
+      await coverage("agency_id = 'agency-s' and agency_personnel_id is null"),
+    ).toEqual([
+      {
+        agency_id: "agency-s",
+        agency_personnel_id: null,
+        first_month: "2023-11",
+        last_month: "2024-03",
+        arrest_count: 3,
+        source_arrest_row_count: 4,
+        charge_row_count: 4,
+        distinct_charge_record_count: 3,
+        arrest_with_charge_count: 2,
+        arrest_without_charge_count: 1,
+        offense_row_count: 3,
+        distinct_offense_record_count: 2,
+        arrest_with_offense_count: 2,
+        arrest_without_officer_count: 1,
+      },
+    ]);
+  });
+
+  test("an officer's row counts the bookings linked to that agency_personnel row", async () => {
+    expect(await coverage("agency_personnel_id = 'ap-s1'")).toEqual([
+      {
+        agency_id: "agency-s",
+        agency_personnel_id: "ap-s1",
+        first_month: "2024-01",
+        last_month: "2024-03",
+        arrest_count: 2,
+        source_arrest_row_count: 3,
+        charge_row_count: 3,
+        distinct_charge_record_count: 2,
+        arrest_with_charge_count: 1,
+        arrest_without_charge_count: 1,
+        offense_row_count: 2,
+        distinct_offense_record_count: 1,
+        arrest_with_offense_count: 1,
+        arrest_without_officer_count: null,
+      },
+    ]);
+    expect(await coverage("agency_personnel_id = 'ap-s2'")).toEqual([
+      {
+        agency_id: "agency-s",
+        agency_personnel_id: "ap-s2",
+        first_month: "2024-01",
+        last_month: "2024-01",
+        arrest_count: 1,
+        source_arrest_row_count: 2,
+        charge_row_count: 3,
+        distinct_charge_record_count: 2,
+        arrest_with_charge_count: 1,
+        arrest_without_charge_count: 0,
+        offense_row_count: 2,
+        distinct_offense_record_count: 1,
+        arrest_with_offense_count: 1,
+        arrest_without_officer_count: null,
+      },
+    ]);
+  });
+
+  test("only a reached agency and its officers have rows", async () => {
+    expect(
+      await rows(
+        "select agency_id, agency_personnel_id from public.site_arrest_coverage order by agency_personnel_id nulls first",
+      ),
+    ).toEqual([
+      { agency_id: "agency-s", agency_personnel_id: null },
+      { agency_id: "agency-s", agency_personnel_id: "ap-s1" },
+      { agency_id: "agency-s", agency_personnel_id: "ap-s2" },
+    ]);
+  });
+
+  test("a unique index keeps one row for a scope", async () => {
+    expect(
+      await rows(
+        "select indexdef from pg_indexes where schemaname = 'public' and tablename = 'site_arrest_coverage'",
+      ),
+    ).toEqual([
+      {
+        indexdef:
+          "CREATE UNIQUE INDEX site_arrest_coverage_scope_idx ON public.site_arrest_coverage USING btree (agency_id, agency_personnel_id) NULLS NOT DISTINCT",
+      },
+    ]);
+  });
+});

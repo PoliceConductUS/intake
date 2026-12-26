@@ -30,7 +30,7 @@ Intake SHALL store every field of a publicly released arrest record, including t
 
 ### Requirement: Website build reads only arrest counts and breakdowns
 
-The website build SHALL read arrest data only through `arrest_coverage`, `arrest_breakdown`, `police_beat`, `census_tract_household_income`, `household_income_band` and the arrest annotations, to show the counts and breakdowns the site already shows. It SHALL NOT read or publish any other field of `arrest`, `arrest_charge`, `arrest_offense` or `arrest_agency_personnel`. Publishing any other arrest-record field SHALL require a new OpenSpec change.
+The website build SHALL read arrest data only through `site_arrest_coverage`, `site_arrest_breakdown`, `police_beat`, `census_tract_household_income`, `household_income_band` and the arrest annotations, to show the counts and breakdowns the site already shows. It SHALL NOT read or publish any other field of `arrest`, `arrest_charge`, `arrest_offense` or `arrest_agency_personnel`. Publishing any other arrest-record field SHALL require a new OpenSpec change.
 
 #### Scenario: Arrestee name in the database
 
@@ -113,9 +113,14 @@ Intake SHALL store official beat polygons in `police_beat`, ACS tract income in 
 
 ### Requirement: Views replace the arrest aggregate tables
 
-The views `arrest_coverage` and `arrest_breakdown` SHALL give every measure the dropped `arrest_profile` and `agency_arrest_profile` tables held, per agency and per `agency_personnel`. Agency figures SHALL come from all the agency's bookings and SHALL NOT be sums of officer figures.
+The materialized views `site_arrest_coverage` and `site_arrest_breakdown` SHALL give every measure the dropped `arrest_profile` and `agency_arrest_profile` tables held, per agency and per `agency_personnel`. They SHALL count only arrests in `reached_record` with `published` true, and `public.refresh_site_projections(as_of)` SHALL refresh them. Agency figures SHALL come from all the agency's reached bookings and SHALL NOT be sums of officer figures.
 
 #### Scenario: Agency total with unresolved bookings
 
-- **WHEN** an agency has 100 bookings and 60 are linked to resolved officers
-- **THEN** `arrest_coverage` reports 100 bookings for the agency
+- **WHEN** a reached agency has 100 reached bookings and 60 are linked to resolved officers
+- **THEN** `site_arrest_coverage` reports 100 bookings for the agency
+
+#### Scenario: Agency that is not reached
+
+- **WHEN** an agency is not in `reached_record` with `published` true
+- **THEN** `site_arrest_coverage` has no row for the agency or for its `agency_personnel` rows

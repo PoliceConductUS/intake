@@ -49,8 +49,10 @@ in `civil_case_personnel` and `review_personnel`.
 income in `census_tract_household_income`, and income band labels and limits in
 the manual-records table `household_income_band`.
 
-**5. Aggregates are views.** Every count the two aggregate tables held is a SQL
-view over the rows. `arrest_profile` and `agency_arrest_profile` are dropped.
+**5. Aggregates are views.** Every count the two aggregate tables held is a
+column of a `site_*` materialized view over the reached rows
+([ADR 0050](0050-the-site-reads-database-views.md)): `site_arrest_coverage`
+and `site_arrest_breakdown`. `arrest_profile` and `agency_arrest_profile` are dropped.
 Agency figures come from all the agency's bookings and are never sums of
 officer figures.
 
@@ -86,8 +88,8 @@ only from a roster the agency supplies. Intake never infers a number.
 
 The open questions of `openspec/changes/import-arrest-records/design.md` stay
 with the owner. They include what is stored for a field that differs between
-the rows of one booking, and the names and scope of the views beside
-[ADR 0050](0050-the-site-reads-database-views.md).
+the rows of one booking, and the rows of `site_arrest_breakdown` that the
+design does not define.
 
 ## Alternatives Considered
 
