@@ -19,12 +19,16 @@ downloads the bucket. It runs no AI analysis.
 submission, every `verify` record and every `status` record. The verdict it
 applies is the `status` recorded in `submissions/status/`. It emits a `Review`
 only for a verified, approved submission with at least one officer that
-resolves and a usable location. An officer that does not resolve is left off
-and reported as a finding on the `Review`. A submission that is verified and
+resolves and a usable location. A person who does not resolve is left off
+and reported as a finding on the `Review`, except where officer matching
+meets ambiguous data: then the transform stops for a person to resolve it
+(owner, 2026-12-22). The stops are listed below, in the order they are
+checked. A submission that is verified and
 not emitted is written to `review-report.json` in state with a reason code,
 unless it is rejected. Every submission, verify record and status record is
-counted in the row accounting. Submitter PII never persists, and no finding,
-log line, error message or reason code holds submitter text.
+counted in the row accounting. Submitter PII never persists. Errors and log
+lines may hold submitter text, such as a date or a department as typed
+(owner, 2026-12-22).
 
 ## Overview
 
@@ -50,7 +54,9 @@ phases are implemented.
   - `slug`, from the local `slugify` (not exported) of `<title>-<submissionId>`.
   - `title` and `description`, copied unchanged.
   - `incident_date`, `desired_outcome`, `charges` and `submitter_relationship`,
-    each null when the submission field is blank.
+    each null when the submission field is blank; `incident_date` is stored
+    trimmed, and a date with no time gets midnight, `YYYY-MM-DDT00:00:00Z`
+    (owner, 2026-12-21).
   - `address`, `city`, `state` and `zip_code`, from the location that was
     used.
 - `submissions.ts:readSubmissions` -
@@ -96,8 +102,9 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   that does not parse. The message leaves out the parser's own text, which
   quotes the file content.
 - `submissions.ts:parse` throws
-  `org/policeconduct/submissions: <filePath> is not a valid <reportNew submission | verify record | status record>: <field>: <problem>`
-  for a file that does not fit its schema.
+  `org/policeconduct/submissions: <filePath> is not a valid <reportNew submission | verify record | status record>: <field>: <problem>; <field>: <problem>; ...`
+  for a file that does not fit its schema, one `<field>: <problem>` for each
+  problem, or just `<problem>` when the problem is not tied to one field.
 - `submissions.ts:jsonFileNames` reads a missing `verify` or `status` folder as
   no records. Every other error from listing a folder propagates, and so does
   a missing folder anywhere else. A bucket with no `verify` folder is
@@ -108,24 +115,26 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   `formName`. `submissions.ts:readSubmissions` parses every `reportNew` file,
   verified or not, so a malformed unverified file also throws.
 - `submissions.ts:readReportSubmission` throws
-  `<filePath> is in a reportNew folder but its payload.formName is not reportNew.`
+  `org/policeconduct/submissions: <filePath> is in a reportNew folder but its payload.formName is not reportNew.`
   when `payload.formName` is not the folder name.
 - `submissions.ts:readSubmissions` throws
-  `<file> and <file> hold one submissionId.` when two `reportNew` files have
+  `org/policeconduct/submissions: <file> and <file> hold one submissionId.` when two `reportNew` files have
   the same `submissionId`.
 - `submissions.ts:readSubmissions` takes only files whose name ends in `.json`
   and, under the submissions folder, only directories. A date folder with no
   `reportNew` folder gives no reports.
 - `submissions.ts:deflattenOfficers` rebuilds the `officers` array from flat
   `officers[N][field]` keys, ordered by `N`, when `payload.data` has no
-  `officers` array.
+  `officers` array. A submission with both an `officers` field, of any type, and
+  `officers[N]` keys throws
+  `org/policeconduct/submissions: submission <ID> has both an officers list and officers[N] keys, so its officers cannot be read.` A submission whose `officers[N]` indexes have a gap (or do not start at 0) throws `org/policeconduct/submissions: submission <ID> has officers[N] keys with a gap: officers[<N>] is missing.`; indexes are never renumbered. A key that starts with `officers[` but is not `officers[N][field]`, with `N` a number with no leading zero and `field` one of `name`, `badge` and `department` (the fields the officer schema reads), such as `officers[0][first_name]` or `officers[0]`, throws `org/policeconduct/submissions: submission <ID> has an officers[<N>] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`; when the index cannot be read, such as `officers[a][name]` or `officers[00][name]`, it says `an officers key`. (owner, 2026-12-22: stop on invalid input).
 - `submissions.ts:ReportDataSchema` requires `payload.data` to be an object,
   defaults each absent field to `""` (`officers` to `[]`), and throws on a
   field value of the wrong type.
 - `submissions.ts:VerifySchema` is strict. It requires `verificationId`,
   `submissionId` and `formName` as non-empty strings and `verifiedAt` as a
   non-empty string or null. It allows `usedAt`, `createdAt`, `expiresAt`,
-  `sentAt`, `email`, `secretHash`, `providerMessageId` and `resendCount`, and
+  `sentAt`, `email`, `secretHash`, `providerMessageId`, `resendCount`, `lastResentAt` and `submissionKey` (absent on records written before the forms Lambda stored it), and
   rejects any other key. `submissions.ts:readSubmissions` carries none of the
   allowed-only fields into `submissions.ts:VerifyRecord`.
 - `submissions.ts:StatusSchema` is strict. It requires a non-empty `status`
@@ -152,16 +161,59 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   `submissions.ts:ReportSubmission`; other keys in the file are not carried into
   the record.
 - `transform.ts:transform` throws when `env.SUBMISSIONS_BUCKET_DIR` is undefined
-  or blank, and when `data` or `data.resolveAgency` is undefined.
-- `transform.ts:transform` gives each `reportNew` submission one outcome, in
-  this order:
+  or blank, and when `data`, `data.resolveAgency` or `data.textKey` is
+  undefined.
+- `transform.ts:transform` gives each `reportNew` submission one outcome. It
+  works in two phases. First, for every submission, it checks the verdict
+  and, for an approved one, the incident date and each officer entry's
+  department and text, before any officer is matched. Then all approved
+  submissions' entries are matched in one call, and each submission's
+  results are checked. In this order:
   - no verify record, or one that is not verified: not selected, `not verified`;
   - a status in `transform.ts:REJECTED` (`rejected`): not selected, `rejected`;
   - no status record: held, `no verdict`;
   - a status not in `transform.ts:APPROVED` (`approved` or `published`): held,
     with the status string as the reason;
-  - no officer resolves: held, `approved but no officer resolved`;
-  - no usable location: held, `approved but location not geocodable`;
+  - an approved submission whose incident date is given but is not a real day
+    (`src/shared/names/agency-personnel-on-date.ts:isRealDay`; owner's ruling (c), 2026-12-21):
+    the transform throws
+    `org/policeconduct/submissions: submission <ID> has an incident date that is not a real day: <incidentDate as JSON>.`;
+  - an approved submission whose incident date has a time but no time zone
+    (owner, 2026-12-22; a time zone is `Z` or an offset of hours and minutes,
+    `src/shared/names/agency-personnel-on-date.ts:TIME_ZONE`, so a short
+    offset such as `+05` is not a real day): the transform throws
+    `org/policeconduct/submissions: submission <ID> has an incident date with a time but no time zone: <incidentDate as JSON>.`;
+  - an approved submission with an officer entry whose department is not
+    found (owner, 2026-12-22): the transform throws
+    `org/policeconduct/submissions: submission <ID> gives a department that is not found: <department as JSON>.`;
+  - two officer entries of one approved submission at one agency whose
+    names the matcher reads as one text (the same `textKey`, from
+    `data.textKey`): officer matching on a submission always stops on
+    ambiguous data for a person to resolve (owner, 2026-12-22). This
+    `textKey` compare replaced the exact-text compare of ruling 53 (owner,
+    2026-12-22). The transform
+    throws
+    `org/policeconduct/submissions: submission <ID> lists the same officer twice at agency <agency ID>: officers[<first>] and officers[<second>].`
+    The message never holds the name;
+  - then, after the one matching call, for each approved submission: an
+    officer entry AI is unsure of (`name-unknown`), or AI not reached: the
+    transform throws, naming the submission and the entry's position, as
+    `transform.ts:resolveOfficers` below says (owner, 2026-12-22). A person
+    clears `name-unknown` by editing the entry so its text is a name AI can
+    read, and `ai-not-reached` by running the transform again once AI can be
+    reached; either is also cleared by rejecting the submission, which is
+    left out before its officers are matched;
+  - two officer entries that link one agency_personnel row, or one entry
+    whose names link it twice (owner, 2026-12-22): the transform throws, as
+    `transform.ts:resolveOfficers` below says;
+  - after all of a submission's entries are checked, two entries that link
+    two rows of one person (owner, 2026-12-22): the transform throws;
+  - no officer resolves: the transform throws
+    `org/policeconduct/submissions: submission <ID> is approved, but no officer is linked: <reasons>. A person must resolve it.`
+    (owner, 2026-11-19);
+  - no usable location: the transform throws
+    `org/policeconduct/submissions: submission <ID> is approved and names an officer (<agencyPersonnelId>, ...), but its incident location cannot be placed on a map. A person must resolve it.`
+    (owner, 2026-11-19);
   - otherwise the `Review` and its `ReviewPersonnel` records are emitted.
 - A held submission is written to `review-report.json` with its reason and is
   counted as not selected under `held: <reason>`. A rejected or unverified
@@ -172,21 +224,36 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
   the outcome of that submission, so `emitted` for those two inputs is the
   number of records whose submission was emitted. `reported` is always 0: the
   source leaves no row out with a finding.
-- `transform.ts:resolveOfficers` leaves off an officer with a blank name or
-  department (`officer-name-or-agency-blank`), an officer whose agency does not
-  resolve (`officer-agency-not-found`), and an officer who does not resolve at
-  that agency (`officer-not-on-agency-roster`). When the `Review` is emitted,
-  each is a `warning` finding on it with the field `officers[<position>]`, the
-  value null, and evidence `{ file, officer }` giving the submission file and
-  the officer's position counted from 1. The finding does not hold the name or
-  agency the submitter typed.
+- `transform.ts:resolveOfficers` links each person an officer entry names and
+  gives one `warning` finding for each entry and reason why a person in it is
+  not linked: `officer-name-or-agency-blank`,
+  `officer-not-on-agency-roster` or `officer-name-not-a-person`. The message
+  says whether the entry is not linked or only partly linked. An entry AI is
+  unsure of throws
+  `org/policeconduct/submissions: submission <ID> officers[<index>]: AI could not tell who the entry names, so a person must resolve it.`,
+  and AI not reached throws
+  `org/policeconduct/submissions: submission <ID> officers[<index>]: AI was not reached for the entry, so it cannot be matched in this run.`
+  Two entries that link one agency_personnel row throw
+  `org/policeconduct/submissions: submission <ID> links one officer from two entries: officers[<first>] and officers[<second>]. A person must resolve it.`,
+  and one entry whose names link one agency_personnel row twice throws
+  `org/policeconduct/submissions: submission <ID> officers[<index>] links one officer from two names. A person must resolve it.`
+  Two entries that link two agency_personnel rows of one person (the same
+  person, told by the opaque value of `data.personOfPersonnel`), at one department or
+  two, throw
+  `org/policeconduct/submissions: submission <ID> links one person from two entries: officers[<first>] and officers[<second>]. A person must resolve it.`
+  None of these messages holds the text (the design's choice; the owner ruled that matching stops, 2026-12-22, and gave the position rule only for the repeated-`textKey` and AI-unknown stops). Two officers that fit
+  one name keep the matcher's order, and a person with several
+  agency_personnel rows keeps the latest row (owner, 2026-12-22). The findings go on the emitted `Review`, with the
+  field `officers[<index>]` (counted from 0), the value null, and evidence
+  `{ file, officer }`: `file` is `submissions/<file>`, and `officer` is the
+  officer's position counted from 1. A
+  finding does not hold the name or agency the submitter typed; the log can hold
+  the name.
 - `transform.ts:transform` uses `transform.ts:locationHints` when
   `transform.ts:isGeocodable` accepts them (city, state, and zip code all
-  present), otherwise the location of the first resolved officer whose agency
-  has a `location`, with the `warning` finding
-  `location-replaced-by-agency-address` on the field `address`. With neither,
-  the submission is held. The reason and the finding do not hold the
-  submitter's location text.
+  present). Otherwise it throws, as above: the address of the officer's agency
+  is never used in place of the incident location (owner, 2026-11-19). The
+  message does not hold the submitter's location text.
 - `transform.ts:transform` uses the `submissionId` as the `Reviews` record key
   and `spec.id`, and keys each `ReviewPersonnel` record
   `<submissionId>|<agencyPersonnelId>`.
@@ -209,8 +276,12 @@ The other symbols named below (`s3Sync`, `readJson`, `parse`, `jsonFileNames`,
 - `submissions.ts:readSubmissions` - files: reads the `reportNew`, `verify`
   and `status` JSON files under the submissions folder, and lists the other
   form folders without opening their files.
-- `transform.ts:resolveOfficers` - calls `data.resolveAgency` and
-  `data.resolvePersonnel` on the data context it is given.
+- `transform.ts:transform` - calls `data.resolveAgency` for each officer entry
+  of the approved submissions that gives both a name and an agency, and
+  `data.resolvePersonnel` once for all of them, with the incident date as an
+  `event` date, or none when the incident date is blank. `data.resolvePersonnel`
+  writes the source's call cache: each AI answer about a name and each saved
+  officer match (`shared-officer-matching` decisions 9 and 25).
 - `transform.ts:writeReviewReport` - files: writes `<state>/review-report.json`.
   Its one top-level key is `heldOrRejected`, a list of entries that hold
   `submissionId`, `title`, and `reason`. Only held submissions are in the

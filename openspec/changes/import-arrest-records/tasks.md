@@ -1,26 +1,29 @@
 ## 1. Approval and records
 
-- [ ] 1.1 Get owner answers to the open questions in `design.md` and record them there.
-- [ ] 1.2 Write an ADR, status Proposed, that supersedes ADR 0032: arrest records are imported as rows with every source field; aggregates are views; the website build reads only the counts and breakdowns.
+- [x] 1.1 Get owner answers to the open questions in `design.md` and record them there.
+- [x] 1.2 Write an ADR, status Proposed, that supersedes ADR 0032: arrest records are imported as rows with every source field; aggregates are views; the website build reads only the counts and breakdowns.
 - [ ] 1.3 Tell the owner of `map-arrests-by-beat` that beat polygons move to `police_beat`; update that change's tasks only with its owner's approval.
 
 ## 2. Officer identity
 
-- [ ] 2.1 Write the migration for `agency_personnel.employee_number` with a unique index on `(agency_id, employee_number)`; regenerate envelope types. `agency_personnel.badge_number` already exists and needs no migration.
+- [x] 2.1 Write the migration for `agency_personnel.employee_number` with a unique index on `(agency_id, employee_number)`; regenerate envelope types. `agency_personnel.badge_number` already exists and needs no migration.
 
 ## 3. Arrest tables
 
-- [ ] 3.1 Write the migration for `arrest`, `arrest_agency_personnel`, `arrest_charge`, `arrest_offense`, `police_beat`, `census_tract_household_income` and `household_income_band`; regenerate envelope types.
-- [ ] 3.2 In the migration of task 3.1, give each table it adds its `meta.catalog` role (`publish-from-selected-agencies`).
-- [ ] 3.3 List the workbook's header names (names only) and add one `arrest` column for each source field D1 does not already name.
-- [ ] 3.4 Change `sources/gov/irvingtx/arrests/` to produce the new kinds with every source field, including arrestee name, home address, home ZIP, home coordinates, booking number and arrest location, storing redacted fields as released, with tests for each spec scenario.
-- [ ] 3.5 Add the four arrest annotation codes and their messages; produce the findings in the source, with tests.
+- [x] 3.1 Write the migration for `arrest`, `arrest_agency_personnel`, `arrest_charge`, `arrest_offense`, `police_beat`, `census_tract_household_income` and `household_income_band`; regenerate envelope types.
+- [x] 3.2 In the migration of task 3.1, give each table it adds its `meta.catalog` role (`publish-from-selected-agencies`).
+- [x] 3.3 List the workbook's header names (names only) and add one `arrest` column for each source field D1 does not already name. `incident number` is `arrest.incident_numbers`, a list (`supabase/migrations/20261225110000_arrest_incident_numbers.sql`).
+- [ ] 3.4 Change `sources/gov/irvingtx/arrests/` to produce the new kinds with every source field, including arrestee name, home address, home ZIP, home coordinates, booking number and arrest location, storing redacted fields as released, with tests for each spec scenario. The source fills `incident_numbers` with every incident number of the booking in source order. Not started: an `arrest` row needs one `Booking_Address` and one `arrest location`, which differ between rows in 8 bookings (open question 1).
+- [ ] 3.5 Add the four arrest annotation codes and their messages; produce the findings in the source, with tests: `arrest_officer_not_identified` and `arrest_without_beat` once for each agency with a count, the other two as D3 states.
 - [ ] 3.6 Add `HouseholdIncomeBand` to the manual source handled kinds and add the band records.
 - [ ] 3.7 Before the reset, report expected counts: bookings, charge rows, offense rows, resolved officer links, and annotations per code.
 
 ## 4. Views and removal
 
-- [ ] 4.1 Write the migration for `arrest_coverage` and `arrest_breakdown`, with SQL tests that compare each measure with the current `arrest_profile` and `agency_arrest_profile` values on a copy of the current data.
+- [ ] 4.1 Write the migration for the materialized views `site_arrest_coverage` and `site_arrest_breakdown` (ADR 0050; design D4): reached records only, created `with no data`, each with a unique index on its key, refreshed by `public.refresh_site_projections(as_of)`, with SQL tests that compare each measure with the current `arrest_profile` and `agency_arrest_profile` values on a copy of the current data.
+  - [x] 4.1a `site_arrest_coverage` and its refresh, with tests on synthetic rows (`supabase/migrations/20261225100000_site_arrest_coverage.sql`, `test/cli/database/site-arrest-coverage.integration.test.ts`). None of its measures depends on an open question.
+  - [ ] 4.1b `site_arrest_breakdown`. Not built: its arrest beat, beat status, residential tract and income band dimensions come from `arrest location` and `Booking_Address` (open question 1), and its rows for a booking with no value in a dimension are not defined (open question 3).
+  - [ ] 4.1c Compare each measure with the current `arrest_profile` and `agency_arrest_profile` values on a copy of the current data. Not done: no `arrest` rows exist until task 3.4, which waits on open question 1.
 - [ ] 4.2 Write the migration that drops `arrest_profile` and `agency_arrest_profile`; remove their entity descriptors and envelope kinds.
 
 ## 5. Employee and badge number requests

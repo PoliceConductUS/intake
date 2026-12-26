@@ -1,4 +1,9 @@
 import { BeatBoundariesSchema } from "./beats.js";
+import {
+  checkAnswerCount,
+  linkedPersonnel,
+  resultsOf,
+} from "../../../lib/officer-results.js";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -30,7 +35,7 @@ export const transform: SourceTransform = async ({
 }): Promise<SourceManifest> => {
   if (data === undefined) {
     throw new Error(
-      "gov/irvingtx/arrests: run data context (resolveAgency/resolvePersonnel) is required.",
+      "gov/irvingtx/arrests: transform data context (resolveAgency/resolvePersonnel) is required.",
     );
   }
   const file = paths.find((candidate) =>
@@ -92,17 +97,27 @@ export const transform: SourceTransform = async ({
     );
   }
 
-  // Resolve each distinct officer name once to an officer source id (or null).
-  const officerByName = new Map<string, string | null>();
-  for (const name of new Set(
-    arrests.flatMap((arrest) => arrest.officerNames),
-  )) {
-    const resolved = await data.resolvePersonnel({
-      agencyId: agency.agencyId,
-      personnelName: name,
-    });
-    officerByName.set(name, resolved?.agencyPersonnelId ?? null);
-  }
+  // The officers each distinct text names. An officer has one arrest profile for
+  // all arrests, on the agency_personnel row that started last, so no arrest date is given.
+  const { agencyId } = agency;
+  const names = [
+    ...new Set(arrests.flatMap((arrest) => arrest.officerNames)),
+  ].filter((name) => name.trim() !== "");
+  const matched = await data.resolvePersonnel(
+    names.map((text) => ({
+      record: agencyId,
+      agencyIds: [agencyId],
+      text,
+      recordDate: null,
+    })),
+  );
+  checkAnswerCount(matched, names.length, "gov/irvingtx/arrests");
+  const officersByName = new Map(
+    names.map((name, index) => [
+      name,
+      linkedPersonnel(resultsOf(matched, index, "gov/irvingtx/arrests")),
+    ]),
+  );
 
   // Agency coverage includes every booking; officer coverage includes each booking
   // once for each resolved assignment.
@@ -112,18 +127,27 @@ export const transform: SourceTransform = async ({
   for (const arrest of arrests) {
     let linked = false;
     const assignments = new Set<string>();
+    // A blank name is skipped and logged, once for each booking (owner,
+    // 2026-12-22), and not counted (the design's choice).
+    const blanks = arrest.officerNames.filter((name) => name.trim() === "");
+    if (blanks.length > 0)
+      logger?.info(
+        blanks.length === 1
+          ? `gov/irvingtx/arrests: booking ${arrest.bookingNo} has a blank officer name; it is skipped.`
+          : `gov/irvingtx/arrests: booking ${arrest.bookingNo} has ${blanks.length} blank officer names; they are skipped.`,
+      );
     for (const name of arrest.officerNames) {
-      const officerId = officerByName.get(name) ?? null;
-      if (officerId === null) {
-        unresolvedNames.add(name);
-        continue;
+      if (name.trim() === "") continue;
+      const officerIds = officersByName.get(name) ?? [];
+      if (officerIds.length === 0) unresolvedNames.add(name);
+      for (const officerId of officerIds) {
+        linked = true;
+        if (assignments.has(officerId)) continue;
+        assignments.add(officerId);
+        const list = byOfficer.get(officerId);
+        if (list === undefined) byOfficer.set(officerId, [arrest]);
+        else list.push(arrest);
       }
-      linked = true;
-      if (assignments.has(officerId)) continue;
-      assignments.add(officerId);
-      const list = byOfficer.get(officerId);
-      if (list === undefined) byOfficer.set(officerId, [arrest]);
-      else list.push(arrest);
     }
     if (!linked) arrestsWithNoOfficer += 1;
   }

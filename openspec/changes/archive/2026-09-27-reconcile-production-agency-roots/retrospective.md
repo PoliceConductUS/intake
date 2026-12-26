@@ -2,7 +2,7 @@
 
 ## Evidence
 
-Workspace audit: `/Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy/audits/reconcile-production-20260927/`. See `report.md`, `final-validation.json`, root and federal independent reviews, reset/retry/continuation logs, and projection refresh log. This records the scoped correction, not full production parity.
+Workspace audit: `intake-workspace/dev-copy/audits/reconcile-production-20260927/`. See `report.md`, `final-validation.json`, root and federal independent reviews, reset/retry/continuation logs, and projection refresh log. This records the scoped correction, not full production parity.
 
 ## What worked
 

@@ -9,15 +9,15 @@ describe("Census local jurisdictions with real PostGIS", () => {
   beforeAll(async () => {
     db = await startIntakeDatabase();
     await db.query(
-      "insert into public.location_path(location_path_id,path,level,display_name) values ('test-state','/zz/','state','Test')",
+      "insert into public.location_path(location_path_id,path,level,display_name,segment,state_code) values ('test-state','/zz/','state','Test','zz','ZZ')",
     );
     await db.query(
-      "insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id) values ('test-county','/zz/county/','administrative_area','County','test-state')",
+      "insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id,segment,state_code) values ('test-county','/zz/county/','administrative_area','County','test-state','county',null)",
     );
-    await db.query(`insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id,resolution_class) values
-      ('test-primary','/zz/county/city/','place','City','test-county','primary'),
-      ('test-township','/zz/county/township/','place','Township','test-county','county_subdivision'),
-      ('test-consolidated','/zz/county/consolidated/','place','Consolidated','test-county','consolidated_city')`);
+    await db.query(`insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id,resolution_class,segment,state_code) values
+      ('test-primary','/zz/county/city/','place','City','test-county','primary','city',null),
+      ('test-township','/zz/county/township/','place','Township','test-county','county_subdivision','township',null),
+      ('test-consolidated','/zz/county/consolidated/','place','Consolidated','test-county','consolidated_city','consolidated',null)`);
     await db.query(`insert into public.location_path_geometry(location_path_id,boundary) values
       ('test-primary',ST_Multi(ST_GeomFromText('POLYGON((0 0,2 0,2 4,0 4,0 0))',4326))),
       ('test-township',ST_Multi(ST_GeomFromText('POLYGON((2 0,4 0,4 4,2 4,2 0))',4326))),

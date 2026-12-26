@@ -89,5 +89,6 @@ does not take part in annotations is an error, not a silent drop.
   lost, and a failure of the service would be caught with it.
 - **Report a left-out record through `source_exclusions`.** Rejected for this use:
   it records a person's decision to exclude a record, it holds no URL or evidence,
-  and it requires one licensing authority per source namespace, which a national
-  source does not have.
+  and its public record requires one licensing authority per source namespace,
+  which a national source does not have. (Such a source can still leave a record
+  out with `data exclude`; the exclusion is then only in the log.)

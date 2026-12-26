@@ -1,3 +1,4 @@
+import { personnelResolver } from "../../../personnel-resolver.js";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,6 +10,7 @@ import type {
   TransformDataContext,
   SourceManifest,
 } from "../../../../../src/cli/transform/source-transform.js";
+import { brokenAnswerCounts, brokenAnswers } from "../../../broken-answers.js";
 
 const boundaries = [
   {
@@ -40,15 +42,18 @@ const data: TransformDataContext = {
       ? { agencyId: "irving" }
       : null;
   },
-  async resolvePersonnel({ agencyId, personnelName }) {
-    if (agencyId !== "irving") return null;
-    const officer = {
-      "MATTHEW JONES": "ap-jones",
-      "M JONES": "ap-jones",
-      "BRENDON FOWLER": "ap-fowler",
-    }[personnelName];
-    return officer === undefined ? null : { agencyPersonnelId: officer };
-  },
+  resolvePersonnel: personnelResolver(
+    ({ record, agencyIds, text, recordDate }) => {
+      expect(recordDate).toBeNull();
+      expect(record).toBe("irving");
+      if (agencyIds.join() !== "irving") return undefined;
+      return {
+        "MATTHEW JONES": "ap-jones",
+        "M JONES": "ap-jones",
+        "BRENDON FOWLER": "ap-fowler",
+      }[text];
+    },
+  ),
 };
 
 function arrest(overrides: Partial<NormalizedArrest>): NormalizedArrest {
@@ -212,6 +217,116 @@ describe("arrests run", () => {
     ]);
   });
 
+  it("gives the arrest to the linked one of two people in one officer text, and does not count the text as unresolved", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
+    tempDirs.push(dir);
+    const state = path.join(dir, "state");
+    await mkdir(state, { recursive: true });
+    const jsonl = path.join(dir, "arrests-normalized.jsonl");
+    await writeFile(
+      jsonl,
+      [
+        arrest({ officerNames: ["BRENDON FOWLER AND MARY SMITH"] }),
+        arrest({ officerNames: ["NOBODY KNOWN"], bookingNo: "2" }),
+      ]
+        .map((a) => JSON.stringify(a))
+        .join("\n"),
+      "utf8",
+    );
+    const provenance = path.join(dir, "analytics-provenance.json");
+    await writeFile(
+      provenance,
+      JSON.stringify({
+        beatBoundaries: boundaries,
+        provenance: { workbookSha256: "hash" },
+        audit: { sourceArrestRows: 2 },
+      }),
+    );
+    const manifest = await transform({
+      paths: [jsonl, provenance],
+      readXlsx: (() => {
+        throw new Error("unused");
+      }) as never,
+      state,
+      emit: async () => {},
+      env: {},
+      data: {
+        ...data,
+        resolvePersonnel: personnelResolver(({ text }) =>
+          text === "BRENDON FOWLER AND MARY SMITH"
+            ? [
+                { agencyPersonnelId: "ap-fowler" },
+                { reason: "no-officer", name: "Mary Smith" },
+              ]
+            : undefined,
+        ),
+      },
+    });
+    expect(Object.keys(records(manifest, "ArrestProfiles"))).toEqual([
+      "ap-fowler",
+    ]);
+    expect(
+      records(manifest, "AgencyArrestProfiles").irving?.spec,
+    ).toMatchObject({
+      coverage: { arrestsWithNoResolvedOfficer: 1, unresolvedNameCount: 1 },
+    });
+  });
+
+  it("skips and logs a blank officer name, and does not count it as unresolved (owner, 2026-12-22)", async () => {
+    const lines: string[] = [];
+    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
+    tempDirs.push(dir);
+    const state = path.join(dir, "state");
+    await mkdir(state, { recursive: true });
+    const jsonl = path.join(dir, "arrests-normalized.jsonl");
+    await writeFile(
+      jsonl,
+      [
+        arrest({ officerNames: ["MATTHEW JONES", "  ", ""] }),
+        arrest({ officerNames: ["NOBODY KNOWN"], bookingNo: "2" }),
+        arrest({ officerNames: [" ", ""], bookingNo: "3" }),
+      ]
+        .map((a) => JSON.stringify(a))
+        .join("\n"),
+      "utf8",
+    );
+    const provenance = path.join(dir, "analytics-provenance.json");
+    await writeFile(
+      provenance,
+      JSON.stringify({
+        beatBoundaries: boundaries,
+        provenance: { workbookSha256: "hash" },
+        audit: { sourceArrestRows: 3 },
+      }),
+    );
+    const manifest = await transform({
+      paths: [jsonl, provenance],
+      readXlsx: (() => {
+        throw new Error("unused");
+      }) as never,
+      state,
+      emit: async () => {},
+      env: {},
+      data,
+      logger: { info: (line) => lines.push(line) },
+    });
+    expect(
+      records(manifest, "AgencyArrestProfiles").irving?.spec,
+    ).toMatchObject({
+      // Booking 3 names only blanks: it has no officer, and no name counts.
+      coverage: { arrestsWithNoResolvedOfficer: 2, unresolvedNameCount: 1 },
+    });
+    const report = JSON.parse(
+      await readFile(path.join(state, "arrest-report.json"), "utf8"),
+    ) as { unresolvedNameCount: number };
+    expect(report.unresolvedNameCount).toBe(1);
+    // One line for each booking, however many blank names it has.
+    expect(lines.filter((line) => line.includes("blank"))).toEqual([
+      "gov/irvingtx/arrests: booking 1 has 2 blank officer names; they are skipped.",
+      "gov/irvingtx/arrests: booking 3 has 2 blank officer names; they are skipped.",
+    ]);
+  });
+
   it("round trips more than 100 officer profiles through canonical IO without shared aliases", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
     tempDirs.push(dir);
@@ -259,9 +374,7 @@ describe("arrests run", () => {
       env: {},
       data: {
         ...data,
-        async resolvePersonnel({ personnelName }) {
-          return { agencyPersonnelId: personnelName };
-        },
+        resolvePersonnel: personnelResolver(({ text }) => text),
       },
     });
     const artifact = manifest.artifacts.find(
@@ -358,4 +471,49 @@ describe("arrests run", () => {
       "gov/irvingtx/arrests: the data context has no resolveAgency.",
     );
   });
+
+  it.each(brokenAnswerCounts)(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
+      tempDirs.push(dir);
+      const jsonl = path.join(dir, "arrests-normalized.jsonl");
+      await writeFile(
+        jsonl,
+        [
+          arrest({ officerNames: ["MATTHEW JONES"] }),
+          arrest({ officerNames: ["BRENDON FOWLER"], bookingNo: "2" }),
+        ]
+          .map((a) => JSON.stringify(a))
+          .join("\n"),
+        "utf8",
+      );
+      const provenance = path.join(dir, "analytics-provenance.json");
+      await writeFile(
+        provenance,
+        JSON.stringify({
+          beatBoundaries: boundaries,
+          provenance: { workbookSha256: "hash" },
+          audit: { sourceArrestRows: 2 },
+        }),
+      );
+      const { message, error } = await brokenAnswers(
+        "gov/irvingtx/arrests",
+        data.resolvePersonnel,
+        change,
+        (broken) =>
+          transform({
+            paths: [jsonl, provenance],
+            readXlsx: (() => {
+              throw new Error("unused");
+            }) as never,
+            state: dir,
+            emit: async () => {},
+            env: {},
+            data: { ...data, ...broken },
+          }),
+      );
+      expect(error.message).toBe(message);
+    },
+  );
 });

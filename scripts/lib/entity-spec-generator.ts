@@ -230,6 +230,11 @@ const DESCRIPTORS: EntityDescriptor[] = [
     createRequired: ["id"],
   },
   {
+    recordKind: "AgencyAlternateName",
+    table: "agency_alternate_name",
+    createRequired: ["id"],
+  },
+  {
     recordKind: "FederalAgency",
     table: "federal_agency",
     createRequired: ["id", "slug"],
@@ -312,6 +317,45 @@ const DESCRIPTORS: EntityDescriptor[] = [
   {
     recordKind: "AgencyArrestProfile",
     table: "agency_arrest_profile",
+    createRequired: ["id"],
+  },
+  // Arrest records as rows (import-arrest-records, design D1). Each ID is
+  // minted from the record's source name. PoliceBeat precedes Arrest, which
+  // references it.
+  {
+    recordKind: "PoliceBeat",
+    table: "police_beat",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "Arrest",
+    table: "arrest",
+    override: { incident_numbers: "z.array(nonEmptyString).optional()" },
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "ArrestAgencyPersonnel",
+    table: "arrest_agency_personnel",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "ArrestCharge",
+    table: "arrest_charge",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "ArrestOffense",
+    table: "arrest_offense",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "CensusTractHouseholdIncome",
+    table: "census_tract_household_income",
+    createRequired: ["id"],
+  },
+  {
+    recordKind: "HouseholdIncomeBand",
+    table: "household_income_band",
     createRequired: ["id"],
   },
   {
@@ -498,6 +542,7 @@ const ENTITY_NAME_BY_RECORD_KIND: Record<string, string> = {
   CoverageLink: "coverageLinks",
   CoverageLinkAgencyPersonnel: "coverageLinkAgencyPersonnel",
   AgencyPhoneNumber: "agencyPhoneNumbers",
+  AgencyAlternateName: "agencyAlternateNames",
   FederalAgency: "federalAgencies",
   CivilCase: "civilCases",
   CivilCasePersonnel: "civilCasePersonnel",
@@ -507,6 +552,13 @@ const ENTITY_NAME_BY_RECORD_KIND: Record<string, string> = {
   ReviewLink: "reviewLinks",
   ArrestProfile: "arrestProfiles",
   AgencyArrestProfile: "agencyArrestProfiles",
+  PoliceBeat: "policeBeats",
+  Arrest: "arrests",
+  ArrestAgencyPersonnel: "arrestAgencyPersonnel",
+  ArrestCharge: "arrestCharges",
+  ArrestOffense: "arrestOffenses",
+  CensusTractHouseholdIncome: "censusTractHouseholdIncomes",
+  HouseholdIncomeBand: "householdIncomeBands",
   DataAnnotationType: "dataAnnotationTypes",
 };
 

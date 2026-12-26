@@ -16,6 +16,10 @@ import {
   readCommandPointer,
   writeCommandPointer,
 } from "../../../src/cli/state/command-pointer.js";
+import {
+  commandOutputDir,
+  commandRoot,
+} from "../../../src/shared/workspace-layout.js";
 import { onlyCommandLog, readLogRecords, wasLogOpen } from "../command-log.js";
 import { transformOneSource } from "../../../src/cli/data/source-pipeline.js";
 
@@ -530,3 +534,33 @@ test.each([true, false])(
     });
   },
 );
+
+test("no-acquire stops on a missing latest acquired output with its message", async () => {
+  const f = await fixture();
+  const source = "com/site/my/mnitservices/post-license-search";
+  const state = path.join(f.workspace, "state", source);
+  const latest = path.relative(
+    f.workspace,
+    commandOutputDir(
+      path.join(commandRoot(f.workspace), "2026-12-22T00-00-00-000Z-missing"),
+      source,
+    ),
+  );
+  await writeCommandPointer(state, "acquire", { latest });
+  const result = await resetData(
+    { acquire: false },
+    {
+      ...f.deps,
+      orderedSourceIds: async () => [source],
+      acquiredInputs: undefined,
+    },
+  );
+  expect(result).toMatchObject({
+    exitCode: 1,
+    stderr: expect.stringContaining(
+      `${source}: latest acquired output is missing: ${latest}.`,
+    ),
+  });
+  expect(f.calls).toEqual(["schema reset"]);
+  expect(await readCommandPointer(state, "acquire")).toMatchObject({ latest });
+});

@@ -4,6 +4,12 @@ import path from "node:path";
 import { afterEach, describe, it, expect } from "vitest";
 import { transform } from "../../../../../sources/com/youtube/policeactivity/transform.js";
 import { readXlsx } from "../../../../../src/cli/transform/read-xlsx.js";
+import type {
+  PersonnelQuery,
+  PersonnelResult,
+} from "../../../../../src/cli/transform/source-transform.js";
+import { personnelResolver } from "../../../personnel-resolver.js";
+import { brokenAnswerCounts, brokenAnswers } from "../../../broken-answers.js";
 
 const tempDirs: string[] = [];
 afterEach(async () => {
@@ -48,25 +54,18 @@ const envelope = {
 
 // Fake run-phase resolver: only John Smith and Jane Wilson exist at agency a1.
 function fakeData(
-  resolved: Record<string, string> = {
+  resolved: Record<string, string | PersonnelResult[]> = {
     "John Smith": "ao-1",
     "Jane Wilson": "ao-2",
   },
 ) {
-  const calls: Array<{ agencyId: string; personnelName: string }> = [];
+  const calls: PersonnelQuery[] = [];
   return {
     calls,
-    resolvePersonnel: async ({
-      agencyId,
-      personnelName,
-    }: {
-      agencyId: string;
-      personnelName: string;
-    }) => {
-      calls.push({ agencyId, personnelName });
-      const id = resolved[personnelName];
-      return id === undefined ? null : { agencyPersonnelId: id };
-    },
+    resolvePersonnel: personnelResolver((query) => {
+      calls.push(query);
+      return resolved[query.text];
+    }),
   };
 }
 
@@ -107,6 +106,20 @@ async function runWith(data = fakeData()) {
 }
 
 describe("com/youtube/policeactivity run", () => {
+  it.each(brokenAnswerCounts)(
+    "stops when the officer matcher gives %s answers",
+    async (_label, change) => {
+      const data = fakeData();
+      const { message, error } = await brokenAnswers(
+        "com/youtube/policeactivity",
+        data.resolvePersonnel,
+        change,
+        (broken) => runWith({ ...data, ...broken }),
+      );
+      expect(error.message).toBe(message);
+    },
+  );
+
   it("links a video to every officer it names that resolves at the acquired agency", async () => {
     const { byKind } = await runWith();
 
@@ -160,10 +173,11 @@ describe("com/youtube/policeactivity run", () => {
       data,
     );
     expect(data.calls).toEqual([]);
-    expect(manifest.artifacts.map((a) => Object.keys(a.records))).toEqual([
-      [],
-      [],
-    ]);
+    expect(
+      Object.fromEntries(
+        manifest.artifacts.map((a) => [a.kind, Object.keys(a.records)]),
+      ),
+    ).toEqual({ CoverageLinks: [], CoverageLinkAgencyPersonnel: [] });
   });
 
   it("emits no coverage link for an unresolvable or unnamed video", async () => {
@@ -184,8 +198,13 @@ describe("com/youtube/policeactivity run", () => {
     const data = fakeData();
     await runWith(data);
     // Every resolve call is scoped to a1, and no officer is minted.
-    expect(data.calls.every((c) => c.agencyId === "a1")).toBe(true);
-    expect(data.calls.map((c) => c.personnelName)).toContain("John Smith");
+    expect(data.calls.every((c) => c.agencyIds.join() === "a1")).toBe(true);
+    expect(data.calls).toContainEqual({
+      record: expect.any(String),
+      agencyIds: ["a1"],
+      text: "John Smith",
+      recordDate: { value: "2024-03-05", kind: "event" },
+    });
   });
 
   it("is deterministic", async () => {
@@ -194,7 +213,7 @@ describe("com/youtube/policeactivity run", () => {
     expect(second).toEqual(first);
   });
 
-  it("counts every video once: emitted, or not selected because it names no officer the database knows", async () => {
+  it("counts every video once: emitted, or not selected because no officer is linked", async () => {
     const { manifest } = await runWith();
     expect(manifest.accounting).toEqual([
       {
@@ -202,8 +221,28 @@ describe("com/youtube/policeactivity run", () => {
         read: 3,
         emitted: 1,
         reported: 0,
-        notSelected: { "names no officer the database knows": 2 },
+        notSelected: { "no officer linked": 2 },
       },
+    ]);
+  });
+
+  it("logs each video left out because no officer is linked, with its URL and the reason", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "youtube-pa-"));
+    tempDirs.push(dir);
+    const file = path.join(dir, "a1.videos.json");
+    await writeFile(file, JSON.stringify(envelope));
+    const lines: string[] = [];
+    await transform({
+      paths: [file],
+      readXlsx,
+      state: dir,
+      emit: async () => {},
+      data: fakeData(),
+      logger: { info: (line) => lines.push(line) },
+    });
+    expect(lines.filter((line) => line.includes("left out"))).toEqual([
+      "com/youtube/policeactivity: video v2 (https://www.youtube.com/watch?v=v2) left out: no officer linked: no-officer 1.",
+      "com/youtube/policeactivity: video v3 (https://www.youtube.com/watch?v=v3) left out: no officer linked: no name found.",
     ]);
   });
 
@@ -214,6 +253,22 @@ describe("com/youtube/policeactivity run", () => {
       }),
     ).rejects.toThrow(/x\.videos\.json has no agency ID or name/);
   });
+
+  it.each([
+    [
+      "an agency ID that is a number",
+      { ...envelope, agency: { id: 7, name: "Irving PD" } },
+      "agency.id",
+    ],
+    ["videos that are not a list", { ...envelope, videos: "none" }, "videos"],
+  ])(
+    "throws naming the field on a file with %s",
+    async (_kind, file, field) => {
+      await expect(transformFiles({ "x.videos.json": file })).rejects.toThrow(
+        `x.videos.json does not have the expected shape (${field}: `,
+      );
+    },
+  );
 
   it("throws on a file with no agency name", async () => {
     await expect(
@@ -251,6 +306,65 @@ describe("com/youtube/policeactivity run", () => {
         },
       }),
     ).rejects.toThrow(/x\.videos\.json video 1 \("v1"\).*"last week"/);
+  });
+
+  it.each([
+    ["video ID", { videoId: 7 }, "videoId"],
+    ["URL", { url: 7 }, "url"],
+    ["title", { title: 7 }, "title"],
+    ["description", { description: 5 }, "description"],
+    ["published date", { publishedAt: 20230501 }, "publishedAt"],
+  ])(
+    "throws on a video whose %s is of the wrong type: the acquire checks the shape (invariant broken; owner, 2026-12-22)",
+    async (_kind, fields, field) => {
+      await expect(
+        transformFiles({
+          "x.videos.json": {
+            ...envelope,
+            videos: [{ ...envelope.videos[0], ...fields }],
+          },
+        }),
+      ).rejects.toThrow(
+        new RegExp(
+          `x\\.videos\\.json video 1 does not have the expected shape \\(${field}: .+\\) \\(invariant broken\\)\\.$`,
+        ),
+      );
+    },
+  );
+
+  it("reads a video with no description", async () => {
+    const { description: _none, ...video } = envelope.videos[0]!;
+    await expect(
+      transformFiles({ "x.videos.json": { ...envelope, videos: [video] } }),
+    ).resolves.toBeDefined();
+  });
+
+  it("throws on a video whose published date has text after the day", async () => {
+    await expect(
+      transformFiles({
+        "x.videos.json": {
+          ...envelope,
+          videos: [{ ...envelope.videos[0], publishedAt: "2025-02-28garbage" }],
+        },
+      }),
+    ).rejects.toThrow(
+      /x\.videos\.json video 1 \("v1"\) has a published date that is not a real day: "2025-02-28garbage"\.$/,
+    );
+  });
+
+  it("throws on a video whose published date is not a real day", async () => {
+    await expect(
+      transformFiles({
+        "x.videos.json": {
+          ...envelope,
+          videos: [
+            { ...envelope.videos[0], publishedAt: "2025-02-30T00:00:00Z" },
+          ],
+        },
+      }),
+    ).rejects.toThrow(
+      /x\.videos\.json video 1 \("v1"\) has a published date that is not a real day: "2025-02-30T00:00:00Z"\.$/,
+    );
   });
 
   it("throws on an input path that does not exist", async () => {
@@ -292,7 +406,65 @@ describe("com/youtube/policeactivity run", () => {
     });
     const links = manifest.artifacts.find((a) => a.kind === "CoverageLinks");
     expect(Object.keys(links?.records ?? {})).toEqual(["v1"]);
-    expect(manifest.accounting[0]).toMatchObject({ read: 6, emitted: 2 });
+    // The video is one record: read, counted and linked once (decision 20).
+    expect(manifest.accounting[0]).toMatchObject({ read: 3, emitted: 1 });
+  });
+
+  // The matcher merges the two queries (one record, one text) and tries both
+  // agencies; this fake does not merge, so the test checks the queries sent.
+  it("sends the matcher a query for each agency file that holds a video (ruling B)", async () => {
+    const calls: PersonnelQuery[] = [];
+    await transformFiles(
+      {
+        "a1.videos.json": envelope,
+        "a2.videos.json": {
+          ...envelope,
+          agency: { id: "a2", name: "Dallas Police Department", state: "TX" },
+        },
+      },
+      {
+        calls,
+        resolvePersonnel: personnelResolver((query) => {
+          calls.push(query);
+          return query.text === "John Smith" && query.agencyIds.includes("a2")
+            ? "ao-2"
+            : undefined;
+        }),
+      },
+    );
+    expect(
+      calls
+        .filter((query) => query.text === "John Smith")
+        .map((query) => query.agencyIds),
+    ).toEqual(expect.arrayContaining([["a1"], ["a2"]]));
+  });
+
+  it("logs and counts once a video two agency files hold that gets no link", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "youtube-pa-"));
+    tempDirs.push(dir);
+    await writeFile(path.join(dir, "a1.videos.json"), JSON.stringify(envelope));
+    await writeFile(
+      path.join(dir, "a2.videos.json"),
+      JSON.stringify({
+        ...envelope,
+        agency: { id: "a2", name: "Dallas Police Department", state: "TX" },
+      }),
+    );
+    const lines: string[] = [];
+    const manifest = await transform({
+      paths: [dir],
+      readXlsx,
+      state: dir,
+      emit: async () => {},
+      data: fakeData({}),
+      logger: { info: (line) => lines.push(line) },
+    });
+    expect(manifest.accounting[0]).toMatchObject({
+      read: 3,
+      emitted: 0,
+      notSelected: { "no officer linked": 3 },
+    });
+    expect(lines.filter((line) => line.includes("video v1 ("))).toHaveLength(1);
   });
 
   it("throws when two agency files hold one video with different content", async () => {

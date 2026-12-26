@@ -5,8 +5,8 @@ let database: IntakeDatabase;
 beforeAll(async () => {
   database = await startIntakeDatabase();
   await database.query(`
-    insert into public.location_path(location_path_id,path,level,display_name)
-      values ('case-link-location','/zz/','state','Test State');
+    insert into public.location_path(location_path_id,path,level,display_name,segment,state_code)
+      values ('case-link-location','/zz/','state','Test State','zz','ZZ');
     insert into public.reviews(id,title,slug,location_path_id,latitude,longitude)
       values ('case-link-report','Test report','case-link-report','case-link-location',1,1),
              ('case-link-other-report','Other report','case-link-other-report','case-link-location',1,1);

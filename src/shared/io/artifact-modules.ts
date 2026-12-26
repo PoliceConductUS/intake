@@ -124,6 +124,12 @@ import {
   write as writeAgencyPhoneNumbers,
 } from "./AgencyPhoneNumbers.js";
 import {
+  AgencyAlternateNames,
+  AgencyAlternateNameSpec,
+  read as readAgencyAlternateNames,
+  write as writeAgencyAlternateNames,
+} from "./AgencyAlternateNames.js";
+import {
   FederalAgencies,
   FederalAgencySpec,
   read as readFederalAgencies,
@@ -177,6 +183,48 @@ import {
   read as readAgencyArrestProfiles,
   write as writeAgencyArrestProfiles,
 } from "./AgencyArrestProfiles.js";
+import {
+  PoliceBeats,
+  PoliceBeatSpec,
+  read as readPoliceBeats,
+  write as writePoliceBeats,
+} from "./PoliceBeats.js";
+import {
+  Arrests,
+  ArrestSpec,
+  read as readArrests,
+  write as writeArrests,
+} from "./Arrests.js";
+import {
+  ArrestAgencyPersonnel,
+  ArrestAgencyPersonnelSpec,
+  read as readArrestAgencyPersonnel,
+  write as writeArrestAgencyPersonnel,
+} from "./ArrestAgencyPersonnel.js";
+import {
+  ArrestCharges,
+  ArrestChargeSpec,
+  read as readArrestCharges,
+  write as writeArrestCharges,
+} from "./ArrestCharges.js";
+import {
+  ArrestOffenses,
+  ArrestOffenseSpec,
+  read as readArrestOffenses,
+  write as writeArrestOffenses,
+} from "./ArrestOffenses.js";
+import {
+  CensusTractHouseholdIncomes,
+  CensusTractHouseholdIncomeSpec,
+  read as readCensusTractHouseholdIncomes,
+  write as writeCensusTractHouseholdIncomes,
+} from "./CensusTractHouseholdIncomes.js";
+import {
+  HouseholdIncomeBands,
+  HouseholdIncomeBandSpec,
+  read as readHouseholdIncomeBands,
+  write as writeHouseholdIncomeBands,
+} from "./HouseholdIncomeBands.js";
 import {
   DataAnnotations,
   DataAnnotation,
@@ -306,6 +354,12 @@ export const ARTIFACT_MODULES = {
     read: readAgencyPhoneNumbers,
     write: writeAgencyPhoneNumbers,
   },
+  AgencyAlternateNames: {
+    envelope: AgencyAlternateNames,
+    recordSpec: AgencyAlternateNameSpec,
+    read: readAgencyAlternateNames,
+    write: writeAgencyAlternateNames,
+  },
   FederalAgencies: {
     envelope: FederalAgencies,
     recordSpec: FederalAgencySpec,
@@ -359,6 +413,48 @@ export const ARTIFACT_MODULES = {
     recordSpec: AgencyArrestProfileSpec,
     read: readAgencyArrestProfiles,
     write: writeAgencyArrestProfiles,
+  },
+  PoliceBeats: {
+    envelope: PoliceBeats,
+    recordSpec: PoliceBeatSpec,
+    read: readPoliceBeats,
+    write: writePoliceBeats,
+  },
+  Arrests: {
+    envelope: Arrests,
+    recordSpec: ArrestSpec,
+    read: readArrests,
+    write: writeArrests,
+  },
+  ArrestAgencyPersonnel: {
+    envelope: ArrestAgencyPersonnel,
+    recordSpec: ArrestAgencyPersonnelSpec,
+    read: readArrestAgencyPersonnel,
+    write: writeArrestAgencyPersonnel,
+  },
+  ArrestCharges: {
+    envelope: ArrestCharges,
+    recordSpec: ArrestChargeSpec,
+    read: readArrestCharges,
+    write: writeArrestCharges,
+  },
+  ArrestOffenses: {
+    envelope: ArrestOffenses,
+    recordSpec: ArrestOffenseSpec,
+    read: readArrestOffenses,
+    write: writeArrestOffenses,
+  },
+  CensusTractHouseholdIncomes: {
+    envelope: CensusTractHouseholdIncomes,
+    recordSpec: CensusTractHouseholdIncomeSpec,
+    read: readCensusTractHouseholdIncomes,
+    write: writeCensusTractHouseholdIncomes,
+  },
+  HouseholdIncomeBands: {
+    envelope: HouseholdIncomeBands,
+    recordSpec: HouseholdIncomeBandSpec,
+    read: readHouseholdIncomeBands,
+    write: writeHouseholdIncomeBands,
   },
   DataAnnotations: {
     envelope: DataAnnotations,

@@ -5,6 +5,7 @@ import { callRequestFingerprint } from "../../../src/shared/io/CallResult.js";
 import { ServiceUnavailableError } from "../../../src/shared/services/client-base.js";
 import {
   createInferenceClient,
+  inferenceClient,
   structuredAnswerRequest,
 } from "../../../src/shared/services/inference-client.js";
 import { fakeFetch, harness, type FakeAnswer } from "./harness.js";
@@ -73,7 +74,7 @@ const MODELS: FakeAnswer = {
 
 function anthropic(messages: () => FakeAnswer, models: FakeAnswer = MODELS) {
   return fakeFetch((url) =>
-    new URL(url).pathname === "/v1/models" ? models : messages(),
+    new URL(url).pathname.startsWith("/v1/models") ? models : messages(),
   );
 }
 
@@ -180,7 +181,7 @@ describe("InferenceClient", () => {
     ["no model", { model: undefined }],
     ["a blank model", { model: "" }],
   ])(
-    "a response that names %s is an item failure",
+    "a response that names %s is a changed shape (the design's reading of the 2026-12-22 zod rule)",
     async (_label, overrides) => {
       const h = await harness();
       const web = anthropic(() => message('{"summary":"Unnamed."}', overrides));
@@ -189,7 +190,7 @@ describe("InferenceClient", () => {
 
       expect(result).toMatchObject({
         status: "failed",
-        error: { kind: "item", message: "The response names no model." },
+        error: { kind: "shape", message: "The response names no model." },
         outcome: { requestedModel: "claude-opus-5-5", requestId: "req_123" },
       });
       if (result.status !== "failed") throw new Error(result.status);
@@ -283,7 +284,6 @@ describe("InferenceClient", () => {
         model: "claude-opus-5-5",
         usage,
       });
-      expect(stored.retryAfter).toBeUndefined();
       expect(client.skips()).toEqual([]);
     },
   );
@@ -303,6 +303,10 @@ describe("InferenceClient", () => {
 
     if (result.status !== "failed") throw new Error(result.status);
     expect(result.error.message).toMatch(expected);
+    // Only an answer that does not fit the schema is a changed shape.
+    expect(result.error.kind).toBe(
+      typeof expected === "string" ? "item" : "shape",
+    );
     expect(result.outcome.stopReason).toBe("end_turn");
   });
 
@@ -347,6 +351,27 @@ describe("InferenceClient", () => {
     expect(web.calls).toEqual([]);
   });
 
+  test("a saved answer that no longer fits the schema throws naming the service and the operation", async () => {
+    const client = inferenceClient(
+      {
+        service: "anthropic",
+        cachedCall: async () => ({
+          status: "succeeded",
+          outcome: { model: "claude-opus-5-5" },
+        }),
+        jsonResponse: async () => ({ summary: 7 }),
+        skips: () => undefined,
+      } as never,
+      () => ({ operation: "messages" }) as never,
+      async () => {
+        throw new Error("not asked");
+      },
+    );
+    await expect(client.structuredAnswer(input)).rejects.toThrow(
+      /^A saved anthropic messages answer does not fit the schema \(summary: /,
+    );
+  });
+
   test("the key is not read while every answer is cached", async () => {
     const h = await harness();
     await build(
@@ -385,7 +410,13 @@ describe("InferenceClient", () => {
     "%s that outlasts the retries skips this and later calls",
     async (_label, answer, retryAfter) => {
       const h = await harness();
-      const web = anthropic(answer);
+      let checks = 0;
+      const web = fakeFetch((url) => {
+        const { pathname } = new URL(url);
+        if (pathname === "/v1/messages") return answer();
+        if (pathname !== "/v1/models") return MODELS;
+        return ++checks === 1 ? MODELS : { status: 503 };
+      });
       const client = build(h.deps, web);
 
       const skipped = await client.structuredAnswer(input);
@@ -414,4 +445,105 @@ describe("InferenceClient", () => {
       ]);
     },
   );
+  test.each([401, 402, 403])(
+    "HTTP %i that outlasts the retries is an outage when the check fails too",
+    async (status) => {
+      const h = await harness();
+      let checks = 0;
+      const web = fakeFetch((url) => {
+        const { pathname } = new URL(url);
+        if (pathname === "/v1/messages") return error(status);
+        if (pathname !== "/v1/models") return MODELS;
+        return ++checks === 1 ? MODELS : error(status);
+      });
+      const client = build(h.deps, web);
+
+      const skipped = await client.structuredAnswer(input);
+      const later = await client.structuredAnswer({
+        ...input,
+        text: "Another complaint.",
+      });
+
+      expect(skipped).toEqual({
+        status: "skipped",
+        service: "anthropic",
+        retryAfter: "2026-11-17T13:00:00.010Z",
+      });
+      expect(later).toEqual(skipped);
+      expect(posts(web)).toHaveLength(2);
+      expect(await h.outcomes(structuredAnswerRequest(input))).toMatchObject([
+        {
+          status: "failed",
+          error: {
+            kind: "service",
+            message: `HTTP ${status} from Anthropic`,
+          },
+          httpStatus: status,
+          requestedModel: "claude-opus-5-5",
+        },
+      ]);
+    },
+  );
+
+  test.each([401, 402, 403])(
+    "HTTP %i that outlasts the retries is an item failure when the check answers",
+    async (status) => {
+      const h = await harness();
+      const web = anthropic(() => error(status));
+      const client = build(h.deps, web);
+
+      const failed = await client.structuredAnswer(input);
+
+      expect(failed).toMatchObject({
+        status: "failed",
+        error: { kind: "item", message: `HTTP ${status} from Anthropic` },
+        outcome: {
+          httpStatus: status,
+          retryAfter: "2026-11-18T12:00:00.010Z",
+        },
+      });
+      expect(posts(web)).toHaveLength(2);
+      expect(client.skips()).toEqual([]);
+    },
+  );
+
+  test("a model that does not exist stops the command naming it, and no model call is made", async () => {
+    const h = await harness();
+    const web = fakeFetch((url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/v1/models") return MODELS;
+      if (pathname === "/v1/models/claude-opus-5-5") return error(404);
+      return message("{}");
+    });
+
+    const stopped = build(h.deps, web).structuredAnswer(input);
+
+    await expect(stopped).rejects.toBeInstanceOf(ServiceUnavailableError);
+    await expect(stopped).rejects.toThrow(
+      "anthropic is not available: the model claude-opus-5-5 does not exist.",
+    );
+    expect(posts(web)).toHaveLength(0);
+    expect(await h.callResultCount()).toBe(0);
+  });
+
+  test("each model asked for is confirmed once", async () => {
+    const h = await harness();
+    const web = anthropic(() => message('{"summary":"Fine."}'));
+    const client = build(h.deps, web);
+
+    await client.structuredAnswer(input);
+    await client.structuredAnswer({ ...input, text: "A second complaint." });
+    await client.structuredAnswer({
+      ...input,
+      text: "A third complaint.",
+      model: "claude-sonnet-5-5",
+    });
+
+    expect(
+      web.calls
+        .map((call) => new URL(call.url).pathname)
+        .filter((pathname) => pathname.startsWith("/v1/models/")),
+    ).toEqual(["/v1/models/claude-opus-5-5", "/v1/models/claude-sonnet-5-5"]);
+    expect(posts(web)).toHaveLength(3);
+  });
 });

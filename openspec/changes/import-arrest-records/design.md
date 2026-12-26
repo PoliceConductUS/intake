@@ -2,7 +2,7 @@
 
 The source `gov/irvingtx/arrests` reads private inputs under `$INTAKE_WORKSPACE/gov/irvingtx/arrests/source/`:
 
-- `arrests.xlsx`, sheets `Arrest Data` (`Booking_No`, the arrestee's booking name, `Arrest_Officer_Name`, `Arrest_Date`, `Arrest_Time`, `District`, `Booking_Address` and every other column the sheet holds), `Charges` (`Booking_No`, `Charge`, `Charge_Literal`, `Level`) and `Offenses` (`Booking_No`, `Offense`, `Description`, `Offenses`);
+- `arrests.xlsx`, sheets `Arrest Data` (16 columns, listed under D1 "Workbook headers"), `Charges` (`Booking_No`, `Charge`, `Charge_Literal`, `Level`) and `Offenses` (`Booking_No`, `Offenses`, `Offense`, `Description`);
 - geographic evidence: the arrest-location audit (arrest location, latitude, longitude, geocode method and quality), the official beat polygons, residential Census geocodes (home coordinates and tract) and ACS 2024 B19013 income responses.
 
 Today `acquire` normalizes each booking (`NormalizedArrest` in `arrest.ts`: booking number, source row count, officer names, date parts, source district, beat and income enrichment, charges, offenses) and drops the booking name and address. `transform` resolves officer names to Irving `agency_personnel` rows and writes `ArrestProfiles` and `AgencyArrestProfiles`.
@@ -43,29 +43,47 @@ Source files and record values are not committed to the repository, as today. Te
 
 `arrest` (one row per distinct `Booking_No`):
 
-| Column                                              | Notes                                                                       |
-| --------------------------------------------------- | --------------------------------------------------------------------------- |
-| `id`                                                | cuid2 from the source-name mapping; source ID is `Booking_No`               |
-| `agency_id`                                         | `not null`, the arresting agency                                            |
-| `booking_number`                                    | the source `Booking_No`                                                     |
-| `arrestee_name`                                     | the booking name as the source wrote it                                     |
-| `arrestee_home_address`                             | `Booking_Address` as the source wrote it                                    |
-| `arrestee_home_zip`                                 | the home ZIP, from the source or the richer CSV                             |
-| `arrestee_home_latitude`, `arrestee_home_longitude` | the residential Census geocode                                              |
-| `residential_tract_geoid`                           | Census tract from the residential geocode                                   |
-| `arrestee_race`, `arrestee_sex`, `arrestee_age`     | as reported in the richer CSV, once it is linked (task 6)                   |
-| `arrest_date`                                       | `date not null`                                                             |
-| `arrest_time`                                       | `time null`                                                                 |
-| `arrest_location`                                   | the arrest location as the audit records it                                 |
-| `arrest_latitude`, `arrest_longitude`               | the arrest-location point                                                   |
-| `arrest_geocode_method`, `arrest_geocode_quality`   | as the audit records them                                                   |
-| `source_district`                                   | the source `District` code, uninterpreted                                   |
-| `police_beat_id`                                    | `null` or the beat from the arrest location and official polygons           |
-| `beat_status`                                       | the existing beat status (matched, ambiguous, unmatched, unreliable point)  |
-| `income_status`                                     | the existing income status                                                  |
-| `source_row_count`                                  | number of `Arrest Data` rows for the booking                                |
-| one column for each other source field              | named for the field; task 3.3 lists the columns from the workbook's headers |
-| `data_source_values`                                | provenance, as on every table                                               |
+| Column                                              | Notes                                                                      |
+| --------------------------------------------------- | -------------------------------------------------------------------------- |
+| `id`                                                | cuid2 from the source-name mapping; source ID is `Booking_No`              |
+| `agency_id`                                         | `not null`, the arresting agency                                           |
+| `booking_number`                                    | the source `Booking_No`                                                    |
+| `arrestee_name`                                     | the booking name as the source wrote it                                    |
+| `arrestee_home_address`                             | `Booking_Address` as the source wrote it                                   |
+| `arrestee_home_zip`                                 | the home ZIP, from the source or the richer CSV                            |
+| `arrestee_home_latitude`, `arrestee_home_longitude` | the residential Census geocode                                             |
+| `residential_tract_geoid`                           | Census tract from the residential geocode                                  |
+| `arrestee_race`, `arrestee_sex`, `arrestee_age`     | as reported in the richer CSV, once it is linked (task 6)                  |
+| `arrest_date`                                       | `date not null`                                                            |
+| `arrest_time`                                       | `time null`                                                                |
+| `arrest_location`                                   | the arrest location as the audit records it                                |
+| `arrest_latitude`, `arrest_longitude`               | the arrest-location point                                                  |
+| `arrest_geocode_method`, `arrest_geocode_quality`   | as the audit records them                                                  |
+| `source_district`                                   | the source `District` code, uninterpreted                                  |
+| `police_beat_id`                                    | `null` or the beat from the arrest location and official polygons          |
+| `beat_status`                                       | the existing beat status (matched, ambiguous, unmatched, unreliable point) |
+| `income_status`                                     | the existing income status                                                 |
+| `source_row_count`                                  | number of `Arrest Data` rows for the booking                               |
+| one column for each other source field              | named for the field; "Workbook headers" below lists them (task 3.3)        |
+| `data_source_values`                                | provenance, as on every table                                              |
+
+**Workbook headers** (task 3.3, names only, read from the acquired workbook on 2026-12-25). The `Arrest Data` sheet has 16 columns: `Report_No`, `Arrest_Date`, `Arrest_Time`, `Arr_Officer_Badge`, `Arrest_Officer_Name`, `Booking_No`, `Booking_Name`, `Booking_Address`, `incident number`, `booking date`, `booking time`, `arrest location`, `District`, `assisting officers`, `transporting officers`, `booking officer`. `Charges` has `Booking_No`, `Charge`, `Charge_Literal`, `Level`. `Offenses` has `Booking_No`, `Offenses`, `Offense`, `Description`.
+
+The columns D1 does not name above, each named for its field:
+
+| Source field            | `arrest` column         | Type     |
+| ----------------------- | ----------------------- | -------- |
+| `Report_No`             | `report_no`             | `text`   |
+| `incident number`       | `incident_numbers`      | `text[]` |
+| `Arr_Officer_Badge`     | `arr_officer_badge`     | `text`   |
+| `Arrest_Officer_Name`   | `arrest_officer_name`   | `text`   |
+| `booking date`          | `booking_date`          | `date`   |
+| `booking time`          | `booking_time`          | `time`   |
+| `assisting officers`    | `assisting_officers`    | `text`   |
+| `transporting officers` | `transporting_officers` | `text`   |
+| `booking officer`       | `booking_officer`       | `text`   |
+
+`incident_numbers` holds every incident number of the booking (answered question 7). One booking can be on several `Arrest Data` rows with different incident numbers; the list holds each one once, in the order the source gives them. A blank cell and the text `NULL` are not incident numbers, as `clean()` in `sources/gov/irvingtx/arrests/arrest.ts` already reads every Irving cell; a booking with none has an empty list. `arr_officer_badge` is the value on the arrest record. It is not copied to `agency_personnel.badge_number`, which only the roster fills (D2).
 
 `arrest_agency_personnel`: `id`, `arrest_id`, `agency_personnel_id` (`not null`), `source_officer_name` (the name as the source wrote it). One row per resolved officer of a booking.
 
@@ -77,9 +95,20 @@ Source files and record values are not committed to the repository, as today. Te
 
 `census_tract_household_income`: `id`, `tract_geoid` (unique), `estimate`, `margin_of_error`, `estimate_annotation`, `margin_of_error_annotation`, `topcoded`, `vintage`.
 
-`household_income_band` (manual records): `id`, `label`, `lower_limit`, `upper_limit`. These replace the bands hard-coded in the website (`arrest-income.js`).
+`household_income_band` (manual records): `id`, `label`, `lower_limit`, `upper_limit`. These replace the bands hard-coded in the website (`arrest-income.js`). A tract is in a band when its estimate is at or above `lower_limit` and below `upper_limit`; a null `upper_limit` means no upper limit. Owner, 2026-12-25: "Keep today's bands". The six records are the ranges and labels of the deleted website file:
 
-Child-row IDs come from the source-name mapping with source IDs `<Booking_No>:charge:<source_ordinal>` and `<Booking_No>:offense:<source_ordinal>`.
+| `label`           | `lower_limit` | `upper_limit` |
+| ----------------- | ------------- | ------------- |
+| Under $25,000     | 0             | 25000         |
+| $25,000–$49,999   | 25000         | 50000         |
+| $50,000–$74,999   | 50000         | 75000         |
+| $75,000–$99,999   | 75000         | 100000        |
+| $100,000–$149,999 | 100000        | 150000        |
+| $150,000 or more  | 150000        | null          |
+
+Child-row IDs come from the source-name mapping with source IDs `<Booking_No>:charge:<source_ordinal>` and `<Booking_No>:offense:<source_ordinal>`. No source field can key a charge row (answered question 1), so the position is the key.
+
+Table roles in `meta.catalog` (task 3.2): `arrest`, `arrest_agency_personnel`, `arrest_charge`, `arrest_offense` and `police_beat` are `record`. `census_tract_household_income` and `household_income_band` have no foreign key, so they cannot have a distance from a root; they are `operational`, like `data_annotation_type`. `arrest.police_beat_id` joins two tables at distance 1, so it is not an edge of the graph.
 
 A field the agency redacted is stored as the release shows it. The source never fills it from elsewhere.
 
@@ -87,7 +116,7 @@ A field the agency redacted is stored as the release shows it. The source never 
 
 The source resolves each `Arrest_Officer_Name` with the existing name resolver (ADR 0023). A resolved name becomes an `arrest_agency_personnel` row. The arrest itself always records `agency_id`, so a booking whose officers are not resolved is still an Irving arrest.
 
-`agency_personnel.employee_number` (`text null`, unique with `agency_id`) holds the agency's internal employee number, the identifier the richer CSV uses for the arresting officer. A column is enough because an employee number belongs to one assignment at one agency. If Irving reports that numbers were reassigned, a dated mapping table replaces the column (open question 2).
+`agency_personnel.employee_number` (`text null`, unique with `agency_id`) holds the agency's internal employee number, the identifier the richer CSV uses for the arresting officer. A column is enough because an employee number belongs to one assignment at one agency. If Irving reports that numbers were reassigned, a dated mapping table replaces the column (answered question 2: the acquired data cannot show reuse, so the column stands until the roster arrives).
 
 `agency_personnel.badge_number` holds the assignment's current badge number. Owner decision, 2026-11-22: "agency_personnel.badge_number is the current badge - historical badge numbers are not needed yet". The column already exists: it was created as `agency_officers.badge_number` (`text null`) in `supabase/migrations/20250303232529_initial_schema.sql`, gained the not-blank check `agency_officers_badge_number_not_blank` in `20260702000000_intake_schema_envelope_sync.sql`, and was kept when `20260825000100_rename_officer_to_personnel.sql` renamed the table to `agency_personnel`. This change adds no badge migration. Intake stores no earlier badge numbers; when a roster lists badge history, only the current badge is stored.
 
@@ -97,15 +126,36 @@ Both are filled only by a source for the roster Irving returns to the Public Inf
 
 These findings become annotations through the ADR 0040 rules, with message codes from `data_annotation_message`:
 
-- `arrest_officer_not_identified`: the booking names no officer. Subject: the arrest.
-- `arrest_officer_not_matched`: the booking names an officer who does not match the Irving roster. Subject: the arrest. Value: the name as written.
+- `arrest_officer_not_identified`: bookings that name no officer. One annotation for each agency. Subject: the agency. Value: the number of those bookings. Owner, 2026-12-25, asked how a booking that does not identify the arresting officer is recorded: "One per agency, with a count".
+- `arrest_officer_not_matched`: the booking names an officer who does not match the Irving roster. Subject: the arrest. Value: the name as written. Whether the owner's answer above also covers this code is open question 2.
 - `arrest_without_charge_records`: the booking has no linked charge row. Subject: the arrest. The message says the supplied data is incomplete; it does not say no charge existed.
-- `arrest_without_beat`: the arrest location matched no patrol beat (owner answer Q34). Subject: the arrest. The owner's Q34 answer attached this to the agency; with arrest rows, the arrest is the more exact subject (open question 3).
+- `arrest_without_beat`: arrests with no beat recorded. One annotation for each agency. Subject: the agency. Value: the number of those arrests. Owner, 2026-12-25, asked where the annotation goes when an arrest has no police beat recorded: "One per agency, with a count". This agrees with the owner's earlier answer Q34.
+
+An agency with no such booking gets no annotation for that code.
 
 ### D4. Views replace the aggregate tables
 
-- `arrest_coverage`: one row per scope (`agency_id`, or `agency_id` plus `agency_personnel_id`): first and last month, distinct bookings, source arrest rows, charge rows, distinct charge records (complete code, literal and level tuples per booking), bookings with and without linked charges, offense rows, distinct offense records, bookings with linked offenses, bookings with no resolved officer (agency scope only).
-- `arrest_breakdown`: one row per scope, dimension and bucket, with `arrest_count`, `charge_row_count` and `distinct_charge_record_count`. Dimensions: year, month, ISO week, day of week, hour, source district, arrest beat, beat status, residential tract, income band, charge code, charge level.
+The views follow ADR 0050, as the sibling `site_*` views do. Each name starts with `site_`. Each is a materialized view defined in `supabase/migrations/`, created `with no data`, with a unique index on its own key. `public.refresh_site_projections(as_of)` refreshes each one after it fills `reached_record`. Each counts reached records only: `arrest` rows in `reached_record` with `published` true, the `arrest_charge` and `arrest_offense` rows of those arrests, and officer links whose `arrest_agency_personnel` row and `agency_personnel` row are both in `reached_record` with `published` true. A scope with no reached arrest has no row. A view has no `meta.catalog` role (the catalog holds tables) and no grant (no migration grants on a `site_*` view).
+
+- `site_arrest_coverage`: one row per scope (`agency_id`, or `agency_id` plus `agency_personnel_id`): first and last month, distinct bookings, source arrest rows, charge rows, distinct charge records (complete code, literal and level tuples per booking), bookings with and without linked charges, offense rows, distinct offense records, bookings with linked offenses, bookings with no resolved officer (agency scope only). Its key is `(agency_id, agency_personnel_id)`; `agency_personnel_id` is null on the agency's row. Its columns:
+
+  | Column                          | Measure                                                                                        |
+  | ------------------------------- | ---------------------------------------------------------------------------------------------- |
+  | `agency_id`                     | the scope's agency: the arrest's agency, or the agency of the officer's `agency_personnel` row |
+  | `agency_personnel_id`           | null on the agency's row                                                                       |
+  | `first_month`, `last_month`     | first and last month of `arrest_date`, as `YYYY-MM`                                            |
+  | `arrest_count`                  | distinct bookings                                                                              |
+  | `source_arrest_row_count`       | source arrest rows (the sum of `source_row_count`)                                             |
+  | `charge_row_count`              | charge rows                                                                                    |
+  | `distinct_charge_record_count`  | distinct charge records                                                                        |
+  | `arrest_with_charge_count`      | bookings with linked charges                                                                   |
+  | `arrest_without_charge_count`   | bookings without linked charges                                                                |
+  | `offense_row_count`             | offense rows                                                                                   |
+  | `distinct_offense_record_count` | distinct offense records (complete code, description and source offenses tuples per booking)   |
+  | `arrest_with_offense_count`     | bookings with linked offenses                                                                  |
+  | `arrest_without_officer_count`  | bookings with no resolved officer; null on an officer's row                                    |
+
+- `site_arrest_breakdown`: one row per scope, dimension and bucket, with `arrest_count`, `charge_row_count` and `distinct_charge_record_count`. Dimensions: year, month, ISO week, day of week, hour, source district, arrest beat, beat status, residential tract, income band, charge code, charge level. This view is not built yet: four of its dimensions (arrest beat, beat status, residential tract, income band) come from `arrest location` and `Booking_Address`, which open question 1 covers, and D4 does not say what the bucket is for a booking with no value in a dimension (open question 3).
 
 An agency's numbers come from all its bookings. An officer's numbers come from bookings linked through `arrest_agency_personnel`. Agency totals are never sums of officer rows. A booking with several charge categories counts once in each category, as today.
 
@@ -121,11 +171,11 @@ Before any import, task 6.1 records the CSV's headers (names only, never values)
 
 ### D7. Website boundary
 
-The website build reads arrest data only through `arrest_coverage`, `arrest_breakdown`, `police_beat`, `census_tract_household_income`, `household_income_band` and the arrest annotations, to show the counts and breakdowns the site already shows. It does not read or publish any other `arrest`, `arrest_charge`, `arrest_offense` or `arrest_agency_personnel` field, such as an arrestee's name, address, booking number or arrest location. Publishing any of them needs a new OpenSpec change.
+The website build reads arrest data only through `site_arrest_coverage`, `site_arrest_breakdown`, `police_beat`, `census_tract_household_income`, `household_income_band` and the arrest annotations, to show the counts and breakdowns the site already shows. It does not read or publish any other `arrest`, `arrest_charge`, `arrest_offense` or `arrest_agency_personnel` field, such as an arrestee's name, address, booking number or arrest location. Publishing any of them needs a new OpenSpec change.
 
 ### Website follow-up (cross-repo note, not intake tasks)
 
-- Read `arrest_coverage`, `arrest_breakdown`, `police_beat`, `census_tract_household_income` and `household_income_band` instead of `arrest_profile.coverage`, `arrest_profile.breakdowns` and `agency_arrest_profile`.
+- Read `site_arrest_coverage`, `site_arrest_breakdown`, `police_beat`, `census_tract_household_income` and `household_income_band` instead of `arrest_profile.coverage`, `arrest_profile.breakdowns` and `agency_arrest_profile`.
 - The personnel beat map gets its polygons from `police_beat` through the officer's agency, a recorded foreign key.
 - Show the arrest annotations where the arrest counts appear.
 - Read no other arrest-record field (D7).
@@ -134,8 +184,8 @@ The website build reads arrest data only through `arrest_coverage`, `arrest_brea
 
 - [A later website change reads a record field by accident] → D7 is a spec requirement; a website change that reads more must come with its own OpenSpec change.
 - [A source ingests a field the agency did not release] → Each source stores only what the agency's public release shows; redacted fields stay redacted.
-- [Child-row IDs depend on source order] → If Irving re-exports with rows reordered, child IDs move to other rows. Detect it: a re-import that changes a child row's content under the same ID fails the comparison and is reported (open question 1).
-- [About 41,000 annotations if most bookings lack a resolved officer] → Expected counts from the current workbook: 320 of 518 roster officers matched and 275 names unmatched (ADR 0032). The per-booking count is reported before release.
+- [Child-row IDs depend on source order] → If Irving re-exports with rows reordered, child IDs move to other rows. Detect it: a re-import that changes a child row's content under the same ID fails the comparison and is reported (answered question 1).
+- [Thousands of annotations if `arrest_officer_not_matched` stays one for each arrest] → The transform of 2026-12-23 left 6,589 of 41,211 bookings with no resolved officer, from 264 unmatched names (open question 2). Every booking in the workbook names an officer, so `arrest_officer_not_identified` has nothing to count for Irving today.
 - [The roster request takes weeks or is narrowed] → Employee and badge numbers stay null until it arrives; the workbook import does not wait for it.
 - [`map-arrests-by-beat` is in flight against the JSON contract] → Its beat data moves to `police_beat`; that change's tasks need updating.
 - [Website arrest sections break until the website follow-up] → Accepted by the owner.
@@ -149,10 +199,31 @@ The website build reads arrest data only through `arrest_coverage`, `arrest_brea
 
 Rollback: revert migrations and source, then `data reset` from the previous commit.
 
+## Answered Questions
+
+These were the open questions of this design. Questions 3 to 5 are owner answers of 2026-12-25. Questions 1 and 2 are questions of fact, answered from the acquired Irving data on 2026-12-25. Question 6 is answered by ADR 0050. Question 7 is an owner answer of 2026-12-25.
+
+1. **Is the order of charge and offense rows within a booking stable across Irving exports? If not, which source field can key a charge row?**
+   - The dev workspace holds one Irving export. Every copy of `arrests.xlsx` (the private input and the one acquire folder that kept a copy) has the same SHA-256, so no two exports exist to compare. Order across exports is not confirmed.
+   - No source field can key a charge row. `Charges` has four columns and no row identifier, and 160,462 of its 179,916 rows are exact repeats of another row (44,325 distinct repeated rows). `Offenses` has four columns, no row identifier and no exact repeats.
+   - Within the one export, `Charges` rows are grouped by booking in rising `Booking_No` order, and in 16,722 of the 16,760 bookings with several charge rows the rows are in `Charge_Literal` order. `Offenses` rows are not grouped by booking.
+   - Consequence, as this design already states: the position in source order is the key (`source_ordinal`, D1), and a re-import that changes a child row's content under the same ID fails the comparison and is reported (Risks).
+2. **Can Irving employee numbers change or be reused?**
+   - The acquired data cannot answer this. The workbook has no employee-number column, and `Police_Arrests_20250718.csv`, the file that names officers by employee number, is not in the dev workspace. Only the roster Irving returns can confirm reuse (task 5.2).
+   - What the workbook shows about its badge column: `Arr_Officer_Badge` has 459 values and `Arrest_Officer_Name` has 619. 86 badge values appear with more than one officer name (for 61 of them the names' arrest dates overlap; for 25 they follow one another), and 58 names appear with more than one badge value. Spelling differences in names are not separated from different people in these counts.
+   - Consequence, as this design already states: `agency_personnel.employee_number` stays a column (D2). If the roster reports reassigned numbers, a dated mapping table replaces it.
+3. **Attach "no beat" findings to the arrest or to the agency?** Owner, 2026-12-25: "One per agency, with a count" (D3).
+4. **One annotation per booking without an identified officer, or one per agency with a count?** Owner, 2026-12-25: "One per agency, with a count" (D3).
+5. **Income band limits and labels: keep today's website bands, or new ones?** Owner, 2026-12-25: "Keep today's bands" (D1).
+6. **Which names do the views take, and are their rows limited to reached records?** This was open question 3. ADR 0050 (Proposed, 2026-12-23) is later than this design and answers it: the website reads `site_*` views, so the views are `site_arrest_coverage` and `site_arrest_breakdown`, and they count reached records only, as the sibling `site_*` views do (D4). Owner ruling, 2026-12-23: task and design text that contradicts the current architecture is rewritten to match it.
+7. **398 bookings are on more than one row of Irving's file, and those rows carry different incident numbers. What does the one `arrest` row store for the incident number?** This was part of open question 1. Owner, 2026-12-25: "keep every incident number". The option the owner chose reads: "One arrest record per booking, with all of its incident numbers stored as a list in the order Irving gives them. Nothing from the source is dropped." The column is `arrest.incident_numbers` (D1).
+
 ## Open Questions
 
-1. Is the order of charge and offense rows within a booking stable across Irving exports? If not, which source field can key a charge row?
-2. Can Irving employee numbers change or be reused? The roster request asks for reassignments; if any exist, a dated mapping table replaces `agency_personnel.employee_number`.
-3. Attach "no beat" findings to the arrest (proposed) or to the agency (owner answer Q34, given before arrest rows existed)?
-4. One annotation per booking without an identified officer (proposed), or one per agency with a count?
-5. Income band limits and labels: keep today's website bands, or new ones?
+Found while starting the tasks on 2026-12-25. Each stops the task named.
+
+1. **`Booking_Address` and `arrest location` that differ between the rows of one booking** (task 3.4). 398 bookings have more than one `Arrest Data` row. In 5 of them the rows differ in `Booking_Address`; in 3 they differ in `arrest location`. D1 stores one `arrest` row for each booking with one value for each of these fields. What is stored for them? (`incident number` also differs, in all 398; answered question 7 settles it.)
+2. **`arrest_officer_not_matched`** (task 3.5). Is a booking whose named officer matches no roster entry one annotation for each arrest (D3 today), or one for each agency with a count, like the two codes the owner answered? One for each arrest gives about 6,589 annotations.
+3. **Rows of `site_arrest_breakdown` that D4 does not define** (task 4.1). D4 does not say what the bucket is for a booking with no value in a dimension (no `arrest_time`, no `source_district`, no beat, no tract, or a tract with no income estimate). The website change `show-neighborhood-income` also asks for rows D4 does not define: the agency count for each personnel row, an Unknown row and a No recorded date row. What are these rows?
+4. **How the source reports a finding about the agency, and message codes** (task 3.5). The source emits no `Agency` record, and the findings were on `AgencyArrestProfile`, which this change drops. The table `data_annotation_message` does not exist yet (task 4.1 of `supply-site-display-data`).
+5. **The richer CSV is not in the dev workspace** (task 6.1). `Police_Arrests_20250718.csv` must be placed in the private inputs before its headers can be recorded.

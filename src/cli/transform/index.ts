@@ -27,6 +27,11 @@ import {
 import { defaultDatabaseClientFactory } from "../database/index.js";
 import { createSourceNameToCanonicalIdLedger } from "../state/source-name-to-canonical-id/index.js";
 import { createTransformDataContext } from "./personnel-resolver.js";
+import {
+  buildPersonNameReader,
+  buildSourceCallCache,
+} from "../service-clients.js";
+import { intakeVersion } from "../intake-version.js";
 import type { ImportArtifactKind } from "../../shared/io/index.js";
 import { importTypeMetadata } from "../../shared/io/import-type-metadata.js";
 import { readXlsx } from "./read-xlsx.js";
@@ -59,6 +64,7 @@ type TransformSourceDeps = {
   digest: (paths: string[]) => Promise<string>;
   makeWorkspace: (env: Record<string, string | undefined>) => Promise<{
     outputDirectory: string;
+    commandId: string;
     logger: CommandLogger;
     close(): void;
   }>;
@@ -106,8 +112,10 @@ export class NoAcquiredInputError extends Error {}
 export async function sourceInputDir(
   workspace: string,
   sourceId: string,
+  acquisition?: string,
 ): Promise<string> {
-  // A source's inputs are its latest acquire output — there is no fallback. A
+  if (acquisition !== undefined) return path.join(workspace, acquisition);
+  // Without a named acquisition, a source's inputs are its latest acquire output — there is no fallback. A
   // source that has never been acquired cannot run; acquire it first, either by
   // running its module (`intake data acquire <source-id>`) or from local files
   // (`intake data acquire <source-id> --from-local <path>`).
@@ -124,12 +132,18 @@ export async function sourceInputDir(
   return path.join(workspace, latest);
 }
 
-export async function sourceInputPaths(inputDir: string): Promise<string[]> {
+export async function sourceInputPaths(
+  inputDir: string,
+  logger: { info(message: string): void },
+): Promise<string[]> {
   const collect = async (dir: string): Promise<string[]> => {
     const files: string[] = [];
     for (const entry of await readdir(dir, { withFileTypes: true })) {
-      if (entry.name.startsWith(".")) continue;
       const full = path.join(dir, entry.name);
+      if (entry.name.startsWith(".")) {
+        logger.info(`${inputDir}: left out dotfile ${full}`);
+        continue;
+      }
       if (entry.isDirectory()) files.push(...(await collect(full)));
       else if (entry.isFile()) files.push(full);
       else throw new Error(`Unsupported source input entry: ${full}`);
@@ -181,6 +195,7 @@ export async function transformSource(
     closeLog = command.close;
     const sink = deps.createEmitSink(workspace, sourceId);
     const streamedExclusions = new Set<string>();
+    const streamedMatches = new Set<string>();
     const streamedKinds = new Set<ImportArtifactKind>();
     const databaseUrl = deps.env.DATABASE_URL;
     const dbClient =
@@ -192,13 +207,32 @@ export async function transformSource(
     try {
       const data =
         dbClient !== undefined
-          ? createTransformDataContext(
-              dbClient,
-              createSourceNameToCanonicalIdLedger({
-                rootDir: intakeWorkspace(deps.env),
-              }),
-              sourceId,
-            )
+          ? (() => {
+              const cache = buildSourceCallCache({
+                workspace: intakeWorkspace(deps.env),
+                namespace: sourceId,
+              });
+              return createTransformDataContext({
+                client: dbClient,
+                ledger: createSourceNameToCanonicalIdLedger({
+                  rootDir: intakeWorkspace(deps.env),
+                }),
+                namespace: sourceId,
+                readNames: buildPersonNameReader({
+                  workspace: intakeWorkspace(deps.env),
+                  namespace: sourceId,
+                  cache,
+                  commandId: command.commandId,
+                  env: deps.env,
+                  logger,
+                }),
+                logger,
+                cache,
+                commandId: command.commandId,
+                intakeVersion,
+                now: () => new Date(),
+              });
+            })()
           : undefined;
       manifest = await transform({
         validationDate: new Date(),
@@ -215,6 +249,7 @@ export async function transformSource(
           );
           const configured = excludedRecords.get(identity);
           if (configured === undefined) return;
+          streamedMatches.add(identity);
           const candidate: SourceManifest = {
             artifacts: [{ kind: artifactKind, records: { [key]: { spec } } }],
             accounting: [],
@@ -251,6 +286,19 @@ export async function transformSource(
       activeExclusions,
       sourceId,
     );
+    for (const [identity, exclusion] of excludedRecords) {
+      if (
+        !streamedMatches.has(identity) &&
+        !manifest.artifacts.some(
+          (artifact) =>
+            importTypeMetadata[artifact.kind].recordKind === exclusion.kind &&
+            Object.hasOwn(artifact.records, exclusion.key),
+        )
+      )
+        logger.info(
+          `${sourceId}: the exclusion of ${exclusion.kind} ${exclusion.key} matched no record`,
+        );
+    }
     const { removedKeys } = excludeManifestRecords(
       annotatedManifest,
       activeExclusions,
@@ -364,6 +412,7 @@ export async function buildTransformSourceDeps(
   options: {
     commandArgs: string[];
     terminal: TerminalStream | false;
+    acquisition?: string;
   },
 ): Promise<TransformSourceDeps> {
   assertValidSourceId(sourceId);
@@ -377,9 +426,17 @@ export async function buildTransformSourceDeps(
     env,
     beginCompletion: async () => {
       await beginTransform(state);
-      input = await snapshotInput(intakeWorkspace(env), state, standalone);
+      input = await snapshotInput(
+        intakeWorkspace(env),
+        state,
+        standalone,
+        options.acquisition,
+      );
       if (input !== null) {
-        const acquiredPaths = await sourceInputPaths(input.directory);
+        // transformOneSource already logged each dotfile of this folder.
+        const acquiredPaths = await sourceInputPaths(input.directory, {
+          info: () => {},
+        });
         if (
           JSON.stringify(acquiredPaths.map((p) => path.resolve(p)).sort()) !==
           JSON.stringify(paths.map((p) => path.resolve(p)).sort())
@@ -404,6 +461,7 @@ export async function buildTransformSourceDeps(
       const log = createCommandLog(command, e, options.terminal);
       return {
         outputDirectory: command.outputDirectory,
+        commandId: command.commandName,
         logger: log.logger,
         close: log.close,
       };

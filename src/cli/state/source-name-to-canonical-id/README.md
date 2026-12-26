@@ -46,6 +46,14 @@ from YAML identity maps.
   with `kind`, `schema`, `new`, `read` and `write`. Both files also export
   `schema` and `specSchema`.
   - `SourceNameToCanonicalId.read` takes a path or a ref, and options.
+  - `SourceNameToCanonicalId.readRecord(filePath, { namespace, kind })` is the
+    read the ledger's `read` uses. It parses no YAML: it throws when the file
+    is not exactly the text the writer produces for its values, is a
+    directory (`SourceNameToCanonicalId path is not a file: <path>`), cannot be
+    read (`SourceNameToCanonicalId is not readable: <path>`), or names another
+    namespace or kind. A missing file returns `undefined`.
+  - `SourceNameToCanonicalId.ts:sourceNameToCanonicalIdText(values)` returns
+    the exact text the writer produces.
   - `CanonicalIdToSourceName.read` takes
     `(filePath, { expectedNamespace? })` only. It has no ref and no sha256
     handling.
@@ -72,13 +80,17 @@ from YAML identity maps.
   envelope's `spec.kind` differs from the expected kind.
 - `index.ts:resolveSourceNameToCanonicalIdPath` - throws on an invalid
   namespace (`assertValidSourceId`).
-- `index.ts:mappingRecordExists` - throws
-  `SourceNameToCanonicalId path is not a file: <path>`; a missing path returns
-  `false`. Not exported; used by the ledger's `read` and `readSourceName`.
+- `index.ts:readReverseRecord` - throws
+  `SourceNameToCanonicalId path is not a file: <path>` when the path is a
+  directory; a missing file returns `undefined`. Not exported; used by the
+  ledger's `readSourceName`. The ledger's `read` uses
+  `SourceNameToCanonicalId.readRecord`, which handles a missing file and a
+  directory the same way.
 - `SourceNameToCanonicalId.ts:schema` - `.strict()` on the envelope,
   `metadata` and `spec`.
 - `SourceNameToCanonicalId.ts:readSourceNameToCanonicalId` - throws on a
-  `ref.kind` mismatch, a sha256 mismatch and a namespace mismatch.
+  `ref.kind` mismatch, a sha256 mismatch and a namespace mismatch, and on a
+  relative ref without `relativeTo` or one whose path leaves its directory.
 - `CanonicalIdToSourceName.ts:schema` - `.strict()` on the envelope,
   `metadata` and `spec`.
 - `CanonicalIdToSourceName.ts:readCanonicalIdToSourceName` - throws on a
@@ -112,8 +124,12 @@ from YAML identity maps.
 ## Side Effects
 
 - `index.ts:createSourceNameToCanonicalIdLedger` - `read` reads one record
-  file. `readSourceName` reads one record file, or answers from the ledger's
-  in-memory reverse cache when the canonical ID was read or written before.
+  file, or answers from the ledger's in-memory forward cache when an earlier
+  `read` found that mapping or `writeMapping` wrote it; a miss is not cached.
+  The cache lasts as long as the ledger, one command (ADR 0023).
+  `readSourceName` reads one record file, or answers from the ledger's
+  in-memory reverse cache when a reverse read or `writeMapping` stored that
+  canonical ID before.
   `findOrCreate` and `sourceIdFor` write a `SourceNameToCanonicalId` file and
   a `CanonicalIdToSourceName` file on a miss.
 - `ledger-record-path.ts:ledgerRecordPath` - for a URL name, calls `realpath`

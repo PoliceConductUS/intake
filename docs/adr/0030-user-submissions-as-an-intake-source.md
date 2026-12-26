@@ -2,7 +2,13 @@
 
 ## Status
 
-Accepted
+Accepted, amended
+
+Amended by `openspec/changes/report-every-left-out-source-record` (owner,
+2026-11-19): an approved submission whose officer cannot be resolved, or
+whose incident location cannot be placed, stops the transform, naming the
+submission, until a person resolves it. The address of the officer's agency is
+never used in place of the incident location.
 
 > The intake-side implementation of
 > [ADR 0029](0029-align-the-public-report-model-to-the-report-new-form.md)'s
@@ -51,10 +57,10 @@ skipped, never fatal, so a read-only profile still acquires. The publish verdict
 is a **human decision cached as a `status/` file** (§Context): `approved`
 publishes, `rejected` is a permanent exclusion, everything else holds. The
 automated AI coherence/site-rules gate is **deferred**; until it lands the verdict
-is set by hand. Either way `run` reads the cached verdict and stays deterministic
-— network and non-determinism never enter `run`.
+is set by hand. Either way `run` reads the cached verdict. Only
+intake's officer matcher can ask AI in `run`, about an officer's name (ADR 0041).
 
-**2. run resolves, gates, and emits — deterministically.** run traverses **only
+**2. run resolves, gates, and emits.** run traverses **only
 verified** submissions of the v1 form type (`reportNew`), and for each:
 
 - resolves each officer's `department` to an agency and the officer's name to
@@ -66,7 +72,9 @@ verified** submissions of the v1 form type (`reportNew`), and for each:
   through the shared agency location path** (address → coordinates → containing
   `location_path_id` + `latitude`/`longitude`), at import via the injected
   coordinate resolver — the same infrastructure agencies use, not a brittle
-  name match. A location that fails to geocode routes the report to human review.
+  name match. An approved report whose location cannot be placed stops `run`,
+  naming the submission, until a person resolves it; the address of the
+  officer's agency is never used in its place.
 - applies the cached `status/` verdict as a **high publication bar** — publish only
   on `approved`; `rejected` is dropped; anything else is held (§1).
 - keys the report on its **`submissionId` as a natural-key identity** (ADR 0028):
@@ -75,16 +83,16 @@ verified** submissions of the v1 form type (`reportNew`), and for each:
   and re-import is idempotent. `slug` stays the separate user-facing URL.
 - emits a report (`Review` + `ReviewPersonnel`) **only** when it clears the bar
   and anchors to at least one real officer@agency
-  (everything-resolves-to-an-officer; ADR 0029 publish gate). Otherwise it emits
-  nothing to the database.
+  (everything-resolves-to-an-officer; ADR 0029 publish gate). An approved report
+  that resolves no officer stops `run`, naming the submission, until a person
+  resolves it. A report with no `approved` verdict emits nothing to the
+  database.
 
 **3. Everything else goes to a human-review report, not the database.** A
-submission that is not clearly publishable — lacks an `approved` verdict, does not
-resolve to an officer, is a non-`reportNew` form, or is otherwise borderline — is
-written to a **run-output review-report file** (`review-report.json` in the
-source's state dir), listing the held/rejected submission and why (the verdict, or
-"no officer resolved"). Nothing enters the database until a human acts on it. This
-is the source's second output, alongside the artifacts.
+submission that lacks an `approved` verdict is written to a **run-output
+review-report file** (`review-report.json` in the source's state dir), listing
+the held submission and why (the verdict). Nothing enters the database until a
+human acts on it. This is the source's second output, alongside the artifacts.
 
 **3a. Submitter prose is stored verbatim.** The narrative fields (`title`,
 `what_happened`, `desired_outcome`, `charges`, …) are written exactly as entered
@@ -98,10 +106,10 @@ narrative columns carry no normalizing resolver, unlike agency `name`/`city`.
 transiently (verification is already done off-database, in the bucket's `verify/`
 records); none becomes a database column or artifact field.
 
-**5. Old-model `traits` are deprecated and ignored.** A `reportNew` submission's
-`officers[].traits` is the retired rubric/trait model (ADR 0029); the scoring
-tables are dropped, so the source never reads or stores it — it resolves the
-officer from `name` + `department` and keeps the submitter's narrative prose.
+**5. There are no traits.** A `reportNew` officer entry has `name`, `badge`
+and `department`; there is no `traits` field (owner, 2026-12-22). The source
+resolves the officer from `name` + `department` and keeps the submitter's
+narrative prose.
 
 **6. v1 scope is `reportNew` only.** The other publication-content forms
 (`personnelNew`, `civilLitigationNew`, `officerEdit`, `agencyEdit`) need
@@ -135,7 +143,8 @@ runs — the same manual-intervention shape as `org.policeconduct.manual`.
 ## Alternatives Considered
 
 - **AI analysis in `run`.** Rejected: it is network + non-determinism, which the
-  acquire/run split keeps out of `run`. Caching the verdict in acquire preserves a
+  acquire/run split keeps out of `run`. (The officer matcher is the one exception,
+  ADR 0041.) Caching the verdict in acquire preserves a
   deterministic, reproducible run and a stable artifact for human review.
 - **Write borderline submissions to the DB as `verification_pending`.** Deferred:
   needs an admin triage UI. A run-output report file needs nothing new and keeps

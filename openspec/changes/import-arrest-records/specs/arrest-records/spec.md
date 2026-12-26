@@ -2,12 +2,22 @@
 
 ### Requirement: One arrest row per booking
 
-Intake SHALL store one `arrest` row per distinct source booking number, with `agency_id`, `booking_number`, `arrest_date`, `arrest_time`, `source_district`, beat, beat status, income status, `source_row_count` and every other field the source supplies. The row ID SHALL come from the source-name mapping with the booking number as source ID.
+Intake SHALL store one `arrest` row per distinct source booking number, with `agency_id`, `booking_number`, `arrest_date`, `arrest_time`, `source_district`, beat, beat status, income status, `source_row_count` and every other field the source supplies. `incident_numbers` SHALL hold every incident number of the booking, each once, in the order the source gives them. The row ID SHALL come from the source-name mapping with the booking number as source ID.
 
 #### Scenario: Booking repeated on two source rows
 
 - **WHEN** a booking appears on two `Arrest Data` rows
 - **THEN** intake stores one `arrest` row with `source_row_count` 2
+
+#### Scenario: Booking with two incident numbers
+
+- **WHEN** a booking appears on two `Arrest Data` rows with different incident numbers
+- **THEN** its one `arrest` row holds both in `incident_numbers`, in source order
+
+#### Scenario: Row with no incident number
+
+- **WHEN** a booking's only row has a blank incident number or the text `NULL`
+- **THEN** its `arrest` row holds an empty `incident_numbers` list
 
 #### Scenario: Booking without charges
 
@@ -30,7 +40,7 @@ Intake SHALL store every field of a publicly released arrest record, including t
 
 ### Requirement: Website build reads only arrest counts and breakdowns
 
-The website build SHALL read arrest data only through `arrest_coverage`, `arrest_breakdown`, `police_beat`, `census_tract_household_income`, `household_income_band` and the arrest annotations, to show the counts and breakdowns the site already shows. It SHALL NOT read or publish any other field of `arrest`, `arrest_charge`, `arrest_offense` or `arrest_agency_personnel`. Publishing any other arrest-record field SHALL require a new OpenSpec change.
+The website build SHALL read arrest data only through `site_arrest_coverage`, `site_arrest_breakdown`, `police_beat`, `census_tract_household_income`, `household_income_band` and the arrest annotations, to show the counts and breakdowns the site already shows. It SHALL NOT read or publish any other field of `arrest`, `arrest_charge`, `arrest_offense` or `arrest_agency_personnel`. Publishing any other arrest-record field SHALL require a new OpenSpec change.
 
 #### Scenario: Arrestee name in the database
 
@@ -62,7 +72,7 @@ For each source officer name that resolves to an `agency_personnel` row at the a
 
 ### Requirement: Arrests without an identified officer are annotated
 
-An arrest with no officer name SHALL get an annotation with code `arrest_officer_not_identified`. Each officer name that does not resolve SHALL give the arrest an annotation with code `arrest_officer_not_matched` holding the name. A booking with no linked charge row SHALL get an annotation with code `arrest_without_charge_records` whose message does not say that no charge existed.
+An agency with bookings that name no officer SHALL get one annotation with code `arrest_officer_not_identified`, on the agency, holding the number of those bookings. Each officer name that does not resolve SHALL give the arrest an annotation with code `arrest_officer_not_matched` holding the name. A booking with no linked charge row SHALL get an annotation with code `arrest_without_charge_records` whose message does not say that no charge existed.
 
 #### Scenario: Name not on the roster
 
@@ -71,8 +81,22 @@ An arrest with no officer name SHALL get an annotation with code `arrest_officer
 
 #### Scenario: Booking names no officer
 
-- **WHEN** a booking has no officer name
-- **THEN** the arrest is stored with its agency and an annotation with code `arrest_officer_not_identified`
+- **WHEN** three of an agency's bookings have no officer name
+- **THEN** each arrest is stored with its agency, and the agency has one annotation with code `arrest_officer_not_identified` holding the count 3
+
+#### Scenario: Every booking names an officer
+
+- **WHEN** every booking of an agency names an officer
+- **THEN** the agency has no annotation with code `arrest_officer_not_identified`
+
+### Requirement: Arrests with no beat are counted in one annotation on the agency
+
+An agency with arrests that have no beat recorded SHALL get one annotation with code `arrest_without_beat`, on the agency, holding the number of those arrests. No arrest SHALL get an annotation with that code.
+
+#### Scenario: Arrests with no beat
+
+- **WHEN** 40 of an agency's arrests have no beat
+- **THEN** the agency has one annotation with code `arrest_without_beat` holding the count 40, and no arrest has one
 
 ### Requirement: Employee and badge numbers identify officers when supplied
 
@@ -90,7 +114,7 @@ An arrest with no officer name SHALL get an annotation with code `arrest_officer
 
 ### Requirement: Reference rows for beats and income
 
-Intake SHALL store official beat polygons in `police_beat`, ACS tract income in `census_tract_household_income`, and income band labels and limits in the manual-records table `household_income_band`. Arrest rows SHALL link to a beat by foreign key.
+Intake SHALL store official beat polygons in `police_beat`, ACS tract income in `census_tract_household_income`, and income band labels and limits in the manual-records table `household_income_band`. The bands SHALL be the six the website showed: Under $25,000, $25,000–$49,999, $50,000–$74,999, $75,000–$99,999, $100,000–$149,999 and $150,000 or more. Arrest rows SHALL link to a beat by foreign key.
 
 #### Scenario: Topcoded tract
 
@@ -99,9 +123,14 @@ Intake SHALL store official beat polygons in `police_beat`, ACS tract income in 
 
 ### Requirement: Views replace the arrest aggregate tables
 
-The views `arrest_coverage` and `arrest_breakdown` SHALL give every measure the dropped `arrest_profile` and `agency_arrest_profile` tables held, per agency and per `agency_personnel`. Agency figures SHALL come from all the agency's bookings and SHALL NOT be sums of officer figures.
+The materialized views `site_arrest_coverage` and `site_arrest_breakdown` SHALL give every measure the dropped `arrest_profile` and `agency_arrest_profile` tables held, per agency and per `agency_personnel`. They SHALL count only arrests in `reached_record` with `published` true, and `public.refresh_site_projections(as_of)` SHALL refresh them. Agency figures SHALL come from all the agency's reached bookings and SHALL NOT be sums of officer figures.
 
 #### Scenario: Agency total with unresolved bookings
 
-- **WHEN** an agency has 100 bookings and 60 are linked to resolved officers
-- **THEN** `arrest_coverage` reports 100 bookings for the agency
+- **WHEN** a reached agency has 100 reached bookings and 60 are linked to resolved officers
+- **THEN** `site_arrest_coverage` reports 100 bookings for the agency
+
+#### Scenario: Agency that is not reached
+
+- **WHEN** an agency is not in `reached_record` with `published` true
+- **THEN** `site_arrest_coverage` has no row for the agency or for its `agency_personnel` rows

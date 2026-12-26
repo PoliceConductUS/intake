@@ -4,6 +4,8 @@
 
 The source imports agency and officer aggregates from the complete Irving workbook and explicitly acquired geographic evidence. It does not choose a primary charge.
 
+Officers are matched by name for now. Arrest records that identify the officer are planned; no name is looked up then.
+
 ## Private acquisition inputs
 
 Under `<workspace>/gov/irvingtx/arrests/source/`, where `<workspace>` is `$INTAKE_WORKSPACE`:
@@ -82,8 +84,8 @@ These aggregates support counts, charge distributions and charges per booking. P
   - It validates each arrest, charge and offense row with an inline Zod object and throws a `ZodError` for a missing column, and for an empty `Booking_No` on a charge or offense row.
   - It links a charge or offense row to its booking by `arrest.ts:bookingNumber`. A row whose booking is not on the Arrest Data sheet is counted in `orphanChargeRows` or `orphanOffenseRows`, which are published in the agency `audit`.
   - A date or time that does not parse is not an error. An unparsed date gives `unknown` for year, month, ISO week and day of week; an unparsed time gives `unknown` for the hour; a blank or `NULL` district gives `unknown`.
-  - It rewrites an officer name `LAST,FIRST` to `FIRST LAST` and drops a blank or `NULL` name (`arrest.ts:officerName`, not exported). These are the names that `transform.ts:transform` passes to `data.resolvePersonnel`.
-- `arrest.ts:bookingNumber` throws `gov/irvingtx/arrests: <sheet> row <row> has no Booking_No` for a `Booking_No` that is blank or `NULL`, on the Arrest Data, Charges and Offenses sheets. The row number is the row in the sheet, counting the header as row 1. `arrest.ts:normalizeWorkbook` and `enrichment.ts:enrichBookings` both key a booking by this value.
+  - It rewrites an officer name `LAST,FIRST` to `FIRST LAST` and drops a blank or `NULL` name (`arrest.ts:officerName`, not exported). These are the names that `transform.ts:transform` passes to `data.resolvePersonnel`. A name that is still blank in the normalized file is skipped by `transform.ts:transform`, logged once for each booking as `gov/irvingtx/arrests: booking <number> has a blank officer name; it is skipped.` (or `has <n> blank officer names; they are skipped.`), (owner, 2026-12-22), and not counted in `unresolvedNameCount` (the design's choice).
+- `arrest.ts:bookingNumber` throws `gov/irvingtx/arrests: <sheet> row <row> has no Booking_No` for a `Booking_No` that is blank or `NULL`. On the Arrest Data sheet it runs before the zod check. On the Charges and Offenses sheets the inline zod check runs first, so an empty `Booking_No` there is a `ZodError`, and `bookingNumber` throws only for `NULL` or spaces. The row number is the row in the sheet, counting the header as row 1. `arrest.ts:normalizeWorkbook` and `enrichment.ts:enrichBookings` both key a booking by this value.
 - `arrest.ts:parseNormalizedArrest` validates against a strict schema, so a normalized booking with an unknown key is rejected.
 - `arrest.ts:buildProfile` throws `Duplicate normalized booking` and `Conflicting tract income`.
 - `beats.ts:BeatBoundariesSchema` rejects a repeated beat code with `Duplicate patrol beat <code>` and a ring with fewer than four positions.
@@ -115,7 +117,7 @@ These aggregates support counts, charge distributions and charges per booking. P
 - `acquire.ts:acquire` writes `<sourceDir>/evidence/arrests.xlsx`, a copy of `geography/` at `<sourceDir>/evidence/geography`, `<sourceDir>/arrests-normalized.jsonl`, and `<sourceDir>/analytics-provenance.json`.
 - `acquire.ts:acquire` makes no network call. It copies the receipt's `addressPointService` URL into the provenance.
 - `workbook.ts:readChildSheets` reads the workbook file.
-- `transform.ts:transform` reads the two files written by acquire, calls `data.resolveAgency` once and `data.resolvePersonnel` once per distinct officer name, and writes `<state>/arrest-report.json`.
+- `transform.ts:transform` reads the two files written by acquire, calls `data.resolveAgency` once and `data.resolvePersonnel` once with every distinct officer name that is not blank, and no date, and writes `<state>/arrest-report.json`.
 - `acquire.ts:acquire` and `transform.ts:transform` log counts through the injected `logger`.
 
 ## Verification

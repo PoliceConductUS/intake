@@ -6,7 +6,10 @@ import type {
 } from "../../shared/io/excluded-records.js";
 import type { SourceManifest } from "./source-transform.js";
 
-/** Keep the explicit decision even though its subject is removed from the corpus. */
+/**
+ * Keep the explicit decision even though its subject is removed from the corpus.
+ * A source that no authority names has no authority to keep it on: the log has it.
+ */
 export function attachExclusionEvidence(
   manifest: SourceManifest,
   excluded: ExcludedRecords,
@@ -35,6 +38,13 @@ export function attachExclusionEvidence(
     throw new Error(
       `Exclusion evidence for ${namespace} requires exactly one explicitly mapped licensing authority.`,
     );
+  if (
+    !authorities.some(
+      (authority) =>
+        authority.mapped || Object.hasOwn(authority.assigned, namespace),
+    )
+  )
+    return manifest;
   for (const exclusion of excluded.values()) {
     const owners = authorities.filter(
       (authority) =>

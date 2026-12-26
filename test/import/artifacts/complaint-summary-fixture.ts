@@ -49,21 +49,19 @@ export const json = (body: unknown, status = 200): FakeAnswer => ({
   body: JSON.stringify(body),
 });
 
+/** What the `claude` program prints for one complaint. */
 export function modelAnswer(
   answer: unknown = { paragraphs: PARAGRAPHS },
   overrides: Record<string, unknown> = {},
-): FakeAnswer {
-  return json({
-    id: "msg_1",
-    type: "message",
-    role: "assistant",
-    model: "claude-opus-5-5-20261001",
-    content: [{ type: "text", text: JSON.stringify(answer) }],
-    stop_reason: "end_turn",
-    stop_sequence: null,
+): Record<string, unknown> {
+  return {
+    subtype: "success",
+    is_error: false,
+    structured_output: answer,
     usage: { input_tokens: 120, output_tokens: 30 },
+    modelUsage: { "claude-opus-5-5-20261001": {} },
     ...overrides,
-  });
+  };
 }
 
 export type Outside = {
@@ -71,42 +69,63 @@ export type Outside = {
   file?: FakeAnswer;
   pages?: string[];
   ocr?: string;
-  model?: FakeAnswer;
+  model?: Record<string, unknown>;
+  /** What a run of this PDF program throws in place of its output. */
+  programFailure?: (command: string) => Error | undefined;
 };
 
 /** The service clients over one fake of every outside service. */
 export function outside(deps: ClientDeps, answers: Outside = {}) {
   const pages = answers.pages ?? PAGES;
+  // A service whose answer is a 5xx is down: it answers its first check only.
+  const checked = new Set<string>();
+  const check = (
+    host: string,
+    work: FakeAnswer | undefined,
+    up: FakeAnswer,
+  ) => {
+    const again = checked.has(host);
+    checked.add(host);
+    const down = work !== undefined && "status" in work && work.status >= 500;
+    return again && down ? new Error("no answer") : up;
+  };
   const web = fakeFetch((url) => {
     const { host, pathname } = new URL(url);
     if (host === "www.courtlistener.com")
       return pathname === "/api/rest/v4/courts/"
-        ? json({ results: [] })
+        ? check(host, answers.entries, json({ results: [] }))
         : (answers.entries ??
             json({ results: [complaintEntry()], next: null }));
     if (host === "storage.courtlistener.com")
       return pathname === "/"
-        ? { status: 200 }
+        ? check(host, answers.file, { status: 200 })
         : (answers.file ?? {
             status: 200,
             headers: { "content-type": "application/pdf" },
             body: PDF,
           });
-    if (host === "api.anthropic.com")
-      return pathname === "/v1/models"
-        ? json({ data: [], has_more: false, first_id: null, last_id: null })
-        : (answers.model ?? modelAnswer());
     throw new Error(`A request left for an unexpected host: ${url}`);
   });
   const commands: string[] = [];
+  let summaries = 0;
   const clients: ServiceClients = createServiceClients({
     ...deps,
     maxRetries: 0,
+    requestIntervalMs: 0,
     fetch: web.fetch,
-    env: { COURTLISTENER_API_TOKEN: "fixture", ANTHROPIC_API_KEY: "fixture" },
+    env: { COURTLISTENER_API_TOKEN: "fixture" },
+    runClaude: async (args) => {
+      if (args[0] === "auth")
+        return JSON.stringify({ loggedIn: true, authMethod: "claude.ai" });
+      summaries += 1;
+      return JSON.stringify(answers.model ?? modelAnswer());
+    },
     runCommand: async (command, args) => {
-      if (args[0] === "-v" || args[0] === "--version") return "";
+      if (args[0] === "-v") return `${command} version 26.12.0`;
+      if (args[0] === "--version") return "tesseract 5.5.5";
       commands.push(command);
+      const failure = answers.programFailure?.(command);
+      if (failure !== undefined) throw failure;
       if (command === "pdfinfo") return `Pages:           ${pages.length}`;
       if (command === "pdftotext")
         return pages[Number(args[args.indexOf("-f") + 1]) - 1];
@@ -133,7 +152,7 @@ export function outside(deps: ClientDeps, answers: Outside = {}) {
       files: requests("storage.courtlistener.com").filter(
         (url) => url.pathname !== "/",
       ).length,
-      model: requests("api.anthropic.com", "/v1/messages").length,
+      model: summaries,
       pdfTools: commands.length,
     }),
   };

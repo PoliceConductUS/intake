@@ -1,6 +1,7 @@
 ## 1. Owner choice (pending)
 
 - [ ] 1.1 Present options A, B and C with the comparison in `design.md`; record the owner's choice and answers to the open questions in `design.md`.
+  - Owner, 2026-12-23: "not sure yet - not ready to be implemented". No option is chosen; every task of this change stays open.
 
 ## 2. Implementation (pending owner choice; rewrite this group for the chosen option)
 

@@ -55,10 +55,16 @@ and write adapter used by the import and by the `cache` command.
 - `ResolvedProperty.ts:validateAgencyLocations` - for subject kind `Agency`
   and target property `location_path_id`, every entry value is checked with
   `requireAgencyPlaceLocationPath`.
-- `index.ts:readableResolvedPropertyFile` - throws
-  `ResolvedProperty path is not a file: <path>`; a missing path returns
-  `false`. Not exported; used by `inspectResolvedProperty` and
+- `index.ts:readResolvedPropertyFile` - throws
+  `ResolvedProperty path is not a file: <path>` when the path is a directory;
+  a missing file returns `undefined`. Not exported; used by `inspectResolvedProperty` and
   `writeResolvedProperty`.
+- `ResolvedProperty.ts:writeResolvedPropertyEnvelope` - writes the envelope
+  as `<file name>.<process ID>.<16 random hex characters>.tmp` in its folder
+  and renames it onto the file, so no reader sees a half-written envelope and
+  two writers never share a temporary name. When the write or the rename
+  fails, it removes the temporary file and throws; the earlier envelope stays
+  as it was.
 - `index.ts:inspectResolvedProperty` - throws when `metadata.name` or the
   spec's subject and target property differ from the cache name.
 - `index.ts:writeResolvedProperty` - throws when the same input fingerprint
@@ -92,4 +98,4 @@ and write adapter used by the import and by the `cache` command.
 
 ## Verification
 
-- Run: `npx vitest run test/cli/state/resolved-property.test.ts test/cli/state/resolved-slug-owners.test.ts test/cli/state/agency-place-cache.test.ts`
+- Run: `npx vitest run test/cli/state/resolved-property.test.ts test/cli/state/resolved-property-write.test.ts test/cli/state/resolved-slug-owners.test.ts test/cli/state/agency-place-cache.test.ts`

@@ -118,11 +118,11 @@ Apply SHALL execute the generated operations without annotation-specific behavio
 
 ### Requirement: POST source issues attach to the licensing authority
 
-Data issues detected while processing a POST source SHALL be retained as annotations on that source's explicitly identified licensing authority. This includes automatic omissions caused by missing identities or relationships, ambiguous source records, and explicit operator exclusions. A log message or aggregate omission count alone SHALL NOT satisfy this requirement.
+Data issues detected while processing a POST source SHALL be retained as annotations on that source's explicitly identified licensing authority. This includes automatic omissions caused by missing identities or relationships, ambiguous source records, and explicit operator exclusions. A log message or aggregate omission count alone SHALL NOT satisfy this requirement. When no licensing authority in the output names the source, an operator exclusion SHALL be only in the log.
 
 #### Scenario: Explicitly excluded personnel and dependent records
 
-- **WHEN** an operator excludes a POST source personnel record with a recorded reason
+- **WHEN** an operator excludes a POST source personnel record with a recorded reason, and a licensing authority in the output names the source
 - **THEN** the licensing authority SHALL retain an annotation with that source identifier and reason
 - **AND** any dependent omissions SHALL remain traceable to the exclusion that caused them
 - **AND** a suggested but unverified identity match SHALL NOT be represented as an established identity

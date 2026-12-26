@@ -19,7 +19,9 @@ and the `INTAKE_WORKSPACE` read. So each source decides for itself, and the same
 mistakes repeat:
 
 - 8 sources make their own HTTP calls, some with their own retry or call log.
-  Only CourtListener uses the service clients (ADR 0039).
+  Only CourtListener's acquire makes every call through the service clients
+  (ADR 0039). PSV's model calls also use `claudeCode`; its article fetches do
+  not.
 - 11 sources read the environment through `env`, which holds the whole process
   environment. One transform reads it: submissions reads
   `SUBMISSIONS_BUCKET_DIR` and takes its input from there in place of `paths`.
@@ -72,6 +74,8 @@ It writes no files, mints no IDs (ADR 0043), sets no `slug`, and keeps no cache.
 `emit` for a kind that names an officer takes the agency personnel reference
 that only `resolvePersonnel` returns (ADR 0041). The data context is always
 present; `data transform` fails once when the database is not configured.
+Transform gets no service clients. The data context can ask AI who a text names
+(ADR 0041); the source does not see that.
 
 **6. Imports.** A source imports only `src/shared`, the contract modules
 (`intake-source`, `transform/source-transform`, `source-namespace`),
@@ -103,8 +107,10 @@ rule to the test that enforces it.
   `state`; `SourceManifest` loses `accounting`; `AcquireDeps` gains `settings`
   and loses `env`; `IntakeSource` gains `settings` and loses `daily`. Each is
   part of an OpenSpec change to the source contract.
-- The open changes `cache-every-acquire` and `cache-call-results-and-files`
-  move the remaining sources onto service clients under rule 4.
+- The open change `cache-call-results-and-files` moves every call of the
+  CourtListener source onto service clients and the cache under rule 4; every
+  other source keeps fetching as it does today, and PSV's model calls keep
+  using `claudeCode`.
 - The namespace-literal test is fixed to match every discovered namespace, not
   only the top-level folders, and to scan `sources/` as well as `src/`.
 

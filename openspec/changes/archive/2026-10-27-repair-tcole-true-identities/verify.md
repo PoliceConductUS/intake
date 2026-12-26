@@ -59,7 +59,7 @@ No new acquisition, schema change, production deployment, or additional identity
 merges occurred. Location paths and the other unresolved personnel candidates
 were unchanged.
 
-Evidence: `/Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy/audits/tcole-true-repair-20260921/`.
+Evidence: `intake-workspace/dev-copy/audits/tcole-true-repair-20260921/`.
 
 Validation: focused tests (20 passed), legacy Python regression (passed),
 TypeScript build (passed), OpenSpec validation (9 passed), full eight-entry

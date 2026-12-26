@@ -562,6 +562,16 @@ const REGISTRY: Record<string, KindConfig> = {
   // A manual-records kind keyed by its natural key: an annotation type's
   // public label.
   DataAnnotationType: { identityKind: "natural" },
+  AgencyAlternateName: {
+    // One row per agency and name, so a name two sources give is one row.
+    identityKind: "natural",
+    overrides: {
+      id: facadeBusinessKeyIdResolver<Row>(
+        "AgencyAlternateName",
+        BUSINESS_KEYS.AgencyAlternateName,
+      ) as AnyResolver,
+    },
+  },
   AgencyArrestProfile: {
     identityKind: "natural",
     overrides: {

@@ -6,16 +6,19 @@ YAML document reading, parsing, writing, and digesting shared by every
 envelope IO. The envelope IO modules in [`../`](../README.md), both
 hand-written and generated, and the envelope IO
 under `src/cli/` (state and mutation envelopes) call these functions to read,
-parse, and write YAML files. Two modules in `../` also do file work of their
-own: `../excluded-records.ts` uses `yaml` and `node:fs/promises` directly for
-`excluded.yaml`, which is not an envelope, and `../RecordsRequest.ts` calls
-`rename` to replace the file it wrote. The functions return an untyped
+parse, and write YAML files. Five modules in `../` also use
+`node:fs/promises` directly: `../excluded-records.ts` uses it with `yaml` for
+`excluded.yaml`, which is not an envelope; `../RecordsRequest.ts` calls
+`rename` itself to replace the file it wrote; `../BinaryFile.ts` makes the
+folder, writes, renames and stats the file; `../CallResult.ts` stats before
+every write; and `../property-corrections.ts` reads folders and stats files. The functions return an untyped
 document; the calling IO validates it against that kind's schema.
 
 ## Interface
 
 - `yaml-document.ts:parseYamlDocument(filePath, contents, label)` parses YAML
-  text and returns the document as plain JSON data (`unknown`).
+  text on the calling thread and returns the document as plain JSON data
+  (`unknown`).
 - `yaml-document.ts:readYamlDocumentFile(filePath, label)` reads a file as
   UTF-8 and returns `{ contents, document }`: the raw text and the parsed
   document.
@@ -48,6 +51,16 @@ document; the calling IO validates it against that kind's schema.
   (`readFile`).
 - `yaml-document.ts:writeYamlDocumentFile` creates the parent directory
   recursively (`mkdir`) and writes or overwrites the file (`writeFile`).
+- `yaml-document.ts` starts one shared pool of `worker_threads` workers (the
+  number of cores less one, at least one) the first time a file is parsed.
+  `readYamlDocumentFile` parses on a worker; `parseYamlDocument` parses on the
+  calling thread. A document of 5,000 nodes or more
+  (`WORKER_THRESHOLD_NODES`) is serialized on one; a smaller one is serialized
+  on the calling thread.
+- `yaml-document.ts:withPreReadYamlDocumentFile` keeps a file the caller has
+  already read in an `AsyncLocalStorage`, and `readYamlDocumentFile` returns
+  it for the same path while the callback runs, without reading the file
+  again.
 
 ## Verification
 

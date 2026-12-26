@@ -5,9 +5,10 @@
 Proposed, not built
 
 > **Status corrected 2026-11-30:** Where this note names ADR 0041–0046, it
-> takes effect when that ADR is accepted. Frozen with other new sources (2026-11-29). Officer linking follows ADR 0041.
+> takes effect when that ADR is accepted. Frozen with other new sources
+> (2026-11-29). Officer linking follows ADR 0041.
 
-> Models directly on the YouTube coverage source (`sources/youtube.policeactivity`,
+> Models directly on the YouTube coverage source (`sources/com/youtube/policeactivity`,
 > ADR 0022/0023): both link an external publisher's item to a specific officer at a
 > specific agency and emit `CoverageLinks` + `CoverageLinkAgencyPersonnel`. This ADR
 > is design-only — no code yet — because the officer-linking **confidence** is the
@@ -43,13 +44,13 @@ a Reddit item confidently about a known officer, and never otherwise?"**
 
 A new source `sources/reddit.police` (name TBD) that emits **only** coverage links to
 officers it resolves with high confidence — reusing the existing coverage model and
-the existing fuzzy `agency_personnel` resolver. No new entity, no new resolver.
+the existing `agency_personnel` resolver. No new entity, no new resolver.
 
 **1. Reuse the coverage kinds; add no schema.** `produces = ["CoverageLinks",
 "CoverageLinkAgencyPersonnel"]`. Each accepted Reddit item becomes one `CoverageLink`
 (the permalink URL, the post title, `source_name: "reddit"`, `published_at`) plus one
-`CoverageLinkAgencyPersonnel` per resolved officer, carrying the resolver's
-`confidence` and a `notes` citation to the naming passage. (CoverageLinkCivilCase is
+`CoverageLinkAgencyPersonnel` per resolved officer, carrying a
+`notes` citation to the naming passage. (CoverageLinkCivilCase is
 out of scope for v1 — Reddit rarely cites a docket cleanly.)
 
 **2. Agency scope is a precondition, not an afterthought — this is the confidence
@@ -61,17 +62,22 @@ the item is dropped:
   (e.g. r/Austin → Austin PD). A curated `SUBREDDIT_AGENCY` map (small, explicit,
   fail-loud like other hand-lists) supplies this.
 - **An agency/city named in the post** that `data.resolveAgency` resolves to exactly
-  one agency (the same resolver the submissions/courtlistener sources use).
+  one agency (the same resolver the submissions and arrest sources use).
 - Otherwise **drop** — a national subreddit post naming only "Officer Smith" has no
   resolvable scope and is never added.
 
 **3. Resolve the name through the existing resolver, unchanged.** Within the scoped
-agency, extract officer mentions with the shared role-prefix extractor
-(`sources/lib`, the one the YouTube source uses — "Officer Smith", "Sgt. Jones") and
-resolve each via `data.resolvePersonnel({ agencyId, personnelName })`, which already
-enforces the name-confidence floor and the ambiguity band (attach to neither on a
-tie). We do **not** add a new or looser matcher. An unresolved or ambiguous name
-yields no link — the item may then produce zero links and is not added.
+agency, extract officer mentions with the role-prefix pattern the YouTube
+transform uses (`OFFICER_MENTION` in its `transform.ts`, moved to `sources/lib`
+when this source is built — "Officer John Smith", "Sgt. Ann Jones": a role
+word followed by a capitalized name of two or three words; a surname alone is
+not extracted) and
+resolve them all in one call of
+`data.resolvePersonnel([{ record, agencyIds, text, recordDate }])`, which has the
+matching rule of ADR 0041 (several officers fit: the first in the order of ADR
+0041 decision 4 is linked). We do **not** add a new or looser matcher. An
+unresolved name yields no link — the item may then produce zero links and is not
+added.
 
 **4. acquire is the only non-deterministic step (ADR 0022).** acquire authenticates to
 the Reddit API (OAuth script app, `REDDIT_*` env), pulls posts/comments from the
@@ -79,7 +85,8 @@ curated subreddit list within a time window, and writes scrubbed items (permalin
 title, self-text, created_utc, the scoping signal) to its source-local cache. No
 Reddit **usernames** or other PII persist — only the public permalink, the post text
 needed to cite the naming passage, and the derived agency scope. Rate limits and
-retries mirror the CourtListener acquire's backoff. transform is pure over that cache.
+retries mirror the CourtListener acquire's backoff. transform is pure over that cache,
+except that the officer matcher can ask AI who a text names (ADR 0041).
 
 **5. High bar, attributed framing, verbatim citation.** The Reddit text is an
 _attributed claim_ (per the YouTube precedent): the fact we assert is only "this
@@ -114,8 +121,9 @@ where signal #1 gives scope for free.
 - **Resolve names without agency scope (nationwide roster).** Rejected: "Officer
   Smith" against the national roster is never a unique match; it violates the
   resolve-to-a-specific-officer rule by construction.
-- **A general NLP entity extractor over post text.** Rejected for v1: the shared
-  role-prefix extractor already used for YouTube is predictable and auditable; a
+- **A general NLP entity extractor over post text.** Rejected for v1: the role-prefix
+  pattern the YouTube transform uses (`OFFICER_MENTION` in its `transform.ts`,
+  moved to `sources/lib` when this source is built) is predictable and auditable; a
   looser NER trades that for noise the confidence rule would just discard anyway.
 - **A dedicated `reddit_post` entity.** Rejected: the thing of value is the officer
   link, which the coverage model already expresses; a new entity adds schema with no

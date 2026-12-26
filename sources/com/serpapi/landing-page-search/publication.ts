@@ -7,6 +7,8 @@ import {
   type ReleaseIdentity,
   type ReleaseRelationship,
 } from "../../../lib/news.js";
+import { z } from "zod";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
 import { pageKey, type NewsStorage, type Stored } from "./storage.js";
 
 import {
@@ -17,6 +19,7 @@ import {
 } from "./aliases.js";
 
 import {
+  articleShape,
   parseNews,
   releaseRoster,
   type Person,
@@ -50,6 +53,74 @@ type Checkpoint = PublicationBatch & {
   visible: Record<string, string>;
   complete: boolean;
 };
+const text = z.string();
+const placementShape = z
+  .object({
+    namespace: text.optional(),
+    sourceId: text.optional(),
+    canonicalId: text.optional(),
+    position: z.number(),
+    clicks: z.number(),
+  })
+  .strict();
+const rankingShape = z
+  .object({ windowEnd: text, placements: z.array(placementShape) })
+  .strict();
+const partShape = z
+  .object({
+    appliedPublications: z.array(text).optional(),
+    target: text,
+    template: z.union([
+      z.object({ fromOriginal: text }).strict(),
+      z.object({ html: text }).strict(),
+    ]),
+    data: z.record(text, z.unknown()),
+  })
+  .strict();
+const newsDataShape = z
+  .object({ articles: z.array(articleShape), ranking: rankingShape.optional() })
+  .strict();
+export const updateShape = z
+  .object({
+    articles: z.array(articleShape).optional(),
+    ranking: rankingShape.optional(),
+    parts: z.record(text, partShape).optional(),
+  })
+  .strict();
+const pageShape = z.record(text, partShape).superRefine((page, ctx) => {
+  if (!page.news) return;
+  const news = newsDataShape.safeParse(page.news.data);
+  for (const issue of news.error?.issues ?? [])
+    ctx.addIssue({ ...issue, path: ["news", "data", ...issue.path] } as never);
+});
+const checkpointShape = z
+  .object({
+    releaseId: text,
+    destinations: z.array(
+      z.object({ path: text, update: updateShape }).strict(),
+    ),
+    visible: z.record(text, text),
+    complete: z.boolean(),
+  })
+  .strict();
+const RECOVERY =
+  '"Recovery after the 2026-12-22 key change" in sources/com/serpapi/landing-page-search/README.md';
+const CHECKPOINT_RECOVERY = `Delete it in the order of ${RECOVERY}.`;
+async function readSaved<T>(
+  storage: NewsStorage,
+  key: string,
+  shape: z.ZodType,
+  recovery: string,
+): Promise<Stored<T> | null> {
+  const saved = await storage.readJson<unknown>(key);
+  if (!saved) return null;
+  const fits = shape.safeParse(saved.value);
+  if (!fits.success)
+    throw new Error(
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}). ${recovery}`,
+    );
+  return { value: fits.data as T, etag: saved.etag };
+}
 function mergeArticle(current: ReleaseArticle, incoming: ReleaseArticle) {
   const occurrences = { ...current.occurrences };
   for (const [url, copy] of Object.entries(incoming.occurrences)) {
@@ -190,7 +261,7 @@ function optionalText(
 }
 function indexRoster(roster: Roster) {
   return {
-    people: new Map(roster.personnel.map((p) => [p.id, p])),
+    people: new Map(roster.personnel.map((p) => [p.path, p])),
     agencies: new Map(roster.agencies.map((a) => [a.id, a])),
     assignments: new Map(roster.assignments.map((r) => [r.id, r])),
   };
@@ -198,18 +269,22 @@ function indexRoster(roster: Roster) {
 type Index = ReturnType<typeof indexRoster>;
 const indexed = new WeakMap<Roster, Index>();
 function storyAt(article: ReleaseArticle, path: string, index: Index) {
-  const relationships: Array<{ rel: ReleaseRelationship; person: Person }> = [];
+  const relationships: Array<{
+    rel: ReleaseRelationship;
+    person: Person;
+    assignment: Roster["assignments"][number];
+  }> = [];
   if (path !== "/")
     for (const rel of article.relationships) {
       const assignment = index.assignments.get(rel.agencyPersonnelId);
       if (!assignment)
         throw new Error("Unknown assignment " + rel.agencyPersonnelId);
-      const person = index.people.get(assignment.personnelId),
+      const person = index.people.get(assignment.personnelPath),
         agency = index.agencies.get(assignment.agencyId);
       if (!person || !agency)
         throw new Error("Roster entry missing for " + assignment.id);
       if (person.path === path || agency.path === path)
-        relationships.push({ rel, person });
+        relationships.push({ rel, person, assignment });
     }
   if (path !== "/" && !relationships.length)
     throw new Error("No supporting assignment for " + path);
@@ -305,15 +380,23 @@ function renderNews(
     } else wrapper.remove();
     const officers = required(item, "[data-news-officers]");
     if (!relationships.length) officers.remove();
-    for (const [n, { rel, person }] of relationships.entries()) {
+    for (const [n, { rel, person, assignment }] of relationships.entries()) {
       const name = person.displayName ?? person.name;
       if (n) officers.append(", ");
       const link = parse(
         person.path ? "<a></a>" : "<span></span>",
       ).firstElementChild!;
       tag(link, rel);
-      link.setAttribute("data-agency-assignment-id", rel.agencyPersonnelId);
       if (person.path) link.setAttribute("href", person.path);
+      // The agency key is the roster agency ID that release-pages.ts
+      // releaseRoster builds (`agencyPath ?? "name:" + agencyName`): the agency
+      // path, or "name:<agency name>" for an agency with no page. It joins a
+      // republished officer to their agency_personnel row at that agency.
+      link.setAttribute("data-agency-key", escapeText(assignment.agencyId));
+      // With the start date and title the page shows for the row, they make
+      // the row's assignmentKey (owner, 2026-12-22).
+      link.setAttribute("data-start-date", escapeText(assignment.startDate));
+      link.setAttribute("data-title", escapeText(assignment.title));
       link.textContent = name;
       officers.appendChild(link);
     }
@@ -373,7 +456,12 @@ export async function publishPage(
     value: PageObject;
     etag: string | null;
   }> {
-    const saved = await storage.readJson<PageObject>(key);
+    const saved = await readSaved<PageObject>(
+      storage,
+      key,
+      pageShape,
+      `Delete it together with builds/${releaseId}/data/roster.json, in the order of ${RECOVERY}.`,
+    );
     if (!saved) {
       // The first update of a page starts from the news the page already shows.
       const known = new Set(
@@ -455,11 +543,21 @@ export async function publishDestinations(
   roster: Roster,
 ): Promise<Record<string, string>> {
   async function checkpoint(): Promise<Stored<Checkpoint>> {
-    const record = await storage.readJson<Checkpoint>(key);
+    const record = await readSaved<Checkpoint>(
+      storage,
+      key,
+      checkpointShape,
+      CHECKPOINT_RECOVERY,
+    );
     if (!record) throw new Error("Missing publication checkpoint: " + key);
     return record;
   }
-  let entry = await storage.readJson<Checkpoint>(key);
+  let entry = await readSaved<Checkpoint>(
+    storage,
+    key,
+    checkpointShape,
+    CHECKPOINT_RECOVERY,
+  );
   if (!entry) {
     await storage.writeJson(
       key,

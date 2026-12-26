@@ -56,6 +56,7 @@ CLI vocabulary (the data pipeline, ADR 0033/0034):
 ```bash
 intake data acquire   <source-id>            # download/scrape a source's raw inputs
 intake data transform <source-id>            # run its transform.ts to produce Artifacts
+  # --acquisition command/<run>/<source-id>/output reads an older completed acquisition, to compare its Artifacts
 intake data generate  <source-id>            # diff those Artifacts against the DB head → next chain entry
 intake data up        [--to <version>]       # apply pending chain entries in order
 intake data status                           # applied vs pending chain entries
@@ -71,7 +72,10 @@ intake replay database-mutations <database-mutations-ref>
   accept the staged files directly.
 - Successful transformation records the acquired snapshot and output integrity.
   Generation and internal artifact import reject missing completion records,
-  changed inputs or outputs, and a newer failed transform. Regenerate older,
+  changed inputs or outputs, and a newer failed transform. Inside `data reset`,
+  generate does not hash the input or digest the Artifacts again: transform
+  hashed the input when it started, and a change to the input during the reset
+  is not caught. Regenerate older,
   unrecorded artifacts through `data transform`; file timestamps do not select
   outputs. Standalone manual sources still require no network acquisition.
 - MN POST requires complete document analysis matching its preserved PDF, or an
@@ -182,9 +186,10 @@ npm run cli -- data transform <source>
 npm run cli -- data generate <source>
 ```
 
-The reason is published verbatim on the licensing authority's page, as
-`Explicitly excluded <Kind>: <reason>`. Write it for a reader of that page: say
-what was left out and why, in plain words, with no internal shorthand.
+When a licensing authority names the source, the reason is published verbatim
+on that authority's page, as `Explicitly excluded <Kind>: <reason>`. Otherwise
+it is only in the transform's log. Write it for a reader: say what was left out
+and why, in plain words, with no internal shorthand.
 
 This appends to `$INTAKE_WORKSPACE/state/<source>/excluded.yaml`. Exclusions
 belong to the selected workspace and are shared across checkouts using it.
@@ -229,8 +234,6 @@ Core invariants:
 - Intake maps source identity to canonical cuid2 IDs. New mappings are assigned
   by intake before database writes and persisted for reset/replay.
 - The database must never generate IDs for durable records.
-- `Artifacts` names are stable across time; re-filing the same envelope name with changed
-  content is rejected.
 - Intake can completely reconstruct derived state from accepted archived
   artifacts and the source-name mapping ledger.
 

@@ -5,16 +5,16 @@
 The `intake` command-line program. `index.ts` is the entry point: it loads
 the local environment file and calls `runIntake`, which builds the
 `commander` program and registers commands by discovery.
-`registerDiscoveredCommands` (`src/shared/cli/command-discovery.ts`) loads
-the `index` module of each subdirectory that contains `index.js` or
-`index.ts`, and calls its `registerCliCommand` export when it has one.
+`registerDiscoveredCommands` (`src/shared/cli/command-discovery.ts`) imports
+`<subdirectory>/index.js` of each subdirectory that contains `index.js` or
+`index.ts` (the `.js` path even when only `index.ts` exists), and calls its `registerCliCommand` export when it has one.
 `import` and `state` have no index file and are not loaded.
 
 Top-level commands and the subdirectory each comes from:
 
 | Command     | Subdirectory | Subcommands                                                                                                    |
 | ----------- | ------------ | -------------------------------------------------------------------------------------------------------------- |
-| `cache`     | `cache`      | `alias`, `get`, `set`, `unset`                                                                                 |
+| `cache`     | `cache`      | `alias`, `canonical-id`, `get`, `set`, `unset`                                                                 |
 | `data`      | `data`       | `acquire`, `transform`, `generate`, `up`, `status`, `verify`, `update`, `reset`, `exclude`, `restore-identity` |
 | `graph`     | `graph`      | `approve`                                                                                                      |
 | `photo`     | `photo`      | `import`                                                                                                       |
@@ -48,8 +48,8 @@ Parameter Store.
   `runReplayDatabaseMutationsCommand`.
 - `intake-source.ts:IntakeSource` - the contract each `intake.source.ts`
   exports: optional `description`, `standalone`, `acquire`, `request`,
-  `portalForm` and `daily` (`(env) => Promise<void>`); `transform` and `produces` are given together or
-  not at all.
+  `portalForm` and `daily` (`(env) => Promise<void>`); `transform` and
+  `produces` are given together or not at all.
 - `source-discovery.ts:loadIntakeSource` - `(sourceId, root)` returns the
   `IntakeSource`.
 - `source-discovery.ts:discoverSources` - `(root)` returns
@@ -61,7 +61,8 @@ Parameter Store.
 - `source-glob.ts:globToRegExp` - `(glob)`; supports `*` and `?`.
 - `source-namespace.ts:sourceNamespace` - `(sourcesRoot, sourceDirectory)`
   returns the namespace: the directory path relative to the sources root.
-- `source-namespace.ts:moduleSourceNamespace` - `(moduleUrl)`.
+- `source-namespace.ts:moduleSourceNamespace` - `(moduleUrl)` returns the
+  namespace of the module's directory under `sources/`.
 - `describe-sources.ts:describeSources` - `(sourcesRoot)` returns
   `SourceDescription[]`.
 - `describe-sources.ts:SourceDescription` - `{ id, phases }` with optional
@@ -83,20 +84,34 @@ Parameter Store.
   type of the `read` argument.
 - `parameter-store-env.ts:PARAMETER_STORE_SECRETS` - the API key names:
   `ANTHROPIC_API_KEY`, `CLEARING_HOUSE_API_TOKEN`, `COURTLISTENER_API_TOKEN`,
-  `RESEND_API_KEY`, `RESEND_API_KEY_FULL_ACCESS`, `YOUTUBE_API_KEY`.
+  `NEWS_INFERENCE_API_KEY`, `RESEND_API_KEY`, `RESEND_API_KEY_FULL_ACCESS`,
+  `SEARCH_CONSOLE_CREDENTIALS`, `SERPAPI_KEY`, `YOUTUBE_API_KEY`.
 - `parameter-store-env.ts:parameterName` - `(secretName)` returns
   `/policeconduct/secrets/<secretName>`.
+- `parameter-store-env.ts:parameterStoreSecretValuesRead` - `()` returns
+  each secret value this process has read from Parameter Store.
 - `service-clients.ts:buildServiceClients` -
   `({ workspace, namespace, commandId, env, keepCachedCallResults?, logger? })`
   returns the `ServiceClients` of one command (see
   [shared/services](../shared/services/README.md)). Their call results and
   files are kept under `namespace`, and each outcome names `commandId`.
+- `service-clients.ts:buildSourceCallCache` - `({ workspace, namespace })`
+  returns the call cache of one source, without the service clients. In
+  `data transform`, the name reader keeps its answers in it, and the officer
+  matcher its saved matches.
+- `service-clients.ts:buildPersonNameReader` -
+  `({ workspace, namespace, cache, commandId, env, logger })` returns the reader
+  that asks Claude, through the `claude` program and its subscription
+  (`claudeCode`), which people a text names, for `data transform`, with its
+  saved answers in `cache`; the `claude-code` call results go to the
+  namespace's call cache like any client's. It is not a client a source gets.
 - `intake-version.ts:intakeVersion` - returns the commit of intake that is
   running.
 - [acquire](./acquire/README.md) - `data acquire`: runs a source's `acquire`
   function, or copies local files, into a new command's output.
 - [cache](./cache/README.md) - `cache`: inspects or corrects a record
-  property by source identity.
+  property by source identity, and maps a source name to a canonical ID for a
+  record another source created.
 - [data](./data/README.md) - `data`: the command group and the chain of data
   mutations.
 - [database](./database/README.md) - the database client and queries.
@@ -134,6 +149,9 @@ Parameter Store.
 - `run-intake.ts:runIntake` - a `CommanderError` becomes a `CommandResult`
   with that error's exit code; any other error is rethrown.
 - `command-directory.ts:intakeWorkspace` - throws
+  `INTAKE_WORKSPACE_TEST is no longer read; unset it and set INTAKE_WORKSPACE.`
+  when `INTAKE_WORKSPACE_TEST` is set, with any value including blank, before
+  its other checks; throws
   `INTAKE_WORKSPACE is required: the absolute path of an existing workspace folder.`
   when the workspace is unset or blank;
   `INTAKE_WORKSPACE must be an absolute path: <value>` for a relative path;
@@ -163,7 +181,8 @@ Parameter Store.
   It calls `assertValidSourceId` on the namespace.
 - `parameter-store-env.ts:withParameterStoreSecrets` - the stored value
   replaces any local value. The value is trimmed. Each key is read once for
-  each wrapped `env` and then kept. A command that reads none of the keys
+  each wrapped `env` and then kept. Each value read is also kept for
+  `parameterStoreSecretValuesRead`, which the command logs redact. A command that reads none of the keys
   does not contact AWS. It throws:
   - `Could not read <name> from Parameter Store. Check AWS_PROFILE and that the parameter exists. <detail>`
     when the read fails.
@@ -179,8 +198,8 @@ Parameter Store.
   `logging.ts:watchCommandLogs(process)`, so a process that ends while a
   command log is open writes a final record to that log.
 - `run-intake.ts:createProgram` (not exported) - `registerDiscoveredCommands`
-  lists this directory and imports the `index` module of each subdirectory
-  that contains `index.js` or `index.ts`.
+  lists this directory and imports `<subdirectory>/index.js` of each
+  subdirectory that contains `index.js` or `index.ts`.
 - `command-directory.ts:createCommandDirectory` - creates
   `<workspace>/command/<timestamp>-<commandName>/<namespace>/output` and
   writes a `Command` envelope into the command directory. The command name is
@@ -195,15 +214,17 @@ Parameter Store.
 - `service-clients.ts:buildServiceClients` - nothing until a client is
   called. A client reads and writes
   `<workspace>/state/intake/namespaces/<namespace>/CallResult` and
-  `BinaryFile`, calls its service with the global `fetch`, and reads
-  `COURTLISTENER_API_TOKEN` or `ANTHROPIC_API_KEY` from `env` at its first
-  call.
+  `BinaryFile`. The CourtListener, inference and download clients call their
+  service with the global `fetch`; `claudeCode` starts the `claude` program
+  and `pdfText` runs a PDF text program, both as child processes. CourtListener
+  reads `COURTLISTENER_API_TOKEN` and inference reads `ANTHROPIC_API_KEY` from
+  `env` when their check runs, at the first call the cache does not answer.
 - `intake-version.ts:intakeVersion` - child process `git rev-parse HEAD` in
   the intake checkout, once for each process. It throws when `git` fails.
 - `parameter-store-env.ts:readParameterWithAwsCli` (not exported) - child
   process
   `aws ssm get-parameter --region us-east-1 --name <name> --with-decryption --query Parameter.Value --output text`,
-  with `--profile` when `AWS_PROFILE` is set.
+  with `--profile` when `AWS_PROFILE` is set and not empty.
 
 ## Verification
 

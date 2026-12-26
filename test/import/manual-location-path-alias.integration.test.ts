@@ -45,8 +45,8 @@ describe("manual LocationPathAlias imports against real Postgres", () => {
     // The target location_path exists from a PRIOR source's import; the manual
     // source emits ONLY the alias, so its FK must resolve cross-run against the DB.
     await db.query(
-      `insert into public.location_path (location_path_id, path, level, display_name)
-       values ($1, $2, 'place', 'Minnesota')`,
+      `insert into public.location_path (location_path_id, path, level, display_name,segment,state_code)
+       values ($1, $2, 'place', 'Minnesota', 'saint-paul', null)`,
       [TARGET_LOCATION_PATH_ID, TARGET_PATH],
     );
   });

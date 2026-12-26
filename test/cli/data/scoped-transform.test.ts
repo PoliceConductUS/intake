@@ -48,9 +48,7 @@ test("location-only manual preparation retains agency exclusions without applyin
     const full = await transformOneSource("org/policeconduct/manual", {
       INTAKE_WORKSPACE: workspace,
     });
-    expect(full).toHaveProperty("error");
-    if ("error" in full)
-      expect(full.error.stderr).toContain("exactly one explicitly mapped");
+    expect(full).toHaveProperty("artifactsPath");
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }

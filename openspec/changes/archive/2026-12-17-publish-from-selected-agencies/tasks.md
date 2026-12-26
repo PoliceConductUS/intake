@@ -19,7 +19,7 @@
 - [x] 3.1 Plan Task 10: Delete import selection.
 - [x] 3.2 Plan Task 11: Drop the build projection tables.
 - [x] 3.3 Plan Task 12: Oregon keeps open-ended rows and agencies.
-- [x] 3.4 Plan Task 13: MN POST roster job rows keyed by agency and license.
+- [x] 3.4 Plan Task 13: MN POST roster agency_personnel rows keyed by agency and license.
 - [x] 3.5 Plan Task 14: Clearinghouse keeps pre-2022 cases.
 - [x] 3.6 Plan Task 15: Acquire searches selected agencies.
 

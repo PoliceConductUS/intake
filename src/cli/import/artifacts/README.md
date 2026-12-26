@@ -9,8 +9,8 @@ database and writes the difference as a `DatabaseMutations` envelope.
 own: `src/cli/data/source-pipeline.ts:generateOneSource` calls it for
 `data generate <source>` with `dryImport: true`.
 
-`config.ts:importArtifacts` runs four stages in order: `readArtifactsStage`,
-`rejectExistingImportStage`, `validateArtifactRecordsStage` and
+`config.ts:importArtifacts` runs three stages in order: `readArtifactsStage`,
+`validateArtifactRecordsStage` and
 `writeDatabaseMutationsStage`. `data-context.ts:DataContext` holds one entity
 facade per source record, resolves IDs, slugs and annotations, and emits the
 ordered mutations. `resolver-kit.ts` holds the resolver building blocks the
@@ -21,18 +21,21 @@ slug allocator, and text helpers.
 ## Interface
 
 - `index.ts:runImportArtifactsCommand` - `(artifactsRef, dependencies?)`
-  returns a `CommandResult` with `databaseMutationsPath`. Options:
-  `importArtifacts`, `env`, `terminal`, `dryImport`, `excludedRecords`, `keepCachedCallResults`, `args`, `now`,
-  `createCommandName`. `env` defaults to `process.env`. The result also has
+  returns a `CommandResult` with `databaseMutations`, the envelope in memory,
+  and, for an applied import only, `databaseMutationsPath`. Options:
+  `importArtifacts`, `env`, `terminal`, `dryImport`, `keepCachedCallResults`,
+  `args`, `now`, `createCommandName`. `env` defaults to
+  `process.env`. The result also has
   `serviceSkips`: one line for each service that went down during the import,
   which are also the last lines of `stdout`.
 - `config.ts:importArtifacts` - `(commandInput)` returns
   `ImportArtifactsResult`:
-  `{ ok: true, counts, databaseMutationsPath, serviceSkips }` or
-  `{ ok: false, error }`.
+  `{ ok: true, counts, databaseMutations, databaseMutationsPath?,
+serviceSkips }` or `{ ok: false, error }`. A dry import writes no file and returns no
+  `databaseMutationsPath`.
 - `config.ts:ImportArtifactsCommandInput` - `artifactsPath`, `env`,
   `dryImport`, `logger`, `resolveAgencyCoordinates`,
-  `excludedRecords`, `commandDirectory`, `commandName`, `clientFactory`,
+  `commandDirectory`, `commandName`, `clientFactory`,
   `keepCachedCallResults`, `serviceClients`. Without `serviceClients` the
   import builds them with `buildServiceClients` for the `Artifacts`
   namespace and its own command name.
@@ -75,15 +78,16 @@ slug allocator, and text helpers.
 - `resolver-kit.ts:valueAsString` - `(value)` returns a non-blank string, or
   `undefined`.
 - `resolver-kit.ts:titleCaseResolver`, `resolver-kit.ts:nameCaseResolver`,
-  `resolver-kit.ts:agencyNameResolver`,
-  `resolver-kit.ts:textWhitespaceResolver` - text resolvers for a required
+  `resolver-kit.ts:agencyNameResolver` - text resolvers for a required
   column.
+- `resolver-kit.ts:textWhitespaceResolver` - a text resolver that passes null
+  and omission through; the registry applies it to every
+  `STRUCTURED_TEXT_PROPERTIES` column, nullable ones included.
 - `resolver-kit.ts:titleCaseResolverNullable`,
   `resolver-kit.ts:nameCaseResolverNullable`,
   `resolver-kit.ts:nameSuffixResolverNullable`,
   `resolver-kit.ts:lowerCaseEmailResolverNullable` - text resolvers for a
-  nullable column. `agencyNameResolver` and `textWhitespaceResolver` have no
-  nullable variant; the suffix and email resolvers have no required variant.
+  nullable column. `agencyNameResolver` has no nullable variant; the suffix and email resolvers have no required variant.
 - `agency-coordinate-resolver.ts:createCensusAgencyCoordinateResolver` -
   `(fetchFn = fetch, options?)` returns a function from
   `AgencyCoordinateRequest[]` to `AgencyCoordinateResolution[]`.
@@ -111,7 +115,6 @@ slug allocator, and text helpers.
   `{ applied: false }` when the file is absent, otherwise
   `{ applied: true, reference }` with an
   `artifact-mutation.ts:ArtifactMutationReference` (`{ path, digest }`).
-- `existing-import.ts:assertNoExistingImport` - `(artifacts, { env? })`.
 - `validate-artifact-records.ts:validateArtifactRecords` - `(artifacts)`.
 - `assert-schema-current.ts:assertGeneratedSchemaCurrent` -
   `(appliedMigrations)`.
@@ -132,11 +135,9 @@ slug allocator, and text helpers.
   `property-resolution-error.ts:CensusGeocoderRequestError` - error classes.
 - `case-normalization.ts:titleCase`, `case-normalization.ts:nameCase`,
   `case-normalization.ts:nameSuffix`, `case-normalization.ts:lowerCaseEmail`,
-  `case-normalization.ts:expandAgencyAbbreviations` - text helpers.
-- `name-similarity.ts:normalizeName`, `name-similarity.ts:nameSimilarity`,
-  `name-similarity.ts:officerNameConfidence` - name matching helpers.
-  `officerNameConfidence` returns a `name-similarity.ts:NameMatch`:
-  `{ confidence, uncertainty }`.
+  `case-normalization.ts:expandAgencyAbbreviations`,
+  `case-normalization.ts:normalizedAgencyName`,
+  `case-normalization.ts:agencyNameSpellings` - text helpers.
 - [facades](./facades/README.md) - `EntityFacade` and the per-kind resolver
   registry.
 - [io](./io/README.md) - canonical IO for the mutation envelope kinds.
@@ -233,13 +234,6 @@ slug allocator, and text helpers.
     the target record is absent;
   - `Artifact mutation references malformed <entity> source name <name>.`
     when the target record has no `spec` object.
-- `existing-import.ts:assertNoExistingImport` - throws when a
-  `DatabaseMutations` file for the same namespace and source `Artifacts` name
-  already exists. It takes the workspace from `intakeWorkspace` and throws
-  that function's errors.
-- `existing-import.ts:existingImportCandidate` - throws
-  `Cannot check existing DatabaseMutations file because it is invalid: <path>`
-  when a candidate file cannot be read. Not exported.
 - `validate-artifact-records.ts:validateArtifactRecords` - throws on the first
   record whose `spec` fails its record schema. A record with
   `metadata.action: PATCH` is checked against a strict partial of that
@@ -270,17 +264,21 @@ slug allocator, and text helpers.
   function's error as `{ ok: false, error }`.
 - `config.ts:writeDatabaseMutationsStage` - reads `DATABASE_URL`; opens a
   database client and reads the schema metadata and `location_path` rows;
-  reads the property corrections (`loadPropertyCorrections`); creates the command
-  directory and writes the `DatabaseMutations` envelope to it; applies it to
-  the database through `replayDatabaseMutations` only when `dryImport` is not
-  true.
+  reads the property corrections (`loadPropertyCorrections`). With `dryImport`
+  it returns the `DatabaseMutations` envelope in memory and writes nothing.
+  Otherwise it creates the command directory, writes the envelope to it and
+  applies it through `replayDatabaseMutations`.
 - `config.ts:appendStreamingLocationPathGeometryMutations` - opens a second
   database client, after the first is closed, for
-  `writeLocationPathGeometryMutationRefs`.
-- `config.ts:writeLocationPathGeometryMutationRefs` - reads
-  `public.location_path_geometry`; writes one `LocationPathGeometryCreate` or
-  `LocationPathGeometryUpdate` file per changed geometry under
-  `<commandName>.DatabaseMutations.records/`.
+  `locationPathGeometryMutations`; for an applied import it then calls
+  `writeGeometryMutationFiles`.
+- `config.ts:locationPathGeometryMutations` - reads
+  `public.location_path_geometry` once for each group of 16 records; returns
+  one inline `LocationPathGeometryCreate` or `LocationPathGeometryUpdate`
+  mutation per changed geometry, in record order.
+- `config.ts:writeGeometryMutationFiles` - writes each of those mutations to
+  its own file under `<commandName>.DatabaseMutations.records/` and returns
+  `{ ref: { path, kind } }` items.
 - `config.ts:agencyResolutionDeps` - reads and writes `ResolvedProperty`
   envelopes under the workspace root through `readResolvedProperty` and
   `writeResolvedProperty`.
@@ -291,6 +289,11 @@ slug allocator, and text helpers.
 - `data-context.ts:DataContext.businessKeyId` - with a ledger it calls
   `ledger.findOrCreate("intake", kind, key, resolve)`: the mapping is written
   under the fixed namespace `intake`.
+- `data-context.ts:DataContext.visitMutations` - when a source's agency name
+  differs, in more than case, punctuation and spacing, from the name this
+  import writes for the agency (after its title-casing and spelling out of
+  abbreviations), it also emits an `AgencyAlternateName` holding the source's
+  name, title-cased.
 - `data-context.ts:DataContext.visitMutations` - with a database client it
   reads the `DataAnnotation` rows where `producer_namespace = 'intake'`. It
   builds `DataAnnotation` facades in namespace `intake` and emits their
@@ -314,11 +317,6 @@ slug allocator, and text helpers.
   database read through `readLocationPathsContainingPoint`.
 - `artifacts-reader.ts:readImportArtifacts` - reads the `Artifacts` file and
   the `ArtifactMutations` file beside it.
-- `existing-import.ts:findExistingImportPath` - lists
-  `<workspace>/command` and each directory in it, one level down, and reads
-  each `*.DatabaseMutations.yaml` until the first match. A missing
-  `<workspace>/command` means no existing import; any other listing error is
-  thrown. Not exported.
 - `current-row-reader.ts:CurrentRowReader.readBatch` - database `select`
   across the tables in `TABLE_BY_KIND`.
 - `current-row-reader.ts:CurrentRowReader.getRowsByColumns` - one database

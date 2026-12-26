@@ -32,6 +32,7 @@ type ServiceFacts = {
   requestedModel?: string;
   model?: string;
   usage?: Record<string, unknown>;
+  toolVersions?: { poppler: string; tesseract: string };
 };
 
 export type CallAttempt =
@@ -44,17 +45,22 @@ export type CallAttempt =
       httpStatus: number;
     } & ServiceFacts)
   | ({ kind: "item-failure"; message: string } & ServiceFacts)
+  // An answer that does not fit its schema: a changed shape. Every caller
+  // that gets kind `shape` stops the run (owner, 2026-12-22).
+  | ({ kind: "shape-failure"; message: string } & ServiceFacts)
   | {
       kind: "outage";
       message: string;
       httpStatus?: number;
       requestedModel?: string;
       retryAfterSeconds?: number;
+      /** This attempt got further than the one before, so retries start over. */
+      progressed?: boolean;
     };
 
 export type ServiceCheck = { ok: true } | { ok: false; reason: string };
 
-export type ItemFailure = { kind: "item"; message: string };
+export type ItemFailure = { kind: "item" | "shape"; message: string };
 
 export type CachedCallResult =
   | { status: "succeeded"; outcome: CallOutcome }
@@ -92,12 +98,18 @@ export class ServiceUnavailableError extends Error {
 }
 
 const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 const INLINE_RESPONSE_LIMIT = 256 * 1024;
 
 export type ServiceClientBase = ReturnType<typeof createServiceClientBase>;
 
 export function createServiceClientBase(
-  deps: ClientDeps & { service: string; check: () => Promise<ServiceCheck> },
+  deps: ClientDeps & {
+    service: string;
+    check: () => Promise<ServiceCheck>;
+    /** Asked after a call fails through every retry. The check when not given. */
+    recheck?: () => Promise<ServiceCheck>;
+  },
 ) {
   const maxRetries = deps.maxRetries ?? 5;
   const maxBackoffMs = deps.maxBackoffMs ?? 60_000;
@@ -122,10 +134,15 @@ export function createServiceClientBase(
 
   function fromOutcome(outcome: CallOutcome): CachedCallResult {
     if (outcome.status === "succeeded") return { status: "succeeded", outcome };
-    if (outcome.error!.kind === "item")
+    const { error } = outcome;
+    if (error === undefined)
+      throw new Error(
+        `A ${deps.service} failed outcome has no error (invariant broken).`,
+      );
+    if (error.kind === "item" || error.kind === "shape")
       return {
         status: "failed",
-        error: { kind: "item", message: outcome.error!.message },
+        error: { kind: error.kind, message: error.message },
         outcome,
       };
     if (outcome.retryAfter === undefined)
@@ -148,6 +165,7 @@ export function createServiceClientBase(
   ): Promise<CallAttempt> {
     for (let attempt = 0; ; attempt += 1) {
       const result = await call();
+      if (result.kind === "outage" && result.progressed) attempt = 0;
       if (result.kind !== "outage" || attempt >= maxRetries) return result;
       const waitMs = Math.min(
         maxBackoffMs,
@@ -190,6 +208,9 @@ export function createServiceClientBase(
       ...("usage" in result && result.usage !== undefined
         ? { usage: result.usage }
         : {}),
+      ...("toolVersions" in result && result.toolVersions !== undefined
+        ? { toolVersions: result.toolVersions }
+        : {}),
       commandId: deps.commandId,
       intakeVersion: deps.intakeVersion(),
     };
@@ -207,11 +228,18 @@ export function createServiceClientBase(
             : HOUR_MS,
         ),
       };
-    } else if (result.kind === "item-failure") {
+    } else if (
+      result.kind === "item-failure" ||
+      result.kind === "shape-failure"
+    ) {
       outcome = {
         ...common,
         status: "failed",
-        error: { kind: "item", message: result.message },
+        error: {
+          kind: result.kind === "item-failure" ? "item" : "shape",
+          message: result.message,
+        },
+        retryAfter: after(DAY_MS),
       };
     } else {
       const stale =
@@ -238,11 +266,26 @@ export function createServiceClientBase(
           throw new Error(
             `A ${deps.service} answer that is kept as a file needs its HTTP status for the file's origin.`,
           );
+        const kept =
+          result.kind === "file"
+            ? {
+                bytes: result.bytes,
+                contentType: result.contentType,
+                extension: result.extension,
+              }
+            : json === undefined
+              ? undefined
+              : {
+                  bytes: json,
+                  contentType: "application/json",
+                  extension: "json",
+                };
+        if (kept === undefined)
+          throw new Error(
+            `A ${deps.service} answer that is kept as a file has no bytes (invariant broken).`,
+          );
         const stored = await deps.cache.writeBinaryFile({
-          bytes: result.kind === "file" ? result.bytes : json!,
-          contentType:
-            result.kind === "file" ? result.contentType : "application/json",
-          extension: result.kind === "file" ? result.extension : "json",
+          ...kept,
           origin: {
             kind: "download",
             url: request.url,
@@ -270,10 +313,20 @@ export function createServiceClientBase(
     if (down !== undefined) return skip(down.retryAfter);
     await ensureChecked();
     const startedAt = deps.now().toISOString();
-    const result = await attemptWithRetries(call);
+    let result = await attemptWithRetries(call);
+    if (result.kind === "outage") {
+      const { kind, retryAfterSeconds, progressed, ...facts } = result;
+      // A service that still answers its check is up: only this call failed.
+      if ((await (deps.recheck ?? deps.check)()).ok)
+        result = { ...facts, kind: "item-failure" };
+    }
     const outcome = await record(request, startedAt, result, refreshAfterMs);
     if (result.kind === "outage") {
-      down = { at: outcome.completedAt, retryAfter: outcome.retryAfter! };
+      if (outcome.retryAfter === undefined)
+        throw new Error(
+          `A ${deps.service} outage outcome has no retryAfter: it would never be tried again (invariant broken).`,
+        );
+      down = { at: outcome.completedAt, retryAfter: outcome.retryAfter };
       deps.logger?.info(
         `${deps.service}: down at ${down.at} (${result.message}); its calls are skipped for the rest of this command.`,
       );
@@ -284,8 +337,18 @@ export function createServiceClientBase(
   async function cachedCall(
     request: CallRequest,
     call: () => Promise<CallAttempt>,
-    options: { refreshAfterMs?: number } = {},
+    options: { refreshAfterMs?: number; force?: true } = {},
   ): Promise<CachedCallResult> {
+    const enqueue = () => {
+      const queued = queue.then(() =>
+        callService(request, call, options.refreshAfterMs),
+      );
+      queue = queued.catch(() => undefined);
+      return queued;
+    };
+    // A forced call skips the saved answer and any call already running for
+    // the same request; its outcome is appended like any other (ADR 0039).
+    if (options.force === true) return enqueue();
     const fingerprint = callRequestFingerprint(request);
     const pending = inFlight.get(fingerprint);
     if (pending !== undefined) return pending;
@@ -295,11 +358,7 @@ export function createServiceClientBase(
         deps.now(),
       );
       if (standing !== undefined) return fromOutcome(standing);
-      const queued = queue.then(() =>
-        callService(request, call, options.refreshAfterMs),
-      );
-      queue = queued.catch(() => undefined);
-      return queued;
+      return enqueue();
     })();
     inFlight.set(fingerprint, run);
     try {
@@ -374,15 +433,15 @@ export function retryAfterSeconds(
   return Math.max(0, Math.ceil((at - now.getTime()) / 1000));
 }
 
-// Design section 4: 429 and 5xx are the service's failure; any other status
-// that is not a success is a failure of the one item asked for.
+// Design section 4: 401, 403, 429 and 5xx can be the service's failure; any other
+// status that is not a success is a failure of the one item asked for.
 export function httpFailure(
   answer: Extract<HttpAnswer, { kind: "answer" }>,
   url: string,
   now: Date,
 ): Extract<CallAttempt, { kind: "item-failure" | "outage" }> | undefined {
   if (answer.status >= 200 && answer.status < 300) return undefined;
-  if (answer.status === 429 || answer.status >= 500) {
+  if ([401, 403, 429].includes(answer.status) || answer.status >= 500) {
     const seconds = retryAfterSeconds(answer.headers, now);
     return {
       kind: "outage",
@@ -404,4 +463,23 @@ export function formatServiceSkips(skips: readonly ServiceSkips[]): string[] {
       ? `${entry.service}: ${entry.skipped} call(s) skipped while waiting after an earlier outage. Try again after ${entry.retryAfter}.`
       : `${entry.service}: went down at ${entry.downAt}; ${entry.skipped} call(s) skipped. Try again after ${entry.retryAfter}.`,
   );
+}
+
+/** The error of an acquire that skipped calls, one line for each. */
+export function incompleteAcquire(
+  sourceId: string,
+  lines: readonly string[],
+): Error {
+  return new Error(
+    `${sourceId}: the acquire is not complete. Run it again to make the skipped calls.\n${lines.join("\n")}`,
+  );
+}
+
+/** Throws when calls were skipped: an acquire that skipped calls is not complete. */
+export function requireNoSkips(
+  sourceId: string,
+  skips: readonly ServiceSkips[],
+): void {
+  if (skips.length > 0)
+    throw incompleteAcquire(sourceId, formatServiceSkips(skips));
 }

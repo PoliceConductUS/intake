@@ -3,7 +3,7 @@ import { glob, stat, cp, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { createCommandDirectory } from "../command-directory.js";
 import { buildServiceClients } from "../service-clients.js";
-import { formatServiceSkips } from "../../shared/services/client-base.js";
+import { requireNoSkips } from "../../shared/services/client-base.js";
 import type {
   SourceAcquire,
   AcquireDataContext,
@@ -28,6 +28,12 @@ function isGlob(pattern: string): boolean {
 
 type Logger = { info: (message: string) => void };
 
+function unsupportedEntry(full: string): Error {
+  return new Error(
+    `--from-local: unsupported entry, neither a file nor a folder: ${full}`,
+  );
+}
+
 // Recurse a directory into copy items, preserving each file's path relative to
 // `base` and leaving out dotfiles (mirrors how transform collects source inputs).
 async function collectDirectory(
@@ -50,6 +56,8 @@ async function collectDirectory(
         source: full,
         destinationRelative: path.relative(base, full),
       });
+    } else {
+      throw unsupportedEntry(full);
     }
   }
   return items;
@@ -71,7 +79,10 @@ export async function resolveLocalInputs(
   const items: CopyItem[] = [];
   for (const argument of paths) {
     const absolute = path.resolve(cwd, argument);
-    const info = await stat(absolute).catch(() => undefined);
+    const info = await stat(absolute).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    });
     if (info?.isFile()) {
       items.push({
         source: absolute,
@@ -83,6 +94,7 @@ export async function resolveLocalInputs(
       items.push(...(await collectDirectory(absolute, absolute, logger)));
       continue;
     }
+    if (info !== undefined) throw unsupportedEntry(absolute);
     // A plain path that does not exist is a typo, not a zero-match glob — say so.
     if (!isGlob(argument)) {
       throw new Error(`--from-local: no such file or folder: ${argument}`);
@@ -101,6 +113,8 @@ export async function resolveLocalInputs(
         items.push(
           ...(await collectDirectory(matchAbsolute, matchAbsolute, logger)),
         );
+      } else {
+        throw unsupportedEntry(matchAbsolute);
       }
     }
     if (!matched) {
@@ -144,11 +158,6 @@ export async function acquireFromLocal(
   paths: readonly string[],
   deps: AcquireFromLocalDeps,
 ): Promise<void> {
-  const items = await resolveLocalInputs(paths, deps.cwd, {
-    info: (message) => {
-      if (deps.terminal !== false) deps.terminal.write(`${message}\n`);
-    },
-  });
   const command = await deps.createCommandDirectory(deps.env, {
     namespace: sourceId,
     args: ["acquire", sourceId, "--from-local", ...paths],
@@ -156,6 +165,9 @@ export async function acquireFromLocal(
   const { outputDirectory, commandName } = command;
   const { logger, close } = createCommandLog(command, deps.env, deps.terminal);
   try {
+    const items = await resolveLocalInputs(paths, deps.cwd, {
+      info: (message) => logger.info(message),
+    });
     for (const item of items) {
       const destination = path.join(outputDirectory, item.destinationRelative);
       await mkdir(path.dirname(destination), { recursive: true });
@@ -186,8 +198,7 @@ export async function acquireFromLocal(
         logger,
         clients,
       });
-      for (const line of formatServiceSkips(clients.skips()))
-        logger.info(`${sourceId}: ${line}`);
+      requireNoSkips(sourceId, clients.skips());
     }
     await deps.writeCommandPointer(deps.state, "acquire", {
       latest: outputRelative,

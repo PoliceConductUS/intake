@@ -10,12 +10,12 @@
 - [x] `src/cli/index.ts`: on `SIGINT`, `SIGTERM`, a process exit with a log still open, an uncaught exception or an unhandled rejection, write a final record to each open command log, then end the process as it would have ended. Tests drive the handlers with a stand-in process (`test/logging.test.ts`).
 - [x] `data generate` and `replay database-mutations`: open their log with `createCommandLog`, close it when they end, and record a failure with `recordCommandError`; the import and replay results carry the `Error`. Tests in `test/import/artifacts-command.test.ts`; the tests that read an import or replay error now read its `message`.
 - [x] `test/architecture.test.ts`: every module that calls `createCommandDirectory` also calls `createCommandLog`.
-- [ ] Redact each Parameter Store secret value the command has read from every record, as `[redacted]`. Blocked: it needs `PARAMETER_STORE_SECRETS` and `withParameterStoreSecrets` from `src/cli/parameter-store-env.ts`, which exist only on `feat/parameter-store-secrets`.
-- [ ] Add the missing tests, each reading the log with `readLogRecords` from `test/cli/command-log.ts`:
+- [x] Redact each Parameter Store secret value the command has read from every record, as `[redacted]`. Done 2026-12-23 on `owner-list-fixes`: `src/cli/parameter-store-env.ts:withParameterStoreSecrets` keeps each value it reads for `parameterStoreSecretValuesRead`, and `src/logging.ts` replaces each of them in every record before the record reaches the log file or the terminal. Test in `test/logging.test.ts`.
+- [x] Add the missing tests, each reading the log with `readLogRecords` from `test/cli/command-log.ts`:
   - [x] `test/cli/cache.test.ts`: `cache unset` writes a log and records its error.
   - [x] `test/cli/cache-alias.test.ts`: `cache alias` records its error.
   - [x] `test/cli/acquire/acquire-command.test.ts`: a record is in the file before the source continues; a failed acquire ends its log with its error.
-  - [ ] An acquire of several sources writes a log in each folder. Not written: the `data acquire` command reads sources only from `sources/` in the working directory, so a test of its loop would run real acquires.
+  - [x] `test/cli/acquire/acquire-several-sources.test.ts`: an acquire of several sources writes a log in each folder and stops at the first source that fails. The test runs `data acquire` with the working directory set to a temporary folder whose `sources/` holds three test sources, so it runs no real acquire.
   - [x] `test/cli/transform/transform-command.test.ts`: a transform logs its exclusion lines and records an undeclared-kind error.
   - [x] `test/cli/data/update-initial-roots.test.ts`: `data update` runs each source's transform with stderr as its terminal.
   - [x] `test/cli/data/reset.test.ts`: a reset logs the final stdout of the `data` commands it runs.
@@ -27,9 +27,9 @@
 ## Merge with `feat/parameter-store-secrets`
 
 - [x] Resolve the code both branches change. There, `acquireFromLocal` logs left-out dotfiles through `deps.logger` before the command folder exists and passes `deps.logger` to `buildServiceClients`; `acquireSource` passes `deps.logger` to `buildServiceClients`; `transformSource` logs its exclusions and totals through `deps.logger` and returns, not throws, on an undeclared kind. This branch removes that `deps.logger`, opens the command's log instead, and throws on an undeclared kind so the error is recorded. The merge also meets that branch's `keepCachedCallResults` in `src/cli/data/reset.ts` and `options.logger` in `buildTransformSourceDeps`. Resolved in the merge of 2026-11-20: the command's log replaces `deps.logger`, and the service clients and the source log through it; `transformSource` logs its accounting totals through it; `acquireFromLocal` logs its service-skip lines through it; `acquireSource` still returns its service-skip lines on stdout; until the next task, `acquireFromLocal` prints the left-out dotfile lines to its terminal only.
-- [ ] `acquireFromLocal`: create the command folder and open its log before resolving the `--from-local` inputs, so the left-out dotfile lines are progress lines in the log.
-- [ ] `acquireSource`: write the service-skip lines as progress lines through the command's log.
-- [ ] Implement the secret redaction task above.
+- [x] `acquireFromLocal`: create the command folder and open its log before resolving the `--from-local` inputs, so the left-out dotfile lines are progress lines in the log.
+- [x] `acquireSource`: the service-skip lines are in the command's log. Replaced by commit `eb156bf` (corrected on 2026-12-23; owner, 2026-12-23: bring the design in line with the implementation): `acquireSource` and `acquireFromLocal` fail an acquire that skipped calls (`src/shared/services/client-base.ts:requireNoSkips`), and the skip lines are the message of the error that is the log's last record and the final stderr message. They are not also written as progress lines, which would print them twice on the terminal. The earlier text was: write the service-skip lines as progress lines through the command's log. Evidence in `verify.md`.
+- [x] Implement the secret redaction task above.
 - [x] Update the `src/` READMEs that commit `ca162ab` on that branch adds: list `createCommandLog`, `recordCommandError` and `CommandLogger`, and the export of `TerminalStream`, in `src/README.md`; state the command log, and correct each passage that describes the removed `logger` dependency or says `LOG_LEVEL` applies only to the import and the replay, in `src/README.md`, `src/cli/README.md` and the READMEs of `src/cli/acquire`, `src/cli/transform`, `src/cli/data`, `src/cli/cache` and `src/cli/photo`.
 
 ## Validate

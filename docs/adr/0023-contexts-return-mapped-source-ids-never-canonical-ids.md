@@ -34,7 +34,7 @@ name-based resolution at import and required both sides to agree on an exact
 normalization.
 
 We need a source to reference an intake-owned entity across phases (acquire →
-run) using only a namespace-local id, resolved through the one resolver path
+transform) using only a namespace-local id, resolved through the one resolver path
 every other foreign key already uses.
 
 ## Decision
@@ -48,7 +48,7 @@ id, never a canonical id**. This holds for both the acquire `AcquireDataContext`
   ordinary forward mapping `source_id → canonical`. It is not derived from the
   entity's contents; there is no fingerprint or natural key to agree on.
 - **Resolution is uniform.** A source id a source stamped resolves to its
-  canonical id at run through the ordinary resolver path
+  canonical id at transform through the ordinary resolver path
   (`findOrCreateCanonicalId` / `ledger.read`) — the same path every foreign key
   uses. There is no per-entity resolver and no name- or fingerprint-based
   matching (ADR 0016: one generic resolver, not entity-specific backends).
@@ -60,19 +60,27 @@ id, never a canonical id**. This holds for both the acquire `AcquireDataContext`
   and would require scanning a directory. So **every mint writes two records**:
   the forward record keyed by source id, and a reverse record keyed by the
   canonical id. `canonical → source_id` is then the same direct single-file read
-  as forward. Mint is the only writer of both, so they cannot drift.
+  as forward. Mint writes both records together. Outside mint,
+  `restore.ts` and `workspace/migrate-state.ts` write ledger records, and the
+  ledger seed (`persistSourceNameToCanonicalIds`, used by
+  `seed-from-identity-maps.ts`) writes forward records only.
 - **`sourceIdFor(namespace, kind, canonical)`** reads the reverse record; on a
   miss it mints a source id, writes both records, and returns it. Because a
   second request for the same canonical finds the existing reverse record, one
   canonical maps to exactly one source id per namespace — ambiguity cannot
   arise.
-- **A live in-memory cache mirrors both directions**, updated on every mint
-  (forward create or reverse mint) and populated on read, so repeated lookups
-  within a session avoid re-reading the file. It is a cache over the persisted
-  records, not a bulk pre-load.
+- **Live in-memory caches over the persisted records, for one command.** The
+  ledger holds a reverse cache: it is updated on every mint and filled on a
+  reverse read. The ledger that one command creates also keeps a forward cache
+  of every mapping it reads or mints until the command ends (owner,
+  2026-12-22). A mapping already in the forward cache is not read from its
+  file again. The forward cache never holds a miss, so a record another
+  command writes is still found
+  (`src/cli/state/source-name-to-canonical-id/index.ts`). Neither is a bulk
+  pre-load.
 
 This yields a **round-trip guarantee**: a source that creates an entity passes a
-source id to `create`, which maps to a canonical id; any later acquire or run
+source id to `create`, which maps to a canonical id; any later acquire or transform
 call in that namespace hands back that same source id. A source that only
 references an entity gets a freshly minted source id on first return, stable
 forever after.
@@ -89,26 +97,42 @@ phase that needs it:
 - **Roster-driven, at acquire** (`agencies(...)`): the acquire context returns
   each agency with its namespace-local `agencyId`. The source stamps it; a
   re-acquire returns the same id (reverse record), so an agency can never map
-  differently between acquire, run, or successive runs. Agencies are pinned by
+  differently between acquire, transform, or successive runs. Agencies are pinned by
   id — **never resolved by name**.
-- **Match-driven, at run** (`resolveOfficer({ agencyId, officerName })`): the
-  source's run phase calls a resolver injected into it. Scoped by the agency
-  **source id**, the resolver resolves it to the canonical agency, fuzzy-matches
-  the officer name against that one roster, **decides the match itself** (the
-  confidence/ambiguity gate lives here, because the accept decision is where the
-  canonical is known), and — **only on a match** — mints (or reuses) the source
-  id for that person-at-agency, returning `{ agencyOfficerId } | null`. The mint
+- **Match-driven, at transform**
+  (`resolvePersonnel([{ record, agencyIds, text, recordDate }])`): the source's
+  transform phase calls a resolver injected into it. `record` is the source's
+  key of the record the text is in. Scoped by the agency **source ids**, the
+  resolver resolves them to canonical agencies, finds the people each text
+  names among those rosters, links a person only when officers fit at one
+  agency and no other, **decides each match itself** (by the rule of ADR 0041, because the
+  accept decision is where the canonical is known), and — **only on a match** —
+  mints (or reuses) the source id for that person-at-agency. It saves the match of
+  a text under a key of the source, the record and a SHA-256 of
+  `textKey(text)`, as each person's result: the source id of each person
+  matched and, for each person not matched, the reason (owner, 2026-12-22)
+  and, when known, the name (the design's choice); a later
+  `data transform` looks it up first, uses it as is with no roster read, name
+  reading or AI call, and never matches that text again. A text where nobody
+  matched saves nothing and is matched again on the next run. For each text it returns one result per person the text names:
+  `{ agencyPersonnelId }`, `no-officer` (with the person's name) or
+  `not-a-person`, so one text can
+  return links and reasons together. A text with a saved match gets the
+  results the first run gave it: a link for each person matched and the
+  reason of each person not matched (owner, 2026-12-22). A text it cannot read as people returns
+  one reason for the whole text instead: `not-a-person`, `no-officer` (no
+  officer of the agencies could fit), `name-unknown` or `ai-not-reached`. The mint
   happens inside this one call: a source-initiated "mint on accept" is
   impossible, because the source has no canonical to identify the officer by. The
-  source stamps the returned source id and skips the case if every name comes
-  back null. (Extension point: the caller may later inject a scorer to influence
-  match selection — still returning only source ids.)
+  source stamps the returned source ids and skips the case if no text links
+  anyone.
 
 This keeps the deterministic-run boundary honest (ADR 0014): the source performs
 no database matching in code it owns; the intake-owned resolver does, behind an
-abstraction whose entire surface is source ids. At import each stamped source id
-resolves to canonical through the ordinary
-ledger path; the import performs no database matching.
+abstraction whose entire surface is source ids. One part is not deterministic:
+the resolver can ask AI who a text names, and saves the answer and each match
+(ADR 0041). At import each stamped source id resolves to canonical through the
+ordinary ledger path; the import performs no database matching.
 
 ## Consequences
 
@@ -120,18 +144,20 @@ ledger path; the import performs no database matching.
   fingerprints, no import-time name resolution, no bespoke
   `resolve…ByFingerprint` method.
 - The ledger gains a second record per mapping (a reverse record keyed by
-  canonical) and a live in-memory cache — but **no directory scan and no bulk
-  pre-load**, honoring the ledger's standing no-scan rule.
-- Acquire and run are symmetric: both return source ids, and a source id round-
+  canonical) and a reverse cache plus a forward cache that lasts one
+  command — but **no directory scan and no bulk pre-load**, honoring the
+  ledger's standing no-scan rule.
+- Acquire and transform are symmetric: both return source ids, and a source id round-
   trips across phases and re-runs.
 - Cost is bounded: a mapping is written or read only when a source actually
   references an entity (today `courtlistener` → `Agency`, and the officer roster
-  → `AgencyPersonnel`); each lookup is one file read, never a scan.
-- Forward records written before this ADR have no reverse record. A one-time
-  **startup audit** backfills the missing reverse files (a deliberate migration
-  scan, not the forbidden runtime scan); until it runs, `sourceIdFor` on a
-  pre-existing canonical mints a fresh source id rather than recovering the
-  original, so the backfill must precede any reverse lookup over legacy data.
+  → `AgencyPersonnel`); each lookup is at most one file read, never a scan.
+- Forward records written before this ADR have no reverse record. The
+  **startup audit** that would backfill the missing reverse files is not built:
+  no code does it. The only writers of reverse records are the ledger's own
+  mint, `restore.ts` and `workspace/migrate-state.ts`. Until a backfill exists,
+  `sourceIdFor` on a pre-existing canonical with no reverse record mints a fresh
+  source id rather than recovering the original.
 
 ## Alternatives Considered
 

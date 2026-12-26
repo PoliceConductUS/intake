@@ -10,7 +10,8 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 //   s-place/  agency-s: selected (p-sx Current, licensed under l-held)
 //   x-place/  agency-x: aged out (p-sx and p-x Former, ended 2015)
 //   u-place/  agency-u: neither (p-u Unknown: start after as-of)
-//   q-place/  agency-c: selected (p-c Current, no cases)
+//   q-place/  agency-c: selected (p-c Current, no cases; p-t Current, no
+//             reviews or cases, two courses)
 //             agency-b: aged out (p-b Former, ended 2015)
 // /mn/m-county/m-place/  agency-m: selected (p-sx Current, no own cases)
 // /federal/federal-one/  a federal agency with no offices
@@ -18,6 +19,7 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 // Civil case cq (case X) links ap-s-sx (agency A = agency-s, elsewhere) and
 // ap-b (aged-out agency B at place Q).
 // Review r-reached names ap-s-sx; review r-unreached names no one.
+// Courses (personnel_education): p-sx 120, p-t 2, p-b 2, p-u 2, p-c none.
 let database: IntakeDatabase;
 
 beforeAll(async () => {
@@ -51,7 +53,7 @@ beforeAll(async () => {
     insert into public.personnel(id,first_name,slug)
     values
       ('p-sx','Sam','p-sx'), ('p-x','Xan','p-x'), ('p-u','Uma','p-u'),
-      ('p-c','Cy','p-c'), ('p-b','Bo','p-b');
+      ('p-c','Cy','p-c'), ('p-b','Bo','p-b'), ('p-t','Ty','p-t');
     insert into public.licensing_authority(id,name,location_path_id)
     values ('la1','Texas Board','lp-tx');
     insert into public.authority_license(id,licensing_authority_id,name)
@@ -66,7 +68,8 @@ beforeAll(async () => {
       ('ap-u','agency-u','p-u','Officer','2030-01-01',null,null,'[]'),
       ('ap-c','agency-c','p-c','Officer','2020-01-01',null,null,'[]'),
       ('ap-b','agency-b','p-b','Officer','2010-01-01','2015-01-01',null,'[]'),
-      ('ap-m-sx','agency-m','p-sx','Officer','2020-01-01',null,null,'[]');
+      ('ap-m-sx','agency-m','p-sx','Officer','2020-01-01',null,null,'[]'),
+      ('ap-t','agency-c','p-t','Officer','2020-01-01',null,null,'[]');
     insert into public.civil_cases(id,title,cause_number,filed_date,claims_summary,slug,location_path_id)
     values
       ('cc-shared','Doe v. S and U','1:01','2020-01-01','Claims.','doe-v-s-and-u','lp-u'),
@@ -81,6 +84,13 @@ beforeAll(async () => {
       ('r-unreached','Other stop','other-stop','lp-u','2025-03-05T15:00:00Z','2 Main St');
     insert into public.review_personnel(id,review_id,agency_personnel_id)
     values ('rp-s','r-reached','ap-s-sx');
+    insert into public.personnel_education(id, personnel_id, name)
+    select 'pe-sx-' || n, 'p-sx', 'Course ' || n from generate_series(1, 120) as n;
+    insert into public.personnel_education(id, personnel_id, name)
+    values
+      ('pe-t-1','p-t','Course 1'), ('pe-t-2','p-t','Course 2'),
+      ('pe-b-1','p-b','Course 1'), ('pe-b-2','p-b','Course 2'),
+      ('pe-u-1','p-u','Course 1'), ('pe-u-2','p-u','Course 2');
   `);
   await database.query("select public.refresh_site_projections('2026-12-03')");
 }, 180_000);
@@ -209,6 +219,7 @@ describe("page_path rows", () => {
           "p-b",
           "aged_out",
         ],
+        ["/personnel/p-b/training/", "topic", "Personnel", "p-b", "aged_out"],
         ["/personnel/p-c/", "personnel", "Personnel", "p-c", "published"],
         ["/personnel/p-sx/", "personnel", "Personnel", "p-sx", "published"],
         [
@@ -219,6 +230,15 @@ describe("page_path rows", () => {
           "published",
         ],
         ["/personnel/p-sx/reports/", "topic", "Personnel", "p-sx", "published"],
+        [
+          "/personnel/p-sx/training/",
+          "topic",
+          "Personnel",
+          "p-sx",
+          "published",
+        ],
+        ["/personnel/p-t/", "personnel", "Personnel", "p-t", "published"],
+        ["/personnel/p-t/training/", "topic", "Personnel", "p-t", "published"],
         ["/personnel/p-x/", "personnel", "Personnel", "p-x", "aged_out"],
         ["/tx/", "location", "LocationPath", "lp-tx", "published"],
         ["/tx/civil-cases/", "topic", "LocationPath", "lp-tx", "published"],
@@ -502,7 +522,11 @@ describe("page_path rows", () => {
       await rows(
         "select personnel_id from public.site_personnel_listing order by 1",
       ),
-    ).toEqual([{ personnel_id: "p-c" }, { personnel_id: "p-sx" }]);
+    ).toEqual([
+      { personnel_id: "p-c" },
+      { personnel_id: "p-sx" },
+      { personnel_id: "p-t" },
+    ]);
   });
 
   test("a person with Current rows at selected agencies in two states counts once in each", async () => {
@@ -512,7 +536,7 @@ describe("page_path rows", () => {
       ),
     ).toEqual([
       { state_path: "/mn/", listed_personnel_count: 1 },
-      { state_path: "/tx/", listed_personnel_count: 2 },
+      { state_path: "/tx/", listed_personnel_count: 3 },
     ]);
   });
 
@@ -538,7 +562,7 @@ describe("page_path rows", () => {
     );
   });
 
-  test("an agency with only cases from staff members' other jobs has a civil-cases/ row", async () => {
+  test("an agency with only cases from staff members' other agency_personnel rows has a civil-cases/ row", async () => {
     expect(
       await rows(
         "select agency_id, civil_case_id from public.site_agency_staff_other_civil_case order by 1, 2",
@@ -565,7 +589,8 @@ describe("page_path rows", () => {
         select path, state_path, state_code
         from public.page_path
         where path in (
-          '/personnel/p-sx/', '/federal/federal-one/',
+          '/personnel/p-sx/', '/personnel/p-sx/training/',
+          '/federal/federal-one/',
           '/tx/licensing-authority/', '/civil-cases/doe-v-s-and-u/',
           '/mn/m-county/m-place/agencies/'
         )
@@ -586,6 +611,11 @@ describe("page_path rows", () => {
       // The headline agency is agency-m, the latest-started Current row.
       { path: "/personnel/p-sx/", state_path: "/mn/", state_code: "MN" },
       {
+        path: "/personnel/p-sx/training/",
+        state_path: "/mn/",
+        state_code: "MN",
+      },
+      {
         path: "/tx/licensing-authority/",
         state_path: "/tx/",
         state_code: "TX",
@@ -596,6 +626,121 @@ describe("page_path rows", () => {
         "select path from public.page_path where lastmod is null order by path",
       ),
     ).toEqual([]);
+  });
+
+  test("a person in reached_record with courses has a training/ row with the person's status; a person with none, or outside reached_record, has none", async () => {
+    expect(
+      await rows(`
+        select path, entity_id, status
+        from public.page_path
+        where path like '%/training/'
+        order by path
+      `),
+    ).toEqual([
+      {
+        path: "/personnel/p-b/training/",
+        entity_id: "p-b",
+        status: "aged_out",
+      },
+      {
+        path: "/personnel/p-sx/training/",
+        entity_id: "p-sx",
+        status: "published",
+      },
+      {
+        path: "/personnel/p-t/training/",
+        entity_id: "p-t",
+        status: "published",
+      },
+    ]);
+  });
+
+  test("site_topic_page counts a published person's courses and leaves out aged-out training/ rows", async () => {
+    expect(
+      await rows(`
+        select path, scope_path, scope_kind, topic, record_count
+        from public.site_topic_page
+        where topic = 'training'
+        order by path
+      `),
+    ).toEqual([
+      {
+        path: "/personnel/p-sx/training/",
+        scope_path: "/personnel/p-sx/",
+        scope_kind: "personnel",
+        topic: "training",
+        record_count: 120,
+      },
+      {
+        path: "/personnel/p-t/training/",
+        scope_path: "/personnel/p-t/",
+        scope_kind: "personnel",
+        topic: "training",
+        record_count: 2,
+      },
+    ]);
+  });
+
+  test("a training/ row's lastmod is the latest of the person's lastmod and their courses' updated_at and created_at; the person row's lastmod is unchanged", async () => {
+    await rolledBack(async () => {
+      await database.query(
+        "update public.personnel set updated_at = '2026-01-01T00:00:00Z', created_at = '2026-01-01T00:00:00Z' where id = 'p-t'",
+      );
+      await database.query(
+        "update public.agency_personnel set updated_at = '2026-01-01T00:00:00Z', created_at = '2026-01-01T00:00:00Z' where personnel_id = 'p-t'",
+      );
+      await database.query(
+        "update public.agency set updated_at = '2026-01-01T00:00:00Z', created_at = '2026-01-01T00:00:00Z' where id = 'agency-c'",
+      );
+      await database.query(
+        "update public.personnel_education set updated_at = '2026-01-01T00:00:00Z', created_at = '2026-01-01T00:00:00Z' where personnel_id = 'p-t'",
+      );
+      await database.query(
+        "update public.personnel_education set updated_at = '2026-06-01T00:00:00Z' where id = 'pe-t-2'",
+      );
+      await database.query(
+        "update public.personnel_education set created_at = '2026-03-01T00:00:00Z' where id = 'pe-t-1'",
+      );
+      await database.query(
+        "select public.refresh_site_projections('2026-12-03')",
+      );
+      expect(
+        await rows(`
+          select path, lastmod
+          from public.page_path
+          where path like '/personnel/p-t/%'
+          order by path
+        `),
+      ).toEqual([
+        { path: "/personnel/p-t/", lastmod: new Date("2026-01-01T00:00:00Z") },
+        {
+          path: "/personnel/p-t/training/",
+          lastmod: new Date("2026-06-01T00:00:00Z"),
+        },
+      ]);
+      await database.query(
+        "update public.personnel set updated_at = '2026-09-01T00:00:00Z' where id = 'p-t'",
+      );
+      await database.query(
+        "select public.refresh_site_projections('2026-12-03')",
+      );
+      expect(
+        await rows(
+          "select lastmod from public.page_path where path = '/personnel/p-t/training/'",
+        ),
+      ).toEqual([{ lastmod: new Date("2026-09-01T00:00:00Z") }]);
+      await database.query(
+        "update public.personnel_education set created_at = '2026-10-01T00:00:00Z' where id = 'pe-t-1'",
+      );
+      await database.query(
+        "select public.refresh_site_projections('2026-12-03')",
+      );
+      expect(
+        await rows(
+          "select lastmod from public.page_path where path = '/personnel/p-t/training/'",
+        ),
+      ).toEqual([{ lastmod: new Date("2026-10-01T00:00:00Z") }]);
+    });
   });
 
   test("a reached licensing authority whose location is not a state makes the refresh raise naming it", async () => {
@@ -743,6 +888,7 @@ describe("page views", () => {
       { personnel_id: "p-b", path: "/personnel/p-b/" },
       { personnel_id: "p-c", path: "/personnel/p-c/" },
       { personnel_id: "p-sx", path: "/personnel/p-sx/" },
+      { personnel_id: "p-t", path: "/personnel/p-t/" },
       { personnel_id: "p-u", path: null },
       { personnel_id: "p-x", path: "/personnel/p-x/" },
     ]);

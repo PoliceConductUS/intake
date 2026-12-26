@@ -21,7 +21,7 @@ import {
   type DatabaseClient,
   type DatabaseClientFactory,
 } from "../../database/index.js";
-import { readDatabaseRecordByColumn } from "../../database/entities.js";
+import { readDatabaseRecordsByColumn } from "../../database/entities.js";
 import { DataContext } from "./data-context.js";
 import type { Finding } from "../../../shared/data-annotations.js";
 import { isRegistryKind } from "./facades/resolver-registry.js";
@@ -36,10 +36,10 @@ import {
   LocationPathGeometry,
 } from "../../../shared/io/index.js";
 import { recordOrigin } from "../../transform/source-transform.js";
-import { assertNoExistingImport } from "./existing-import.js";
 import {
   DatabaseMutations,
   type DatabaseMutationItem,
+  type DatabaseMutationsEnvelope,
 } from "./io/DatabaseMutations.js";
 import { LocationPathGeometryCreate } from "./io/LocationPathGeometryCreate.js";
 import { LocationPathGeometryUpdate } from "./io/LocationPathGeometryUpdate.js";
@@ -67,7 +67,6 @@ import {
   sourceNameForImportRecord,
 } from "../../../shared/io/import-types.js";
 import { importTypeMetadata } from "../../../shared/io/import-type-metadata.js";
-import type { ExcludedRecords } from "../../../shared/io/excluded-records.js";
 
 type ImportLogger = {
   debug(object: Record<string, unknown>, message: string): void;
@@ -81,7 +80,10 @@ export type ImportArtifactsResult =
   | {
       ok: true;
       counts: DatabaseMutationCounts;
-      databaseMutationsPath: string;
+      /** The envelope built in memory. A dry import writes it nowhere. */
+      databaseMutations: DatabaseMutationsEnvelope;
+      /** Where an applied import wrote the envelope it applied. */
+      databaseMutationsPath?: string;
       serviceSkips: ServiceSkips[];
     }
   | { ok: false; error: Error };
@@ -94,7 +96,6 @@ export type ImportArtifactsCommandInput = {
   resolveAgencyCoordinates?: (
     requests: AgencyCoordinateRequest[],
   ) => Promise<AgencyCoordinateResolution[]>;
-  excludedRecords?: ExcludedRecords;
   commandDirectory?: string;
   commandName?: string;
   clientFactory?: DatabaseClientFactory;
@@ -171,6 +172,7 @@ type ImportArtifactsPipelineContext = {
   artifactMutation?: ApplyArtifactMutationResult;
   ledger: SourceNameToCanonicalIdLedger;
   databaseMutationCounts?: DatabaseMutationCounts;
+  databaseMutations?: DatabaseMutationsEnvelope;
   databaseMutationsPath?: string;
   serviceClients?: ServiceClients;
 };
@@ -244,25 +246,6 @@ async function readArtifactsStage(
     );
   }
   return { ...context, artifacts, artifactMutation };
-}
-
-async function rejectExistingImportStage(
-  context: ImportArtifactsPipelineContext,
-): Promise<ImportArtifactsPipelineContext> {
-  if (context.artifacts === undefined) {
-    throw new Error(
-      "Artifacts must be read before checking for existing imports.",
-    );
-  }
-
-  context.commandInput.logger?.info("Checking for existing DatabaseMutations.");
-  await assertNoExistingImport(
-    context.artifacts,
-    context.commandInput.env === undefined
-      ? {}
-      : { env: context.commandInput.env },
-  );
-  return context;
 }
 
 async function validateArtifactRecordsStage(
@@ -457,27 +440,21 @@ async function canonicalLocationPathIdForGeometry(
   );
 }
 
-// LocationPathGeometry records prepared at once.
+// LocationPathGeometry records whose stored rows one query reads.
 const GEOMETRY_RECORDS_IN_FLIGHT = 16;
 
-async function writeLocationPathGeometryMutationRefs(
-  context: ImportArtifactsPipelineContext,
+export async function locationPathGeometryMutations(
+  context: Pick<
+    ImportArtifactsPipelineContext,
+    "artifacts" | "artifactsPath" | "commandName" | "workspaceRoot" | "ledger"
+  > & { commandInput: Pick<ImportArtifactsCommandInput, "logger"> },
   client: DatabaseClient,
 ): Promise<DatabaseMutationItem[]> {
-  if (
-    context.artifacts === undefined ||
-    context.commandInput.commandDirectory === undefined
-  ) {
+  if (context.artifacts === undefined) {
     throw new Error(
-      "Artifacts and command directory are required to write LocationPathGeometry mutations.",
+      "Artifacts are required to build LocationPathGeometry mutations.",
     );
   }
-
-  const mutationDirectory = path.join(
-    context.commandInput.commandDirectory,
-    `${context.commandName}.DatabaseMutations.records`,
-  );
-  await mkdir(mutationDirectory, { recursive: true });
 
   const mutations: DatabaseMutationItem[] = [];
   let processed = 0;
@@ -487,119 +464,129 @@ async function writeLocationPathGeometryMutationRefs(
     (message) => context.commandInput.logger?.info(message),
     (id) => readLocationPathById(client, id),
   );
-  // Each record's ledger read, current-row read, and mutation file write are
-  // independent, so a bounded number run at once; refs keep the record order.
+  // A group of records resolves its canonical ids at once and reads their
+  // stored rows in one query; mutations keep the record order.
   const namespace = context.artifacts.metadata.namespace;
-  const commandDirectory = context.commandInput.commandDirectory;
-  const prepare = async ({
+  const resolve = async ({
     recordKey,
     spec: originalSpec,
-  }: {
-    recordKey: string;
-    spec: Record<string, unknown>;
-  }): Promise<DatabaseMutationItem | undefined> => {
+  }: StreamingGeometryRecord) => {
     const spec = correctGeometry(
       "LocationPathGeometry",
       recordKey,
       originalSpec,
     );
-    const { canonicalId, sourceLocationPathKey } =
-      await canonicalLocationPathIdForGeometry(
+    return {
+      recordKey,
+      spec,
+      ...(await canonicalLocationPathIdForGeometry(
         recordKey,
         spec,
         namespace,
         context.ledger,
-      );
-
-    const existing = await readDatabaseRecordByColumn(
-      client,
-      "public.location_path_geometry",
-      "location_path_id",
-      canonicalId,
-    );
+      )),
+    };
+  };
+  const prepare = ({
+    recordKey,
+    spec,
+    canonicalId,
+    sourceLocationPathKey,
+    existing,
+  }: Awaited<ReturnType<typeof resolve>> & {
+    existing: Record<string, unknown> | undefined;
+  }): DatabaseMutationItem | undefined => {
     if (
       existing !== undefined &&
       valuesEqual(existing.boundary, geoJsonValue(spec.geometry))
     ) {
       return undefined;
     }
-    const written =
+    // Built inline, as the chain entry holds it: the dry import writes no
+    // mutation file of its own (owner, 2026-12-22).
+    const mutation =
       existing === undefined
-        ? await LocationPathGeometryCreate.write(
-            mutationDirectory,
-            LocationPathGeometryCreate.new({
-              metadata: {
-                name: canonicalId,
-                namespace,
-              },
-              spec: {
-                ...spec,
-                location_path_id: canonicalId,
-                sourceLocationPathKey,
-              } as Parameters<typeof LocationPathGeometryCreate.new>[0]["spec"],
-            }),
-          )
-        : await LocationPathGeometryUpdate.write(
-            mutationDirectory,
-            LocationPathGeometryUpdate.new({
-              metadata: {
-                name: canonicalId,
-                namespace,
-              },
-              spec: {
-                operations: [
-                  {
-                    action: "set",
-                    path: "geometry",
-                    from: JSON.stringify(existing.boundary),
-                    to: spec.geometry,
-                    reason: "Set LocationPathGeometry geometry.",
-                    source: {
-                      namespace,
-                      command: { name: context.commandName },
-                      kind: "LocationPathGeometry",
-                      name: recordKey,
-                    },
+        ? LocationPathGeometryCreate.new({
+            metadata: {
+              name: canonicalId,
+              namespace,
+            },
+            spec: {
+              ...spec,
+              location_path_id: canonicalId,
+              sourceLocationPathKey,
+            } as Parameters<typeof LocationPathGeometryCreate.new>[0]["spec"],
+          })
+        : LocationPathGeometryUpdate.new({
+            metadata: {
+              name: canonicalId,
+              namespace,
+            },
+            spec: {
+              operations: [
+                {
+                  action: "set",
+                  path: "geometry",
+                  from: JSON.stringify(existing.boundary),
+                  to: spec.geometry,
+                  reason: "Set LocationPathGeometry geometry.",
+                  source: {
+                    namespace,
+                    command: { name: context.commandName },
+                    kind: "LocationPathGeometry",
+                    name: recordKey,
                   },
-                ],
-              },
-            }),
-          );
+                },
+              ],
+            },
+          });
 
     return {
-      ref: {
-        path: path.relative(commandDirectory, written.path),
-        kind:
-          existing === undefined
-            ? "LocationPathGeometryCreate"
-            : "LocationPathGeometryUpdate",
-      },
+      kind: mutation.kind,
+      name: mutation.metadata.name,
+      spec: mutation.spec,
     };
   };
-  const inFlight: Promise<DatabaseMutationItem | undefined>[] = [];
-  const take = async (): Promise<void> => {
-    const item = await inFlight.shift()!;
-    if (item === undefined) return;
-    mutations.push(item);
-    processed += 1;
-    if (processed % 1000 === 0) {
-      context.commandInput.logger?.info(
-        { entityType: "LocationPathGeometry", processed },
-        `Prepared ${processed} location path geometry mutations.`,
-      );
+  const flush = async (group: StreamingGeometryRecord[]): Promise<void> => {
+    const resolved = await Promise.all(group.map(resolve));
+    const stored = new Map(
+      (
+        await readDatabaseRecordsByColumn(
+          client,
+          "public.location_path_geometry",
+          "location_path_id",
+          resolved.map(({ canonicalId }) => canonicalId),
+        )
+      ).map((row) => [String(row.location_path_id), row]),
+    );
+    for (const record of resolved) {
+      const item = prepare({
+        ...record,
+        existing: stored.get(record.canonicalId),
+      });
+      if (item === undefined) continue;
+      mutations.push(item);
+      processed += 1;
+      if (processed % 1000 === 0) {
+        context.commandInput.logger?.info(
+          { entityType: "LocationPathGeometry", processed },
+          `Prepared ${processed} location path geometry mutations.`,
+        );
+      }
     }
   };
+  let group: StreamingGeometryRecord[] = [];
   for await (const record of readLocationPathGeometryRecords(
     context.artifactsPath,
     context.artifacts.metadata.namespace,
   )) {
-    const prepared = prepare(record);
-    // Awaited in order by take(); this only marks an early failure handled.
-    prepared.catch(() => undefined);
-    inFlight.push(prepared);
-    if (inFlight.length >= GEOMETRY_RECORDS_IN_FLIGHT) await take();
+    group.push(record);
+    if (group.length >= GEOMETRY_RECORDS_IN_FLIGHT) {
+      await flush(group);
+      group = [];
+    }
   }
-  while (inFlight.length > 0) await take();
+  if (group.length > 0) await flush(group);
 
   if (processed > 0) {
     context.commandInput.logger?.info(
@@ -609,6 +596,62 @@ async function writeLocationPathGeometryMutationRefs(
   }
 
   return mutations;
+}
+
+// An applied import writes each geometry mutation to its own file in its
+// command folder and refers to it, as before this change; only the dry import
+// that `data generate` runs keeps them inline.
+export async function writeGeometryMutationFiles(
+  context: Pick<
+    ImportArtifactsPipelineContext,
+    "artifacts" | "commandName" | "commandInput"
+  >,
+  items: DatabaseMutationItem[],
+): Promise<DatabaseMutationItem[]> {
+  const commandDirectory = context.commandInput.commandDirectory;
+  if (commandDirectory === undefined || context.artifacts === undefined) {
+    throw new Error(
+      "Artifacts and command directory are required to write LocationPathGeometry mutations.",
+    );
+  }
+  const mutationDirectory = path.join(
+    commandDirectory,
+    `${context.commandName}.DatabaseMutations.records`,
+  );
+  await mkdir(mutationDirectory, { recursive: true });
+  const namespace = context.artifacts.metadata.namespace;
+  const refs: DatabaseMutationItem[] = [];
+  for (const item of items) {
+    if (!("kind" in item)) throw new Error("Geometry mutation must be inline.");
+    const metadata = { name: item.name, namespace };
+    const written =
+      item.kind === "LocationPathGeometryCreate"
+        ? await LocationPathGeometryCreate.write(
+            mutationDirectory,
+            LocationPathGeometryCreate.new({
+              metadata,
+              spec: item.spec as Parameters<
+                typeof LocationPathGeometryCreate.new
+              >[0]["spec"],
+            }),
+          )
+        : await LocationPathGeometryUpdate.write(
+            mutationDirectory,
+            LocationPathGeometryUpdate.new({
+              metadata,
+              spec: item.spec as Parameters<
+                typeof LocationPathGeometryUpdate.new
+              >[0]["spec"],
+            }),
+          );
+    refs.push({
+      ref: {
+        path: path.relative(commandDirectory, written.path),
+        kind: item.kind as "LocationPathGeometryCreate",
+      },
+    });
+  }
+  return refs;
 }
 
 async function appendStreamingLocationPathGeometryMutations(
@@ -627,11 +670,16 @@ async function appendStreamingLocationPathGeometryMutations(
   )(databaseUrl);
   try {
     await client.connect();
-    const geometryMutations = await writeLocationPathGeometryMutationRefs(
+    const geometryMutations = await locationPathGeometryMutations(
       context,
       client,
     );
-    return [...mutations, ...geometryMutations];
+    return [
+      ...mutations,
+      ...(context.commandInput.dryImport === true
+        ? geometryMutations
+        : await writeGeometryMutationFiles(context, geometryMutations)),
+    ];
   } finally {
     await client.end();
   }
@@ -650,12 +698,7 @@ async function writeDatabaseMutationsStage(
   const ledger = context.ledger;
   const logger = context.commandInput.logger;
 
-  logger?.info("Writing DatabaseMutations envelope.");
-  if (context.commandInput.commandDirectory === undefined) {
-    throw new Error(
-      "Command directory is required to write DatabaseMutations.",
-    );
-  }
+  logger?.info("Building DatabaseMutations envelope.");
   const databaseUrl = (context.commandInput.env ?? process.env).DATABASE_URL;
   if (databaseUrl === undefined || databaseUrl.trim().length === 0) {
     throw new Error("DATABASE_URL is required to write database mutations.");
@@ -721,37 +764,41 @@ async function writeDatabaseMutationsStage(
   } finally {
     await closeClient(client);
   }
-  await mkdir(context.commandInput.commandDirectory, { recursive: true });
   databaseMutations.spec.mutations =
     await appendStreamingLocationPathGeometryMutations(
       context,
       databaseMutations.spec.mutations,
     );
-  const databaseMutationsEnvelope = await DatabaseMutations.write(
-    context.commandInput.commandDirectory,
-    databaseMutations,
-  );
   const databaseMutationCounts = countDatabaseMutations(
     databaseMutations.spec.mutations,
   );
-  context.commandInput.logger?.info(
-    { databaseMutationsPath: databaseMutationsEnvelope.path },
-    "DatabaseMutations envelope written.",
-  );
-  context.commandInput.logger?.info(
-    context.commandInput.dryImport === true
-      ? "Dry run enabled; database create/read/update skipped."
-      : "Applying DatabaseMutations envelope.",
-  );
   if (context.commandInput.dryImport === true) {
+    // `data generate` writes this envelope once, into the chain (owner,
+    // 2026-12-22); the dry import writes no copy into its command folder.
+    logger?.info("Dry run enabled; database create/read/update skipped.");
     return {
       ...context,
       databaseMutationCounts,
-      databaseMutationsPath: databaseMutationsEnvelope.path,
+      databaseMutations,
       serviceClients,
     };
   }
 
+  if (context.commandInput.commandDirectory === undefined) {
+    throw new Error(
+      "Command directory is required to write DatabaseMutations.",
+    );
+  }
+  await mkdir(context.commandInput.commandDirectory, { recursive: true });
+  const databaseMutationsEnvelope = await DatabaseMutations.write(
+    context.commandInput.commandDirectory,
+    databaseMutations,
+  );
+  logger?.info(
+    { databaseMutationsPath: databaseMutationsEnvelope.path },
+    "DatabaseMutations envelope written.",
+  );
+  logger?.info("Applying DatabaseMutations envelope.");
   const replayResult = await replayDatabaseMutations({
     databaseMutationsPath: databaseMutationsEnvelope.path,
     env: context.commandInput.env,
@@ -760,10 +807,11 @@ async function writeDatabaseMutationsStage(
   if (!replayResult.ok) {
     throw replayResult.error;
   }
-  context.commandInput.logger?.info("Database records created/read/updated.");
+  logger?.info("Database records created/read/updated.");
   return {
     ...context,
     databaseMutationCounts: replayResult.counts,
+    databaseMutations,
     databaseMutationsPath: databaseMutationsEnvelope.path,
     serviceClients,
   };
@@ -773,7 +821,6 @@ const importArtifactsPipelineStages: ImportArtifactsPipelineStage[] = [
   // readArtifactsStage applies artifact mutations as part of reading (the reader
   // delegate), so there is no separate apply-mutations stage.
   readArtifactsStage,
-  rejectExistingImportStage,
   validateArtifactRecordsStage,
   // Prepares, validates, emits, and applies in one pass over a single DataContext.
   writeDatabaseMutationsStage,
@@ -814,7 +861,7 @@ export async function importArtifacts(
   }
   if (
     context.databaseMutationCounts === undefined ||
-    context.databaseMutationsPath === undefined
+    context.databaseMutations === undefined
   ) {
     return {
       ok: false,
@@ -826,7 +873,10 @@ export async function importArtifacts(
   return {
     ok: true,
     counts: context.databaseMutationCounts,
-    databaseMutationsPath: context.databaseMutationsPath,
+    databaseMutations: context.databaseMutations,
+    ...(context.databaseMutationsPath === undefined
+      ? {}
+      : { databaseMutationsPath: context.databaseMutationsPath }),
     serviceSkips: context.serviceClients?.skips() ?? [],
   };
 }

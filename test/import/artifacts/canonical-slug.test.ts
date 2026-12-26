@@ -91,6 +91,26 @@ describe.each(kinds)("%s canonical slugs", (kind) => {
   });
 });
 
+describe("Agency slug when its name is expanded", () => {
+  function agency(currentSlug?: string) {
+    const { facade } = setup("Agency", currentSlug);
+    facade.merge({ name: "HARRIS CO. CONST. PCT. 4" });
+    return facade;
+  }
+  it("keeps an existing agency's established slug", async () => {
+    const facade = agency("harris-co-const-pct-4-a1b2c3");
+    expect(await facade.value("name")).toBe(
+      "Harris County Constable Precinct 4",
+    );
+    expect(await facade.value("slug")).toBe("harris-co-const-pct-4-a1b2c3");
+  });
+  it("builds a new agency's slug from its expanded name", async () => {
+    expect(await agency().value("slug")).toBe(
+      "harris-county-constable-precinct-4",
+    );
+  });
+});
+
 it("rejects two canonical entities claiming the same established slug", async () => {
   const allocator = new SlugAllocator(async () => undefined);
   await allocator.register("Agency", "published", "first");

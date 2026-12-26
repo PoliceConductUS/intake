@@ -56,6 +56,9 @@ import { CoverageLinkAgencyPersonnelUpdate } from "./CoverageLinkAgencyPersonnel
 import { AgencyPhoneNumberCreate } from "./AgencyPhoneNumberCreate.js";
 import { AgencyPhoneNumberRead } from "./AgencyPhoneNumberRead.js";
 import { AgencyPhoneNumberUpdate } from "./AgencyPhoneNumberUpdate.js";
+import { AgencyAlternateNameCreate } from "./AgencyAlternateNameCreate.js";
+import { AgencyAlternateNameRead } from "./AgencyAlternateNameRead.js";
+import { AgencyAlternateNameUpdate } from "./AgencyAlternateNameUpdate.js";
 import { FederalAgencyCreate } from "./FederalAgencyCreate.js";
 import { FederalAgencyRead } from "./FederalAgencyRead.js";
 import { FederalAgencyUpdate } from "./FederalAgencyUpdate.js";
@@ -83,6 +86,27 @@ import { ArrestProfileUpdate } from "./ArrestProfileUpdate.js";
 import { AgencyArrestProfileCreate } from "./AgencyArrestProfileCreate.js";
 import { AgencyArrestProfileRead } from "./AgencyArrestProfileRead.js";
 import { AgencyArrestProfileUpdate } from "./AgencyArrestProfileUpdate.js";
+import { PoliceBeatCreate } from "./PoliceBeatCreate.js";
+import { PoliceBeatRead } from "./PoliceBeatRead.js";
+import { PoliceBeatUpdate } from "./PoliceBeatUpdate.js";
+import { ArrestCreate } from "./ArrestCreate.js";
+import { ArrestRead } from "./ArrestRead.js";
+import { ArrestUpdate } from "./ArrestUpdate.js";
+import { ArrestAgencyPersonnelCreate } from "./ArrestAgencyPersonnelCreate.js";
+import { ArrestAgencyPersonnelRead } from "./ArrestAgencyPersonnelRead.js";
+import { ArrestAgencyPersonnelUpdate } from "./ArrestAgencyPersonnelUpdate.js";
+import { ArrestChargeCreate } from "./ArrestChargeCreate.js";
+import { ArrestChargeRead } from "./ArrestChargeRead.js";
+import { ArrestChargeUpdate } from "./ArrestChargeUpdate.js";
+import { ArrestOffenseCreate } from "./ArrestOffenseCreate.js";
+import { ArrestOffenseRead } from "./ArrestOffenseRead.js";
+import { ArrestOffenseUpdate } from "./ArrestOffenseUpdate.js";
+import { CensusTractHouseholdIncomeCreate } from "./CensusTractHouseholdIncomeCreate.js";
+import { CensusTractHouseholdIncomeRead } from "./CensusTractHouseholdIncomeRead.js";
+import { CensusTractHouseholdIncomeUpdate } from "./CensusTractHouseholdIncomeUpdate.js";
+import { HouseholdIncomeBandCreate } from "./HouseholdIncomeBandCreate.js";
+import { HouseholdIncomeBandRead } from "./HouseholdIncomeBandRead.js";
+import { HouseholdIncomeBandUpdate } from "./HouseholdIncomeBandUpdate.js";
 import { DataAnnotationCreate } from "./DataAnnotationCreate.js";
 import { DataAnnotationRead } from "./DataAnnotationRead.js";
 import { DataAnnotationUpdate } from "./DataAnnotationUpdate.js";
@@ -148,6 +172,9 @@ export const importMutationEnvelopeTypes = {
   AgencyPhoneNumberCreate,
   AgencyPhoneNumberRead,
   AgencyPhoneNumberUpdate,
+  AgencyAlternateNameCreate,
+  AgencyAlternateNameRead,
+  AgencyAlternateNameUpdate,
   FederalAgencyCreate,
   FederalAgencyRead,
   FederalAgencyUpdate,
@@ -175,6 +202,27 @@ export const importMutationEnvelopeTypes = {
   AgencyArrestProfileCreate,
   AgencyArrestProfileRead,
   AgencyArrestProfileUpdate,
+  PoliceBeatCreate,
+  PoliceBeatRead,
+  PoliceBeatUpdate,
+  ArrestCreate,
+  ArrestRead,
+  ArrestUpdate,
+  ArrestAgencyPersonnelCreate,
+  ArrestAgencyPersonnelRead,
+  ArrestAgencyPersonnelUpdate,
+  ArrestChargeCreate,
+  ArrestChargeRead,
+  ArrestChargeUpdate,
+  ArrestOffenseCreate,
+  ArrestOffenseRead,
+  ArrestOffenseUpdate,
+  CensusTractHouseholdIncomeCreate,
+  CensusTractHouseholdIncomeRead,
+  CensusTractHouseholdIncomeUpdate,
+  HouseholdIncomeBandCreate,
+  HouseholdIncomeBandRead,
+  HouseholdIncomeBandUpdate,
   DataAnnotationCreate,
   DataAnnotationRead,
   DataAnnotationUpdate,

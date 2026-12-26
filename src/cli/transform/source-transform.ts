@@ -40,35 +40,77 @@ export type SourceManifest = {
   artifacts: Array<{ kind: ImportArtifactKind; records: EmittedRecords }>;
   accounting: InputAccounting[];
 };
-export type ResolvedPersonnel = { agencyPersonnelId: string };
-// An existing agency's own address, carried so a report with a too-vague incident
-// location can anchor to its resolved officer's agency (ADR 0030). Geocoding this
-// address hits the same cached point the agency already resolved to; the importer
-// re-geocodes the address (it ignores raw coordinates), so only these fields are
-// needed.
-export type ResolvedAgencyLocation = {
-  address: string;
-  city: string;
-  state: string;
-  zipCode: string;
+/** A text that can name officers of the agencies given. */
+export type PersonnelQuery = {
+  /** The source's key of the record the text is in (design decision 19). */
+  record: string;
+  /**
+   * The agencies to look in. A person is linked only when officers fit at one
+   * of them and no other. With none, only a saved match is returned (design
+   * decision 24).
+   */
+  agencyIds: readonly string[];
+  /** Never blank. */
+  text: string;
+  /**
+   * The record's date as the source has it, with whether it is the date a case
+   * was `filed` or the date of an `event`; null when the record has none.
+   */
+  recordDate: { value: string; kind: "filed" | "event" } | null;
 };
+/**
+ * What became of one person a text names: the officer's agency_personnel row, or why nobody is
+ * linked. `name` is the person's name when it is known.
+ */
+export type PersonnelResult =
+  | { agencyPersonnelId: string }
+  | {
+      reason: "no-officer" | "not-a-person" | "name-unknown" | "ai-not-reached";
+      name?: string;
+    };
 // A resolved agency is a namespace-local source id (ADR 0023), which
-// resolvePersonnel then takes as its agencyId to scope the officer match, plus
-// the agency's location when it is fully populated (a geocode fallback).
+// resolvePersonnel then takes among its agencyIds to scope the officer match.
 export type ResolvedAgency = {
   agencyId: string;
-  location?: ResolvedAgencyLocation;
 };
 
 // An intake-owned resolver injected into a source's transform phase (ADR 0023). The
-// source calls it with source ids only; match, gate, and mint happen inside, and
-// it returns a namespace-local personnel source id or null — a canonical id never
-// crosses the boundary.
+// source calls it with its own IDs and text; matching and minting happen inside,
+// and it returns the source's own IDs: a canonical id never crosses the boundary.
 export type TransformDataContext = {
-  resolvePersonnel(input: {
-    agencyId: string;
-    personnelName: string;
-  }): Promise<ResolvedPersonnel | null>;
+  /**
+   * The results for each query, in order: one for each person its text names,
+   * and at least one. A source gives all its texts in one call, because AI is
+   * asked about many at a time.
+   */
+  resolvePersonnel(
+    queries: readonly PersonnelQuery[],
+  ): Promise<PersonnelResult[][]>;
+  /**
+   * The source's own ID of the agency of a matched agency_personnel row,
+   * read-only: it reads the recorded ID and writes no ledger record.
+   * Optional: PSV needs it, so its mapping report names the linked row's own
+   * agency (ruling P, owner, 2026-12-22), and CourtListener, so a left-out
+   * record's finding names the agency of each linked officer (owner,
+   * 2026-12-22). Its throws are the design's checks.
+   */
+  agencyOfPersonnel?(agencyPersonnelId: string): Promise<string>;
+  /**
+   * An opaque value for the person of a matched agency_personnel row, the
+   * same for every row of one person, to tell whether two rows are one
+   * person. It is never a canonical ID. Read-only: it writes no ledger record.
+   * Optional: only submissions needs it, to stop when two entries link two
+   * rows of one person (owner, 2026-12-22).
+   */
+  personOfPersonnel?(agencyPersonnelId: string): Promise<string>;
+  /**
+   * The text as the matcher compares it (`textKey`), so a source can tell
+   * when two of its texts are one to the matcher without matching rules of
+   * its own. Optional: only submissions needs it, to stop on two entries at
+   * one agency with the same `textKey` (owner, 2026-12-22). That compare
+   * replaced the exact-text compare of ruling 53.
+   */
+  textKey?(text: string): string;
   // Resolve an agency name to an EXISTING agency's source id, or null (no unique
   // match). Optional: only sources that name agencies as free text need it.
   resolveAgency?(input: {
@@ -93,8 +135,8 @@ export type SourceTransform = (deps: TransformDeps) => Promise<SourceManifest>;
 
 // The optional acquire phase: a source downloads/scrapes its raw inputs into
 // `sourceDir` (preserving the original format — html/csv/json, no transforms),
-// so the deterministic `transform` (produce) phase can then read them. Network and
-// non-determinism live here, never in `transform`.
+// so the `transform` (produce) phase can then read them. A source uses the network
+// only here; in `transform` only intake does, to ask AI which persons a text names.
 // The acquire context returns only the smallest set of fields a source needs
 // today, and never a canonical id or foreign key (ADR 0023/0015): a source id
 // stands in for the agency's identity, name and location context drive the
@@ -105,7 +147,16 @@ export type AcquireAgencyRecord = {
   state: string;
   county: string | null;
   place: string | null;
+  // The earliest start among all the agency's agency_personnel rows, current or
+  // former: `start_date`, else the `start_date` value in `data_source_values`
+  // when it is a full valid date; null when no row has one.
+  earliestStart: string | null;
+  // The agency's names in `agency_alternate_name`, sorted; empty when none.
+  alternateNames: string[];
 };
+
+/** Another agency's names, for a source that compares agency names. */
+export type AcquireAgencyNames = { name: string; alternateNames: string[] };
 
 export type AcquireAgencyPage = {
   items: AcquireAgencyRecord[];
@@ -137,6 +188,16 @@ export type AcquireDataContext = {
    * source that never resolves references need not implement it.
    */
   search?(kind: string, query: string): Promise<AcquireSearchResult[]>;
+  /**
+   * The stored name and alternate names of every agency in `state` other than
+   * `agencyId` (the calling namespace's source id), whether or not it is
+   * selected. Another agency with the same stored name stays in the list. It
+   * returns no agency IDs.
+   */
+  agencyNamesInState(
+    state: string,
+    agencyId: string,
+  ): Promise<AcquireAgencyNames[]>;
 };
 
 export type AcquireDeps = {

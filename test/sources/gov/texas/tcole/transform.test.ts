@@ -1041,7 +1041,38 @@ describe("gov/texas/tcole left-out rows", () => {
   );
 
   it.each([
-    ["Departments", 0, "DATE_OFFICIAL", 2],
+    ["the number 1 in a date cell", "1899-12-31T00:00:00.000Z"],
+    ["the number 0 in a date cell", "1899-12-30T00:00:00.000Z"],
+    ["1900-01-01", "1900-01-01T00:00:00.000Z"],
+    ["a day that does not exist", "2024-02-30"],
+    ["text", "unknown"],
+    ["the NULL marker", "NULL"],
+  ])(
+    "stores a DATE_OFFICIAL of %s as a null status date",
+    async (_case, value) => {
+      const { records } = (
+        await transform({
+          ...deps,
+          readXlsx: editRow("Departments", 0, { DATE_OFFICIAL: value }),
+        })
+      ).artifacts.find((a) => a.kind === "Agencies")!;
+      expect(records["471100"].spec).toMatchObject({ status_date: null });
+    },
+  );
+
+  it("keeps a DATE_OFFICIAL of 1900-01-02 or later", async () => {
+    const { records } = (
+      await transform({
+        ...deps,
+        readXlsx: editRow("Departments", 0, {
+          DATE_OFFICIAL: "1900-01-02T00:00:00.000Z",
+        }),
+      })
+    ).artifacts.find((a) => a.kind === "Agencies")!;
+    expect(records["471100"].spec).toMatchObject({ status_date: "1900-01-02" });
+  });
+
+  it.each([
     ["Services", 0, "ST_DATE", 2],
     ["Services", 1, "END_DATE", 3],
     ["OfficersLicensesActions", 2, "DATE_AWARDED", 4],

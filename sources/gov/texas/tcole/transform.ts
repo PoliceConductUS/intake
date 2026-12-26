@@ -489,7 +489,7 @@ function buildAgencies(
       contact_name: nullIfBlank(row[DEPARTMENT.headName]),
       contact_email: nullIfBlank(row[DEPARTMENT.email]),
       status: nullIfBlank(row[DEPARTMENT.status]),
-      status_date: nullIfBlank(toDate(input, index, DEPARTMENT.statusDate)),
+      status_date: statusDate(row[DEPARTMENT.statusDate]),
     });
     if (!candidate.success) {
       log.info(
@@ -524,7 +524,30 @@ function buildAgencies(
     records[departmentNumber] = { spec: candidate.data };
     input.accounting.emitted += 1;
   }
+  const invalidDates = input.rows.filter(
+    (row) =>
+      (row[DEPARTMENT.statusDate] ?? "").trim() !== "" &&
+      statusDate(row[DEPARTMENT.statusDate]) === null,
+  ).length;
+  log.info(
+    `tcole: ${invalidDates} ${DEPARTMENT.statusDate} values are not valid dates and are stored as null`,
+  );
   return records;
+}
+
+/**
+ * `DATE_OFFICIAL` as `YYYY-MM-DD`, or null when it is blank or not a valid
+ * date. A valid date is a real calendar date after 1900-01-01. TCOLE writes a
+ * missing date as the number 1 in a date cell, which `readXlsx` reads as
+ * 1899-12-31; Excel holds no earlier date.
+ */
+function statusDate(value: string | undefined): string | null {
+  const date = (value ?? "").trim().match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+  if (date === undefined) return null;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  const real =
+    !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date);
+  return real && date > "1900-01-01" ? date : null;
 }
 
 function buildAgencyPersonnel(

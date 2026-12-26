@@ -14,7 +14,8 @@ A source declares any of four phases: `acquire` (save raw source files),
 `transform` (return artifacts of the kinds listed in `produces`), `request` (a
 public-records request definition) and `daily`. `IntakeSource` also has the
 optional fields `description`, `standalone` and `portalForm` (a portal form for
-the request). The folders between `sources/` and a source hold no code; each has a README that only links to its children.
+the request). The folders between `sources/` and a source hold no code; each has
+a README that only links to its children.
 `lib/` is not a source: it holds code that sources share.
 
 ## Subdirectories & System Boundaries
@@ -29,9 +30,10 @@ the request). The folders between `sources/` and a source hold no code; each has
   six hold a public-records request definition and no acquire or transform.
   One of the six, `gov/sc/sccja`, also declares a `portalForm`.
 - lib: [./lib/README.md](./lib/README.md) - Code shared by sources: civil-case
-  IDs and court tokens, person-name tests, news article extraction, matching and
-  merging, the news inference client, domain-rank lookup, personnel name
-  variants and a YouTube Data API client.
+  IDs and court tokens, the slug helper for civil defendants, officer match
+  results, news article extraction, matching and merging, the news inference
+  client, domain-rank lookup, the personnel name variants of the daily news
+  search, the findings records of each state and a YouTube Data API client.
 - net: [./net/README.md](./net/README.md) - Sources
   `net/bpl-orsnapshot/www/public-inquiry-cj` (Oregon DPSST roster) and
   `net/clearinghouse/api` (Civil Rights Litigation Clearinghouse civil cases).
@@ -83,6 +85,10 @@ the request). The folders between `sources/` and a source hold no code; each has
 - Acquire phases save raw source data. Most make network calls to the source's
   site and write raw files to the source directory and state they are given;
   each source's README lists its own calls and files. The exceptions:
+  - `gov/irvingtx/arrests` makes no network call. It reads a workbook and an
+    evidence bundle from `$INTAKE_WORKSPACE/gov/irvingtx/arrests/source/`,
+    checks their SHA-256 against the receipts, and writes the normalized
+    output.
   - `org/policeconduct/manual` makes no network call. It reads the record from
     the environment or from stdin and writes to state.
   - `org/policeconduct/submissions` runs the `aws` command, which uploads to
@@ -93,7 +99,12 @@ the request). The folders between `sources/` and a source hold no code; each has
     `data.agencies`.
 - Transform phases read the acquired files and return artifacts. Several also
   resolve agencies and personnel through the data context they are given and
-  write a report file to state.
+  write a report file to state. Resolving personnel can ask AI who a text names,
+  through the `claude` program, and saves the answer and the match of each
+  text in which at least one officer matched, with the reason of each person
+  not matched (owner, 2026-12-22); a text where nobody matched
+  saves nothing and is matched again on the next transform (owner,
+  2026-12-21).
 - `com/serpapi/landing-page-search` is the only source with a `daily` phase; it
   reads and writes objects in S3 and publishes to the website release.
 

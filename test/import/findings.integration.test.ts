@@ -24,7 +24,7 @@ beforeAll(async () => {
   db = await startIntakeDatabase();
   root = await mkdtemp(path.join(tmpdir(), "findings-"));
   await db.query(
-    "insert into public.location_path (location_path_id,path,level,display_name) values ('test','/test/','state','Test'),('texas','/tx/','state','Texas'),('new-mexico','/nm/','state','New Mexico')",
+    "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('test','/test/','state','Test','test','ZZ'),('texas','/tx/','state','Texas','tx','TX'),('new-mexico','/nm/','state','New Mexico','nm','NM')",
   );
 }, 180000);
 afterAll(async () => {

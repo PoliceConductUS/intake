@@ -113,8 +113,11 @@ export async function syncMessages(
       !received.message.to.some(
         (to) => to.toLowerCase() === receivingAddress.toLowerCase(),
       )
-    )
+    ) {
+      // Kept out of every request and named in the report (owner, 2026-11-19).
+      report.push({ id, status: "not-addressed-to-receiving-address" });
       continue;
+    }
     const text = [
       received.message.subject,
       received.message.text ?? "",

@@ -20,6 +20,12 @@ async function tempDir(): Promise<string> {
   return dir;
 }
 
+describe("the test runner", () => {
+  it("blanks INTAKE_WORKSPACE", () => {
+    expect(process.env.INTAKE_WORKSPACE).toBe("");
+  });
+});
+
 describe("intakeWorkspace", () => {
   it("returns an existing folder", async () => {
     const workspace = await tempDir();
@@ -83,35 +89,17 @@ describe("intakeWorkspace", () => {
     }
   });
 
-  it("ignores INTAKE_WORKSPACE_TEST", async () => {
-    const ignored = await tempDir();
+  it("fails when INTAKE_WORKSPACE_TEST is set", async () => {
+    const retired = await tempDir();
     const workspace = await tempDir();
-    const missing = path.join(workspace, "absent");
-    expect(
-      intakeWorkspace({
-        INTAKE_WORKSPACE_TEST: ignored,
-        INTAKE_WORKSPACE: workspace,
-      }),
-    ).toBe(workspace);
     for (const env of [
-      { INTAKE_WORKSPACE_TEST: ignored },
-      { INTAKE_WORKSPACE_TEST: ignored, INTAKE_WORKSPACE: " " },
+      { INTAKE_WORKSPACE_TEST: retired, INTAKE_WORKSPACE: workspace },
+      { INTAKE_WORKSPACE_TEST: " ", INTAKE_WORKSPACE: workspace },
+      { INTAKE_WORKSPACE_TEST: retired },
     ])
       expect(() => intakeWorkspace(env)).toThrow(
-        "INTAKE_WORKSPACE is required: the absolute path of an existing workspace folder.",
+        "INTAKE_WORKSPACE_TEST is no longer read; unset it and set INTAKE_WORKSPACE.",
       );
-    expect(() =>
-      intakeWorkspace({
-        INTAKE_WORKSPACE_TEST: ignored,
-        INTAKE_WORKSPACE: "relative/workspace",
-      }),
-    ).toThrow("INTAKE_WORKSPACE must be an absolute path: relative/workspace");
-    expect(() =>
-      intakeWorkspace({
-        INTAKE_WORKSPACE_TEST: ignored,
-        INTAKE_WORKSPACE: missing,
-      }),
-    ).toThrow(`INTAKE_WORKSPACE ${missing} is not an existing folder.`);
   });
 });
 

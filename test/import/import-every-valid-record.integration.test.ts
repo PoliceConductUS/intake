@@ -33,7 +33,7 @@ describe("import loads every valid record", () => {
   test("an agency whose only assignment ended in 2024, with no case and no federal parent, is imported", async () => {
     const root = await workspace();
     await db.query(
-      "insert into public.location_path (location_path_id,path,level,display_name) values ('every-tx','/tx/','place','Texas')",
+      "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('every-tx','/tx/','place','Texas','tx',null)",
     );
     const input = await Artifacts.write(
       path.join(root, "output"),
@@ -72,7 +72,7 @@ describe("import loads every valid record", () => {
               kind: "AgencyPersonnel",
               spec: {
                 records: {
-                  "former-job": {
+                  "former-agency-personnel": {
                     spec: {
                       agency_id: "ended",
                       personnel_id: "former",
@@ -120,7 +120,7 @@ describe("import loads every valid record", () => {
   test("closing the last assignment updates its end date and retains stored history", async () => {
     const root = await workspace();
     await db.query(
-      "insert into public.location_path (location_path_id,path,level,display_name) values ('tx-close','/tx-close/','place','Texas')",
+      "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('tx-close','/tx-close/','place','Texas','tx-close',null)",
     );
     await db.query(
       "insert into public.agency (id,name,city,state,address,zip_code,slug,location_path_id,latitude,longitude) values ('a-close','Closed Agency','Austin','TX','1 Main St','78701','agency-close','tx-close',30,-97)",
@@ -129,7 +129,7 @@ describe("import loads every valid record", () => {
       "insert into public.personnel (id,first_name,slug) values ('p-close','Stored','person-close')",
     );
     await db.query(
-      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title,labels) values ('job-close','a-close','p-close','2020-01-01',null,'Officer','[]')",
+      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title,labels) values ('agency-personnel-close','a-close','p-close','2020-01-01',null,'Officer','[]')",
     );
     await persistSourceNameToCanonicalIds(
       "graph-close",
@@ -138,7 +138,10 @@ describe("import loads every valid record", () => {
         agencies: { agency: { kind: "Agency", canonicalId: "a-close" } },
         personnel: { person: { kind: "Personnel", canonicalId: "p-close" } },
         agencyPersonnel: {
-          job: { kind: "AgencyPersonnel", canonicalId: "job-close" },
+          agencyPersonnelRow: {
+            kind: "AgencyPersonnel",
+            canonicalId: "agency-personnel-close",
+          },
         },
       },
       { rootDir: root },
@@ -167,7 +170,7 @@ describe("import loads every valid record", () => {
               kind: "AgencyPersonnel",
               spec: {
                 records: {
-                  job: {
+                  agencyPersonnelRow: {
                     spec: {
                       agency_id: "agency",
                       personnel_id: "person",
@@ -194,12 +197,12 @@ describe("import loads every valid record", () => {
     expect(
       (
         await db.query(
-          "select ap.id, ap.end_date::text, a.slug as agency_slug, p.slug as personnel_slug from public.agency_personnel ap join public.agency a on a.id=ap.agency_id join public.personnel p on p.id=ap.personnel_id where ap.id='job-close'",
+          "select ap.id, ap.end_date::text, a.slug as agency_slug, p.slug as personnel_slug from public.agency_personnel ap join public.agency a on a.id=ap.agency_id join public.personnel p on p.id=ap.personnel_id where ap.id='agency-personnel-close'",
         )
       ).rows,
     ).toEqual([
       {
-        id: "job-close",
+        id: "agency-personnel-close",
         end_date: "2026-09-01",
         agency_slug: "agency-close",
         personnel_slug: "person-close",
@@ -269,7 +272,7 @@ describe("import loads every valid record", () => {
     const root = await workspace();
     const namespace = "federal-office-parent";
     await db.query(
-      "insert into public.location_path (location_path_id,path,level,display_name) values ('federal-place','/federal-place/','place','Federal Place')",
+      "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('federal-place','/federal-place/','place','Federal Place','federal-place',null)",
     );
     await db.query(
       "insert into public.agency (id,name,city,state,address,zip_code,slug,location_path_id,latitude,longitude) values ('stored-office','Existing Office','Washington','DC','1 Main St','20001','preserved-office-slug','federal-place',38.9,-77)",
@@ -278,7 +281,7 @@ describe("import loads every valid record", () => {
       "insert into public.personnel (id,first_name,slug) values ('former-federal-person','Former','former-federal-person')",
     );
     await db.query(
-      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title,labels) values ('ended-federal-job','stored-office','former-federal-person','2020-01-01','2021-01-01','Agent','[]')",
+      "insert into public.agency_personnel (id,agency_id,personnel_id,start_date,end_date,title,labels) values ('ended-federal-agency-personnel','stored-office','former-federal-person','2020-01-01','2021-01-01','Agent','[]')",
     );
     await persistSourceNameToCanonicalIds(
       namespace,
@@ -407,7 +410,7 @@ describe("import loads every valid record", () => {
   test("a licensing authority is imported when the artifact holds no agency", async () => {
     const root = await workspace();
     await db.query(
-      "insert into public.location_path (location_path_id,path,level,display_name) values ('authority-mn','/mn/','state','Minnesota')",
+      "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('authority-mn','/mn/','state','Minnesota','mn','MN')",
     );
     const input = await Artifacts.write(
       path.join(root, "output"),

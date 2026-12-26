@@ -24,11 +24,10 @@ import { EmptyDatabaseClient } from "../../cli/database/empty-database-client.js
 import type { ServiceClients } from "../../../src/shared/services/index.js";
 import { unusedServiceClients } from "../../shared/services/harness.js";
 
-// Returns injected current rows through the lazy current-row read
+// Serves the lazy reads a facade issues: current rows
 // (`select * from <table> where id = any($1)`), so a facade sees an existing
-// database row and emits an update.
-// Serves the lazy reads a facade issues: current rows (`where id = any($1)`),
-// and location paths by `path`/`location_path_id` or aliases by `alias_path`.
+// database row and emits an update, and location paths by
+// `path`/`location_path_id` or aliases by `alias_path`.
 class CurrentRowClient extends EmptyDatabaseClient {
   private readonly locationPaths: LocationPathRow[];
   private readonly aliases: { alias_path: string; location_path_id: string }[];
@@ -229,6 +228,75 @@ describe("DataContext", () => {
     });
   });
 
+  // artifacts-database-import: the slug check queries each slug-bearing
+  // table once, however many new records of it a command has.
+  test("checks slugs with one query for each table when a command creates agencies and personnel", async () => {
+    const slugReads: string[] = [];
+    class CountingClient extends CurrentRowClient {
+      async query(
+        text = "",
+        values: readonly unknown[] = [],
+      ): Promise<{ rows: Record<string, unknown>[] }> {
+        const table = /from (public\.\w+) where slug = any/i.exec(text)?.[1];
+        if (table !== undefined) slugReads.push(table);
+        return super.query(text, values);
+      }
+    }
+    const context = new DataContext({
+      client: new CountingClient({}, { locationPaths }),
+      commandName: "command-name",
+      ledger: fakeSourceNameLedger({
+        agencies: {
+          "mn-state-patrol": { canonicalId: "agency-canonical-id" },
+          "mn-other": { canonicalId: "agency-canonical-id-2" },
+        },
+        personnel: {
+          "1000001": { canonicalId: "officer-1" },
+          "1000002": { canonicalId: "officer-2" },
+        },
+        agencyPersonnel: {},
+        locationPaths: {},
+      }),
+    });
+    const namespace = "com/site/my/mnitservices/post-license-search";
+    context
+      .facadeFromSource("Agency", {
+        apiVersion: INTAKE_API_VERSION,
+        namespace,
+        name: "mn-state-patrol",
+      })
+      .merge(resolvedAgencySpec);
+    context
+      .facadeFromSource("Agency", {
+        apiVersion: INTAKE_API_VERSION,
+        namespace,
+        name: "mn-other",
+      })
+      .merge({
+        ...resolvedAgencySpec,
+        name: "Other Patrol",
+        slug: "other-patrol",
+      });
+    for (const [name, firstName] of [
+      ["1000001", "Ada"],
+      ["1000002", "Bela"],
+    ] as const)
+      context.facadeFromSource("Personnel", {
+        apiVersion: INTAKE_API_VERSION,
+        namespace,
+        name,
+        spec: { first_name: firstName, last_name: "Officer" },
+      });
+
+    await context.toDatabaseMutations({
+      namespace,
+      name: "command-name",
+      sourceArtifactsName: "source-artifacts-name",
+    });
+
+    expect(slugReads.sort()).toEqual(["public.agency", "public.personnel"]);
+  });
+
   test("AgencyFacade fails loud at the toMutation boundary when a required address component has no source or cached value", async () => {
     // The model may hold a partial spec; completeness is enforced only at the
     // read/write/toMutation boundary. A new agency with no city/address/zip and
@@ -251,7 +319,7 @@ describe("DataContext", () => {
     ["Example Co. Sheriff's Office", "Example County Sheriff's Office"],
     ["Example Co. Sheriffs Office", "Example County Sheriffs Office"],
     ["Example Police Dept.", "Example Police Department"],
-    ["Example Dept. Police Dept.", "Example Dept. Police Department"],
+    ["Example Dept. Police Dept.", "Example Department Police Department"],
   ])(
     "expands the imported agency name %s while preserving its canonical identity and slug",
     async (sourceName, expandedName) => {
@@ -2330,7 +2398,7 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
     claims_summary: "Original summary.",
     slug: "doe-v-city-of-irving-txnd-3-23-cv-001",
     outcome: null,
-    primary_source_url: "https://www.courtlistener.com/docket/1/",
+    primary_source_url: "https://clearinghouse.net/case/1/",
     date_terminated: null,
     location_path_id: "tx",
   };
@@ -2341,19 +2409,26 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
     location_path_id: "tx-location-path-id",
   };
 
-  // These tests are about identity, not the complaint summary: CourtListener
-  // is down, so the complaint resolvers leave both fields as they are.
-  const courtListenerDown: ServiceClients = {
+  // These tests are about identity, not the complaint summary: the case's
+  // address is not a CourtListener docket, so no complaint call is made.
+  const noComplaintCalls: ServiceClients = {
     ...unusedServiceClients(),
     courtListener: {
-      searchDockets: async () => {
+      searchComplaints: async () => {
         throw new Error("No search is made by an import.");
       },
-      docketEntries: async () => ({
-        status: "skipped",
-        service: "courtlistener",
-        retryAfter: "2026-11-17T13:00:00.000Z",
-      }),
+      docketParties: async () => {
+        throw new Error("No parties are asked for by an import.");
+      },
+      saved: () => true,
+      docket: async () => {
+        throw new Error("No docket is asked for by an import.");
+      },
+      docketEntries: async () => {
+        throw new Error(
+          "No docket entries are asked for a case whose address is not a CourtListener docket.",
+        );
+      },
       skips: () => [],
     },
   };
@@ -2369,7 +2444,7 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
         { locationPaths: [txLocationPath] },
       ),
       commandName: "command-name",
-      serviceClients: courtListenerDown,
+      serviceClients: noComplaintCalls,
       ledger: fakeSourceNameLedger({
         agencies: {},
         personnel: {},
@@ -2410,7 +2485,7 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
       const context = new DataContext({
         client: new CurrentRowClient({}, { locationPaths: [txLocationPath] }),
         commandName: "command-name",
-        serviceClients: courtListenerDown,
+        serviceClients: noComplaintCalls,
         ledger: createSourceNameToCanonicalIdLedger({ rootDir }),
         resolvedPropertyStore: {
           read: async ({ subject, targetProperty }) =>
@@ -2709,4 +2784,128 @@ test("ReviewPersonnel preserves a mapped historical identity and its resolved re
       agency_personnel_id: "original-assignment-id",
     },
   });
+});
+
+test("an Arrest and its rows take stable IDs from their source names and link the agency and officer of the roster", async () => {
+  const rootDir = await mkdtemp(path.join(os.tmpdir(), "arrest-records-"));
+  const namespace = "gov/example/arrests";
+  for (const [kind, name, canonicalId] of [
+    ["Agency", "agency", "agency-id"],
+    ["AgencyPersonnel", "assignment", "assignment-id"],
+  ]) {
+    await SourceNameToCanonicalId.write(
+      path.join(
+        resolveSourceNameToCanonicalIdPath(namespace, { rootDir }),
+        kind,
+      ),
+      SourceNameToCanonicalId.new({
+        metadata: { namespace, name },
+        spec: { kind, canonicalId },
+      }),
+    );
+  }
+  const records: [string, string, Record<string, unknown>][] = [
+    [
+      "PoliceBeat",
+      "A1",
+      {
+        agency_id: "agency",
+        code: "A1",
+        name: "Beat A1",
+        geometry: { type: "Polygon", coordinates: [] },
+      },
+    ],
+    [
+      "Arrest",
+      "1000001",
+      {
+        agency_id: "agency",
+        booking_number: "1000001",
+        arrestee_name: "EXAMPLE,PERSON",
+        arrest_date: "2024-01-03",
+        police_beat_id: "A1",
+        beat_status: "matched",
+        income_status: "missing_residential_address",
+        source_row_count: 1,
+      },
+    ],
+    [
+      "ArrestAgencyPersonnel",
+      "1000001:officer:assignment",
+      {
+        arrest_id: "1000001",
+        agency_personnel_id: "assignment",
+        source_officer_name: "SYNTHETIC,OFFICER",
+      },
+    ],
+    [
+      "ArrestCharge",
+      "1000001:charge:1",
+      {
+        arrest_id: "1000001",
+        charge_code: "C1",
+        charge_literal: "SYNTHETIC CHARGE  ",
+        charge_level: "MA",
+        source_ordinal: 1,
+      },
+    ],
+    [
+      "ArrestOffense",
+      "1000001:offense:1",
+      {
+        arrest_id: "1000001",
+        offense_code: "O1",
+        description: "SYNTHETIC OFFENSE",
+        source_offenses: "1",
+        source_ordinal: 1,
+      },
+    ],
+  ];
+  const mutationsOfARun = async () => {
+    const context = new DataContext({
+      client: new EmptyDatabaseClient(),
+      ledger: createSourceNameToCanonicalIdLedger({ rootDir }),
+    });
+    for (const [kind, name, spec] of records)
+      context.facadeFromSource(kind, {
+        apiVersion: INTAKE_API_VERSION,
+        namespace,
+        name,
+        spec,
+      });
+    return (await context.toMutations()) as {
+      kind: string;
+      spec: Record<string, unknown>;
+    }[];
+  };
+  const mutations = await mutationsOfARun();
+  const specOf = (kind: string) =>
+    mutations.find((mutation) => mutation.kind === kind)!.spec;
+  const arrestId = specOf("ArrestCreate").id;
+  const beatId = specOf("PoliceBeatCreate").id;
+  expect(arrestId).not.toBe("1000001");
+  expect(specOf("PoliceBeatCreate")).toMatchObject({ agency_id: "agency-id" });
+  expect(specOf("ArrestCreate")).toMatchObject({
+    agency_id: "agency-id",
+    booking_number: "1000001",
+    arrestee_name: "EXAMPLE,PERSON",
+    police_beat_id: beatId,
+  });
+  expect(specOf("ArrestAgencyPersonnelCreate")).toMatchObject({
+    arrest_id: arrestId,
+    agency_personnel_id: "assignment-id",
+  });
+  expect(specOf("ArrestChargeCreate")).toMatchObject({
+    arrest_id: arrestId,
+    charge_literal: "SYNTHETIC CHARGE  ",
+  });
+  expect(specOf("ArrestOffenseCreate")).toMatchObject({ arrest_id: arrestId });
+
+  // A second run on the same workspace gives every row the same ID.
+  expect(
+    (await mutationsOfARun()).map((mutation) => [
+      mutation.kind,
+      mutation.spec.id,
+    ]),
+  ).toEqual(mutations.map((mutation) => [mutation.kind, mutation.spec.id]));
 });

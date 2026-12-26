@@ -2,7 +2,7 @@
 
 > Written: 2026-09-28 (after verification passed)
 > Commit range: `f1e612deff7d3ff50640f283118df97c27951cbf..321a976`
-> Worktree: `/Users/dalelotts/dev/PoliceConductUS/intake/.worktrees/redesign-config-driven-intake`
+> Worktree: `intake/.worktrees/redesign-config-driven-intake`
 
 ---
 

@@ -3,6 +3,7 @@ import {
   personnelNameEvidence,
 } from "../../../lib/personnel-names.js";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -38,7 +39,11 @@ import {
 import { domainRankFor } from "../../../lib/news-ranks.js";
 import { createNewsInference } from "../../../lib/news-inference.js";
 import { createNewsStorage } from "./storage.js";
-import { releaseRoster } from "./release-pages.js";
+import { articleShape, releaseRoster } from "./release-pages.js";
+import { updateShape } from "./publication.js";
+import { z } from "zod";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
+import type { NewsStorage } from "./storage.js";
 import {
   articleKeys,
   newsNamespace,
@@ -85,6 +90,78 @@ type State = {
   visible: Record<string, string | null>;
   comparisons: Record<string, { before: Observation; after: Observation }>;
 };
+// The saved discovery state, checked with zod: a state of a changed shape,
+// such as one that holds agency_personnel database IDs, stops the run, never
+// read as this state (owner, 2026-12-22).
+const text = z.string();
+const windowShape = z.object({ startDate: text, endDate: text }).strict();
+const observationShape = windowShape
+  .extend({ position: z.number().nullable() })
+  .strict();
+const profileShape = { term: text, path: text };
+const stateShape: z.ZodType<State> = z
+  .object({
+    releaseId: text,
+    articles: z.array(articleShape),
+    matches: z.array(z.object({ ...profileShape, articleKey: text }).strict()),
+    termSearches: z.record(text, text).optional(),
+    queue: z
+      .object({
+        runId: text,
+        searchDate: text.optional(),
+        window: windowShape,
+        pairs: z.array(
+          z
+            .object({
+              ...profileShape,
+              clicks: z.number(),
+              impressions: z.number(),
+            })
+            .strict(),
+        ),
+        index: z.number(),
+        searchStart: z.number(),
+        checked: z.number(),
+        requestedPages: z.array(text),
+        seen: z.array(text),
+        // The audit of each URL decision, written as it was decided.
+        decisions: z.array(z.record(text, z.unknown())).optional(),
+      })
+      .strict()
+      .optional(),
+    pending: z
+      .object({
+        key: text,
+        batch: z
+          .object({
+            releaseId: text,
+            destinations: z.array(
+              z.object({ path: text, update: updateShape }).strict(),
+            ),
+          })
+          .strict(),
+        articleKey: text.optional(),
+        advance: z.boolean(),
+      })
+      .strict()
+      .optional(),
+    visible: z.record(text, text.nullable()),
+    comparisons: z.record(
+      text,
+      z.object({ before: observationShape, after: observationShape }).strict(),
+    ),
+  })
+  .strict();
+async function readState(store: NewsStorage, key: string) {
+  const saved = await store.readJson<unknown>(key);
+  if (!saved) return null;
+  const fits = stateShape.safeParse(saved.value);
+  if (!fits.success)
+    throw new Error(
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (${zodProblems(fits.error)}). Deleting it drops the articles, the queue, the pending batch, the visible and comparisons records, the matches and the termSearches wait, so first confirm its pending batch is empty or finish that batch with the code that wrote it. Then delete it to start discovery again.`,
+    );
+  return { value: fits.data, etag: saved.etag };
+}
 const keyOf = recordKey;
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -149,29 +226,26 @@ export async function runDaily(
   if (snapshot.artifacts.bucket !== deps.bucket)
     throw new Error("Unexpected release data bucket");
   const roster = await releaseRoster(store, snapshot.releaseId);
-  const people = new Map(roster.personnel.map((p) => [p.id, p])),
+  const people = new Map(roster.personnel.map((p) => [p.path, p])),
     agencies = new Map(roster.agencies.map((a) => [a.id, a]));
-  const paths = new Map(
-    roster.personnel.filter((p) => p.path).map((p) => [p.path!, p]),
-  );
   const assignments = new Map(roster.assignments.map((a) => [a.id, a]));
   const namesByPerson = new Map(
-    roster.personnel.map((p) => [p.id, personnelSearchNames(p)]),
+    roster.personnel.map((p) => [p.path, personnelSearchNames(p)]),
   );
   const candidates = roster.assignments.map((a) => ({
     id: a.id,
-    personnelName: people.get(a.personnelId)!.name,
-    personnelNames: namesByPerson.get(a.personnelId)!,
+    personnelName: people.get(a.personnelPath)!.name,
+    personnelNames: namesByPerson.get(a.personnelPath)!,
     agencyName: agencies.get(a.agencyId)!.name,
   }));
 
   const window = await consoleApi.latestWindow(now);
   const traffic = await collectTraffic(
     (offset) => consoleApi.rows(window, offset),
-    new Set(paths.keys()),
+    new Set(people.keys()),
     origin,
   );
-  const saved = await store.readJson<State>(prefix + "state.json");
+  const saved = await readState(store, prefix + "state.json");
   let etag = saved?.etag ?? null;
   const state: State = saved?.value ?? {
     releaseId: "",
@@ -185,8 +259,15 @@ export async function runDaily(
     const key = prefix + "state.json";
     if (!(await store.writeJson(key, state, etag)))
       throw new Error("Another daily run advanced discovery");
-    const latest = await store.readJson<State>(key);
-    if (!latest || JSON.stringify(latest.value) !== JSON.stringify(state))
+    const latest = await readState(store, key);
+    if (
+      !latest ||
+      // Compared as JSON: key order and zod's record objects do not count.
+      !isDeepStrictEqual(
+        JSON.parse(JSON.stringify(latest.value)),
+        JSON.parse(JSON.stringify(state)),
+      )
+    )
       throw new Error("Discovery state changed after save");
     etag = latest.etag;
   }
@@ -223,7 +304,7 @@ export async function runDaily(
     const q = state.queue!;
     const pair = q.pairs[q.index]!;
     const key = prefix + "outcomes/" + q.runId + "/" + q.index + ".json";
-    const person = paths.get(pair.path);
+    const person = people.get(pair.path);
     const audit = {
       releaseId: state.releaseId,
       searchDate: q.searchDate ?? searchDate,
@@ -231,7 +312,7 @@ export async function runDaily(
       term: pair.term,
       path: pair.path,
       personnel: person,
-      variations: person && namesByPerson.get(person.id),
+      variations: person && namesByPerson.get(person.path),
       newUrls: q.checked,
       providerRequests: q.requestedPages.length,
       requestedPages: q.requestedPages,
@@ -253,7 +334,7 @@ export async function runDaily(
     for (const [path, articles] of Object.entries(roster.news))
       for (const article of articles) {
         addReleaseArticle(state.articles, article, aliases);
-        if (paths.has(path)) visibleBaselines.push({ path, article });
+        if (people.has(path)) visibleBaselines.push({ path, article });
       }
     for (const { path, article } of visibleBaselines) {
       const keys = articleKeys(article, aliases);
@@ -424,7 +505,7 @@ export async function runDaily(
       for (const rel of article.relationships) {
         if (rel.needsCorrection) continue;
         const assignment = assignments.get(rel.agencyPersonnelId);
-        const path = assignment && people.get(assignment.personnelId)?.path;
+        const path = assignment && people.get(assignment.personnelPath)?.path;
         if (path && !newest.has(path)) newest.set(path, key);
       }
     const list = homepageRanking(traffic, state.matches, newest);
@@ -448,7 +529,7 @@ export async function runDaily(
         const a = assignments.get(rel.agencyPersonnelId);
         if (!a) continue;
         for (const path of [
-          people.get(a.personnelId)?.path,
+          people.get(a.personnelPath)?.path,
           agencies.get(a.agencyId)?.path,
         ])
           if (path) targets.add(path);
@@ -501,7 +582,7 @@ export async function runDaily(
       }
       const q = state.queue;
       const pair = q.pairs[q.index]!,
-        person = paths.get(pair.path);
+        person = people.get(pair.path);
       if (!person) {
         await advance("missing_profile");
         await save();
@@ -509,7 +590,7 @@ export async function runDaily(
       }
       const scopes = new Set<string>();
       for (const assignment of roster.assignments) {
-        if (assignment.personnelId !== person.id) continue;
+        if (assignment.personnelPath !== person.path) continue;
         const agency = agencies.get(assignment.agencyId);
         if (!agency?.name)
           throw new Error(
@@ -529,7 +610,7 @@ export async function runDaily(
           : "(" +
             alternatives.map((value) => "(" + value + ")").join(" OR ") +
             ")";
-      const variations = namesByPerson.get(person.id)!;
+      const variations = namesByPerson.get(person.path)!;
       const quotedNames = variations.map((name) => JSON.stringify(name));
       const group =
         quotedNames.length === 1
@@ -617,7 +698,8 @@ export async function runDaily(
             const supported =
               occurrence?.support?.some(
                 (s) =>
-                  assignments.get(s.assignmentId)?.personnelId === person.id,
+                  assignments.get(s.assignmentId)?.personnelPath ===
+                  person.path,
               ) ?? false;
             const matched = Boolean(article && supported);
             const hasName = occurrence?.body
@@ -633,8 +715,8 @@ export async function runDaily(
                     candidates
                       .filter(
                         (c) =>
-                          assignments.get(c.id)?.personnelId === person.id &&
-                          hasName(c.agencyName),
+                          assignments.get(c.id)?.personnelPath ===
+                            person.path && hasName(c.agencyName),
                       )
                       .map((c) => c.agencyName),
                   ),

@@ -138,7 +138,7 @@ export function registerCliCommand(
     .argument("<source-id>", "source-local record identity")
     .requiredOption(
       "--reason <reason>",
-      'shown to the public, verbatim, on the licensing authority\'s page as "Explicitly excluded <Kind>: <reason>"; write it for a reader: what was left out and why, in plain words',
+      'written for a reader: what was left out and why, in plain words. When a licensing authority names the source, its page shows it verbatim as "Explicitly excluded <Kind>: <reason>"; otherwise it is only in the log',
     )
     .option(
       "--when <json>",
@@ -214,70 +214,89 @@ export function registerCliCommand(
   group
     .command("transform")
     .description(
-      "Produce a source's Artifacts from its latest acquired input (no chain, no apply). With no <source>, transforms every source in dependency order, skipping any not yet acquired.",
+      "Produce a source's Artifacts from its latest acquired input, or the one --acquisition names (no chain, no apply). With no <source>, transforms every source in dependency order, skipping any not yet acquired.",
     )
     .argument("[source]", "source id under sources/; omit to transform all")
-    .action(async (source: string | undefined): Promise<void> => {
-      try {
-        if (source !== undefined) {
-          const result = await transformOneSource(
-            source,
-            process.env,
-            process.stderr,
-          );
-          dependencies.setResult(
-            "error" in result
-              ? result.error
-              : {
-                  exitCode: 0,
-                  stdout: `data: transformed ${source} → ${result.artifactsPath}\n`,
-                },
-          );
-          return;
-        }
-        // No source given: transform every source in dependency order. Only a
-        // source with no acquired input is skipped; every other error fails the run.
-        intakeWorkspace(process.env);
-        const transformed: string[] = [];
-        const skipped: string[] = [];
-        const errored: string[] = [];
-        for (const id of await orderedSourceIds()) {
-          consoleLogger.info(`${id}: transform`);
-          let result;
-          try {
-            result = await transformOneSource(id, process.env, process.stderr);
-          } catch (error) {
-            if (error instanceof NoAcquiredInputError) skipped.push(id);
-            else
-              errored.push(
-                `${id} (${error instanceof Error ? error.message.trim() : String(error)})`,
+    .option(
+      "--acquisition <folder>",
+      "read this completed acquisition, written as in acquire.yaml (command/<run>/<source>/output); the latest one stays the latest",
+    )
+    .action(
+      async (
+        source: string | undefined,
+        options: { acquisition?: string },
+      ): Promise<void> => {
+        try {
+          if (source === undefined && options.acquisition !== undefined)
+            throw new Error("--acquisition needs a source.");
+          if (source !== undefined) {
+            const result = await transformOneSource(
+              source,
+              process.env,
+              process.stderr,
+              undefined,
+              options.acquisition,
+            );
+            dependencies.setResult(
+              "error" in result
+                ? result.error
+                : {
+                    exitCode: 0,
+                    stdout: `data: transformed ${source} → ${result.artifactsPath}\n`,
+                  },
+            );
+            return;
+          }
+          // No source given: transform every source in dependency order. Only a
+          // source with no acquired input is skipped; every other error fails the run.
+          intakeWorkspace(process.env);
+          const transformed: string[] = [];
+          const skipped: string[] = [];
+          const errored: string[] = [];
+          for (const id of await orderedSourceIds()) {
+            consoleLogger.info(`${id}: transform`);
+            let result;
+            try {
+              result = await transformOneSource(
+                id,
+                process.env,
+                process.stderr,
               );
-            continue;
+            } catch (error) {
+              if (error instanceof NoAcquiredInputError) skipped.push(id);
+              else
+                errored.push(
+                  `${id} (${error instanceof Error ? error.message.trim() : String(error)})`,
+                );
+              continue;
+            }
+            if ("error" in result) {
+              errored.push(
+                `${id} (${result.error.stderr?.trim() ?? "failed"})`,
+              );
+              continue;
+            }
+            transformed.push(id);
+            consoleLogger.info(`  transformed ${id}`);
           }
-          if ("error" in result) {
-            errored.push(`${id} (${result.error.stderr?.trim() ?? "failed"})`);
-            continue;
-          }
-          transformed.push(id);
-          consoleLogger.info(`  transformed ${id}`);
+          const summary =
+            `data: transformed ${transformed.length} source(s):\n` +
+            transformed.map((id) => `  + ${id}`).join("\n") +
+            (skipped.length > 0
+              ? `\nskipped ${skipped.length} source(s) with no acquired input: ${skipped.join(", ")}`
+              : "") +
+            (errored.length > 0 ? `\nerrored: ${errored.join(", ")}` : "") +
+            "\n";
+          dependencies.setResult(
+            errored.length > 0
+              ? { exitCode: 1, stderr: summary }
+              : { exitCode: 0, stdout: summary },
+          );
+        } catch (error) {
+          dependencies.setResult(errorResult(error));
         }
-        const summary =
-          `data: transformed ${transformed.length} source(s):\n` +
-          transformed.map((id) => `  + ${id}`).join("\n") +
-          (skipped.length > 0
-            ? `\nskipped ${skipped.length} source(s) with no acquired input: ${skipped.join(", ")}`
-            : "") +
-          (errored.length > 0 ? `\nerrored: ${errored.join(", ")}` : "") +
-          "\n";
-        dependencies.setResult(
-          errored.length > 0
-            ? { exitCode: 1, stderr: summary }
-            : { exitCode: 0, stdout: summary },
-        );
-      } catch (error) {
-        dependencies.setResult(errorResult(error));
-      }
-    });
+      },
+    );
 
   group
     .command("generate")

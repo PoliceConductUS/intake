@@ -16,8 +16,11 @@ declarations.
   Opens `<commandDirectory>/<commandName>.log` and builds a pino logger that
   writes each record at or above `LOG_LEVEL` (default `info`) to that file
   and, unless `terminal` is `false`, the message text of each of those records
-  to `terminal`. A record below that level reaches neither. Every command that
-  creates a command folder opens its log this way.
+  to `terminal`. A record below that level reaches neither. Before a record
+  is written to the file or the terminal, each value in
+  `cli/parameter-store-env.ts:parameterStoreSecretValuesRead` is replaced by
+  `[redacted]` wherever it appears in the record. Every command that creates
+  a command folder opens its log this way.
 - `logging.ts:IntakeLog`: type `{ logger, logPath, close }`. `close()` ends the
   log; a closed log takes no more records.
 - `logging.ts:CommandLogger`: type; the `info` and `error` methods of the
@@ -77,7 +80,10 @@ declarations.
   `INTAKE_WORKSPACE is required: the absolute path of an existing workspace folder.`
   when the value is unset or blank, and an error that names `INTAKE_WORKSPACE`
   and the value when the value is not an absolute path, is not an existing
-  folder, or cannot be read. No command creates the workspace folder.
+  folder, or cannot be read. Before those checks it throws
+  `INTAKE_WORKSPACE_TEST is no longer read; unset it and set INTAKE_WORKSPACE.`
+  when `INTAKE_WORKSPACE_TEST` is set, with any value including blank. No
+  command creates the workspace folder.
 
 ## Global Side Effects
 
