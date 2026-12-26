@@ -850,12 +850,13 @@ describe("arrest records (import-arrest-records)", () => {
 
   it("reports each agency finding once on the agency, with its count", async () => {
     const manifest = await run([
-      arrest({ bookingNo: "1", officerNames: [] }),
+      arrest({ bookingNo: "1", officerNames: [], charges: [] }),
       arrest({ bookingNo: "2", officerNames: [] }),
       arrest({ bookingNo: "3", officerNames: [""] }),
       arrest({ bookingNo: "4", officerNames: ["NOBODY KNOWN"] }),
       arrest({
         bookingNo: "5",
+        charges: [],
         enrichment: {
           beat: "1",
           beatStatus: "matched",
@@ -903,6 +904,16 @@ describe("arrest records (import-arrest-records)", () => {
               source_namespace: "gov/irvingtx/arrests",
               source_record_id: "irving-police-department",
             },
+            {
+              code: "arrest_without_charge_records",
+              type: "warning",
+              field: "arrests",
+              value: 2,
+              message:
+                "No charge record is linked to 2 of this agency's arrests.",
+              source_namespace: "gov/irvingtx/arrests",
+              source_record_id: "irving-police-department",
+            },
           ],
         },
         spec: {},
@@ -910,7 +921,7 @@ describe("arrest records (import-arrest-records)", () => {
     });
   });
 
-  it("emits the agency record with no finding when every booking has a beat and a matched officer", async () => {
+  it("emits the agency record with no finding when every booking has a beat, a matched officer and a charge record", async () => {
     const manifest = await run([
       arrest({
         enrichment: {

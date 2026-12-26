@@ -72,7 +72,7 @@ For each source officer name that resolves to an `agency_personnel` row at the a
 
 ### Requirement: Arrests without an identified officer are annotated
 
-An agency with bookings that name no officer SHALL get one annotation with code `arrest_officer_not_identified`, on the agency, holding the number of those bookings. An agency with bookings whose named officer does not resolve SHALL get one annotation with code `arrest_officer_not_matched`, on the agency, holding the number of those bookings. A booking with no linked charge row SHALL get an annotation with code `arrest_without_charge_records` whose message does not say that no charge existed.
+An agency with bookings that name no officer SHALL get one annotation with code `arrest_officer_not_identified`, on the agency, holding the number of those bookings. An agency with bookings whose named officer does not resolve SHALL get one annotation with code `arrest_officer_not_matched`, on the agency, holding the number of those bookings.
 
 #### Scenario: Name not on the roster
 
@@ -88,6 +88,15 @@ An agency with bookings that name no officer SHALL get one annotation with code 
 
 - **WHEN** every booking of an agency names an officer
 - **THEN** the agency has no annotation with code `arrest_officer_not_identified`
+
+### Requirement: Arrests with no charge record are counted in one annotation on the agency
+
+An agency with bookings that have no linked charge row SHALL get one annotation with code `arrest_without_charge_records`, on the agency, holding the number of those bookings. Its message SHALL NOT say that no charge existed. No arrest SHALL get an annotation with that code.
+
+#### Scenario: Bookings with no charge row
+
+- **WHEN** nine of an agency's bookings have no linked charge row
+- **THEN** each arrest is stored, the agency has one annotation with code `arrest_without_charge_records` holding the count 9 and the message "No charge record is linked to 9 of this agency's arrests.", and no arrest has one
 
 ### Requirement: Arrests with no beat are counted in one annotation on the agency
 

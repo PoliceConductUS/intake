@@ -8,6 +8,6 @@
 
 ### Requirement: Expose missing-charge source quality
 
-**Reason**: The JSON finding in the agency aggregate is replaced by an annotation on each booking without charge records.
+**Reason**: The JSON finding in the agency aggregate is replaced by one annotation on the agency that holds the number of bookings without charge records.
 
-**Migration**: Read annotations with code `arrest_without_charge_records`; count them per agency for the total.
+**Migration**: Read the agency's annotation with code `arrest_without_charge_records`; its value is the total.

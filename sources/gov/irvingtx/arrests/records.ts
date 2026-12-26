@@ -132,6 +132,7 @@ export function arrestRecords(input: {
   let withoutBeat = 0;
   let officerNotIdentified = 0;
   let officerNotMatched = 0;
+  let withoutChargeRecords = 0;
   for (const arrest of input.arrests) {
     const { bookingNo, enrichment } = arrest;
     const values = input.values.get(bookingNo);
@@ -200,6 +201,7 @@ export function arrestRecords(input: {
       };
     }
 
+    if (arrest.charges.length === 0) withoutChargeRecords += 1;
     for (const [index, charge] of arrest.charges.entries())
       arrestCharges[`${bookingNo}:charge:${index + 1}`] = {
         spec: {
@@ -263,6 +265,14 @@ export function arrestRecords(input: {
         "arrest_officer_not_matched",
         officerNotMatched,
         `The records for ${officerNotMatched} of this agency's arrests name an arresting officer who is not matched to an officer on this agency's roster.`,
+      ),
+    );
+  if (withoutChargeRecords > 0)
+    defects.push(
+      agencyFinding(
+        "arrest_without_charge_records",
+        withoutChargeRecords,
+        `No charge record is linked to ${withoutChargeRecords} of this agency's arrests.`,
       ),
     );
   return {

@@ -335,6 +335,14 @@ test("each agency finding is one annotation on the agency with its count; a chan
       subject_kind: "Agency",
       agency_id: "agency-irving",
       field: "arrests",
+      value: 2,
+      message: "No charge record is linked to 2 of this agency's arrests.",
+      status: "active",
+    },
+    {
+      subject_kind: "Agency",
+      agency_id: "agency-irving",
+      field: "arrests",
       value: 1,
       message: "No police beat is recorded for 1 of this agency's arrests.",
       status: "active",
@@ -360,7 +368,7 @@ test("each agency finding is one annotation on the agency with its count; a chan
     homePoint: null,
   };
   await importArrests([
-    arrest("1000001", "OFFICER ONE"),
+    arrest("1000001", "OFFICER ONE", { charges: [], offenses: [] }),
     arrest("1000002", "OFFICER TWO", {
       charges: [],
       offenses: [],
@@ -375,11 +383,29 @@ test("each agency finding is one annotation on the agency with its count; a chan
   expect(await agencyAnnotations()).toMatchObject([
     {
       id: first[0]!.id,
+      value: 3,
+      message: "No charge record is linked to 3 of this agency's arrests.",
+      status: "active",
+    },
+    {
+      id: first[1]!.id,
       value: 2,
       message: "No police beat is recorded for 2 of this agency's arrests.",
       status: "active",
     },
-    { id: first[1]!.id, status: "resolved" },
+    { id: first[2]!.id, status: "resolved" },
+  ]);
+
+  // Every booking has a charge record again: the finding is resolved.
+  await importArrests([
+    arrest("1000001", "OFFICER ONE"),
+    arrest("1000002", "OFFICER TWO", { enrichment: noBeat }),
+    arrest("1000003", "OFFICER ONE", { enrichment: noBeat }),
+  ]);
+  expect(await agencyAnnotations()).toMatchObject([
+    { id: first[0]!.id, status: "resolved" },
+    { id: first[1]!.id, value: 2, status: "active" },
+    { id: first[2]!.id, status: "resolved" },
   ]);
   expect(
     await rows(
@@ -400,16 +426,8 @@ test("a repeated import of the same bookings writes nothing", async () => {
   };
   const plan = await importArrests([
     arrest("1000001", "OFFICER ONE"),
-    arrest("1000002", "OFFICER TWO", {
-      charges: [],
-      offenses: [],
-      enrichment: noBeat,
-    }),
-    arrest("1000003", "OFFICER ONE", {
-      charges: [],
-      offenses: [],
-      enrichment: noBeat,
-    }),
+    arrest("1000002", "OFFICER TWO", { enrichment: noBeat }),
+    arrest("1000003", "OFFICER ONE", { enrichment: noBeat }),
   ]);
   expect(plan.spec.mutations).toEqual([]);
 });

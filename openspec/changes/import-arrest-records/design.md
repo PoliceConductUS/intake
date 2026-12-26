@@ -132,7 +132,7 @@ These findings become annotations through the ADR 0040 rules, with message codes
 
 - `arrest_officer_not_identified`: bookings that name no officer. One annotation for each agency. Subject: the agency. Value: the number of those bookings. Owner, 2026-12-25, asked how a booking that does not identify the arresting officer is recorded: "One per agency, with a count".
 - `arrest_officer_not_matched`: bookings name an officer who does not match the agency's roster. Subject: the agency. Value: the number of those bookings. One annotation for each agency (owner, 2026-12-26: "One per agency, with a count").
-- `arrest_without_charge_records`: the booking has no linked charge row. Subject: the arrest. The message says the supplied data is incomplete; it does not say no charge existed.
+- `arrest_without_charge_records`: bookings with no linked charge row. One annotation for each agency. Subject: the agency. Value: the number of those bookings. The message says no charge record is linked; it does not say no charge existed. Owner, 2026-12-26, asked how the 9,447 Irving bookings with no row in the file's Charges sheet are recorded: "One per agency, with a count".
 - `arrest_without_beat`: arrests with no beat recorded. One annotation for each agency. Subject: the agency. Value: the number of those arrests. Owner, 2026-12-25, asked where the annotation goes when an arrest has no police beat recorded: "One per agency, with a count". This agrees with the owner's earlier answer Q34.
 
 An agency with no such booking gets no annotation for that code.
@@ -140,11 +140,9 @@ An agency with no such booking gets no annotation for that code.
 **How the findings are reported** (task 3.5). This follows the convention the repository already has; nothing new is added.
 
 - A finding about a record the source does not emit goes in `metadata.defects` of a partial update (`action: PATCH`) that names the record by selector and changes no field (ADR 0034, ADR 0040). `sources/lib/state-authority-findings.ts` does this for a licensing authority, and CourtListener, Clearinghouse and PSV use it. The Irving source emits one such `Agencies` record, with the selector `{ name: "Irving Police Department" }`, every time it runs, with an empty list when there is no finding, so an earlier finding is resolved.
-- A finding carries its code and its message text, as every source's findings do today. `data_annotation_message` does not exist yet (task 4.1 of `supply-site-display-data` is open) and `data_annotation` has no code column; the code is part of the annotation's stable name. Tasks 4.2 and 4.3 of `supply-site-display-data` move every existing finding code to a message code, these three with them.
+- A finding carries its code and its message text, as every source's findings do today. `data_annotation_message` does not exist yet (task 4.1 of `supply-site-display-data` is open) and `data_annotation` has no code column; the code is part of the annotation's stable name. Tasks 4.2 and 4.3 of `supply-site-display-data` move every existing finding code to a message code, these four with them.
 - The count is the finding's `value`. The finding's key is its code and field (`arrests`), and its source record ID is fixed, so a changed count updates the same annotation and keeps its ID.
-- The messages: "No police beat is recorded for 40 of this agency's arrests.", "The records for 3 of this agency's arrests do not name the arresting officer.", "The records for 12 of this agency's arrests name an arresting officer who is not matched to an officer on this agency's roster."
-
-`arrest_without_charge_records` is not built: see open question 6.
+- The messages: "No police beat is recorded for 40 of this agency's arrests.", "The records for 3 of this agency's arrests do not name the arresting officer.", "The records for 12 of this agency's arrests name an arresting officer who is not matched to an officer on this agency's roster.", "No charge record is linked to 9 of this agency's arrests."
 
 ### D4. Views replace the aggregate tables
 
@@ -214,7 +212,7 @@ Rollback: revert migrations and source, then `data reset` from the previous comm
 
 ## Answered Questions
 
-These were the open questions of this design. Questions 3 to 5 are owner answers of 2026-12-25. Questions 1 and 2 are questions of fact, answered from the acquired Irving data on 2026-12-25. Question 6 is answered by ADR 0050. Question 7 is an owner answer of 2026-12-25.
+These were the open questions of this design. Questions 3 to 5 are owner answers of 2026-12-25. Questions 1 and 2 are questions of fact, answered from the acquired Irving data on 2026-12-25. Question 6 is answered by ADR 0050. Question 7 is an owner answer of 2026-12-25. Question 8 is an owner answer of 2026-12-26.
 
 1. **Is the order of charge and offense rows within a booking stable across Irving exports? If not, which source field can key a charge row?**
    - The dev workspace holds one Irving export. Every copy of `arrests.xlsx` (the private input and the one acquire folder that kept a copy) has the same SHA-256, so no two exports exist to compare. Order across exports is not confirmed.
@@ -230,6 +228,7 @@ These were the open questions of this design. Questions 3 to 5 are owner answers
 5. **Income band limits and labels: keep today's website bands, or new ones?** Owner, 2026-12-25: "Keep today's bands" (D1).
 6. **Which names do the views take, and are their rows limited to reached records?** This was open question 3. ADR 0050 (Proposed, 2026-12-23) is later than this design and answers it: the website reads `site_*` views, so the views are `site_arrest_coverage` and `site_arrest_breakdown`, and they count reached records only, as the sibling `site_*` views do (D4). Owner ruling, 2026-12-23: task and design text that contradicts the current architecture is rewritten to match it.
 7. **398 bookings are on more than one row of Irving's file, and those rows carry different incident numbers. What does the one `arrest` row store for the incident number?** This was part of open question 1. Owner, 2026-12-25: "keep every incident number". The option the owner chose reads: "One arrest record per booking, with all of its incident numbers stored as a list in the order Irving gives them. Nothing from the source is dropped." The column is `arrest.incident_numbers` (D1).
+8. **`arrest_without_charge_records`: one annotation for each arrest with no charge row, or one for each agency with a count?** This was open question 6 (task 3.5). The owner was asked: "9,447 bookings have no row in the file's Charges sheet. The design asks for a data annotation on each one. How should that be recorded?" Owner, 2026-12-26: "One per agency, with a count". The option the owner chose reads: "One annotation on Irving PD: "No charge record is linked to N of this agency's arrests." Same as your three earlier answers." (D3).
 
 ## Open Questions
 
@@ -240,5 +239,5 @@ Found while starting the tasks on 2026-12-25. Each stops the task named.
 3. **Rows of `site_arrest_breakdown` that D4 does not define** (task 4.1). D4 does not say what the bucket is for a booking with no value in a dimension (no `arrest_time`, no `source_district`, no beat, no tract, or a tract with no income estimate). The website change `show-neighborhood-income` also asks for rows D4 does not define: the agency count for each personnel row, an Unknown row and a No recorded date row. What are these rows?
 4. **How the source reports a finding about the agency, and message codes** (task 3.5). Answered on 2026-12-26 by the repository's existing convention (D3, "How the findings are reported"): a partial update of the agency by selector carries the findings, and each finding carries its code and message text until `supply-site-display-data` adds message codes.
 5. **The richer CSV is not in the dev workspace** (task 6.1). `Police_Arrests_20250718.csv` must be placed in the private inputs before its headers can be recorded.
-6. **`arrest_without_charge_records`** (task 3.5). D3 puts this annotation on each arrest that has no charge row: 9,447 annotations for Irving, where the database holds 2,549 annotations today. An annotation must attach to one page, and no rule says which page an annotation on an `Arrest` attaches to (`annotation-page.ts` throws for the kind). The owner was not asked about this code. Options: one annotation for each agency with a count, as the other three codes (no new rule); or one for each arrest, attached to the agency's page (a new attachment rule for `Arrest`).
+6. **`arrest_without_charge_records`** (task 3.5). Answered by the owner on 2026-12-26: "One per agency, with a count" (answered question 8). One annotation on the agency holds the number of bookings with no linked charge row.
 7. **The date for an officer lookup** (task 3.4). Irving's lookup passes no date, because each officer had one arrest profile for all arrests (`shared-officer-matching` decision 19). An `arrest_agency_personnel` row links one arrest, which has a date. Should the lookup pass the arrest date, so that an officer with two periods of service at Irving is linked on the `agency_personnel` row of that period? Until answered, the lookup is unchanged.
