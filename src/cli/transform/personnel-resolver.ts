@@ -26,13 +26,23 @@ import type {
   PersonNames,
 } from "../../shared/names/person-name-reader.js";
 import { loadShortNames } from "../../shared/names/short-names.js";
+import {
+  linkArrestOfficers,
+  TCOLE_ROSTER_NAMESPACE,
+  type ArrestRosterPerson,
+  type SavedArrestOfficerMatch,
+  type TransformStateFile,
+} from "./arrest-officers.js";
 import type {
   PersonnelQuery,
   PersonnelResult,
   TransformDataContext,
 } from "./source-transform.js";
 
-type RosterOfficer = Officer & { agencyPersonnel: AgencyPersonnel[] };
+type RosterOfficer = Officer & {
+  personnelId: string;
+  agencyPersonnel: AgencyPersonnel[];
+};
 
 /** An agency of a query, with its officers. */
 type Agency = {
@@ -51,6 +61,7 @@ function groupByPerson(rows: Record<string, unknown>[]): RosterOfficer[] {
     let officer = people.get(id);
     if (officer === undefined) {
       officer = {
+        personnelId: id,
         name: {
           first: text(row.first_name) ?? "",
           middle: text(row.middle_name),
@@ -131,6 +142,46 @@ export function matchRequest(record: string, text: string): CallRequest {
   };
 }
 
+// The saved match of an arrest officer entry: the officer's row, by the
+// source's own ID, and how the entry was filled.
+const savedArrestOfficerMatch = z
+  .object({
+    agencyPersonnelId: z.string().min(1),
+    filledBy: z.enum([
+      "badge and name",
+      "badge alone",
+      "name alone",
+      "saved name match",
+    ]),
+  })
+  .strict();
+
+/**
+ * The request the match of an arrest officer entry is saved under
+ * (`link-arrests-by-badge` decision 3): the source is the cache's namespace,
+ * then the arresting agency, the badge as the source wrote it and the name as
+ * the source wrote it, which is empty for an entry with no name.
+ */
+export function arrestOfficerMatchRequest(
+  record: string,
+  badge: string,
+  name: string | null,
+): CallRequest {
+  return {
+    service: "intake",
+    operation: "arrest-officer-match",
+    parameters: { record, badge },
+    inputs: [
+      {
+        name: "name",
+        sha256: createHash("sha256")
+          .update(name ?? "")
+          .digest("hex"),
+      },
+    ],
+  };
+}
+
 export type TransformDataContextDeps = {
   client: DatabaseClient;
   ledger: SourceNameToCanonicalIdLedger;
@@ -161,8 +212,12 @@ export function createTransformDataContext({
   commandId,
   intakeVersion,
   now,
-}: TransformDataContextDeps): TransformDataContext {
+}: TransformDataContextDeps): TransformDataContext & {
+  /** The files of this run for the transform command to write (ADR 0044). */
+  stateFiles(): TransformStateFile[];
+} {
   const matcher = createOfficerMatcher(loadShortNames());
+  let stateFiles: TransformStateFile[] = [];
 
   async function loadAgency(agencyId: string): Promise<Agency> {
     // A source ID with no agency is a broken reference (ADR 0023).
@@ -421,8 +476,131 @@ export function createTransformDataContext({
     return { id, value: String(row[column]) };
   }
 
+  // The people of an agency for the link of arrest officers: each person's
+  // rows with their badge number, and the TCOLE roster's source record IDs in
+  // the person's provenance.
+  async function arrestRoster(agencyId: string): Promise<ArrestRosterPerson[]> {
+    const at = await agency(agencyId);
+    const rows = rowsFromResult(
+      await client.query(
+        `select ap.id as agency_personnel_id, ap.badge_number,
+                o.id as personnel_id,
+                coalesce(
+                  (select jsonb_agg(distinct field.value ->> 'source_record_id')
+                     from jsonb_each(o.data_source_values) as field
+                    where field.value ->> 'source_namespace' = $2
+                      and field.value ->> 'source_record_id' is not null),
+                  '[]'::jsonb
+                ) as tcole_ids
+           from agency_personnel ap
+           join personnel o on o.id = ap.personnel_id
+          where ap.agency_id = $1`,
+        [at.id, TCOLE_ROSTER_NAMESPACE],
+      ),
+    );
+    const badgeOf = new Map<string, string | null>();
+    const tcoleIdsOf = new Map<string, string[]>();
+    for (const row of rows) {
+      badgeOf.set(
+        String(row.agency_personnel_id),
+        row.badge_number == null ? null : String(row.badge_number),
+      );
+      tcoleIdsOf.set(
+        String(row.personnel_id),
+        z.array(z.string()).parse(row.tcole_ids),
+      );
+    }
+    return at.officers.map((officer) => ({
+      name: officer.name,
+      personnelId: officer.personnelId,
+      agencyPersonnel: officer.agencyPersonnel.map((row) => ({
+        ...row,
+        badgeNumber: badgeOf.get(row.id) ?? null,
+      })),
+      tcoleIds: tcoleIdsOf.get(officer.personnelId) ?? [],
+    }));
+  }
+
+  async function savedArrestOfficerMatchOf(
+    agencyId: string,
+    badge: string,
+    name: string | null,
+  ): Promise<SavedArrestOfficerMatch | undefined> {
+    const envelope = await cache.readCallResult(
+      arrestOfficerMatchRequest(agencyId, badge, name),
+    );
+    const outcome = [...(envelope?.spec.outcomes ?? [])]
+      .reverse()
+      .find(({ status }) => status === "succeeded");
+    if (outcome === undefined) return undefined;
+    const parsed = savedArrestOfficerMatch.safeParse(outcome.response);
+    if (!parsed.success)
+      throw new Error(
+        `${namespace}: the saved match of badge ${JSON.stringify(badge)} and name ${JSON.stringify(name)} cannot be read: ${zodProblems(parsed.error)}`,
+        { cause: parsed.error },
+      );
+    return parsed.data;
+  }
+
   return {
     textKey,
+    stateFiles: () => stateFiles,
+    async linkArrestOfficers(input) {
+      const startedAt = now().toISOString();
+      const { result, files } = await linkArrestOfficers(
+        {
+          namespace,
+          logger,
+          people: arrestRoster,
+          personOfTcoleId: (tcolePublicGuid) =>
+            ledger.read(TCOLE_ROSTER_NAMESPACE, "Personnel", tcolePublicGuid),
+          sourceIdOfRow: (id) =>
+            ledger.sourceIdFor(namespace, "AgencyPersonnel", id),
+          rowOfSourceId: (id) => ledger.read(namespace, "AgencyPersonnel", id),
+          async savedNameMatch(agencyId, text) {
+            const linked = (
+              (await savedMatchOf(matchRequest(agencyId, text), agencyId)) ?? []
+            ).flatMap((result) =>
+              "agencyPersonnelId" in result ? [result.agencyPersonnelId] : [],
+            );
+            return linked.length === 1 ? linked[0] : undefined;
+          },
+          savedMatch: savedArrestOfficerMatchOf,
+          async saveMatch(agencyId, badge, name, match) {
+            await cache.appendOutcome(
+              arrestOfficerMatchRequest(agencyId, badge, name),
+              {
+                status: "succeeded",
+                startedAt,
+                completedAt: now().toISOString(),
+                response: match,
+                commandId,
+                intakeVersion: intakeVersion(),
+              },
+            );
+          },
+          async loadedLinks(agencyId) {
+            const at = await agency(agencyId);
+            return rowsFromResult(
+              await client.query(
+                `select a.booking_number, link.role, link.agency_personnel_id
+                   from arrest_agency_personnel link
+                   join arrest a on a.id = link.arrest_id
+                  where a.agency_id = $1`,
+                [at.id],
+              ),
+            ).map((row) => ({
+              booking: String(row.booking_number),
+              role: String(row.role),
+              agencyPersonnelRowId: String(row.agency_personnel_id),
+            }));
+          },
+        },
+        input,
+      );
+      stateFiles = files;
+      return result;
+    },
     async agencyOfPersonnel(agencyPersonnelId) {
       const { id, value } = await columnOf(agencyPersonnelId, "agency_id");
       const sourceId = await ledger.readSourceName(namespace, "Agency", value);

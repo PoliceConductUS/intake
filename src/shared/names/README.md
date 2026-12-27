@@ -59,6 +59,7 @@ saved match of a text before it calls the matcher, and saves the match it makes
   with their cells and periods, which names are holders, and its `BadgeKind`:
   the plain case, or why it is not. `plain-case.ts:badgeNameKey(name)` is the
   key under which two spellings are one name on a badge.
+  `src/cli/transform/arrest-officers.ts` uses both.
 - `officer-match.ts:suffixBesideName(word)` gives the suffix a word is at the
   end of a "LAST,FIRST MIDDLE" name part, or undefined.
 - `agency-personnel-on-date.ts:AgencyPersonnel` - type; an agency_personnel row's `id`, `title`, `startDate` and `endDate`.

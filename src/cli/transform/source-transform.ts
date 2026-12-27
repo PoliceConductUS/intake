@@ -75,6 +75,49 @@ export type ResolvedAgency = {
   agencyId: string;
 };
 
+/** The role of an officer on an arrest: the source's column, as a word. */
+export type ArrestOfficerRole =
+  "arresting" | "assisting" | "transporting" | "booking";
+
+/** One officer in one role on one booking, as an arrest file gives it. */
+export type ArrestOfficerEntry = {
+  booking: string;
+  role: ArrestOfficerRole;
+  /** The badge as the source wrote it; empty when the entry has none. */
+  badge: string;
+  /** The name as the source wrote it; null when the entry has none. */
+  name: string | null;
+  /** The arrest date, `YYYY-MM-DD`. */
+  date: string;
+  /** How many rows of the file hold the entry. */
+  cells: number;
+  /** The TCOLE ID a person gave the entry in the placed file, or null. */
+  tcolePublicGuid: string | null;
+};
+
+/** How an officer entry got its TCOLE ID. */
+export type ArrestOfficerFill =
+  "file" | "badge and name" | "badge alone" | "name alone" | "saved name match";
+
+/** What became of one officer entry. */
+export type ArrestOfficerLink = {
+  /** The officer's TCOLE `PUBLIC_GUID`; null when the entry has none. */
+  tcolePublicGuid: string | null;
+  filledBy: ArrestOfficerFill | null;
+  /** The source's own ID of the officer's agency_personnel row; null with no TCOLE ID. */
+  agencyPersonnelId: string | null;
+};
+
+export type ArrestOfficerLinks = {
+  /** One for each entry, in order. */
+  links: ArrestOfficerLink[];
+  /**
+   * The plain-case badge of each officer whose agency_personnel row has an
+   * empty `badge_number`, by the source's own ID of the row.
+   */
+  badgeNumbers: { agencyPersonnelId: string; badgeNumber: string }[];
+};
+
 // An intake-owned resolver injected into a source's transform phase (ADR 0023). The
 // source calls it with its own IDs and text; matching and minting happen inside,
 // and it returns the source's own IDs: a canonical id never crosses the boundary.
@@ -112,6 +155,25 @@ export type TransformDataContext = {
    * replaced the exact-text compare of ruling 53.
    */
   textKey?(text: string): string;
+  /**
+   * Links the officers of an agency's arrests by TCOLE ID (ADR 0051;
+   * `link-arrests-by-badge` decisions 1 to 3). An entry with a TCOLE ID is
+   * linked to that person's agency_personnel row at the agency, the row that
+   * started last; a TCOLE ID of nobody at the agency throws, naming the
+   * booking, the role and the ID, before anything is saved. An entry with
+   * none gets the TCOLE ID of its saved match, or is filled when its badge or
+   * its name names one officer of the agency and the other names no other
+   * officer; a filled match is saved and never worked out again.
+   * `agency_personnel.badge_number` is never read to link. The source gives
+   * every officer entry of the file in one call, because a badge is read from
+   * all its cells. Optional: only an arrest source needs it.
+   */
+  linkArrestOfficers?(input: {
+    agencyId: string;
+    /** The number of bookings of the file. */
+    bookings: number;
+    entries: readonly ArrestOfficerEntry[];
+  }): Promise<ArrestOfficerLinks>;
   // Resolve an agency name to an EXISTING agency's source id, or null (no unique
   // match). Optional: only sources that name agencies as free text need it.
   resolveAgency?(input: {

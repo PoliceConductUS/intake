@@ -92,8 +92,26 @@ transform access to personnel and agencies in the database.
   that holds saved matches (`readCallResult`, `appendOutcome`).
 - `personnel-resolver.ts:createTransformDataContext` -
   `({ client, ledger, namespace, readNames, logger, cache, commandId, intakeVersion, now })`
-  returns a `TransformDataContext`. `readNames` is the name reader, and `cache`
-  the source's call cache, which holds its saved matches.
+  returns a `TransformDataContext` with `stateFiles()`: the files of the run
+  for the transform command to write. `readNames` is the name reader, and
+  `cache` the source's call cache, which holds its saved matches.
+- `personnel-resolver.ts:arrestOfficerMatchRequest` - `(record, badge, name)`
+  returns the request the match of an arrest officer entry is saved under:
+  the arresting agency, the badge as written and the name as written (null for
+  an entry with no name).
+- `arrest-officers.ts:linkArrestOfficers` - `(deps, { agencyId, bookings, entries })`
+  returns the link of each officer entry and the badge numbers to set
+  (`ArrestOfficerLinks`), and the two files `arrest-officer-tcole-ids.csv`
+  and `arrest-badge-report.json` (ADR 0051, ADR 0044). The data context's
+  `linkArrestOfficers` calls it.
+- `arrest-officers.ts:ArrestOfficerDeps`, `ArrestRosterPerson`,
+  `SavedArrestOfficerMatch`, `TransformStateFile` - types; what
+  `linkArrestOfficers` reads and saves through, a person of the agency with
+  the person's rows, the value of a saved match, and a file's name and
+  content.
+- `arrest-officers.ts:TCOLE_ROSTER_NAMESPACE`, `TCOLE_ID_FILE`,
+  `BADGE_REPORT_FILE` - the namespace whose `Personnel` source name is the
+  `PUBLIC_GUID`, and the names of the two files.
 - `source-order.ts:planSourceOrder` - `(sources)` returns
   `{ order, edges, skipped }`.
 - `source-order.ts:topologicalOrder`, `source-order.ts:consumesOf` - ordering
@@ -158,6 +176,27 @@ transform access to personnel and agencies in the database.
   that already carries that exclusion for the namespace. When no authority is
   mapped for the namespace or carries exclusions for it, it does not throw and
   returns the manifest unchanged: the exclusion is only in the log.
+- `arrest-officers.ts:linkArrestOfficers` - links an officer entry only by its
+  TCOLE ID: the person the `Personnel` record of that `PUBLIC_GUID` in
+  `gov/texas/tcole` is mapped to, on the person's agency_personnel row at the
+  agency that started last. It never reads `agency_personnel.badge_number` to
+  link. The TCOLE ID of an entry comes from the placed file, then from the
+  saved match of its badge and name, then from the filling: the badge names an
+  officer when it is a plain-case badge (`shared/names/plain-case.ts`), the
+  name when it is one officer's by the exact-name rule
+  (`shared/names/exact-name.ts`) or, when it is not, has a saved name match
+  with one officer of the agency; the entry is filled when one of the two
+  names an officer and the other names no other officer. A filled match is
+  saved once, by the badge and the name as written, and a later run uses it
+  and works nothing out. An entry that gets no officer saves nothing. It
+  throws
+  `<namespace>: the TCOLE ID <id> of the <role> officer of booking <booking> is not the PUBLIC_GUID of a person with an agency_personnel row at the arresting agency.`
+  before anything is saved. A person's own `PUBLIC_GUID` is the one TCOLE
+  source record ID in the person's `data_source_values` that the mapping maps
+  to the person; a person with none is not filled and is in the report. It
+  changes no saved name match and no loaded link; the report lists each
+  loaded link that is not the run's. The report names an officer by the
+  source's own ID and holds no canonical ID.
 - `personnel-resolver.ts:createTransformDataContext` - `resolvePersonnel`
   throws when an agency source ID maps to no canonical agency, when the agency
   is not in the database or has more than one row of location and filing
@@ -278,6 +317,10 @@ transform access to personnel and agencies in the database.
   a new source ID to it when a resolved record has none; reads and appends the
   `officer-match` call results in
   `<workspace>/state/intake/namespaces/<namespace>/CallResult`.
+  `linkArrestOfficers` also selects on `arrest` and `arrest_agency_personnel`,
+  reads the `Personnel` mapping of `gov/texas/tcole`, reads the
+  `officer-match` call results, and reads and appends the
+  `arrest-officer-match` call results in the same folder.
 - `load-source-module.ts:loadSourceModule` - imports the source's
   `intake.source.ts` module.
 - `read-xlsx.ts:readXlsx` - reads one `.xlsx` file.

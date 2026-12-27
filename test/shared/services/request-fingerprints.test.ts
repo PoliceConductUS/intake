@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { matchRequest } from "../../../src/cli/transform/personnel-resolver.js";
+import {
+  arrestOfficerMatchRequest,
+  matchRequest,
+} from "../../../src/cli/transform/personnel-resolver.js";
 import { callRequestFingerprint } from "../../../src/shared/io/CallResult.js";
 import { typedInputFingerprint } from "../../../src/shared/io/fingerprint.js";
 import { savedRequest } from "../../../src/shared/names/person-name-reader.js";
@@ -107,6 +110,16 @@ describe("request fingerprints", () => {
       "matchRequest (a saved officer match)",
       matchRequest("docket-4214664", "Officer John Q. Smith, Jr."),
       "9ad31b832b181048f7e5cc8aff810dd9341dd11945bdad565f77d0ed4755b4e8",
+    ],
+    [
+      "arrestOfficerMatchRequest (a saved arrest officer match)",
+      arrestOfficerMatchRequest("agency-1", "1257", "TORRES,ARTURO"),
+      "b016eb35972fb21ab02ebf005c8bd7089d1ca863b1d123cd8662a84baab71c13",
+    ],
+    [
+      "arrestOfficerMatchRequest (an entry with no name)",
+      arrestOfficerMatchRequest("agency-1", "1257", null),
+      "c5f687f04b79f60e4e8e1a9b081d53fa1e0e4ef0862913f1f15a28b292d605c1",
     ],
   ])("%s", (_name, request, fingerprint) => {
     expect(callRequestFingerprint(request)).toBe(fingerprint);
