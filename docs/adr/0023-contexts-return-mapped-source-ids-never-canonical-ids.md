@@ -126,6 +126,33 @@ phase that needs it:
   impossible, because the source has no canonical to identify the officer by. The
   source stamps the returned source ids and skips the case if no text links
   anyone.
+- **Identified, at transform** (`linkArrestOfficers({ agencyId, entries })`,
+  OpenSpec change `link-arrests-by-badge`): an arrest source gives every
+  officer entry of its file (the booking, the role, the badge and the name as
+  written, the arrest date, and the TCOLE ID when the source has one). The
+  context does three things, all among the officers of that one agency, and
+  returns only the source's own IDs and the TCOLE IDs of the source's own
+  entries:
+  - **The plain case of a badge.** From the whole file it works out, on every
+    run, which badges have one holder who is one officer seen with one badge.
+    Nothing saves whose a badge is. For such a badge whose officer's row has an
+    empty `badge_number`, it returns the row's source id and the badge, so the
+    source can emit the partial update; the source never reads `badge_number`.
+  - **The filling and its saved match.** An entry with no TCOLE ID gets one
+    when its badge, its name, or both name one officer and the other value
+    does not name another. A name that is no officer's name by the exact-name
+    rule names the officer of the name match an earlier run saved for that
+    text. A filled match is saved in the source's call cache under the agency,
+    the badge and the name as written, with the officer's source id as the
+    value; a later run uses it and works nothing out. An entry that gets no
+    officer saves nothing. No saved match is changed or deleted.
+  - **The lookup by TCOLE ID.** A TCOLE ID is the source name of the person's
+    `Personnel` record in the TCOLE roster's namespace. The context reads that
+    mapping as root intake, takes the person's `agency_personnel` row at the
+    agency (the row that started last), and returns its source id. A TCOLE ID
+    of nobody at the agency stops the transform. The context also reads the
+    links that are loaded for the agency's arrests and returns the officer of
+    each booking and role by source id; it changes none.
 
 This keeps the deterministic-run boundary honest (ADR 0014): the source performs
 no database matching in code it owns; the intake-owned resolver does, behind an

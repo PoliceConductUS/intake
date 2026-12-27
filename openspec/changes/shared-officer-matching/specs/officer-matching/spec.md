@@ -112,11 +112,6 @@ An officer SHALL be left out when the agency_personnel row certainly started aft
 - **WHEN** a Clearinghouse case that fits an officer has no filing date, only a filing year (`2022`), a filing date that is a year alone (`2023`) or has no day (`2023-05`), a filing date that is not a real day (`2023-02-30`, `2023-13-01`), or one that is not a date (`unknown`)
 - **THEN** the source passes the year or the readable date, if any, to the matcher, writes no case, logs the case as left out, and reports `civil-case-not-buildable` naming which of these it is; no filing date is made up (owner's ruling, 2026-12-20)
 
-#### Scenario: Irving arrests
-
-- **WHEN** Irving's arrests are matched
-- **THEN** the source passes `null`, because an officer's arrests there are one profile and not one record for each date
-
 #### Scenario: Source has no date
 
 - **WHEN** a source's record has no date

@@ -403,6 +403,13 @@ An officer's arrest total and the arrest views (`site_arrest_coverage`, `site_ar
 
 `agency_personnel.badge_number` is already in the site's views (`headline_badge_number`). Where the site shows it, it now shows Irving's badge numbers (decision 2). A cross-repo note goes to `policeconduct.org`.
 
+#### Website follow-up (cross-repo note for `policeconduct.org`, not intake tasks)
+
+- `agency_personnel.badge_number` is now filled for Irving PD officers: 323 rows after the first import. The site's views already carry it as `headline_badge_number`. Nothing links by it.
+- `site_arrest_coverage` keeps its columns. An officer's row counts the arrests linked to the officer with the role `arresting`; `arrest_without_officer_count` counts the agency's arrests with no `arresting` link.
+- `arrest_agency_personnel` has the new column `role`. Links with the roles `assisting`, `transporting` and `booking` are stored and not counted in any view. Showing them is a later decision; the site reads no `arrest_agency_personnel` field.
+- The agency gets three new annotations, `arrest_assisting_officer_not_matched`, `arrest_transporting_officer_not_matched` and `arrest_booking_officer_not_matched`. The site shows a finding's stored message and reads no code.
+
 ### 8. Annotations, the report and the list for Irving PD
 
 One annotation for each agency with a count, reported as the four arrest findings are (`import-arrest-records` D3).

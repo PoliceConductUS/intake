@@ -35,8 +35,12 @@ booking, one `arrest_incident` row for each source arrest row of a booking
 (its incident number, home address and arrest location), one `arrest_charge`
 row for each source charge row, one `arrest_offense` row for each source
 offense row, and one
-`arrest_agency_personnel` row for each resolved arresting officer of a booking.
-Each row holds every field the source supplies. No charge is chosen as primary.
+`arrest_agency_personnel` row for each linked officer of a booking in each
+role. `role` is `arresting`, `assisting`, `transporting` or `booking`, and the
+row is unique by arrest, `agency_personnel` row and role, so an officer with
+three roles on one arrest has three rows (OpenSpec change
+`link-arrests-by-badge`). Each row holds every field the source supplies. No
+charge is chosen as primary.
 
 **2. Every publicly released field is imported.** That includes the arrestee's
 name, home address and booking number. A field the agency redacted is stored as
@@ -44,8 +48,16 @@ the release shows it and is never filled from another file, a guess or a join.
 Source files and record values stay out of the repository.
 
 **3. An arrest always records its agency.** A booking whose officer is not
-resolved is still that agency's arrest. An officer link is a recorded row, as
-in `civil_case_personnel` and `review_personnel`.
+linked is still that agency's arrest. An officer link is a recorded row, as
+in `civil_case_personnel` and `review_personnel`. An officer is linked by the
+TCOLE ID (`PUBLIC_GUID`) on the arrest record, and by nothing else: each
+officer of a booking has its own optional TCOLE ID, and the link is the
+`agency_personnel` row at the arresting agency of the person with that
+`PUBLIC_GUID`, the row that started last. No badge, name or employee number
+links an arrest, and the arrest source does not call the name matching. Intake
+fills a TCOLE ID when the badge or the name of the officer names one officer of
+the agency, and saves that match (`link-arrests-by-badge` decisions 1 and 3).
+The arrest views count an officer's `arresting` links only.
 
 **4. Reference data are rows.** Beat polygons are in `police_beat`, ACS tract
 income in `census_tract_household_income`, and income band labels and limits in
@@ -67,8 +79,11 @@ change.
 
 **8. Officers can be named by number.** `agency_personnel.employee_number`,
 unique within an agency, holds the agency's internal employee number.
-`agency_personnel.badge_number` holds the current badge only. Both are filled
-only from a roster the agency supplies. Intake never infers a number.
+`agency_personnel.badge_number` holds the current badge only.
+`employee_number` is filled only from a roster the agency supplies.
+`badge_number` is also set by an arrest source for a plain-case badge, on a row
+whose `badge_number` is empty, and by the owner with `cache set`
+(`link-arrests-by-badge` decision 2). It links nothing.
 
 ## Consequences
 

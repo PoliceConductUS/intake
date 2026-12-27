@@ -1,6 +1,6 @@
 ## 1. Records
 
-- [ ] 1.1 Rewrite `import-arrest-records` to match:
+- [x] 1.1 Rewrite `import-arrest-records` to match:
   - design D1: `arrest_agency_personnel` has `role` and holds arresting, assisting, transporting and booking officers; the line "One row per resolved officer of a booking";
   - design D2: an officer is linked by the TCOLE ID on the arrest record; `badge_number` is set by the Irving source for a plain-case badge and by the owner with `cache set`; remove "It is not copied to `agency_personnel.badge_number`, which only the roster fills" and "Intake never infers a number";
   - the requirement "Resolved officers are recorded links";
@@ -8,9 +8,9 @@
   - the counting rule of "Arrests without an identified officer are annotated";
   - the views: an officer's numbers come from `arresting` links;
   - task 5.1: the request to Irving PD also asks about every case of the badge report's list for Irving PD (`design.md` decision 8).
-- [ ] 1.2 In `shared-officer-matching`, remove the Irving row of decision 19 and its spec scenario "Irving arrests": `gov/irvingtx/arrests` no longer calls the name matching; it reads the saved name matches only. Change the "Later" item "Irving: arrest records that identify the officer, so that no name is looked up" to say what this change does.
-- [ ] 1.3 Add the roles and the link by TCOLE ID to ADR 0051; the new data context methods (the lookup by TCOLE ID, the plain case of a badge, the filling and its saved match) to ADR 0023; `PATCH` by name to ADR 0034; the two files the transform writes to ADR 0044.
-- [ ] 1.4 Write the cross-repo note for `policeconduct.org`: `agency_personnel.badge_number` is filled for Irving; the arrest views count `arresting` links.
+- [x] 1.2 In `shared-officer-matching`, remove the Irving row of decision 19 and its spec scenario "Irving arrests": `gov/irvingtx/arrests` no longer calls the name matching; it reads the saved name matches only. Change the "Later" item "Irving: arrest records that identify the officer, so that no name is looked up" to say what this change does.
+- [x] 1.3 Add the roles and the link by TCOLE ID to ADR 0051; the new data context methods (the lookup by TCOLE ID, the plain case of a badge, the filling and its saved match) to ADR 0023; `PATCH` by name to ADR 0034; the two files the transform writes to ADR 0044.
+- [x] 1.4 Write the cross-repo note for `policeconduct.org`: `agency_personnel.badge_number` is filled for Irving; the arrest views count `arresting` links.
 
 ## 2. Migration: roles
 

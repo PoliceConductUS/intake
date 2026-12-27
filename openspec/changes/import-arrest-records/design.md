@@ -73,7 +73,7 @@ The columns D1 does not name above, each named for its field:
 | `transporting officers` | `transporting_officers` | `text` |
 | `booking officer`       | `booking_officer`       | `text` |
 
-`incident number`, `Booking_Address` and `arrest location` have no column on `arrest`: they are on `arrest_incident`, below. `arr_officer_badge` is the value on the arrest record. It is not copied to `agency_personnel.badge_number`, which only the roster fills (D2).
+`incident number`, `Booking_Address` and `arrest location` have no column on `arrest`: they are on `arrest_incident`, below. `arr_officer_badge` is the value on the arrest record. `agency_personnel.badge_number` is set as D2 says.
 
 `arrest_incident` is the table that holds one row for each `Arrest Data` row of a booking, under the booking's `arrest` row (answered questions 7 and 9; owner, 2026-12-26: "Keep them with each incident"). Each row holds that source row's incident number, home address and arrest location together, and what intake places from that address and that location. Nothing of the source is dropped, and each incident is placed at its own location. These fields are stored only here; `arrest` has no copy.
 
@@ -96,7 +96,7 @@ The columns D1 does not name above, each named for its field:
 
 A blank cell and the text `NULL` are null, as `clean()` in `sources/gov/irvingtx/arrests/arrest.ts` already reads every Irving cell. A row with no incident number, no home address or no arrest location is still a row. `arrest_incident` replaces `arrest.incident_numbers` and the `arrest` columns of the same names; the migration `20261226000000_arrest_incident.sql` drops them.
 
-`arrest_agency_personnel`: `id`, `arrest_id`, `agency_personnel_id` (`not null`), `source_officer_name` (the name as the source wrote it). One row per resolved officer of a booking.
+`arrest_agency_personnel`: `id`, `arrest_id`, `agency_personnel_id` (`not null`), `role` (`arresting`, `assisting`, `transporting` or `booking`), `source_officer_name` (the name as the source wrote it; null when the source gives none, as for a booking officer). One row is one officer in one role on one arrest, unique by `(arrest_id, agency_personnel_id, role)` (`link-arrests-by-badge` decision 4).
 
 `arrest_charge`: `id`, `arrest_id`, `charge_code` (`Charge`), `charge_literal` (`Charge_Literal`, exact text, whitespace kept), `charge_level` (`Level`), `source_ordinal` (position among the booking's charge rows in source order). Exact repeated rows stay as separate rows.
 
@@ -131,13 +131,13 @@ A field the agency redacted is stored as the release shows it. The source never 
 
 ### D2. Officer links and identity
 
-The source resolves each `Arrest_Officer_Name` with the existing name resolver (ADR 0023). A resolved name becomes an `arrest_agency_personnel` row. The arrest itself always records `agency_id`, so a booking whose officers are not resolved is still an Irving arrest. The lookup is the one `shared-officer-matching` decision 19 gives for Irving: one query for each distinct officer name, with the agency's ID as the record, the agency as the only agency to look in, and no date. `source_officer_name` is `Arrest_Officer_Name` as the source wrote it.
+An officer of a booking is linked by the TCOLE ID (`PUBLIC_GUID`) on the arrest record, and by nothing else (`link-arrests-by-badge` decision 3). Each of the four officers of a booking (arresting, assisting, transporting, booking) has its own optional TCOLE ID. An officer with a TCOLE ID becomes an `arrest_agency_personnel` row with its role, on the `agency_personnel` row at the arresting agency of the person with that `PUBLIC_GUID`. The source does not call the name resolver. The arrest itself always records `agency_id`, so a booking whose officers have no TCOLE ID is still an Irving arrest. `source_officer_name` is the officer's name as the source wrote it.
 
 `agency_personnel.employee_number` (`text null`, unique with `agency_id`) holds the agency's internal employee number, the identifier the richer CSV uses for the arresting officer. A column is enough because an employee number belongs to one assignment at one agency. If Irving reports that numbers were reassigned, a dated mapping table replaces the column (answered question 2: the acquired data cannot show reuse, so the column stands until the roster arrives).
 
 `agency_personnel.badge_number` holds the assignment's current badge number. Owner decision, 2026-11-22: "agency_personnel.badge_number is the current badge - historical badge numbers are not needed yet". The column already exists: it was created as `agency_officers.badge_number` (`text null`) in `supabase/migrations/20250303232529_initial_schema.sql`, gained the not-blank check `agency_officers_badge_number_not_blank` in `20260702000000_intake_schema_envelope_sync.sql`, and was kept when `20260825000100_rename_officer_to_personnel.sql` renamed the table to `agency_personnel`. This change adds no badge migration. Intake stores no earlier badge numbers; when a roster lists badge history, only the current badge is stored.
 
-Both are filled only by a source for the roster Irving returns to the Public Information Act request in `docs/requests/irving-pd-employee-roster-2026-11-22-v1.txt`, which asks for names, employee numbers, badge numbers with history, ranks, hire and separation dates, reassignments and a data dictionary. The request may still ask for badge history, but intake stores only the current badge. The roster source maps each roster entry to an existing Irving `agency_personnel` row through the name resolver and fails on duplicate employee numbers and unmatched names. Intake never infers a number. Once filled, the richer CSV resolves officers by `(agency_id, employee_number)`. The same request goes to every other agency whose arrest data names officers only by internal number.
+`employee_number` is filled only by a source for the roster Irving returns to the Public Information Act request in `docs/requests/irving-pd-employee-roster-2026-11-22-v1.txt`, which asks for names, employee numbers, badge numbers with history, ranks, hire and separation dates, reassignments and a data dictionary. The request may still ask for badge history, but intake stores only the current badge. The roster source maps each roster entry to an existing Irving `agency_personnel` row through the name resolver and fails on duplicate employee numbers and unmatched names. `badge_number` is set by the Irving arrest source for a plain-case badge, on a row whose `badge_number` is empty, and by the owner with `cache set` on the officer's TCOLE record (`link-arrests-by-badge` decisions 1 and 2); the roster source fills it too. Once `employee_number` is filled, the richer CSV resolves officers by `(agency_id, employee_number)`. The same request goes to every other agency whose arrest data names officers only by internal number.
 
 ### D3. Annotations
 
@@ -181,7 +181,7 @@ The views follow ADR 0050, as the sibling `site_*` views do. Each name starts wi
 
 - `site_arrest_breakdown`: one row per scope, dimension and bucket, with `arrest_count`, `charge_row_count` and `distinct_charge_record_count`. Dimensions: year, month, ISO week, day of week, hour, source district, arrest beat, beat status, residential tract, income band, charge code, charge level. This view is not built yet: four of its dimensions (arrest beat, beat status, residential tract, income band) come from `arrest location` and `Booking_Address`, which are now on `arrest_incident`, so one booking can have several values in each; D4 does not say how such a booking is counted (open question 8), and it does not say what the bucket is for a booking with no value in a dimension (open question 3).
 
-An agency's numbers come from all its bookings. An officer's numbers come from bookings linked through `arrest_agency_personnel`. Agency totals are never sums of officer rows. A booking with several charge categories counts once in each category, as today.
+An agency's numbers come from all its bookings. An officer's numbers come from bookings linked through `arrest_agency_personnel` with the role `arresting`; links with another role are not counted (`link-arrests-by-badge` decision 7). Agency totals are never sums of officer rows. A booking with several charge categories counts once in each category, as today.
 
 The `cells` joint counts in the current JSON are not reproduced: any joint count is a `group by` over the rows.
 

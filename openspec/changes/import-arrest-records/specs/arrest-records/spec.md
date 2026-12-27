@@ -91,30 +91,30 @@ Intake SHALL store one `arrest_charge` row per source charge row and one `arrest
 
 ### Requirement: Resolved officers are recorded links
 
-For each source officer name that resolves to an `agency_personnel` row at the arresting agency, intake SHALL store an `arrest_agency_personnel` row with the source name as written. A booking MAY have several such rows.
+For each officer of a booking whose arrest record has the TCOLE ID of a person with an `agency_personnel` row at the arresting agency, intake SHALL store an `arrest_agency_personnel` row with the officer's role (`arresting`, `assisting`, `transporting` or `booking`) and the source name as written, when the source gives one. A booking MAY have several such rows.
 
 #### Scenario: Two officers on one booking
 
-- **WHEN** a booking names two officers who both resolve
-- **THEN** intake stores two `arrest_agency_personnel` rows for that arrest
+- **WHEN** the arresting officer and the transporting officer of a booking both have a TCOLE ID
+- **THEN** intake stores two `arrest_agency_personnel` rows for that arrest, one with the role `arresting` and one with the role `transporting`
 
 ### Requirement: Arrests without an identified officer are annotated
 
-An agency with bookings that name no officer SHALL get one annotation with code `arrest_officer_not_identified`, on the agency, holding the number of those bookings. An agency with bookings whose named officer does not resolve SHALL get one annotation with code `arrest_officer_not_matched`, on the agency, holding the number of those bookings.
+An agency with bookings that have no arresting badge and no arresting name SHALL get one annotation with code `arrest_officer_not_identified`, on the agency, holding the number of those bookings. An agency with bookings that give an arresting officer who has no TCOLE ID SHALL get one annotation with code `arrest_officer_not_matched`, on the agency, holding the number of those bookings.
 
 #### Scenario: Name not on the roster
 
-- **WHEN** a booking's officer name matches no Irving roster entry
-- **THEN** the arrest is stored with its agency, no `arrest_agency_personnel` row is stored for that name, and the booking is counted in the agency's `arrest_officer_not_matched` annotation
+- **WHEN** a booking gives an arresting officer who has no TCOLE ID
+- **THEN** the arrest is stored with its agency, no `arresting` `arrest_agency_personnel` row is stored for it, and the booking is counted in the agency's `arrest_officer_not_matched` annotation
 
 #### Scenario: Booking names no officer
 
-- **WHEN** three of an agency's bookings have no officer name
+- **WHEN** three of an agency's bookings have no arresting badge and no arresting name
 - **THEN** each arrest is stored with its agency, and the agency has one annotation with code `arrest_officer_not_identified` holding the count 3
 
 #### Scenario: Every booking names an officer
 
-- **WHEN** every booking of an agency names an officer
+- **WHEN** every booking of an agency gives an arresting badge or an arresting name
 - **THEN** the agency has no annotation with code `arrest_officer_not_identified`
 
 ### Requirement: Arrests with no charge record are counted in one annotation on the agency
@@ -137,7 +137,7 @@ An agency with arrests that have no beat recorded SHALL get one annotation with 
 
 ### Requirement: Employee and badge numbers identify officers when supplied
 
-`agency_personnel.employee_number` SHALL hold an agency's internal employee number, unique within the agency. `agency_personnel.badge_number` SHALL hold the assignment's current badge number only. Intake SHALL NOT store earlier badge numbers. Both SHALL be filled only from a source that maps numbers to named personnel. Intake SHALL NOT infer a number.
+`agency_personnel.employee_number` SHALL hold an agency's internal employee number, unique within the agency. `agency_personnel.badge_number` SHALL hold the assignment's current badge number only. Intake SHALL NOT store earlier badge numbers. `employee_number` SHALL be filled only from a source that maps numbers to named personnel. `badge_number` SHALL be set by such a source, by an arrest source for a plain-case badge on a row whose `badge_number` is empty, and by the owner with `cache set`.
 
 #### Scenario: Roster arrives
 

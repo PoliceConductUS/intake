@@ -77,6 +77,14 @@ present; `data transform` fails once when the database is not configured.
 Transform gets no service clients. The data context can ask AI who a text names
 (ADR 0041); the source does not see that.
 
+The `data transform` command, not the source, writes two files into the
+source's state folder from what the data context's `linkArrestOfficers`
+returned (OpenSpec change `link-arrests-by-badge`, decisions 5 and 8):
+`arrest-officer-tcole-ids.csv`, one row for each officer of each booking with
+the TCOLE ID it was linked with and how it was filled, and
+`arrest-badge-report.json`, the badges, the entries with no TCOLE ID and the
+cases that wait for the agency. The source's transform still writes no file.
+
 **6. Imports.** A source imports only `src/shared`, the contract modules
 (`intake-source`, `transform/source-transform`, `source-namespace`),
 `sources/lib`, and packages. Never other `src/cli/**` modules or

@@ -111,11 +111,8 @@ The owner set decisions 3 to 12, 14 to 16, the range in decision 2, the rules of
     | `org/policeconduct/submissions` | Report ID and the entry's agency ID (the design's choice from the owner's answer of 2026-12-22 that a submission can be edited after import and each entry is matched against its own department) | The officer's name in the report    | Incident date, `event`; an incident date that is given but is not a real day stops the transform (owner's ruling (c), 2026-12-21), and a date with no time is stored as midnight, `YYYY-MM-DDT00:00:00Z` (owner, 2026-12-21) |
     | `org/psvproject/arrest-tracker` | Article address                                                                                                                                                                                   | The officer's name from the article | Latest `conductDate` of the person's accusations that the matcher can read, by its last day (2021 is later than 2021-05), else `publishedOn`, else `null`; `event`                                                           |
     | `com/youtube/policeactivity`    | Video ID                                                                                                                                                                                          | Each name its pattern finds         | Date of the video, `event`; a video without a real published day stops the transform                                                                                                                                         |
-    | `gov/irvingtx/arrests`          | Agency ID                                                                                                                                                                                         | Each officer's name                 | `null`                                                                                                                                                                                                                       |
 
-    Irving passes `null` because each officer has one arrest profile there, on the agency_personnel row that started last, not one for each arrest date. An arrest before that agency_personnel row started is counted there too.
-
-    Irving's acquire turns "LAST,FIRST" into "FIRST LAST". That stays: it reads a column and matches nothing.
+    `gov/irvingtx/arrests` is not in the table: it no longer calls the name matching (`link-arrests-by-badge`). It links an arrest by the TCOLE ID on the arrest record, and the saved name matches of its earlier runs are read only, to fill a TCOLE ID.
 
     A source can find the text that names a person, as YouTube's pattern does. Only the matcher decides who it is.
 
@@ -245,7 +242,7 @@ The owner set decisions 3 to 12, 14 to 16, the range in decision 2, the rules of
 ## Later
 
 - News search (`com/serpapi/landing-page-search`): use the shared matcher. It keeps its own matcher for now. It runs without the database, on officers read from the site's pages, which have each agency_personnel row's title and start date.
-- Irving: arrest records that identify the officer, so that no name is looked up.
+- Irving: done by `link-arrests-by-badge`. An arrest is linked by the TCOLE ID on the arrest record and no name is looked up; the saved name matches are read only, to fill a TCOLE ID.
 - A command that lets a person review a match and change it. Intake keeps the choice (owner, 2026-12-20).
 - Ask CourtListener to get the complaints it does not have (owner, 2026-12-20). A case is linked only when CourtListener has the text of its complaint (`courtlistener-agency-search` decision 4).
 

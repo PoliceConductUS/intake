@@ -29,7 +29,7 @@
 
 ## 5. Employee and badge number requests
 
-- [ ] 5.1 Send the Irving PD Public Information Act request for the sworn employee roster with employee numbers and badge numbers, using the draft [`docs/requests/irving-pd-employee-roster-2026-11-22-v1.txt`](../../../docs/requests/irving-pd-employee-roster-2026-11-22-v1.txt), after the owner fills in the requester fields and approves sending it; record the send date and request number.
+- [ ] 5.1 Send the Irving PD Public Information Act request for the sworn employee roster with employee numbers and badge numbers, using the draft [`docs/requests/irving-pd-employee-roster-2026-11-22-v1.txt`](../../../docs/requests/irving-pd-employee-roster-2026-11-22-v1.txt), after the owner fills in the requester fields and approves sending it; record the send date and request number. The request also asks about every case of the list for Irving PD in `arrest-badge-report.json` (`link-arrests-by-badge` design decision 8).
 - [ ] 5.2 When Irving responds, import the roster as a source (or as manual records if the response is not machine-readable) that maps each entry to an existing Irving `agency_personnel` row through the name resolver and fills `employee_number` and the current `badge_number` (no badge history is stored), failing on duplicate employee numbers and unmatched names, with tests.
 - [ ] 5.3 For each other agency whose arrest data names officers only by internal number, draft the same request under `docs/requests/`, send it after owner approval, and import the response as in 5.2.
 
