@@ -25,7 +25,7 @@ const row = {
   "arrest location": "100 EXAMPLE RD",
   District: "3",
   "assisting officers": "NULL",
-  "transporting officers": "SYNTHETIC,DRIVER",
+  "transporting officers": "SYNTHETIC,DRIVER #3003",
   "booking officer": "2002",
 };
 const charge = {
@@ -165,6 +165,137 @@ describe("complete booking normalization and aggregation", () => {
       }),
     ).toThrow();
   });
+  it("keeps the four officers of a booking: the arresting badge and name, the assisting and transporting name and badge, and the booking badge", () => {
+    const { arrests } = normalizeWorkbook(
+      [
+        {
+          ...row,
+          Arr_Officer_Badge: "1105",
+          Arrest_Officer_Name: "JONES,MATTHEW",
+          "assisting officers": "PATTERSON,KENNETH #1167",
+          "transporting officers": "MALONE, KARLI #1277",
+          "booking officer": "C1245",
+        },
+        // The officers are the first row's; every row of a booking has them.
+        {
+          ...row,
+          Arr_Officer_Badge: "1105",
+          Arrest_Officer_Name: "JONES,MATTHEW",
+          "assisting officers": "PATTERSON,KENNETH #1167",
+          "transporting officers": "MALONE, KARLI #1277",
+          "booking officer": "C1245",
+        },
+      ],
+      [],
+      [],
+      enrichment,
+      forRows(2),
+    );
+    expect(arrests[0]?.officers).toEqual({
+      arresting: {
+        badge: "1105",
+        name: "JONES,MATTHEW",
+        tcolePublicGuid: null,
+      },
+      assisting: {
+        badge: "1167",
+        name: "PATTERSON,KENNETH",
+        tcolePublicGuid: null,
+      },
+      transporting: {
+        badge: "1277",
+        name: "MALONE, KARLI",
+        tcolePublicGuid: null,
+      },
+      booking: { badge: "C1245", name: null, tcolePublicGuid: null },
+    });
+  });
+  it("reads the badge after the last # and the name before it", () => {
+    const { arrests } = normalizeWorkbook(
+      [
+        {
+          ...row,
+          "assisting officers": "ATF-JENTRY YOST #5758 #X",
+          "transporting officers": "NULL",
+        },
+      ],
+      [],
+      [],
+      enrichment,
+      forRows(1),
+    );
+    expect(arrests[0]?.officers.assisting).toEqual({
+      badge: "X",
+      name: "ATF-JENTRY YOST #5758",
+      tcolePublicGuid: null,
+    });
+    expect(arrests[0]?.officers.transporting).toBeNull();
+  });
+  it("has no officer for a role with a blank cell, and no arresting officer with no badge and no name", () => {
+    const { arrests } = normalizeWorkbook(
+      [
+        {
+          ...row,
+          Arr_Officer_Badge: "NULL",
+          Arrest_Officer_Name: " ",
+          "assisting officers": "",
+          "transporting officers": "NULL",
+          "booking officer": "NULL",
+        },
+        { ...row, Booking_No: "2", Arrest_Officer_Name: "NULL" },
+      ],
+      [],
+      [],
+      { ...enrichment, "2": enrichment["1"] },
+      forRows(2),
+    );
+    expect(arrests[0]?.officers).toEqual({
+      arresting: null,
+      assisting: null,
+      transporting: null,
+      booking: null,
+    });
+    // An arresting officer with a badge and no name.
+    expect(arrests[1]?.officers.arresting).toEqual({
+      badge: "1001",
+      name: null,
+      tcolePublicGuid: null,
+    });
+  });
+  it.each(["assisting officers", "transporting officers"] as const)(
+    "stops on a %s cell with no #, naming the row",
+    (column) => {
+      expect(() =>
+        normalizeWorkbook(
+          [row, { ...row, Booking_No: "2", [column]: "SYNTHETIC,DRIVER 3003" }],
+          [],
+          [],
+          { ...enrichment, "2": enrichment["1"] },
+          forRows(2),
+        ),
+      ).toThrow(
+        `gov/irvingtx/arrests: Arrest Data row 3 has a "${column}" cell with no "#": "SYNTHETIC,DRIVER 3003"`,
+      );
+    },
+  );
+  it("rejects an older normalized booking, which has officerNames and no officers", () => {
+    const { arrests } = normalizeWorkbook(
+      [row],
+      [],
+      [],
+      enrichment,
+      forRows(1),
+    );
+    const { officers: _officers, ...older } = arrests[0]!;
+    expect(() => parseNormalizedArrest(arrests[0])).not.toThrow();
+    expect(() =>
+      parseNormalizedArrest({ ...older, officerNames: ["MATTHEW JONES"] }),
+    ).toThrow();
+    expect(() =>
+      parseNormalizedArrest({ ...arrests[0], officerNames: ["MATTHEW JONES"] }),
+    ).toThrow();
+    expect(() => parseNormalizedArrest(older)).toThrow();
+  });
   it("keeps every distinct value of each Arrest Data field, in source order", () => {
     const { arrests } = normalizeWorkbook(
       [
@@ -200,7 +331,7 @@ describe("complete booking normalization and aggregation", () => {
       "arrest location": ["100 EXAMPLE RD"],
       District: ["3"],
       "assisting officers": [""],
-      "transporting officers": ["SYNTHETIC,DRIVER"],
+      "transporting officers": ["SYNTHETIC,DRIVER #3003"],
       "booking officer": ["2002"],
     });
   });

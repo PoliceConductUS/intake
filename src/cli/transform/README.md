@@ -295,6 +295,11 @@ transform access to personnel and agencies in the database.
     (`deps.loadExcludedRecords`), and logs each one whose record is not in
     the output;
   - reads the system clock for the `validationDate` it passes to the source;
+  - writes each file of the run that the data context made (`stateFiles()`:
+    `arrest-officer-tcole-ids.csv` and `arrest-badge-report.json`, for a
+    source that called `linkArrestOfficers`) into the source's state
+    directory, after the Artifacts are written and before the transform is
+    recorded as complete; a run that fails writes none;
   - reads every input file for the digest (`index.ts:digestOfPaths`, not
     exported), which is the first 16 hex characters of a sha256;
   - writes the `SourceNameToCanonicalId` ledger through the data context

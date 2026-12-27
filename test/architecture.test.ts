@@ -25,6 +25,37 @@ async function existingFiles(directory: string): Promise<string[]> {
   return files.flat();
 }
 
+/**
+ * What a file of the arrests source does that only the data context may do
+ * (ADR 0051): compare a name, call `resolvePersonnel`, read a `badge_number`,
+ * read or write a saved match, or read the source-name mapping.
+ */
+function arrestLinkViolations(contents: string): string[] {
+  const rules: [string, RegExp][] = [
+    [
+      "compares names",
+      /shared\/names|\b(?:nameWords|officerNamed|readLastFirstName|badgeNameKey|readBadges)\b/,
+    ],
+    ["calls resolvePersonnel", /\bresolvePersonnel\b/],
+    // The source sets a badge number in a record; it reads none.
+    [
+      "reads badge_number",
+      /\bbadge_number\b(?!\s*:)|\bbadgeNumber\s*(?:===|!==)/,
+    ],
+    [
+      "reads a saved match",
+      /\b(?:CallResult|readCallResult|appendOutcome|buildSourceCallCache|arrestOfficerMatchRequest|matchRequest)\b/,
+    ],
+    [
+      "reads the source-name mapping",
+      /source-name-to-canonical-id|\bcreateSourceNameToCanonicalIdLedger\b|\bledger\b/,
+    ],
+  ];
+  return rules.flatMap(([rule, pattern]) =>
+    pattern.test(contents) ? [rule] : [],
+  );
+}
+
 /** Each shared-names module a file imports, other than agency-personnel-on-date.js. */
 function sharedNamesViolations(contents: string): string[] {
   return [
@@ -531,6 +562,44 @@ describe("architecture boundaries", () => {
         ].join("\n"),
       ),
     ).toEqual(["shared/names", "shared/names.js", "officer-match.js"]);
+  });
+
+  test("the arrests source links officers through the data context only: it compares no names, does not call resolvePersonnel, and reads no badge_number, saved match or source-name mapping", async () => {
+    const files = (
+      await existingFiles(path.join(repoRoot, "sources/gov/irvingtx/arrests"))
+    ).filter((file) => /\.[cm]?tsx?$/.test(file));
+    expect(files.length).toBeGreaterThan(0);
+    const violations: string[] = [];
+    for (const file of files)
+      for (const rule of arrestLinkViolations(await readFile(file, "utf8")))
+        violations.push(`${relative(file)}: ${rule}`);
+    expect(violations).toEqual([]);
+  });
+
+  test("the arrests-source guard flags each thing only the data context may do", () => {
+    const flagged = (line: string) => arrestLinkViolations(line);
+    expect(
+      flagged(
+        'import { nameWords } from "../../../../src/shared/names/officer-match.js";',
+      ),
+    ).toEqual(["compares names"]);
+    expect(flagged("await data.resolvePersonnel(queries);")).toEqual([
+      "calls resolvePersonnel",
+    ]);
+    expect(flagged("select badge_number from agency_personnel")).toEqual([
+      "reads badge_number",
+    ]);
+    expect(flagged('if (row.badgeNumber === "1198") link();')).toEqual([
+      "reads badge_number",
+    ]);
+    expect(flagged("await cache.readCallResult(request);")).toEqual([
+      "reads a saved match",
+    ]);
+    expect(
+      flagged('await ledger.read("gov/texas/tcole", "Personnel", guid);'),
+    ).toEqual(["reads the source-name mapping"]);
+    // Setting the badge number in a record is the source's part.
+    expect(flagged("spec: { badge_number: badgeNumber },")).toEqual([]);
   });
 
   test("keeps new migrations free of ID generation, conflict absorption, and trigger bypasses", async () => {

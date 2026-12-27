@@ -80,6 +80,26 @@ const sourceRowShape = {
     SOURCE_FIELDS.map((field) => [field, z.string()]),
   ) as Record<SourceField, z.ZodString>),
 };
+/** The role of an officer on a booking: its column, as a word. */
+export const OFFICER_ROLES = [
+  "arresting",
+  "assisting",
+  "transporting",
+  "booking",
+] as const;
+export type OfficerRole = (typeof OFFICER_ROLES)[number];
+// One officer of a booking: the badge and the name as the source wrote them,
+// and the TCOLE `PUBLIC_GUID` a person gave the officer in the placed TCOLE ID
+// file. The badge is empty and the name null when the source gives none; a
+// booking officer has a badge only.
+const OfficerSchema = z
+  .object({
+    badge: z.string(),
+    name: z.string().min(1).nullable(),
+    tcolePublicGuid: z.string().regex(/^\d+$/).nullable(),
+  })
+  .strict();
+export type BookingOfficer = z.infer<typeof OfficerSchema>;
 const NormalizedArrestSchema = z
   .object({
     bookingNo: z.string().min(1),
@@ -93,7 +113,15 @@ const NormalizedArrestSchema = z
         ) as Record<SourceField, z.ZodArray<z.ZodString>>,
       )
       .strict(),
-    officerNames: z.array(z.string()),
+    // The officer of each role, from the booking's first row; null for a role
+    // the source gives no officer for.
+    officers: z
+      .object(
+        Object.fromEntries(
+          OFFICER_ROLES.map((role) => [role, OfficerSchema.nullable()]),
+        ) as Record<OfficerRole, z.ZodNullable<typeof OfficerSchema>>,
+      )
+      .strict(),
     year: z.string(),
     month: z.string(),
     isoWeek: z.string(),
@@ -133,17 +161,59 @@ export function bookingNumber(
   return bookingNo;
 }
 
-// "JONES,MATTHEW" (LAST,FIRST) → "MATTHEW JONES" so the name resolver sees the
-// same first-last order it reads a plain name in. A name without a comma passes
-// through; a blank/NULL name yields no officer.
-function officerName(raw: string | undefined): string | undefined {
-  const value = clean(raw);
-  if (value === "") return undefined;
-  const comma = value.indexOf(",");
-  if (comma === -1) return value;
-  const last = value.slice(0, comma).trim();
-  const first = value.slice(comma + 1).trim();
-  return `${first} ${last}`.trim();
+// A cell of `assisting officers` or `transporting officers` holds one officer,
+// written "NAME #BADGE": the badge is the text after the last `#`, the name the
+// text before it. A blank cell is no officer; a cell with no `#` stops the
+// acquire.
+function namedOfficer(
+  cell: string | undefined,
+  column: "assisting officers" | "transporting officers",
+  index: number,
+): BookingOfficer | null {
+  const value = clean(cell);
+  if (value === "") return null;
+  const hash = value.lastIndexOf("#");
+  if (hash === -1)
+    throw new Error(
+      `gov/irvingtx/arrests: Arrest Data row ${index + 2} has a "${column}" cell with no "#": ${JSON.stringify(value)}`,
+    );
+  const name = value.slice(0, hash).trim();
+  return {
+    badge: value.slice(hash + 1).trim(),
+    name: name === "" ? null : name,
+    tcolePublicGuid: null,
+  };
+}
+
+// The four officers a row names. The arresting officer has a badge column and
+// a name column; the booking officer a badge only.
+function officersOf(
+  row: ArrestRow,
+  index: number,
+): Record<OfficerRole, BookingOfficer | null> {
+  const badge = clean(row.Arr_Officer_Badge);
+  const name = clean(row.Arrest_Officer_Name);
+  const booking = clean(row["booking officer"]);
+  return {
+    arresting:
+      badge === "" && name === ""
+        ? null
+        : { badge, name: name === "" ? null : name, tcolePublicGuid: null },
+    assisting: namedOfficer(
+      row["assisting officers"],
+      "assisting officers",
+      index,
+    ),
+    transporting: namedOfficer(
+      row["transporting officers"],
+      "transporting officers",
+      index,
+    ),
+    booking:
+      booking === ""
+        ? null
+        : { badge: booking, name: null, tcolePublicGuid: null },
+  };
 }
 
 // The date cell arrives ISO-ish ("2020-01-01T00:00:00.000Z" or "2020-01-01 …").
@@ -220,7 +290,8 @@ export function normalizeWorkbook(
       hour: hourOf(row.Arrest_Time ?? ""),
       sourceDistrict: clean(row.District) || UNKNOWN,
     };
-    const name = officerName(row.Arrest_Officer_Name);
+    // Read on every row, so a cell with no "#" stops the acquire on its row.
+    const officers = officersOf(row, index);
     const previous = byBooking.get(bookingNo);
     if (previous !== undefined) {
       for (const key of Object.keys(dimensions) as (keyof typeof dimensions)[])
@@ -233,8 +304,6 @@ export function normalizeWorkbook(
         if (!previous.fieldValues[field].includes(value))
           previous.fieldValues[field].push(value);
       }
-      if (name !== undefined && !previous.officerNames.includes(name))
-        previous.officerNames.push(name);
     } else {
       byBooking.set(bookingNo, {
         bookingNo,
@@ -242,7 +311,7 @@ export function normalizeWorkbook(
         fieldValues: Object.fromEntries(
           SOURCE_FIELDS.map((field) => [field, [clean(sourceRow[field])]]),
         ) as Record<SourceField, string[]>,
-        officerNames: name === undefined ? [] : [name],
+        officers,
         ...dimensions,
         enrichment: bookingEnrichment,
         incidents: [incident],

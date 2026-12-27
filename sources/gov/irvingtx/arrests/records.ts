@@ -1,9 +1,16 @@
 import type { z } from "zod";
-import type { EmittedRecords } from "../../../../src/cli/transform/source-transform.js";
+import type {
+  ArrestOfficerEntry,
+  ArrestOfficerLink,
+  ArrestOfficerLinks,
+  EmittedRecords,
+} from "../../../../src/cli/transform/source-transform.js";
 import type { Finding } from "../../../../src/shared/data-annotations.js";
 import {
+  OFFICER_ROLES,
   SOURCE_FIELDS,
   type NormalizedArrest,
+  type OfficerRole,
   type SourceField,
 } from "./arrest.js";
 import type { BeatBoundariesSchema } from "./beats.js";
@@ -91,6 +98,67 @@ function timeOf(
   return `${match[1]!.padStart(2, "0")}:${match[2]}:${match[3] ?? "00"}`;
 }
 
+/**
+ * Every officer entry of the file, in booking order and, in a booking, in the
+ * order of `OFFICER_ROLES`: one for each role of each booking that the source
+ * gives an officer for, with the booking's arrest date. Throws for a booking
+ * with no arrest date.
+ */
+export function officerEntries(
+  arrests: readonly NormalizedArrest[],
+  values: ReadonlyMap<string, BookingValues>,
+): ArrestOfficerEntry[] {
+  const entries: ArrestOfficerEntry[] = [];
+  for (const arrest of arrests) {
+    const { bookingNo } = arrest;
+    const date = dateOf(
+      bookingNo,
+      "Arrest_Date",
+      values.get(bookingNo)?.Arrest_Date ?? null,
+    );
+    if (date === null)
+      throw new Error(
+        `${SOURCE}: booking ${bookingNo} has no Arrest_Date; an arrest record needs one.`,
+      );
+    for (const role of OFFICER_ROLES) {
+      const officer = arrest.officers[role];
+      if (officer === null) continue;
+      entries.push({
+        booking: bookingNo,
+        role,
+        badge: officer.badge,
+        name: officer.name,
+        date,
+        cells: arrest.sourceRowCount,
+        tcolePublicGuid: officer.tcolePublicGuid,
+      });
+    }
+  }
+  return entries;
+}
+
+// The finding of each role for bookings that give an officer who has no TCOLE
+// ID: its code, and the role as its message words it (design decision 8 of
+// `link-arrests-by-badge`).
+const NOT_MATCHED: Record<OfficerRole, { code: string; officer: string }> = {
+  arresting: {
+    code: "arrest_officer_not_matched",
+    officer: "an arresting officer",
+  },
+  assisting: {
+    code: "arrest_assisting_officer_not_matched",
+    officer: "an assisting officer",
+  },
+  transporting: {
+    code: "arrest_transporting_officer_not_matched",
+    officer: "a transporting officer",
+  },
+  booking: {
+    code: "arrest_booking_officer_not_matched",
+    officer: "a booking officer",
+  },
+};
+
 function agencyFinding(code: string, count: number, message: string): Finding {
   return {
     code,
@@ -108,13 +176,18 @@ export function arrestRecords(input: {
   values: ReadonlyMap<string, BookingValues>;
   agencyId: string;
   agencyName: string;
-  /** The officers each officer name resolved to. */
-  officersByName: ReadonlyMap<string, readonly string[]>;
+  /** Every officer entry of the file (`officerEntries`). */
+  entries: readonly ArrestOfficerEntry[];
+  /** The link of each entry, in order, as the data context gave it. */
+  links: readonly ArrestOfficerLink[];
+  /** The badge number to set on each officer's row that has none. */
+  badgeNumbers: ArrestOfficerLinks["badgeNumbers"];
   beatBoundaries: z.infer<typeof BeatBoundariesSchema>;
   /** The vintage of the tract income; read only when a tract has income. */
   incomeVintage: () => string;
 }): {
   agencies: EmittedRecords;
+  agencyPersonnel: EmittedRecords;
   policeBeats: EmittedRecords;
   arrests: EmittedRecords;
   arrestAgencyPersonnel: EmittedRecords;
@@ -135,6 +208,31 @@ export function arrestRecords(input: {
       },
     };
 
+  // A partial update of the officer's own row, named by the source's own ID of
+  // it, that sets the badge number and nothing else (design decision 2).
+  const agencyPersonnel: EmittedRecords = {};
+  for (const { agencyPersonnelId, badgeNumber } of input.badgeNumbers)
+    agencyPersonnel[agencyPersonnelId] = {
+      metadata: { action: "PATCH" },
+      spec: { badge_number: badgeNumber },
+    };
+
+  const officersOf = new Map<
+    string,
+    { entry: ArrestOfficerEntry; link: ArrestOfficerLink }[]
+  >();
+  for (const [index, entry] of input.entries.entries()) {
+    const link = input.links[index];
+    if (link === undefined)
+      throw new Error(
+        `${SOURCE}: the ${entry.role} officer of booking ${entry.booking} has no link (invariant broken).`,
+      );
+    const officers = officersOf.get(entry.booking);
+    if (officers === undefined)
+      officersOf.set(entry.booking, [{ entry, link }]);
+    else officers.push({ entry, link });
+  }
+
   const arrests: EmittedRecords = {};
   const arrestAgencyPersonnel: EmittedRecords = {};
   const arrestCharges: EmittedRecords = {};
@@ -143,7 +241,12 @@ export function arrestRecords(input: {
   const censusTractHouseholdIncomes: EmittedRecords = {};
   let withoutBeat = 0;
   let officerNotIdentified = 0;
-  let officerNotMatched = 0;
+  const officerNotMatched: Record<OfficerRole, number> = {
+    arresting: 0,
+    assisting: 0,
+    transporting: 0,
+    booking: 0,
+  };
   let withoutChargeRecords = 0;
   for (const arrest of input.arrests) {
     const { bookingNo } = arrest;
@@ -219,23 +322,23 @@ export function arrestRecords(input: {
         };
     }
 
-    const names = arrest.officerNames.filter((name) => name.trim() !== "");
-    const officerIds = new Set(
-      names.flatMap((name) => input.officersByName.get(name) ?? []),
-    );
-    if (names.length === 0) officerNotIdentified += 1;
-    else if (officerIds.size === 0) officerNotMatched += 1;
-    for (const officerId of officerIds) {
-      if (values.Arrest_Officer_Name === null)
-        throw new Error(
-          `${SOURCE}: booking ${bookingNo} links an officer but has no Arrest_Officer_Name (invariant broken).`,
-        );
-      arrestAgencyPersonnel[`${bookingNo}|${officerId}`] = {
+    // One link for each role whose officer has a TCOLE ID, named by the
+    // booking, the officer and the role. An officer with none is counted in
+    // the finding of the role.
+    if (arrest.officers.arresting === null) officerNotIdentified += 1;
+    for (const { entry, link } of officersOf.get(bookingNo) ?? []) {
+      if (link.tcolePublicGuid === null || link.agencyPersonnelId === null) {
+        officerNotMatched[entry.role] += 1;
+        continue;
+      }
+      arrestAgencyPersonnel[
+        `${bookingNo}|${link.agencyPersonnelId}|${entry.role}`
+      ] = {
         spec: {
           arrest_id: bookingNo,
-          agency_personnel_id: officerId,
-          role: "arresting",
-          source_officer_name: values.Arrest_Officer_Name,
+          agency_personnel_id: link.agencyPersonnelId,
+          role: entry.role,
+          source_officer_name: entry.name,
         },
       };
     }
@@ -284,14 +387,17 @@ export function arrestRecords(input: {
         `The records for ${officerNotIdentified} of this agency's arrests do not name the arresting officer.`,
       ),
     );
-  if (officerNotMatched > 0)
-    defects.push(
-      agencyFinding(
-        "arrest_officer_not_matched",
-        officerNotMatched,
-        `The records for ${officerNotMatched} of this agency's arrests name an arresting officer who is not matched to an officer on this agency's roster.`,
-      ),
-    );
+  for (const role of OFFICER_ROLES) {
+    const count = officerNotMatched[role];
+    if (count > 0)
+      defects.push(
+        agencyFinding(
+          NOT_MATCHED[role].code,
+          count,
+          `The records for ${count} of this agency's arrests name ${NOT_MATCHED[role].officer} who is not matched to an officer on this agency's roster.`,
+        ),
+      );
+  }
   if (withoutChargeRecords > 0)
     defects.push(
       agencyFinding(
@@ -311,6 +417,7 @@ export function arrestRecords(input: {
         spec: {},
       },
     },
+    agencyPersonnel,
     policeBeats,
     arrests,
     arrestAgencyPersonnel,

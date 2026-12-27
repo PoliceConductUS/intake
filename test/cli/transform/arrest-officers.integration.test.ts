@@ -889,3 +889,399 @@ describe("the lookup by TCOLE ID", () => {
     expect(report.totals).toMatchObject({ rosterPeople: 1 });
   });
 });
+
+describe("the report and the list for the agency", () => {
+  const nash: Person = {
+    key: "nash",
+    first: "Clay",
+    middle: "S",
+    last: "Nash",
+    guid: "2010",
+  };
+  // One case of each kind of the list, on synthetic bookings.
+  const file = (fileIds: { kennemur?: string; booking?: string } = {}) => {
+    const named = (
+      booking: string,
+      role: ArrestOfficerRole,
+      badge: string,
+      name: string | null,
+      date: string,
+      tcolePublicGuid: string | null = null,
+    ): ArrestOfficerEntry => ({
+      booking,
+      role,
+      badge,
+      name,
+      date,
+      cells: 1,
+      tcolePublicGuid,
+    });
+    return [
+      // Badge 1198 is Matthew Jones's from 2020 to 2026: the plain case.
+      named("L1", "arresting", "1198", "JONES,MATTHEW", "2020-01-01"),
+      named("L2", "arresting", "1198", "JONES,MATTHEW", "2026-01-01"),
+      // Inside his period: another officer's name, and a name of no officer.
+      named(
+        "L3",
+        "arresting",
+        "1198",
+        "KENNEMUR,JERROD",
+        "2023-01-01",
+        fileIds.kennemur ?? null,
+      ),
+      named("L4", "assisting", "1198", "MEHDI", "2023-02-01"),
+      // Badge 1200 is Jerrod Kennemur's: the plain case.
+      named("L5", "arresting", "1200", "KENNEMUR,JERROD", "2021-01-01"),
+      named("L6", "arresting", "1200", "KENNEMUR,JERROD", "2022-01-01"),
+      // Badge 1249 has two holders, one after the other.
+      named("L7", "arresting", "1249", "HOPSON,SABINE", "2021-01-01"),
+      named("L8", "arresting", "1249", "HOPSON,SABINE", "2022-01-01"),
+      named("L9", "arresting", "1249", "BROWN,SABINE", "2023-01-01"),
+      named("L10", "arresting", "1249", "BROWN,SABINE", "2024-12-01"),
+      // Badge 1020 has one holder, who is no roster name.
+      named("L11", "transporting", "1020", "STUMP,DAVID", "2021-05-01"),
+      // Clay S Nash is seen with two badges, one after the other.
+      named("L12", "arresting", "470", "NASH,CLAY", "2020-07-01"),
+      named("L13", "arresting", "470", "NASH,CLAY", "2021-06-01"),
+      named("L14", "arresting", "R470", "NASH,CLAY", "2023-03-01"),
+      named("L15", "arresting", "R470", "NASH,CLAY", "2025-08-01"),
+      // A badge that is only in the booking officer column.
+      named("L1", "booking", "C1245", null, "2020-01-01", fileIds.booking),
+      named("L2", "booking", "C1245", null, "2026-01-01"),
+      // No badge: the name alone names Matthew Jones, whose badge is 1198.
+      named("L16", "arresting", "", "JONES,MATTHEW", "2024-01-01"),
+      // A booking officer by a plain-case badge.
+      named("L16", "booking", "1198", null, "2024-01-01"),
+    ];
+  };
+  const people = [jones, kennemur, nash, torres];
+
+  test("has every number E1 to E18 as a total", async () => {
+    const agency = await agencyWith(people);
+    const { report } = await agency.run(file());
+    expect(report.totals).toEqual({
+      // E1
+      bookings: 16,
+      // E2 and E3: the pairs of a badge and a name
+      badgeAndNamePairsAsWritten: 9,
+      badgeAndNamePairs: 9,
+      // E4: 1198, 1200, 1249, 1020, 470, R470
+      badgesWithAName: 6,
+      // E5: 1198, 1200, 470, R470
+      badgesWithOneHolderWhoIsARosterOfficer: 4,
+      // E6 and E7: 1198 and 1200
+      plainCaseBadges: 2,
+      badgeNumbersSet: 2,
+      // E8 and E9
+      badgesInsideTheOfficersOwnOtherBadge: 0,
+      badgesOfAnOfficerSeenWithMoreThanOneBadge: 2,
+      // E10: 1020
+      badgesWithOneHolderWhoIsNoRosterName: 1,
+      // E11: 1249
+      badgesWithMoreThanOneHolder: 1,
+      badgesWithNoHolder: 0,
+      // E12 to E15
+      entries: {
+        arresting: {
+          all: 14,
+          file: 0,
+          badgeAndName: 4,
+          badgeAlone: 0,
+          nameAlone: 5,
+          savedNameMatch: 0,
+          empty: 5,
+        },
+        assisting: {
+          all: 1,
+          file: 0,
+          badgeAndName: 0,
+          badgeAlone: 0,
+          nameAlone: 0,
+          savedNameMatch: 0,
+          empty: 1,
+        },
+        transporting: {
+          all: 1,
+          file: 0,
+          badgeAndName: 0,
+          badgeAlone: 0,
+          nameAlone: 0,
+          savedNameMatch: 0,
+          empty: 1,
+        },
+        booking: {
+          all: 3,
+          file: 0,
+          badgeAndName: 0,
+          badgeAlone: 1,
+          nameAlone: 0,
+          savedNameMatch: 0,
+          empty: 2,
+        },
+      },
+      // E16
+      emptyBadgeOneOfficerNameAnother: {
+        arresting: 1,
+        assisting: 0,
+        transporting: 0,
+      },
+      // E17: Jones, Kennemur, Nash
+      officersWithATcoleId: 3,
+      // E18
+      rosterPeople: 4,
+      listForTheAgency: {
+        "a badge with more than one holder": 1,
+        "a badge whose holder is no roster name": 1,
+        "an officer seen with more than one badge": 1,
+        "a name on a badge inside another name's period": 2,
+        "a badge value that starts with a letter": 2,
+        "a badge value that is only in the booking officer column and whose entries have no TCOLE ID": 1,
+        "an entry whose badge is one officer's and whose name is another's": 1,
+        "an entry whose badge is a plain-case badge and whose name is no officer's": 1,
+        "an entry filled by the name alone where the officer's own plain-case badge is another badge": 1,
+      },
+      loadedLinksThatAreNotTheRuns: 0,
+    });
+    // The run logs its totals and the number of cases of each kind.
+    expect(agency.lines.join("\n")).toContain('"plainCaseBadges":2');
+    expect(agency.lines.join("\n")).toContain(
+      '"a badge with more than one holder":1',
+    );
+    // The database has no arrest, so no loaded link is listed.
+    expect(report.loadedLinkIsNotTheRuns).toEqual([]);
+  });
+
+  test("lists one case of each kind, with its badge, names, cells and periods", async () => {
+    const agency = await agencyWith(people);
+    const { report } = await agency.run(file());
+    const name = (
+      spelling: string,
+      cells: number,
+      first: string,
+      last: string,
+      holder: boolean,
+    ) => ({ spellings: [spelling], cells, first, last, holder });
+    const jonesOn1198 = name(
+      "JONES,MATTHEW",
+      2,
+      "2020-01-01",
+      "2026-01-01",
+      true,
+    );
+    const kennemurOn1198 = name(
+      "KENNEMUR,JERROD",
+      1,
+      "2023-01-01",
+      "2023-01-01",
+      false,
+    );
+    const mehdiOn1198 = name("MEHDI", 1, "2023-02-01", "2023-02-01", false);
+    expect(report.listForTheAgency).toMatchObject([
+      {
+        kind: "a badge with more than one holder",
+        badge: "1249",
+        names: [
+          name("HOPSON,SABINE", 2, "2021-01-01", "2022-01-01", true),
+          name("BROWN,SABINE", 2, "2023-01-01", "2024-12-01", true),
+        ],
+      },
+      {
+        kind: "a badge whose holder is no roster name",
+        badge: "1020",
+        names: [name("STUMP,DAVID", 1, "2021-05-01", "2021-05-01", true)],
+      },
+      {
+        kind: "an officer seen with more than one badge",
+        officer: await agency.own("nash"),
+        badges: [
+          {
+            badge: "470",
+            names: [name("NASH,CLAY", 2, "2020-07-01", "2021-06-01", true)],
+          },
+          {
+            badge: "R470",
+            names: [name("NASH,CLAY", 2, "2023-03-01", "2025-08-01", true)],
+          },
+        ],
+      },
+      {
+        kind: "a name on a badge inside another name's period",
+        badge: "1198",
+        name: kennemurOn1198,
+      },
+      {
+        kind: "a name on a badge inside another name's period",
+        badge: "1198",
+        name: mehdiOn1198,
+      },
+      {
+        kind: "a badge value that starts with a letter",
+        badge: "C1245",
+        cells: { arresting: 0, assisting: 0, transporting: 0, booking: 2 },
+      },
+      {
+        kind: "a badge value that starts with a letter",
+        badge: "R470",
+        cells: { arresting: 2, assisting: 0, transporting: 0, booking: 0 },
+      },
+      {
+        kind: "a badge value that is only in the booking officer column and whose entries have no TCOLE ID",
+        badge: "C1245",
+        cells: 2,
+        entries: 2,
+      },
+      {
+        kind: "an entry whose badge is one officer's and whose name is another's",
+        badge: "1198",
+        name: "KENNEMUR,JERROD",
+        entries: { arresting: 1, assisting: 0, transporting: 0, booking: 0 },
+        cells: 1,
+        first: "2023-01-01",
+        last: "2023-01-01",
+        badgeOfficer: await agency.own("jones"),
+        nameOfficer: await agency.own("kennemur"),
+      },
+      {
+        kind: "an entry whose badge is a plain-case badge and whose name is no officer's",
+        badge: "1198",
+        name: "MEHDI",
+        entries: { arresting: 0, assisting: 1, transporting: 0, booking: 0 },
+        badgeOfficer: await agency.own("jones"),
+      },
+      {
+        kind: "an entry filled by the name alone where the officer's own plain-case badge is another badge",
+        badge: "",
+        name: "JONES,MATTHEW",
+        entries: { arresting: 1, assisting: 0, transporting: 0, booking: 0 },
+        officer: await agency.own("jones"),
+        officersPlainCaseBadge: "1198",
+      },
+    ]);
+    // Every badge, with its names, whether it is the plain case, and whose.
+    expect(report.badges).toMatchObject([
+      { badge: "1020", kind: "holder-not-on-roster", officer: null },
+      {
+        badge: "1198",
+        kind: "plain",
+        plainCase: true,
+        officer: await agency.own("jones"),
+        names: [jonesOn1198, kennemurOn1198, mehdiOn1198],
+      },
+      { badge: "1200", kind: "plain", officer: await agency.own("kennemur") },
+      { badge: "1249", kind: "several-holders", officer: null },
+      {
+        badge: "470",
+        kind: "officer-with-several-badges",
+        plainCase: false,
+        officer: await agency.own("nash"),
+      },
+      { badge: "R470", kind: "officer-with-several-badges" },
+    ]);
+    // For each role, the entries with no TCOLE ID, with the reason.
+    expect(report.entriesWithNoTcoleId).toMatchObject({
+      assisting: [{ badge: "1198", name: "MEHDI", entries: 1 }],
+      transporting: [{ badge: "1020", name: "STUMP,DAVID", entries: 1 }],
+      booking: [{ badge: "C1245", name: null, entries: 2 }],
+    });
+    expect(report.entriesWithNoTcoleId.arresting).toHaveLength(3);
+  });
+
+  test("keeps an entry with a TCOLE ID from the placed file off the list", async () => {
+    const agency = await agencyWith(people);
+    const { report } = await agency.run(
+      file({ kennemur: "2003", booking: "2004" }),
+    );
+    expect(report.totals.listForTheAgency).toMatchObject({
+      "a badge with more than one holder": 1,
+      "an entry whose badge is a plain-case badge and whose name is no officer's": 1,
+    });
+    const kinds = report.listForTheAgency.map(({ kind }) => kind);
+    expect(kinds).not.toContain(
+      "an entry whose badge is one officer's and whose name is another's",
+    );
+    // Badge C1245 still has an entry with no TCOLE ID: the one of booking L2.
+    expect(report.listForTheAgency).toContainEqual({
+      kind: "a badge value that is only in the booking officer column and whose entries have no TCOLE ID",
+      badge: "C1245",
+      cells: 2,
+      entries: 1,
+    });
+  });
+
+  test("gives the same list on two runs on the same file and database", async () => {
+    const agency = await agencyWith(people);
+    const first = await agency.run(file());
+    const second = await agency.run(file());
+    expect(second.report.listForTheAgency).toEqual(
+      first.report.listForTheAgency,
+    );
+    expect(second.report.totals).toEqual(first.report.totals);
+    expect(second.csv).toBe(first.csv);
+  });
+
+  test("names an officer by the source's own ID only: no file of the run holds a canonical ID", async () => {
+    const agency = await agencyWith(people);
+    const { report, csv } = await agency.run(file());
+    for (const text of [JSON.stringify(report), csv]) {
+      expect(text).not.toContain(`${agency.tag}-ap-`);
+      expect(text).not.toContain(`${agency.tag}-p-`);
+      expect(text).not.toContain(agency.agencyRow);
+    }
+    expect(JSON.stringify(report)).toContain(await agency.own("jones"));
+    // The TCOLE ID of an officer is in the TCOLE ID file, not in the report.
+    expect(JSON.stringify(report)).not.toContain('"2004"');
+  });
+
+  test("writes one row of the TCOLE ID file for each officer of each booking, with the TCOLE ID and how it was filled, both empty with no TCOLE ID", async () => {
+    const agency = await agencyWith(people);
+    const { rows, csv } = await agency.run(file({ booking: "2010" }));
+    expect(csv.split("\n")[0]).toBe(
+      "booking_no,role,badge,name,tcole_public_guid,filled_by",
+    );
+    expect(rows).toHaveLength(19);
+    const row = (
+      booking_no: string,
+      role: string,
+      badge: string,
+      name: string,
+      tcole_public_guid: string,
+      filled_by: string,
+    ) => ({ booking_no, role, badge, name, tcole_public_guid, filled_by });
+    expect(rows.slice(0, 4)).toEqual([
+      row("L1", "arresting", "1198", "JONES,MATTHEW", "2004", "badge and name"),
+      row("L2", "arresting", "1198", "JONES,MATTHEW", "2004", "badge and name"),
+      row("L3", "arresting", "1198", "KENNEMUR,JERROD", "", ""),
+      row("L4", "assisting", "1198", "MEHDI", "", ""),
+    ]);
+    expect(rows.slice(15)).toEqual([
+      row("L1", "booking", "C1245", "", "2010", "file"),
+      row("L2", "booking", "C1245", "", "", ""),
+      row("L16", "arresting", "", "JONES,MATTHEW", "2004", "name alone"),
+      row("L16", "booking", "1198", "", "2004", "badge alone"),
+    ]);
+  });
+
+  test("sets no badge number on a row that has one, and reports a value that is not the plain-case badge", async () => {
+    const agency = await agencyWith([
+      {
+        ...jones,
+        rows: [{ key: "jones", start: "2015-01-01", badge: "1198" }],
+      },
+      {
+        ...kennemur,
+        rows: [{ key: "kennemur", start: "2015-01-01", badge: "77" }],
+      },
+      nash,
+    ]);
+    const { badgeNumbers, report } = await agency.run(file());
+    expect(badgeNumbers).toEqual([]);
+    expect(report.badgeNumbersSet).toEqual([]);
+    expect(report.badgeNumberIsAnotherValue).toEqual([
+      {
+        officer: await agency.own("kennemur"),
+        badgeNumber: "77",
+        plainCaseBadge: "1200",
+      },
+    ]);
+  });
+});

@@ -6,7 +6,7 @@ import {
 } from "../state/transform-completion.js";
 import { intakeWorkspace } from "../command-directory.js";
 import { createHash } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   Artifacts,
@@ -27,6 +27,7 @@ import {
 import { defaultDatabaseClientFactory } from "../database/index.js";
 import { createSourceNameToCanonicalIdLedger } from "../state/source-name-to-canonical-id/index.js";
 import { createTransformDataContext } from "./personnel-resolver.js";
+import type { TransformStateFile } from "./arrest-officers.js";
 import {
   buildPersonNameReader,
   buildSourceCallCache,
@@ -204,6 +205,9 @@ export async function transformSource(
         : undefined;
     if (dbClient !== undefined) await dbClient.connect();
     let manifest;
+    // The files of the run that the data context made, for the source's state
+    // folder; they are written once the run's Artifacts are.
+    let stateFiles: TransformStateFile[] = [];
     try {
       const data =
         dbClient !== undefined
@@ -264,6 +268,7 @@ export async function transformSource(
         data,
         logger,
       });
+      stateFiles = data?.stateFiles() ?? [];
     } finally {
       if (dbClient !== undefined) await dbClient.end();
     }
@@ -390,6 +395,8 @@ export async function transformSource(
       filteredManifest,
       refItems,
     );
+    for (const { name, content } of stateFiles)
+      await writeFile(path.join(deps.state, name), content, "utf8");
     await deps.complete(artifactsPath);
     logger.info(totals);
     return { artifactsPath };

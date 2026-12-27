@@ -14,7 +14,9 @@ import { z } from "zod";
 import type { SourceAcquire } from "../../../../src/cli/transform/source-transform.js";
 import { readXlsx } from "../../../../src/cli/transform/read-xlsx.js";
 import { intakeWorkspace } from "../../../../src/cli/command-directory.js";
+import { TCOLE_ID_FILE } from "../../../../src/cli/transform/arrest-officers.js";
 import { clean, normalizeWorkbook, SOURCE_FIELDS } from "./arrest.js";
+import { applyTcoleIdFile } from "./tcole-id-file.js";
 import { readChildSheets } from "./workbook.js";
 import {
   enrichBookings,
@@ -241,6 +243,18 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
     enrichment,
     enrichRows(arrests, geography),
   );
+  // The TCOLE ID file a person placed beside the workbook, when there is one.
+  const placedTcoleIds = path.join(input, TCOLE_ID_FILE);
+  const tcoleIdCsv = await readFile(placedTcoleIds, "utf8").catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return undefined;
+      throw error;
+    },
+  );
+  const tcoleIds =
+    tcoleIdCsv === undefined
+      ? 0
+      : applyTcoleIdFile(normalized.arrests, tcoleIdCsv);
   const incomeReceipt = JSON.parse(
     await readFile(path.join(geo, "income-receipt.json"), "utf8"),
   ) as Record<string, unknown>;
@@ -292,6 +306,11 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
   await cp(geo, path.join(sourceDir, "evidence", "geography"), {
     recursive: true,
   });
+  if (tcoleIdCsv !== undefined)
+    await copyFile(
+      placedTcoleIds,
+      path.join(sourceDir, "evidence", TCOLE_ID_FILE),
+    );
   await writeFile(
     path.join(sourceDir, "arrests-normalized.jsonl"),
     normalized.arrests.map((row) => JSON.stringify(row)).join("\n") + "\n",
@@ -314,5 +333,10 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
   );
   logger?.info(
     `gov/irvingtx/arrests: ${normalized.arrests.length} bookings, ${charges.length} source charge rows, original workbook and geographic evidence preserved`,
+  );
+  logger?.info(
+    tcoleIdCsv === undefined
+      ? `gov/irvingtx/arrests: no placed ${TCOLE_ID_FILE}; no officer has a TCOLE ID from a file`
+      : `gov/irvingtx/arrests: ${tcoleIds} TCOLE ID(s) from the placed ${TCOLE_ID_FILE}`,
   );
 };

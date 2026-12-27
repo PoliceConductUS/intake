@@ -5,6 +5,7 @@ import { transform } from "./transform.js";
 export const source = {
   produces: [
     "Agencies",
+    "AgencyPersonnel",
     "PoliceBeats",
     "Arrests",
     "ArrestAgencyPersonnel",
