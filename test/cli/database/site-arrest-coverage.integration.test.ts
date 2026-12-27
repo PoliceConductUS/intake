@@ -10,6 +10,8 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 //             charges: 3 rows, 2 distinct records; offenses: 2 rows, 1 distinct
 //   arrest-2  2024-03-02, 1 source row, links ap-s1, no charge, no offense;
 //             ap-s3 is its transporting officer only
+//   arrest-1  ap-s1 is also its transporting and its booking officer: one
+//             officer in three roles on one arrest
 //   arrest-3  2023-11-30, 1 source row, no arresting officer, 1 charge,
 //             1 offense; ap-s2 is its booking officer only
 // Every link not named otherwise has the role arresting
@@ -55,6 +57,8 @@ beforeAll(async () => {
       ('link-3','arrest-2','ap-s1','arresting','SYNTHETIC,ONE'),
       ('link-4','arrest-2','ap-s3','transporting','SYNTHETIC,FOUR'),
       ('link-5','arrest-3','ap-s2','booking',null),
+      ('link-6','arrest-1','ap-s1','transporting','SYNTHETIC,ONE'),
+      ('link-7','arrest-1','ap-s1','booking',null),
       ('link-b','arrest-b','ap-b','arresting','SYNTHETIC,THREE');
     insert into public.arrest_charge(id,arrest_id,charge_code,charge_literal,charge_level,source_ordinal)
     values
@@ -162,6 +166,45 @@ describe("site_arrest_coverage", () => {
         distinct_offense_record_count: 1,
         arrest_with_offense_count: 1,
         arrest_without_officer_count: null,
+      },
+    ]);
+  });
+
+  test("an officer with several roles on one arrest is counted once, from the arresting link", async () => {
+    expect(
+      await rows(
+        "select role from public.arrest_agency_personnel as link inner join public.reached_record as reached on reached.table_name = 'public.arrest_agency_personnel' and reached.row_id = link.id and reached.published where link.agency_personnel_id = 'ap-s1' and link.arrest_id = 'arrest-1' order by role",
+      ),
+    ).toEqual([
+      { role: "arresting" },
+      { role: "booking" },
+      { role: "transporting" },
+    ]);
+    // arrest-1 once and arrest-2 once: its 2 source rows, 3 charge rows and
+    // 2 offense rows are not counted again for the other two roles.
+    expect(await coverage("agency_personnel_id = 'ap-s1'")).toMatchObject([
+      {
+        arrest_count: 2,
+        source_arrest_row_count: 3,
+        charge_row_count: 3,
+        distinct_charge_record_count: 2,
+        arrest_with_charge_count: 1,
+        arrest_without_charge_count: 1,
+        offense_row_count: 2,
+        distinct_offense_record_count: 1,
+        arrest_with_offense_count: 1,
+      },
+    ]);
+    // The agency's counts are the same too.
+    expect(
+      await coverage("agency_id = 'agency-s' and agency_personnel_id is null"),
+    ).toMatchObject([
+      {
+        arrest_count: 3,
+        source_arrest_row_count: 4,
+        charge_row_count: 4,
+        offense_row_count: 3,
+        arrest_without_officer_count: 1,
       },
     ]);
   });
