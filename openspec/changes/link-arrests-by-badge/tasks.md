@@ -1,6 +1,6 @@
 ## 1. Approval and records
 
-- [ ] 1.1 Get the owner's answers to open questions 1 and 2 of `design.md`, one card for each with its example. Record each answer in `design.md` with its date, and change the spec and these tasks where an answer is not the option marked Recommended. The main session settles the questions under "For the main session".
+- [ ] 1.1 The main session settles the questions under "For the main session, not the owner" in `design.md`. No question waits for the owner.
 - [ ] 1.2 Rewrite `import-arrest-records` to match:
   - design D1: `arrest_agency_personnel` has `role` and holds arresting, assisting, transporting and booking officers; the line "One row per resolved officer of a booking";
   - design D2: officers are identified by badge, TCOLE ID, employee ID and name, in that order; `badge_number` is filled from the arrest file and by `cache set`; remove "It is not copied to `agency_personnel.badge_number`, which only the roster fills" and "Intake never infers a number";
@@ -50,10 +50,10 @@
 
 ## 6. Transform: roles, links and badges
 
-- [ ] 6.1 Test: a booking gives one `ArrestAgencyPersonnel` record for each role whose officer is identified, with its `role` and `source_officer_name` as written (none for a booking officer); one badge in three roles gives three records; the record is named by the booking and the role; a booking whose badge has an officer and whose name is another officer's links the badge's officer. Then change `transform.ts` and `records.ts`.
+- [ ] 6.1 Test: a booking gives one `ArrestAgencyPersonnel` record for each role whose officer is identified, with its `role` and `source_officer_name` as written (none for a booking officer); one badge in three roles gives three records; the record is named by the booking, the officer and the role (`design.md` decision 7); a booking whose badge has an officer and whose name is another officer's links the badge's officer. Then change `transform.ts` and `records.ts`.
 - [ ] 6.2 Test: a derived badge gives one `AgencyPersonnel` `PATCH` record that sets only `badge_number`; a badge already on a row gives none; a second run after `data up` emits none and gives the same links.
 - [ ] 6.3 Test: `ArrestProfiles` are built from the `arresting` links.
-- [ ] 6.4 Test the findings of `design.md` decision 8: each code, its count and its message; a count of zero gives no finding; a booking whose badge and name are two officers gives no finding. Then build them.
+- [ ] 6.4 Test the findings of `design.md` decision 8: each code, its count and its message, letter for letter, for the arresting, assisting, transporting and booking officer and for badges with no officer; a count of zero gives no finding; a booking whose badge and name are two officers gives no finding. Then build them.
 - [ ] 6.5 Test: `arrest-badge-report.json` has what `design.md` decision 8 lists and holds no canonical ID. Then build it and log its totals.
 - [ ] 6.6 Test the list for Irving PD in `arrest-badge-report.json` (`design.md` decision 8): one case of each kind, with its badge, names, cells and periods; a badge on an officer's row is not on the list as a badge with more than one holder or with a holder that is no roster name; two runs on the same file and database give the same list. Then build it and log the number of cases of each kind.
 - [ ] 6.7 Update the source README: the interface, the invariants and the side effects.

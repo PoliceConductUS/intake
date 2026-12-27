@@ -54,7 +54,7 @@ The name step SHALL be the shared name matching with its saved matches. It SHALL
 
 ### Requirement: An arrest links each officer with a role
 
-`arrest_agency_personnel` SHALL hold one row for each officer in each role on an arrest, with `role` one of `arresting`, `assisting`, `transporting` and `booking`. The row SHALL be unique by arrest, `agency_personnel` row and role. `source_officer_name` SHALL hold the name as the source wrote it and SHALL be empty when the source gives no name.
+`arrest_agency_personnel` SHALL hold one row for each officer in each role on an arrest, with `role` one of `arresting`, `assisting`, `transporting` and `booking`. The row SHALL be unique by arrest, `agency_personnel` row and role. `source_officer_name` SHALL hold the name as the source wrote it and SHALL be empty when the source gives no name. The link record SHALL be named by the booking, the `agency_personnel` row and the role.
 
 #### Scenario: Four officers
 
@@ -241,20 +241,6 @@ The owner SHALL add or correct a badge with `cache set <namespace> AgencyPersonn
 - **WHEN** the owner runs `cache set gov/texas/tcole AgencyPersonnel '<TCOLE source ID of Kenneth D Stump's Irving row>' badge_number 1020 --message "..."`, then `data generate gov/texas/tcole` and `data up`
 - **THEN** his row holds badge 1020 with a `correction` annotation, and the next transform, generate and `data up` of `gov/irvingtx/arrests` link the arrests with badge 1020 to him
 
-### Requirement: A link follows the order on every run
-
-The link of an arrest in a role SHALL be one record, named by the booking and the role, whose officer is the one the order gives in that run. When a later run gives another officer, the same `arrest_agency_personnel` row SHALL change its officer.
-
-#### Scenario: Badge set after a link by name
-
-- **WHEN** an arrest with badge 1266 and the name `WAGNER,ANIBAL` is linked to Anibal J Wagner by name, and the owner then sets badge 1266 on Matthew R DeRoncey's row
-- **THEN** the next run links that arrest to Matthew R DeRoncey, in the same `arrest_agency_personnel` row
-
-#### Scenario: Same officer
-
-- **WHEN** an arrest is linked by name to an officer, and the badge is then set on that same officer's row
-- **THEN** the link does not change
-
 ### Requirement: Officers that are not matched are counted in annotations on the agency
 
 For each role, an agency SHALL get one annotation holding the number of its bookings that give an officer in that role whom no step identifies. The codes SHALL be `arrest_officer_not_matched` for the arresting officer, `arrest_assisting_officer_not_matched`, `arrest_transporting_officer_not_matched` and `arrest_booking_officer_not_matched`. No arrest and no officer SHALL get an annotation with these codes. A count of zero SHALL give no annotation.
@@ -263,6 +249,16 @@ For each role, an agency SHALL get one annotation holding the number of its book
 
 - **WHEN** `transporting officers` is `AGENT MILLER #X` on a booking, and no step identifies an officer
 - **THEN** the booking is counted in the agency's `arrest_transporting_officer_not_matched` annotation, with the message "The records for 3,557 of this agency's arrests name a transporting officer who is not matched to an officer on this agency's roster." when the count is 3,557
+
+#### Scenario: Assisting officer who is not matched
+
+- **WHEN** 1,448 bookings of an agency give an assisting officer whom no step identifies
+- **THEN** the agency has one `arrest_assisting_officer_not_matched` annotation with the message "The records for 1,448 of this agency's arrests name an assisting officer who is not matched to an officer on this agency's roster."
+
+#### Scenario: Booking officer who is not matched
+
+- **WHEN** the booking officer is `C1245` on a booking, no officer of the agency has that badge, and 11,307 bookings of the agency give a booking officer whom no step identifies
+- **THEN** the agency has one `arrest_booking_officer_not_matched` annotation with the message "The records for 11,307 of this agency's arrests name a booking officer who is not matched to an officer on this agency's roster."
 
 #### Scenario: No assisting officer
 

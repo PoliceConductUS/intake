@@ -17,16 +17,14 @@ All on 2026-12-26 unless a date is given.
 - 2026-11-22: "agency_personnel.badge_number is the current badge - historical badge numbers are not needed yet".
 - 2026-12-20, 2026-12-24: a name match is saved and "once matched, it should never move". "I never said, including "no officer found" - only matches stay fixed".
 - 2026-12-24, on the merged Arturo Torres profile: "this is bad and needs a manual fix - it also needs some way to detect when this happens".
+- An arrest was linked by name, and later the owner sets the badge and it names another officer (the 1 arrest with badge 1266 and the name "WAGNER,ANIBAL"): "not worth thinking about this right now - unlikely to ever happen". This change has no rule and no code for that case (Non-Goals).
 - Standing rules: an officer lookup always includes the agency; data changes only through the intake CLI; workspace state is never edited by hand; no database row ID in code or config; the site is a view of the database; an arrest finding is one annotation for each agency with a count; no backward compatibility.
 
 The order ruling is the latest. Where it differs from "by source id, not name", the order stands: the name is still used, last.
 
 ## Open questions
 
-For the owner. Each has an Irving example and one option marked Recommended. None is decided. The spec and the tasks are written for the Recommended options; another answer changes them before approval. The options are under Open Questions at the end.
-
-1. An arrest was linked by name. Later the owner sets the badge, and the badge names another officer. Does the arrest move? The 1 arrest with badge 1266 and the name "WAGNER,ANIBAL".
-2. Assisting, transporting and booking officers that match nobody: is there a count on the agency for each role? "AGENT MILLER #X" as transporting officer; booking officer `C1245`.
+Open questions: none. No question waits for the owner. Each question and its answer is under Answered at the end. The list of internal mechanics for the main session is there too.
 
 ## Context
 
@@ -131,6 +129,7 @@ Other examples:
 - Badge history with dates (owner, 2026-11-22).
 - A new cache command or option.
 - Any change to the rules of the name matcher or to a saved name match.
+- An arrest that was linked by name, when the owner later sets the badge and the badge names another officer. Owner, 2026-12-26: "not worth thinking about this right now - unlikely to ever happen". This change does not handle the case: it has no rule and no code for it. What then happens is what intake does today: the arrest keeps its link to the officer the name gave, the next run adds a link to the officer the badge names, and the first link is not removed, because intake never deletes a record. Example: the 1 arrest with badge 1266 and the name "WAGNER,ANIBAL" is linked to Anibal J Wagner; if the owner sets badge 1266 on Matthew R DeRoncey, that arrest is then linked to both.
 
 ## Decisions
 
@@ -251,11 +250,11 @@ The source ID is the ID of his Irving row in TCOLE's `Services` sheet: his `PUBL
 - To move a badge that is on the wrong officer: `cache unset` it on that officer's record and `cache set` it on the right one, then the same commands.
 - A derived badge that is only unset is derived again on the next run, because no officer has it then.
 
-### 7. A link follows the order on every run
+### 7. How a link record is named
 
-The link record of an arrest is named by the booking and the role. Its officer is what the order gives in this run. So when the badge is set after an arrest was linked by name, and the badge names another officer, the same link row changes its officer. This is the Recommended option of open question 1; the owner has not decided it.
+The link record of an arrest is named by the booking, the officer and the role: `<Booking_No>|<agency_personnel ID>|<role>`. This is today's name, `<Booking_No>|<agency_personnel ID>`, with the role added, because one officer can have several roles on one booking (decision 3).
 
-A link for which the order gives the same officer does not change. The chain has no delete, so a link is never removed.
+A run emits a link for each officer the order gives in that run. Intake never deletes a record, so a link that is loaded is never removed. This change has no rule for a link whose officer a later run gives differently (Non-Goals).
 
 ### 8. Annotations and the report
 
@@ -267,10 +266,12 @@ One annotation for each agency with a count, reported as the four arrest finding
 | `arrest_officer_not_identified` (existing)      | Bookings with no arresting badge and no arresting name         | Unchanged                                                                                                                                    |
 | `arrest_badge_without_officer` (new)            | Badge numbers, in any of the four columns, that no officer has | "39 badge numbers in this agency's arrest records are not linked to an officer."                                                             |
 | `arrest_assisting_officer_not_matched` (new)    | Bookings whose assisting officer no step identifies            | "The records for 12 of this agency's arrests name an assisting officer who is not matched to an officer on this agency's roster."            |
-| `arrest_transporting_officer_not_matched` (new) | Bookings whose transporting officer no step identifies         | The same, with "a transporting officer"                                                                                                      |
-| `arrest_booking_officer_not_matched` (new)      | Bookings whose booking officer no step identifies              | The same, with "a booking officer"                                                                                                           |
+| `arrest_transporting_officer_not_matched` (new) | Bookings whose transporting officer no step identifies         | "The records for 12 of this agency's arrests name a transporting officer who is not matched to an officer on this agency's roster."          |
+| `arrest_booking_officer_not_matched` (new)      | Bookings whose booking officer no step identifies              | "The records for 12 of this agency's arrests name a booking officer who is not matched to an officer on this agency's roster."               |
 
-The last three are the Recommended option of open question 2; the owner has not decided them. An outside agent ("AGENT MILLER #X") and a badge no roster officer has (`C1245`) are counted there. No rule names outside agencies.
+In each message the number is the count; 12 and 39 are examples. The texts of the last three are the text of `arrest_officer_not_matched` with the role's word in place of "an arresting".
+
+The last three were not asked of the owner. The main session applies the owner's standing rule: an arrest finding is one annotation for each agency with a count. The owner gave that answer four times, for `arrest_without_beat`, `arrest_officer_not_identified`, `arrest_officer_not_matched` and `arrest_without_charge_records` (`import-arrest-records` D3). An outside agent ("AGENT MILLER #X") and a badge no roster officer has (`C1245`) are counted there. No rule names outside agencies.
 
 No annotation counts the rows whose badge is one officer's and whose name is another's.
 
@@ -311,7 +312,7 @@ An officer's arrest total and the arrest views (`site_arrest_coverage`, `site_ar
 
 ## Risks / Trade-offs
 
-- [A badge derived for the wrong officer] → Task 2.1 runs the transform on a throwaway copy of the workspace and the owner reads the report before the real run. Afterwards the owner corrects it with `cache unset` and `cache set`.
+- [A badge derived for the wrong officer] → Task 2.1 runs the transform on a throwaway copy of the workspace and the owner reads the report before the real run. Afterwards the owner corrects it with `cache unset` and `cache set`; links that are already loaded for the first officer are not removed (decision 7).
 - [A badge reused by a second officer] → The record holds the current badge, with no dates (owner, 2026-11-22). A badge with more than one holder is never set from the file; it waits for Irving PD. After the owner sets it, all arrests with that badge link to that officer.
 - [167 badges wait for Irving PD] → Until the owner sets them, their arrests link by the name step, as today.
 - [Building the chain again from an empty workspace] → Badges are derived again, against the roster of that day. The saved name matches stay; a derived badge is kept only by the chain and the database.
@@ -334,12 +335,7 @@ Rollback: revert the change and its migration before the first import. The table
 
 ### For the owner
 
-1. **An arrest was linked by name. Later the badge is set and names another officer. Does the arrest move?** "once matched, it should never move" was said of name matches. The order puts the badge first. Example: 1 arrest has badge 1266 and the name "WAGNER,ANIBAL". Badge 1266 has no officer, so the name links the arrest to Anibal J Wagner. Later the owner sets badge 1266 on Matthew R DeRoncey.
-   - **It moves (Recommended).** The order is applied on every run, and the badge comes first. Example: that arrest moves to Matthew R DeRoncey.
-   - **It stays.** A loaded link keeps its officer. Example: that arrest stays with Anibal J Wagner; only arrests not yet linked get DeRoncey. The transform must then read the loaded links.
-2. **Assisting, transporting and booking officers that no step identifies: a count on the agency for each role?** The two existing annotations say "arresting officer". Measured before the name step: 1,448 of 10,427 assisting, 3,557 of 23,143 transporting, 11,307 of 41,211 booking. Examples: transporting officer "AGENT MILLER #X"; booking officer `C1245` (badges that start with `C` are on 4,451 booking rows).
-   - **One for each role, with a count (Recommended).** The owner's answer for every arrest finding so far. Example: "The records for 3,557 of this agency's arrests name a transporting officer who is not matched to an officer on this agency's roster."
-   - **None.** They are in the report only.
+None.
 
 ### Answered
 
@@ -352,6 +348,8 @@ Rollback: revert the change and its migration before the first import. The table
 - **One officer is seen with more than one badge. Which badge goes on the record?** Owner, 2026-12-26: "how the fuck would I know which one is correct? 1289 matches the badge number pattern - I have no idea about C or R prefixes I will have to send that to Irving - same for sabine - so now I need one more bit of output from this task - a data request to Irving PD asking about every single data error in the arrest or other data supplied by irving pd so these issues can be resolved by them" The main session's reading: intake does not decide it. Cells of an officer inside the officer's own period on another badge do not count as a second badge, as the owner's holder rule says of names; Lecroy gets 1209. An officer with more than one badge left gets none; Nash gets none. Every such officer is on the list for Irving PD. Decision 4, step 5. "1289" in the answer is not a badge of the examples; the example's badge with no letter is 1209.
 - **What do the letters in a badge value mean?** Not known. Owner, 2026-12-26: "I have no idea about C or R prefixes I will have to send that to Irving". Intake gives them no meaning, and the values are on the list for Irving PD. Decision 4, step 5.
 - **A row has the badge of one officer and the name of another. Who is linked?** The officer with the badge. It follows from the owner's rules of 2026-12-26: "the matching going forward needs to be by source id, not name - only the initial matching is by name", and the badge first in the order. Decision 2. No annotation counts these rows.
+- **An arrest was linked by name. Later the badge is set and names another officer. Does the arrest move?** Owner, 2026-12-26: "not worth thinking about this right now - unlikely to ever happen". This change builds no rule and no code for the case. What happens to such an arrest is under Non-Goals. The options "It moves" and "It stays" are dropped.
+- **Assisting, transporting and booking officers that no step identifies: a count on the agency for each role?** Not asked of the owner. The main session applies the owner's standing rule, "an arrest finding is one annotation for each agency with a count", which the owner gave four times (`arrest_without_beat`, `arrest_officer_not_identified`, `arrest_officer_not_matched`, `arrest_without_charge_records`). One annotation on the agency for each role, with the count. The codes and the message texts are in decision 8. Measured before the name step: 1,448 of 10,427 assisting, 3,557 of 23,143 transporting, 11,307 of 41,211 booking. The option "None" is dropped.
 - **Are assisting, transporting and booking officers linked?** Owner, 2026-12-26: "it should include linking N officers with various roles like arresting, assisting, et al". Decision 3.
 
 ### For the main session, not the owner
