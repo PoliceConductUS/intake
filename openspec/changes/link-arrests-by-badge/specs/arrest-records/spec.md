@@ -272,10 +272,29 @@ An officer who gets no TCOLE ID SHALL save nothing and SHALL be tried again on t
 
 For an officer that has a TCOLE ID from the TCOLE ID file, intake SHALL link by that TCOLE ID and SHALL read no saved match. When that TCOLE ID is another officer's than the saved match of the officer's badge and name, the run SHALL go on, SHALL leave the saved match unchanged, and SHALL list the entry with both officers in the badge report.
 
-#### Scenario: A person changed a row
+#### Scenario: The file names another officer than the saved match, and no link is loaded
 
-- **WHEN** a run saved the match of badge 1257 and `TORRES,ARTURO` to Arturo Torres, and the placed file has `tcole_public_guid` 1551153 for the arresting officer of one booking with that badge and name
-- **THEN** that arrest is linked to Arturo L Torres, the saved match is unchanged, and the badge report lists the booking with both officers
+- **WHEN** a run saved the match of badge 1257 and `TORRES,ARTURO` to Arturo Torres, no link of that booking is loaded, and the placed file has `tcole_public_guid` 1551153 for the arresting officer of one booking with that badge and name
+- **THEN** that arrest gets one `arresting` link, to Arturo L Torres, the saved match is unchanged, and the badge report lists the booking with both officers
+
+### Requirement: A loaded link is not moved or removed
+
+Intake SHALL NOT change or remove a link that is loaded. When the TCOLE ID of a booking and role names another officer than the loaded link of that booking and role, the run SHALL go on and SHALL emit the link of the run's officer beside the loaded one. When a booking and role has a loaded link and no TCOLE ID in the run, the run SHALL go on and SHALL leave the loaded link. The badge report SHALL list each such booking and role with the loaded officer and the run's officer.
+
+#### Scenario: TCOLE ID changed after the link was loaded
+
+- **WHEN** the `arresting` link of a booking is loaded for Arturo Torres, and the placed file of a later run has `tcole_public_guid` 1551153 for the arresting officer of that booking
+- **THEN** the arrest has an `arresting` link to Arturo Torres and an `arresting` link to Arturo L Torres, and the badge report lists the booking and the role `arresting` with both officers
+
+#### Scenario: TCOLE ID emptied after the link was loaded
+
+- **WHEN** the `arresting` link of a booking is loaded, and in a later run the arresting officer of that booking has no TCOLE ID
+- **THEN** the loaded link stays, and the badge report lists the booking and the role `arresting` with the loaded officer
+
+#### Scenario: Nothing loaded
+
+- **WHEN** the agency has no loaded arrest
+- **THEN** the badge report lists no such booking and role
 
 ### Requirement: The transform writes the TCOLE ID file
 

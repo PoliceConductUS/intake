@@ -13,6 +13,7 @@ Owner decisions:
 - 2026-12-26: "there needs to a an id linking them together in the future".
 - 2026-12-27, the mechanism: "I think of it as two things - the badge number on the agency_personnel record - and the way the Irving PD source links an arrest record to an agency_personnel id - I told you the heirarchical algorithm for matching but I can simplify it even further - match by TCOLE ID only - so the arrest data needs a new optional column to contain TCOLE ID - you fill in the correct TCOLE ID for eash record with a definitive match between the arrest and the officer".
 - 2026-12-27: "I suspect there are matches that can be made by name alone or some other unambigious value of another field - then cache that match and update the spreadsheet also".
+- 2026-12-27: "correcting matches retroactivley is out of scope for 2026".
 
 The order of 2026-12-26 ("badge number, TCOLE ID, employee id, and then name") is superseded by the two answers of 2026-12-27.
 
@@ -32,7 +33,8 @@ Two separate things.
 - An arrest is linked to an officer by the TCOLE ID (`PUBLIC_GUID`) on the arrest record, and by nothing else. Each of the four officers of a booking has its own optional TCOLE ID. The source no longer calls the shared name matching.
 - **BREAKING:** `arrest_agency_personnel` gains `role` (`arresting`, `assisting`, `transporting`, `booking`). One row is one officer in one role on one arrest. `source_officer_name` becomes nullable, because the booking officer is given by badge only. The tables are empty.
 - Intake fills the TCOLE ID of an officer entry when the badge or the name of the entry names one officer of the agency and the other value does not name another officer. The match is saved in the workspace, so it is made once and does not move, and `data reset` keeps it.
-- The TCOLE IDs are in a file of the source, `arrest-officer-tcole-ids.csv`, with one row for each booking and role. The transform writes it. A person can place a copy beside the workbook, with TCOLE IDs added or corrected, and acquire reads it with the workbook. Irving's workbook is not edited.
+- The TCOLE IDs are in a file of the source, `arrest-officer-tcole-ids.csv`, with one row for each booking and role. The transform writes it. A person can place a copy beside the workbook, with TCOLE IDs filled on entries that have none, and acquire reads it with the workbook. Irving's workbook is not edited.
+- Correcting a link that is already loaded is out of scope (owner, 2026-12-27). This change has no way to move or remove a loaded link. Changing the TCOLE ID of an already-linked booking and role in the file adds a second link and leaves the first; the run does not stop, and the report lists every such booking and role.
 - Annotations, one for each agency with a count, for each role: arrests that name an officer who has no TCOLE ID (design decision 8).
 - A report in the source's state folder lists every badge, every entry with no TCOLE ID and why, and the cases that wait for Irving PD. That list is added to the owner's records request to Irving (`import-arrest-records` task 5.1).
 - The site's arrest counts keep their meaning: arrests where the officer is the arresting officer.
@@ -59,5 +61,5 @@ None.
 - **Data reset:** none. The arrest tables are empty: the first import of the Irving workbook has not run. This change must be built before that import.
 - **Production migration plan:** none of its own. The migration and the links reach production with the first arrest import of `import-arrest-records`.
 - **Downstream contract (website, cross-repo note):** `agency_personnel.badge_number` is now filled for Irving and is already in the site's views. The arrest views keep their columns and their meaning. The site shows a finding's stored message and does not read codes.
-- **Related changes:** `import-arrest-records` is rewritten to match (task 1.2). `shared-officer-matching` decision 19 loses its Irving row: the Irving arrest source no longer calls the name matching (task 1.3).
+- **Related changes:** `import-arrest-records` is rewritten to match (task 1.1). `shared-officer-matching` decision 19 loses its Irving row: the Irving arrest source no longer calls the name matching (task 1.2).
 - **ADR:** ADR 0051 gets the roles and the link by TCOLE ID. ADR 0023 gets the new data context methods. ADR 0034 gets `PATCH` by name. ADR 0044 gets the files the transform writes.
