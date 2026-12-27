@@ -1,18 +1,18 @@
 ## ADDED Requirements
 
-### Requirement: The badge on the officer's row says which officer a badge names
+### Requirement: A link in the cache says which officer a badge names
 
-`agency_personnel.badge_number` SHALL be the only record of which officer a badge names. Intake SHALL fill it from an arrest file by the first derivation of a badge, and from a property correction of the officer's roster record. Intake SHALL keep no other mapping of badges to officers.
+Which officer a badge names SHALL be one entry of the source-name mapping: the namespace of the arrest source, the kind `AgencyPersonnel`, and the source name `badge:` followed by the badge as the source wrote it, mapped to the officer's `agency_personnel` record. Intake SHALL keep no other record of that fact. No command argument, source file or report SHALL hold a canonical ID or a database row ID of the officer.
 
-#### Scenario: Badge from the arrest file
+#### Scenario: Link from the first derivation
 
 - **WHEN** the first derivation gives badge 1257 to Arturo Torres
-- **THEN** his Irving `agency_personnel` row holds `badge_number` 1257
+- **THEN** the source-name mapping maps `gov/irvingtx/arrests`, `AgencyPersonnel`, `badge:1257` to his Irving `agency_personnel` record
 
-#### Scenario: Badge set by the owner
+#### Scenario: Link after a reset
 
-- **WHEN** a property correction sets `badge_number` 1020 on Kenneth D Stump's Irving roster record, and `data generate gov/texas/tcole` and `data up` have run
-- **THEN** his Irving `agency_personnel` row holds `badge_number` 1020
+- **WHEN** badge 1257 is linked to Arturo Torres, and `data reset` rebuilds the database
+- **THEN** the arrests with badge 1257 are linked to Arturo Torres, and no name is read for badge 1257
 
 ### Requirement: An officer of an arrest is identified by badge, TCOLE ID, employee ID, then name
 
@@ -20,23 +20,23 @@ For each officer an arrest record names, intake SHALL identify the officer among
 
 #### Scenario: Badge before a saved name match
 
-- **WHEN** an arrest has badge 1257 and the name `TORRES,ARTURO`, badge 1257 is on Arturo Torres's row, and a saved name match names Arturo L Torres for that text
+- **WHEN** an arrest has badge 1257 and the name `TORRES,ARTURO`, badge 1257 is linked to Arturo Torres, and a saved name match names Arturo L Torres for that text
 - **THEN** the arrest is linked to Arturo Torres, and the saved name match is unchanged
 
 #### Scenario: Badge of one officer, name of another
 
-- **WHEN** an arrest has a badge that is on officer A's row and the name of officer B
+- **WHEN** an arrest has a badge that is linked to officer A and the name of officer B
 - **THEN** the arrest is linked to officer A, and no annotation counts it
 
-#### Scenario: Officer of another agency
+#### Scenario: TCOLE ID in the badge list
 
-- **WHEN** the only officer with a badge is at another agency
-- **THEN** the badge identifies nobody
+- **WHEN** badge 1020 has no link, the badge list has the `tcole_public_guid` 1342670 for it, and that is the `PUBLIC_GUID` of one person with a row at the arresting agency
+- **THEN** the arrests with badge 1020 are linked to that person, and the run saves the link for badge 1020
 
-#### Scenario: Badge on two people
+#### Scenario: TCOLE ID of nobody at the agency
 
-- **WHEN** rows of two different people at the agency hold badge 1300
-- **THEN** badge 1300 identifies nobody, and the badge report lists it
+- **WHEN** the badge list has a `tcole_public_guid` for a badge, and no person with that `PUBLIC_GUID` has a row at the arresting agency
+- **THEN** the TCOLE ID identifies nobody, no link is saved, and the badge report lists the row
 
 ### Requirement: The name step is the shared name matching, unchanged
 
@@ -44,12 +44,12 @@ The name step SHALL be the shared name matching with its saved matches. It SHALL
 
 #### Scenario: Badge with no officer
 
-- **WHEN** an arrest has badge 1266 and the name `DERONCEY,MATHEW`, no officer of the agency has badge 1266, and the record carries no TCOLE ID and no employee ID
+- **WHEN** an arrest has badge 1266 and the name `DERONCEY,MATHEW`, badge 1266 has no link, and the record carries no TCOLE ID and no employee ID
 - **THEN** the officer is the one the shared name matching gives for `DERONCEY,MATHEW` at that agency
 
 #### Scenario: Badge only
 
-- **WHEN** a booking officer is given as badge `C1245` and no officer of the agency has that badge
+- **WHEN** a booking officer is given as badge `C1245` and that badge has no link
 - **THEN** no booking officer is linked for that arrest
 
 ### Requirement: An arrest links each officer with a role
@@ -87,22 +87,41 @@ For `gov/irvingtx/arrests`, `Arr_Officer_Badge` and `Arrest_Officer_Name` SHALL 
 
 ### Requirement: Acquire writes the badge list
 
-`data acquire gov/irvingtx/arrests` SHALL write one entry for each distinct badge of the arresting, assisting and transporting officers of the `Arrest Data` sheet, with each name written beside it, the number of cells for that name, and the first and the last `Arrest_Date` of those cells. Two spellings that read as the same name SHALL be one name. It SHALL take no entry from the `booking officer` column, and SHALL match nothing.
+`data acquire gov/irvingtx/arrests` SHALL write `arrest-officer-badges.csv` with one row for each badge of the arresting, assisting and transporting officers and each name beside it. The columns SHALL be `badge`, `name`, `cells`, `first_arrest_date`, `last_arrest_date`, `tcole_public_guid` and `set`. Two spellings that read as the same name SHALL be one name. It SHALL take no row from the `booking officer` column, and SHALL match nothing.
 
 #### Scenario: Badge with two names
 
 - **WHEN** badge 1266 has the name `DERONCEY,MATHEW` from 2020-01-01 to 2026-04-25 and the name `WAGNER,ANIBAL` in 1 cell on 2024-10-18
-- **THEN** the list has one entry for badge 1266 with those two names, their numbers of cells and those first and last dates
+- **THEN** the list has two rows for badge 1266, one for each name, with its number of cells in `cells` and its first and last `Arrest_Date` in `first_arrest_date` and `last_arrest_date`
 
 #### Scenario: Two spellings
 
 - **WHEN** badge 1277 is written with `MALONE,KARLI` and with `MALONE, KARLI`
-- **THEN** the entry for badge 1277 has one name
+- **THEN** the list has one row for badge 1277
 
 #### Scenario: Badge only on a booking officer
 
 - **WHEN** a badge is written only in the `booking officer` column
-- **THEN** the list has no entry for it
+- **THEN** the list has no row for it
+
+### Requirement: A filled badge list is an input of acquire
+
+When a file `arrest-officer-badges.csv` is placed with the workbook, acquire SHALL copy each `tcole_public_guid` of that file to the rows of that badge in the list it writes, with `set` `entered`. Acquire SHALL stop and name the row when a row of the placed file has a badge and name that the workbook does not have, when the rows of one badge have two different TCOLE IDs, or when a `tcole_public_guid` is not a number. With no placed file, every `tcole_public_guid` SHALL be empty.
+
+#### Scenario: TCOLE ID entered
+
+- **WHEN** the placed file has `tcole_public_guid` 1342670 on the row of badge 1020 and `STUMP,DAVID`
+- **THEN** the list that acquire writes has `tcole_public_guid` 1342670 and `set` `entered` on that row
+
+#### Scenario: Row that is not in the workbook
+
+- **WHEN** the placed file has a row for badge 9999, and the workbook has no badge 9999
+- **THEN** acquire stops and names that row
+
+#### Scenario: No placed file
+
+- **WHEN** no badge list is placed with the workbook
+- **THEN** acquire writes the list with every `tcole_public_guid` and every `set` empty
 
 ### Requirement: A badge has one holder at a time
 
@@ -125,7 +144,7 @@ The period of a name on a badge SHALL be from the first to the last `Arrest_Date
 
 ### Requirement: A badge's officer is derived once, from the one holder of the badge
 
-For a badge that no officer of the agency has, the transform SHALL ask the data context for its officer, giving the arresting agency, the badge and the names with their periods. The badge SHALL get an officer only when it has exactly one holder and the holder's name is the name of exactly one officer of the agency. A badge with more than one holder SHALL get no officer, whatever its names are. A badge that gets no officer SHALL save nothing and SHALL be derived again on the next run.
+For a badge that has no link and no TCOLE ID in the badge list, the transform SHALL ask the data context for its officer. The badge SHALL get an officer only when it has exactly one holder and the holder's name is the name of exactly one officer of the agency. A badge with more than one holder SHALL get no officer, whatever its names are. A badge that gets no officer SHALL save nothing and SHALL be derived again on the next run.
 
 #### Scenario: Stray row of another officer
 
@@ -168,7 +187,7 @@ Intake SHALL compare a badge as the source wrote it. No rule SHALL read a letter
 
 #### Scenario: Value with a letter set by the owner
 
-- **WHEN** the owner has set `badge_number` R470 on an officer's row
+- **WHEN** badge R470 is linked to an officer
 - **THEN** arrests with the badge `R470` link to that officer, and arrests with the badge `470` do not
 
 ### Requirement: A name on a badge is an officer's name only when first and last name are the same
@@ -199,24 +218,33 @@ In the first derivation of a badge, when several officers of the agency have the
 - **WHEN** badge 1268 has only the name `TORRES,ARTURO L`, and the agency has Arturo Torres and Arturo L Torres
 - **THEN** badge 1268 is derived for Arturo L Torres
 
-### Requirement: A derived badge is stored on the officer's row and replaces nothing
+### Requirement: A derived link is saved once and replaces nothing
 
-For each derived badge, the source SHALL emit a partial update of the officer's `agency_personnel` row that sets `badge_number` and no other field. A badge SHALL NOT be derived for an officer whose row has a badge. After a badge is on a row, intake SHALL read no name to decide whose badge it is.
+A badge that the first derivation gives an officer SHALL get its link in that run. A badge SHALL be derived only when it has no link, and only for an officer who has no linked badge. After a badge has a link, intake SHALL read no name to decide whose badge it is.
 
-#### Scenario: Derived badge
+#### Scenario: Officer already has a linked badge
 
-- **WHEN** badge 1257 is derived for Arturo Torres, whose row has no badge
-- **THEN** the source emits one partial update that sets `badge_number` 1257 on his row
-
-#### Scenario: Officer already has a badge
-
-- **WHEN** the owner has set badge 1300 on an officer's row, and the first derivation gives that officer badge 1209
-- **THEN** no update is emitted, and the row keeps badge 1300
+- **WHEN** the owner has linked badge 1300 to an officer, and the first derivation gives that officer badge 1209
+- **THEN** badge 1209 gets no link, and badge 1300 stays linked to the officer
 
 #### Scenario: Later run
 
-- **WHEN** badge 1257 is on Arturo Torres's row, and a later run has another officer whose name fits the names on the badge
+- **WHEN** badge 1257 is linked to Arturo Torres, and a later run has another officer whose name fits the names on the badge
 - **THEN** the later run derives nothing for badge 1257 and links its arrests to Arturo Torres
+
+### Requirement: The badge on the officer's row is written from the link
+
+On every run, for each linked badge, the source SHALL emit a partial update of the linked `agency_personnel` row that sets `badge_number` to the badge and no other field. No step SHALL read `badge_number` to identify an officer.
+
+#### Scenario: Linked badge
+
+- **WHEN** badge 1257 is linked to Arturo Torres
+- **THEN** the source emits one partial update that sets `badge_number` 1257 on his row, in that run and in every later run
+
+#### Scenario: The column links nothing
+
+- **WHEN** an officer's row holds `badge_number` 1300, and badge 1300 has no link
+- **THEN** an arrest with badge 1300 is not linked by the badge
 
 ### Requirement: An officer seen with several badges gets at most one
 
@@ -232,14 +260,19 @@ When one officer is the one holder of several badges, a badge whose cells for th
 - **WHEN** one officer is the one holder of badge 470 from 2020-07-26 to 2023-02-15 and of badge R470 from 2021-12-02 to 2025-08-01
 - **THEN** no badge is derived for that officer
 
-### Requirement: The owner sets a badge with the existing property correction
+### Requirement: The owner links a badge by the officer's TCOLE source ID
 
-The owner SHALL add or correct a badge with `cache set <namespace> AgencyPersonnel <source-id> badge_number <value> --message "..."` on the officer's roster record. This change SHALL add no cache command and no cache option.
+`cache alias <namespace> <kind> <new-source-id> <existing-source-id> --existing-namespace <other-namespace> --evidence "..."` SHALL map the new source name in `<namespace>` to the record that the existing source ID names in `<other-namespace>`. Without the option, the existing source ID SHALL be read in `<namespace>`. This change SHALL add no cache command and no other cache option.
 
 #### Scenario: Badge added
 
-- **WHEN** the owner runs `cache set gov/texas/tcole AgencyPersonnel '<TCOLE source ID of Kenneth D Stump's Irving row>' badge_number 1020 --message "..."`, then `data generate gov/texas/tcole` and `data up`
-- **THEN** his row holds badge 1020 with a `correction` annotation, and the next transform, generate and `data up` of `gov/irvingtx/arrests` link the arrests with badge 1020 to him
+- **WHEN** the owner runs `cache alias gov/irvingtx/arrests AgencyPersonnel 'badge:1020' '<TCOLE source ID of Kenneth D Stump's Irving row>' --existing-namespace gov/texas/tcole --evidence "..."`, then transform, generate and `data up` of `gov/irvingtx/arrests`
+- **THEN** the arrests with badge 1020 are linked to him, and his row holds `badge_number` 1020
+
+#### Scenario: Unknown TCOLE source ID
+
+- **WHEN** the existing source ID has no mapping in `gov/texas/tcole`
+- **THEN** the command fails with "Existing source mapping is missing", and no link is written
 
 ### Requirement: Officers that are not matched are counted in annotations on the agency
 
@@ -257,7 +290,7 @@ For each role, an agency SHALL get one annotation holding the number of its book
 
 #### Scenario: Booking officer who is not matched
 
-- **WHEN** the booking officer is `C1245` on a booking, no officer of the agency has that badge, and 11,307 bookings of the agency give a booking officer whom no step identifies
+- **WHEN** the booking officer is `C1245` on a booking, that badge has no link, and 11,307 bookings of the agency give a booking officer whom no step identifies
 - **THEN** the agency has one `arrest_booking_officer_not_matched` annotation with the message "The records for 11,307 of this agency's arrests name a booking officer who is not matched to an officer on this agency's roster."
 
 #### Scenario: No assisting officer
@@ -272,21 +305,21 @@ For each role, an agency SHALL get one annotation holding the number of its book
 
 ### Requirement: Badge numbers with no officer are counted in an annotation on the agency
 
-An agency SHALL get one annotation with code `arrest_badge_without_officer` holding the number of badge numbers, in any of the four officer columns, that are on no officer's row at the agency. No arrest and no officer SHALL get an annotation with this code. A count of zero SHALL give no annotation.
+An agency SHALL get one annotation with code `arrest_badge_without_officer` holding the number of badge numbers, in any of the four officer columns, that have no link. No arrest and no officer SHALL get an annotation with this code. A count of zero SHALL give no annotation.
 
 #### Scenario: Badges with no officer
 
-- **WHEN** 159 badge numbers of an agency's arrest records are on no officer's row
+- **WHEN** 159 badge numbers of an agency's arrest records have no link
 - **THEN** the agency has one `arrest_badge_without_officer` annotation with the count 159 and the message "159 badge numbers in this agency's arrest records are not linked to an officer."
 
 #### Scenario: Every badge has an officer
 
-- **WHEN** every badge of an agency's arrest records is on an officer's row
+- **WHEN** every badge of an agency's arrest records has a link
 - **THEN** the agency has no `arrest_badge_without_officer` annotation
 
 ### Requirement: The badge report
 
-`data transform gov/irvingtx/arrests` SHALL write a report to the source's state folder with every badge, its names with their numbers of cells and periods, which names are holders, and whether an officer has it from an earlier run, by derivation in this run, or not. For a badge with no officer, it SHALL say how many of its names are the name of one officer, of several, or of none. The report SHALL name an officer only by the source's own ID.
+`data transform gov/irvingtx/arrests` SHALL write a report to the source's state folder with every badge, its names with their numbers of cells and periods, which names are holders, and whether it has a link from an earlier run, by derivation in this run, from a TCOLE ID of the badge list in this run, or not. For a badge with no officer, it SHALL say how many of its names are the name of one officer, of several, or of none. The report SHALL name an officer only by the source's own ID.
 
 #### Scenario: Badge to set
 
@@ -295,7 +328,7 @@ An agency SHALL get one annotation with code `arrest_badge_without_officer` hold
 
 ### Requirement: The badge report lists what needs the owner
 
-The badge report SHALL list every badge that two people at the agency hold, every officer who is the one holder of more than one badge, for each role the cells that no step identified, and every pair of a badge and a name where the badge is one officer's and the name is another's.
+The badge report SHALL list every row of the badge list whose TCOLE ID names nobody with a row at the agency, every officer who is the one holder of more than one badge, for each role the cells that no step identified, and every pair of a badge and a name where the badge is one officer's and the name is another's.
 
 #### Scenario: Officer with two badges
 
@@ -309,11 +342,11 @@ The badge report SHALL list every badge that two people at the agency hold, ever
 
 ### Requirement: The badge report lists the cases that wait for Irving PD
 
-On every run, the badge report SHALL hold a list of the cases that the file does not settle, each with its kind, its badge, its names, and their numbers of cells and periods. A badge that is on an officer's row SHALL NOT be on the list as a badge with more than one holder or as a badge whose one holder is no officer's name.
+On every run, the badge report SHALL hold a list of the cases that the file does not settle, each with its kind, its badge, its names, and their numbers of cells and periods. A badge that has a link SHALL NOT be on the list as a badge with more than one holder or as a badge whose one holder is no officer's name.
 
-#### Scenario: Badge the owner has set
+#### Scenario: Badge the owner has linked
 
-- **WHEN** the owner has set badge 1020 on an officer's row, and badge 1020 has only the name `STUMP,DAVID`
+- **WHEN** the owner has linked badge 1020 to an officer, and badge 1020 has only the name `STUMP,DAVID`
 - **THEN** the next run's list does not have badge 1020
 
 #### Scenario: The list is made again
@@ -334,6 +367,34 @@ The kinds of cases on the list SHALL be: a badge with more than one holder; a ba
 
 - **WHEN** one officer is the one holder of badge 470 from 2020-07-26 to 2023-02-15 and of badge R470 from 2021-12-02 to 2025-08-01
 - **THEN** the list has that officer with both badges, and has R470 as a badge value that starts with a letter
+
+### Requirement: The transform writes the badge list with the TCOLE IDs
+
+`data transform gov/irvingtx/arrests` SHALL write `arrest-officer-badges.csv` to the source's state folder, with the rows of the acquired badge list. For every linked badge, `tcole_public_guid` SHALL hold the TCOLE `PUBLIC_GUID` of its officer, and `set` SHALL be `derived` when intake made the link from the names and `entered` when a person named the officer. The file SHALL be a valid input of acquire as written.
+
+#### Scenario: Derived badge
+
+- **WHEN** badge 1257 is linked to Arturo Torres by the first derivation
+- **THEN** the rows of badge 1257 have `tcole_public_guid` 1609464 and `set` `derived`
+
+#### Scenario: Badge that waits
+
+- **WHEN** badge 1266 has no link
+- **THEN** the rows of badge 1266 have an empty `tcole_public_guid` and an empty `set`
+
+### Requirement: The cache decides when the badge list and the cache disagree
+
+The badge list SHALL never change a link. When a badge has a link and the badge list has the TCOLE ID of another officer for it, the transform SHALL stop and name the badge and both TCOLE IDs.
+
+#### Scenario: Same officer
+
+- **WHEN** badge 1257 is linked to Arturo Torres, and the badge list has `tcole_public_guid` 1609464 for badge 1257
+- **THEN** the transform runs, and the link does not change
+
+#### Scenario: Another officer
+
+- **WHEN** badge 1257 is linked to Arturo Torres, and the badge list has `tcole_public_guid` 1551153 for badge 1257
+- **THEN** the transform stops and names badge 1257, 1551153 and 1609464, and the link does not change
 
 ### Requirement: Arrest counts for an officer count arresting links
 

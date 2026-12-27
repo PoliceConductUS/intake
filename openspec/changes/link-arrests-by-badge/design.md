@@ -5,26 +5,34 @@ All on 2026-12-26 unless a date is given.
 - "use the badge list to link officers".
 - The badge list comes from Irving's own file: "I think that needs to come out of irvingtx source in some way - the file needs to be part of an acquire,etc - everything follows the same workflow". "it can be input, but the first version can and should be derrived from the existing doc - adding more can be done via cache and the cli, right? the matching going forward needs to be by source id, not name - only the initial matching is by name".
 - The badge is stored on the officer: "show the badge on the officer in the database".
-- The owner adds a badge with the command that exists: "there is already a way to cache a property for a record". No new command and no new option.
+- The owner adds a badge with a cache command: "there is already a way to cache a property for a record". The later direction below asks for an ID link in the cache; `cache set ... badge_number` cannot make one (decision 6, open question 1).
 - The order: "going forward, arrests can match on badge number, TCOLE ID, employee id, and then name, in that order".
 - More officers than the arresting one: "it should include linking N officers with various roles like arresting, assisting, et al".
 - One holder of a badge at a time: "I assume badge numbers can be reissued but only one is active at a time - in this case, does the data support that? if not, if they have overlapping service time for example, they don't set wagners badge number since it is only one instance". Asked "A badge has one holder at a time. A name that appears on a badge only inside another name's period (Wagner's 1 row on badge 1266) does not set the badge. The holder is the name whose rows cover the period.", the owner chose "Yes, that rule". The text of that option: "Stray rows inside another name's period never set a badge. For badge 1266 the holder is DERONCEY,MATHEW; since that spelling is not on the roster, the badge waits for you to add it by command." The owner did not choose the option that added an annotation counting rows where the badge and the name point to different officers. This change adds no such annotation.
 - A name on a badge that is no roster name, on badge 1249 ("HOPSON,SABINE", then "BROWN,SABINE", then "FOUST,SABINE"; only "FOUST,SABINE" is a roster name): "Sabine may have started after the data from TCOLE was sent, I suspect that is the issue and will continue to happen. Since there is no name to match it to, what do you think you should do?"
 - An officer seen with more than one badge (Dylan L Lecroy: 1209 on 798 entries, C2321 and C2038 on 1 each; Clay S Nash: 470 from 2020-07 to 2023-02 and R470 from 2021-12 to 2025-08): "how the fuck would I know which one is correct? 1289 matches the badge number pattern - I have no idea about C or R prefixes I will have to send that to Irving - same for sabine - so now I need one more bit of output from this task - a data request to Irving PD asking about every single data error in the arrest or other data supplied by irving pd so these issues can be resolved by them"
-- What follows from the two answers above is the main session's reading, not an owner quote. Intake does not decide a case the file cannot settle. A badge is set from the file only in the plain case (decision 4, step 5). Every other case, badge 1249 included ("same for sabine"), is a question for Irving PD: it goes on a list (decision 8) that is added to the owner's request to Irving, and the owner enters Irving's answer with `cache set`. Intake gives a letter at the start of a badge value (`C`, `R`, `M`, `X`) no meaning.
+- What follows from the two answers above is the main session's reading, not an owner quote. Intake does not decide a case the file cannot settle. A badge is set from the file only in the plain case (decision 4, step 5). Every other case, badge 1249 included ("same for sabine"), is a question for Irving PD: it goes on a list (decision 8) that is added to the owner's request to Irving, and the owner enters Irving's answer by command or in the badge list file (decision 6). Intake gives a letter at the start of a badge value (`C`, `R`, `M`, `X`) no meaning.
 - Two officers with one first and last name: "middle initial decides, but also are you 100% sure that they are two different people? they sound like the same person and the records use middle initial inconsistently". They are two people (Measured).
 - The first match of a badge by name, from the card answer "Automatic, plus your fills": "Intake sets the badge on an officer when the name on that badge matches exactly one Irving officer."
 - 2026-11-22: "agency_personnel.badge_number is the current badge - historical badge numbers are not needed yet".
 - 2026-12-20, 2026-12-24: a name match is saved and "once matched, it should never move". "I never said, including "no officer found" - only matches stay fixed".
 - 2026-12-24, on the merged Arturo Torres profile: "this is bad and needs a manual fix - it also needs some way to detect when this happens".
 - An arrest was linked by name, and later the owner sets the badge and it names another officer (the 1 arrest with badge 1266 and the name "WAGNER,ANIBAL"): "not worth thinking about this right now - unlikely to ever happen". This change has no rule and no code for that case (Non-Goals).
+- The badge is today's bridge, not the lasting link: "whoa, linking by badge all we can do today - but that is not the long term path -- there needs to a an id linking them together in the future - so update the cache now, and maybe insert TCOLE ids into the spreadsheet now so it continues to work - but going forward the source will match by the earlier described algorithm".
+- What follows from that answer is the main session's reading, not an owner quote:
+  1. The badge is the only bridge today. The lasting link is an ID link between Irving's officer and our officer record. It is held in intake's cache, the store that a reset keeps, and the officer is named by TCOLE ID (`PUBLIC_GUID`), not by name.
+  2. Now, in this change: the first badge list is derived from Irving's file, and each badge of the plain case carries the officer's TCOLE ID; that result is written to the cache now, so that no later run derives it again by name; the badge list with its TCOLE ID column is a file of the source's own workflow and can also be an input, where the owner or Irving fills the TCOLE ID of a badge that waits ("so it continues to work"). Adding a badge still goes through the cache and the CLI.
+  3. Going forward the source matches in the stated order: badge number, TCOLE ID, employee ID, name. When Irving supplies an officer ID (an employee number, or a roster that ties a badge to a state ID), the ID step takes over with no new design.
+  4. The badge is still stored on the officer's `agency_personnel` row, to be shown ("show the badge on the officer in the database").
 - Standing rules: an officer lookup always includes the agency; data changes only through the intake CLI; workspace state is never edited by hand; no database row ID in code or config; the site is a view of the database; an arrest finding is one annotation for each agency with a count; no backward compatibility.
 
 The order ruling is the latest. Where it differs from "by source id, not name", the order stands: the name is still used, last.
 
 ## Open questions
 
-Open questions: none. No question waits for the owner. Each question and its answer is under Answered at the end. The list of internal mechanics for the main session is there too.
+For the owner: one. It has an Irving example and one option marked Recommended. It is not decided. The spec and the tasks are written for the Recommended option; another answer changes them before approval. The options are under Open Questions at the end.
+
+1. To add one badge by command, does `cache alias` get one new option? Badge 1020 for Kenneth D Stump (TCOLE `PUBLIC_GUID` 1342670).
 
 ## Context
 
@@ -40,6 +48,8 @@ The source `gov/irvingtx/arrests` reads the workbook `arrests.xlsx`. Its `Arrest
 Today the transform links only the arresting officer, and only by name. It sends each distinct name to `resolvePersonnel` with the agency's ID as the record and no date (`shared-officer-matching` decision 19). A match is saved by source, record and text and is never made again (decision 25). The badge is stored on the arrest (`arrest.arr_officer_badge`) and used for nothing. The other three columns are stored as text on `arrest` (`assisting_officers`, `transporting_officers`, `booking_officer`).
 
 By name only, two names land on one officer: "ARTURO TORRES" (badge 1257) and "ARTURO L TORRES" (badge 1268) are both linked to Arturo L Torres, and Arturo Torres has no arrests.
+
+Intake's cache already holds ID links. The source-name mapping (the `SourceNameToCanonicalId` ledger, ADR 0008) maps a namespace, a record kind and a source name to one record. It is in the workspace under `state/intake/namespaces/<namespace>/<Kind>/`, and `data reset` keeps it (README: "Reset preserves acquired files, canonical identity mappings, slug caches, and durable manual records"). Two commands write it: `cache alias <namespace> <kind> <new-source-id> <existing-source-id>`, where both names are in one namespace, and `cache canonical-id <namespace> <kind> <source-id> <canonical-id>`, where the owner types a canonical ID. The name matcher writes it too, when it gives a source its own ID for a matched officer (ADR 0023). In `gov/texas/tcole` the source name of a `Personnel` record is the officer's `PUBLIC_GUID`, and the source name of an `AgencyPersonnel` record starts with it.
 
 `agency_personnel.badge_number` exists (`text null`) and is empty for Irving. The transform data context already reads Irving's `agency_personnel` rows from the database (`src/cli/transform/personnel-resolver.ts`).
 
@@ -117,25 +127,42 @@ Other examples:
 
 **Goals:**
 
-- Store the badge on the officer's `agency_personnel` row.
+- Hold, in intake's cache, an ID link from each Irving badge to the officer's record.
 - Link each Irving arrest to its arresting, assisting, transporting and booking officers.
 - Identify each of them by the owner's order: badge, TCOLE ID, employee ID, name. Always within the agency.
-- Derive a badge's officer from the file once. Let the owner add or correct a badge with `cache set`.
+- Derive a badge's officer from the file once, and save the link in the cache in that run.
+- Keep a badge list file with a TCOLE ID column that intake writes and that a person can fill.
+- Let the owner add a badge by naming the officer with the TCOLE ID.
+- Show the badge on the officer's `agency_personnel` row.
 - Show the owner every badge with no officer, and list every case that waits for Irving PD.
 
 **Non-Goals:**
 
 - Other agencies' arrest files. Only `gov/irvingtx/arrests` changes.
 - Badge history with dates (owner, 2026-11-22).
-- A new cache command or option.
+- A new cache command. One option is added to `cache alias` (open question 1).
 - Any change to the rules of the name matcher or to a saved name match.
-- An arrest that was linked by name, when the owner later sets the badge and the badge names another officer. Owner, 2026-12-26: "not worth thinking about this right now - unlikely to ever happen". This change does not handle the case: it has no rule and no code for it. What then happens is what intake does today: the arrest keeps its link to the officer the name gave, the next run adds a link to the officer the badge names, and the first link is not removed, because intake never deletes a record. Example: the 1 arrest with badge 1266 and the name "WAGNER,ANIBAL" is linked to Anibal J Wagner; if the owner sets badge 1266 on Matthew R DeRoncey, that arrest is then linked to both.
+- An ID from Irving other than the badge. The file has none today. Decision 1 says where it goes when Irving supplies one.
+- An arrest that was linked by name, when the owner later links the badge and the badge names another officer. Owner, 2026-12-26: "not worth thinking about this right now - unlikely to ever happen". This change does not handle the case: it has no rule and no code for it. What then happens is what intake does today: the arrest keeps its link to the officer the name gave, the next run adds a link to the officer the badge names, and the first link is not removed, because intake never deletes a record. Example: the 1 arrest with badge 1266 and the name "WAGNER,ANIBAL" is linked to Anibal J Wagner; if the owner links badge 1266 to Matthew R DeRoncey, that arrest is then linked to both.
 
 ## Decisions
 
-### 1. One fact: the badge on the officer's record
+### 1. One fact: the link in the cache from the badge to the officer's record
 
-`agency_personnel.badge_number` is the one place that says which officer a badge names. A badge that Irving's file gives (decision 4) and a badge the owner sets (decision 6) are both stored there. Nothing else records it: no mapping of badges, no second list.
+Which officer a badge names is one entry of the source-name mapping:
+
+| Part                  | Value                                                 | Example                    |
+| --------------------- | ----------------------------------------------------- | -------------------------- |
+| Namespace             | `gov/irvingtx/arrests`                                |                            |
+| Kind                  | `AgencyPersonnel`                                     |                            |
+| Source name (the key) | `badge:` and the badge as the source wrote it         | `badge:1257`               |
+| Maps to (the value)   | The officer's `agency_personnel` record at the agency | Arturo Torres's Irving row |
+
+- This is the only record of the fact. No second list, no call result and no database column says which officer a badge names. `agency_personnel.badge_number` shows the badge and decides nothing (decision 5). The badge list file is input and output, never the fact (decision 4).
+- The entry is in the workspace under `state/intake/namespaces/gov/irvingtx/arrests/AgencyPersonnel/`. `data reset` keeps it, as it keeps every source-name mapping, so a rebuilt database gets the same links and no name is read again.
+- The mapping's own files hold the canonical ID of the record, as they do for every mapped record of every source. Nothing else does. No command the owner types holds a canonical ID or a database row ID, and neither does the badge list file or the badge report. A person and a file name the officer by TCOLE ID: the `PUBLIC_GUID` in the badge list file, and the officer's TCOLE source ID, which starts with the `PUBLIC_GUID`, in the owner's command (decision 6).
+- A link is written in three ways: by the first derivation from the names (decision 4), from a TCOLE ID in the badge list file (decision 4), and by the owner's command (decision 6). All three write the same entry.
+- The source name starts with `badge:` so that a later ID of another type cannot be read as a badge. When Irving supplies an employee number, `employee:<number>` becomes a second source name of the same record, and step 3 of the order reads it. This change does not build that.
 
 This replaces the text of `import-arrest-records` that says only a roster fills `badge_number` and "Intake SHALL NOT infer a number" (task 1.2).
 
@@ -143,20 +170,22 @@ This replaces the text of `import-arrest-records` that says only a roster fills 
 
 For each officer an arrest record names, the transform asks the data context. The data context looks only at officers of the arresting agency, and uses the first step that identifies an officer:
 
-1. **Badge.** One person at the agency has an `agency_personnel` row whose `badge_number` is the badge as the source wrote it.
-2. **TCOLE ID**, when the source record carries one.
+1. **Badge.** The cache has a link for the badge as the source wrote it (decision 1), and the linked record is a row of the arresting agency.
+2. **TCOLE ID**, when the source record carries one. For Irving, the badge list file carries one for a badge whose row has a `tcole_public_guid` (decision 4). The officer is the person at the arresting agency whose TCOLE roster `Personnel` record has that `PUBLIC_GUID`.
 3. **Employee ID**, when the source record carries one: `agency_personnel.employee_number`.
 4. **Name.** The existing shared name matching (`resolvePersonnel`), with its saved matches, unchanged: the agency is always included, a saved match never moves, and only matches are saved.
 
 A later step is used only when no earlier step identifies an officer.
 
-- Irving's workbook carries a badge and a name. It has no TCOLE ID and no employee number today; the employee number is expected with Irving's roster reply (`import-arrest-records` D2). Steps 2 and 3 have their place in the order. Each lookup is built with the first source that carries that ID.
+- Irving's workbook carries a badge and a name. It has no TCOLE ID and no employee number today; the employee number is expected with Irving's roster reply (`import-arrest-records` D2). The badge list file carries a TCOLE ID for a badge once a person enters one, so this change builds step 2. Step 3 has its place in the order and is built with the first source that carries an employee ID.
+- A badge that step 2 identifies gets its link in the cache in that run, so the next run finds it at step 1.
+- A `PUBLIC_GUID` that names nobody with a row at the arresting agency identifies nobody.
 - The booking officer has a badge only. When the badge identifies nobody, the booking officer is not linked.
-- The 127 arrests with badge 1257 link to Arturo Torres once badge 1257 is on his record. The saved name match of "ARTURO TORRES" to Arturo L Torres is not read for them, because the badge comes first. No saved name match is deleted or edited.
-- A row whose badge is one officer's and whose name is another's is linked by the badge. Example: one row has badge 1177 and the name "DERONCEY,MATHEW". The arrest is linked to the officer who has badge 1177.
+- The 127 arrests with badge 1257 link to Arturo Torres once badge 1257 is linked to him. The saved name match of "ARTURO TORRES" to Arturo L Torres is not read for them, because the badge comes first. No saved name match is deleted or edited.
+- A row whose badge is one officer's and whose name is another's is linked by the badge. Example: one row has badge 1177 and the name "DERONCEY,MATHEW". The arrest is linked to the officer badge 1177 is linked to.
 - "DERONCEY,MATHEW" with badge 1266: the badge has no officer (decision 4), so the name step decides, as today.
-- When rows of two different people at the agency hold the same badge, the badge identifies nobody. The report lists it (decision 8).
-- When the person has several `agency_personnel` rows at the agency, the row is the one that holds the badge; if several do, the one that started last (`shared-officer-matching` decision 16).
+- A badge has one link, so a badge never names two people.
+- When a person found by TCOLE ID or by the first derivation has several `agency_personnel` rows at the agency, the link is made to the row that started last (`shared-officer-matching` decision 16).
 
 The data context does this, not the source (`shared-officer-matching`, "One matcher for every source"). It returns the source's own ID of the `agency_personnel` row, as `resolvePersonnel` does (ADR 0023).
 
@@ -181,13 +210,13 @@ The data context does this, not the source (`shared-officer-matching`, "One matc
 
 ### 4. Acquire writes the badge list; a badge's officer is derived from it once
 
-`data acquire gov/irvingtx/arrests` writes `<sourceDir>/arrest-officer-badges.json`: each badge with each name written beside it, the number of cells for that name, and the first and last `Arrest_Date` of those cells. Acquire matches nothing.
+`data acquire gov/irvingtx/arrests` writes `<sourceDir>/arrest-officer-badges.csv`: each badge with each name written beside it, the number of cells for that name, the first and last `Arrest_Date` of those cells, and the TCOLE ID that a person entered for the badge, when there is one. Acquire matches nothing. The file and its columns are under "The badge list file" below.
 
 - The pairs come from columns D and E, and from N and O. The owner's own example of a pair, when asking for the list, is in the form of N and O: "STUMP,DAVID #1020". With N and O the list has 756 pairs and 490 badges, and 323 badges get an officer; without them 682, 459 and 312.
 - Column P has no name, so it adds no pair.
 - Two spellings that read as the same name are one name on a badge: "MALONE,KARLI" and "MALONE, KARLI".
 
-The transform gives the list to the data context. For a badge that no officer of the agency has, the data context derives the officer:
+The transform gives the list to the data context. For a badge that has no link in the cache and no TCOLE ID in the list, the data context derives the officer:
 
 1. **Read each name** as "LAST,FIRST MIDDLE", with a suffix as `resolvePersonnel` reads one. A name with no comma is no officer.
 2. **Compare it with the agency's officers, and no other agency's.** The first name and the last name must be the same as the officer's stored names. Capitals, accents and punctuation do not count; spaces and hyphens in a last name do not count. No short name, no initial and no other variant fits: "MATHEW" is not Matthew, and "DAVID" is not Kenneth D.
@@ -201,11 +230,12 @@ The transform gives the list to the data context. For a badge that no officer of
    - The holder's name is the name of exactly one officer of the agency (steps 2 and 3).
    - That officer is seen with one badge. Cells of the officer inside the officer's own period on another badge do not count as a second badge, as a name inside another name's period is no holder of a badge. Dylan L Lecroy is seen with badge 1209; his 1 cell with C2321 and his 1 cell with C2038 are inside his period on 1209. When more than one badge is left for an officer, none is set: Clay S Nash, 470 and R470.
 
-   Every other badge gets no officer from the file and waits for Irving PD (decision 8): a badge with more than one holder, whatever the names are (1249, 1360); a badge whose holder is no roster name (1020, 1266); a badge with cells of an officer inside that officer's other badge (C2321); the badges of an officer seen with more than one (470, R470). The owner enters Irving's answer with `cache set` (decision 6).
+   Every other badge gets no officer from the file and waits for Irving PD (decision 8): a badge with more than one holder, whatever the names are (1249, 1360); a badge whose holder is no roster name (1020, 1266); a badge with cells of an officer inside that officer's other badge (C2321); the badges of an officer seen with more than one (470, R470). The owner enters Irving's answer by command or in the badge list file (decision 6).
+   - A badge that gets an officer gets its link in the cache in that run (owner: "update the cache now"). No later run derives it again.
    - A badge that gets no officer saves nothing and is derived again on every later run, so an officer who is added to the roster later is found then (owner: "only matches stay fixed").
    - Intake gives a letter in a badge value no meaning. A badge is compared as the source wrote it, and `C2321`, `R470` and `X` are badge values like `1209`. This rule has no line for letters: a value with a letter would be set in the plain case, as any other value is. In the file no value with a letter is the plain case (Measured), so none is set. What the letters mean is a question for Irving PD.
 
-6. **A derived badge never replaces a badge.** A badge is derived only when no officer of the agency has it, and only for an officer whose record has no badge.
+6. **A derived link never replaces a link.** A badge is derived only when the cache has no link for it, and only for an officer who has no linked badge.
 
 | Badge | Names                                                              | Result                                                                            |
 | ----- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
@@ -219,36 +249,67 @@ The transform gives the list to the data context. For a badge that no officer of
 | C2321 | "LECROY,DYLAN" 1 cell, inside his period on badge 1209             | No officer. On the list for Irving PD                                             |
 | 470   | "NASH,CLAY"; badge R470 has "NASH,CLAY" too, and the periods cross | No officer for 470 or R470. On the list for Irving PD                             |
 
-The name is used for this first derivation only. After the badge is on the officer's record, no name is read for it.
+The name is used for this first derivation only. After the link is in the cache, no name is read for the badge, in that workspace or after a `data reset`.
 
-### 5. How a derived badge gets on the officer's record
+#### The badge list file
 
-The Irving transform emits one `AgencyPersonnel` record for each derived badge: a partial update (`metadata.action: PATCH`) of the officer's row that sets `badge_number` and nothing else. `data generate gov/irvingtx/arrests` and `data up` write it, as they write every record.
+The file is `arrest-officer-badges.csv`. It has one row for each badge and each name written beside it.
 
-- The record names the row by the source's own ID, which the data context returns (ADR 0023). `PATCH` by name is declared in the record metadata and is not built: `resolver-kit.ts:facadeSelectorOrIdResolver` throws "not yet implemented". This change builds it: the name is looked up in the source-name mapping, an unmapped name fails, and no ID is made.
-- In the run that derives a badge, the links use the derived officer. In every later run the badge is on the record and step 1 of the order finds it; no record for it is emitted again, and no name is read.
-- A derived badge publishes no annotation.
-- Nothing else is saved. A badge that got no officer is derived again on the next run (owner: "only matches stay fixed").
+| Column                                  | Holds                                                           | Example       |
+| --------------------------------------- | --------------------------------------------------------------- | ------------- |
+| `badge`                                 | The badge as the source wrote it                                | `1020`        |
+| `name`                                  | The name as the source wrote it beside that badge               | "STUMP,DAVID" |
+| `cells`                                 | The number of cells with that badge and that name               | `33`          |
+| `first_arrest_date`, `last_arrest_date` | The period of the name on the badge                             |               |
+| `tcole_public_guid`                     | The TCOLE `PUBLIC_GUID` of the badge's officer, or empty        | `1342670`     |
+| `set`                                   | How the badge's officer was set: `derived`, `entered`, or empty | `entered`     |
 
-### 6. The owner adds or corrects a badge with `cache set`
+`derived` means that intake made the link from the names. `entered` means that a person named the officer: by a TCOLE ID in this file, or by the owner's command.
+
+Where the file is in the workflow:
+
+1. **Input, optional.** A person places a filled copy beside `arrests.xlsx`, in the source's folder of hand-placed input. The person fills `tcole_public_guid` on the rows of a badge that waits. The other columns stay as intake wrote them.
+2. **Acquire** writes `<sourceDir>/arrest-officer-badges.csv` from the workbook. When the input file is there, acquire copies each `tcole_public_guid` of the input to the rows of that badge, with `set` `entered`. Acquire reads no roster and matches nothing. It stops and names the row when an input row has a badge and name that the workbook does not have, when the rows of one badge have two different TCOLE IDs, or when a `tcole_public_guid` is not a number.
+3. **Transform** uses the acquired file. A badge with no link and with a TCOLE ID is identified by step 2 of the order, and its link is written to the cache. A badge with no link and no TCOLE ID goes to the first derivation.
+4. **Transform** writes `<state>/arrest-officer-badges.csv`: the same rows, where every linked badge has the TCOLE ID of its officer and how it was set. This is the file a person copies, fills and places as input. A file that intake wrote is a valid input as it is.
+
+When a row of the file and the cache disagree, the cache is the fact. The file never changes a link.
+
+- The badge has a link, and the file's TCOLE ID is that officer's: nothing happens.
+- The badge has a link, and the file's TCOLE ID is another officer's: the transform stops and names the badge, the TCOLE ID in the file and the TCOLE ID of the linked officer. No link changes. The owner corrects the file, or the link.
+- The file's TCOLE ID names nobody with a row at the agency: the badge gets no link, and the report lists the row.
+
+### 5. The badge on the officer's record is shown, and is written from the link
+
+`agency_personnel.badge_number` holds the badge so that it is shown with the officer (owner: "show the badge on the officer in the database"). It decides nothing: no step of the order reads it.
+
+On every run, the Irving transform emits one `AgencyPersonnel` record for each linked badge: a partial update (`metadata.action: PATCH`) of the linked row that sets `badge_number` to the badge and nothing else. `data generate gov/irvingtx/arrests` and `data up` write it, as they write every record.
+
+- The column is equal to the link because the link is the only thing it is written from, on every run. A link that did not change gives the same record and an empty diff.
+- The record names the row by the source name of the link, `badge:1257`. `PATCH` by name is declared in the record metadata and is not built: `resolver-kit.ts:facadeSelectorOrIdResolver` throws "not yet implemented". This change builds it: the name is looked up in the source-name mapping, an unmapped name fails, and no ID is made.
+- No other source writes `badge_number` for Irving. TCOLE's records have no badge. `cache set ... badge_number` on a roster record makes no link, and this change does not use it.
+- The badge on the row publishes no annotation.
+
+### 6. The owner adds a badge by naming the officer with the TCOLE ID
 
 For "badge 1020 at Irving PD is Kenneth D Stump (TCOLE `PUBLIC_GUID` 1342670)":
 
 ```bash
-npm run cli -- cache set gov/texas/tcole AgencyPersonnel \
+npm run cli -- cache alias gov/irvingtx/arrests AgencyPersonnel 'badge:1020' \
   '1342670|<DEPARTMENT_NUMBER>|<APPOINTMENT>|<LICENSE>|<ST_DATE>|' \
-  badge_number 1020 \
-  --message "Irving arrests.xlsx writes STUMP,DAVID with badge 1020; TCOLE lists Kenneth D Stump"
+  --existing-namespace gov/texas/tcole \
+  --evidence "Irving arrests.xlsx writes STUMP,DAVID with badge 1020; TCOLE lists Kenneth D Stump, PUBLIC_GUID 1342670"
 ```
 
-The source ID is the ID of his Irving row in TCOLE's `Services` sheet: his `PUBLIC_GUID`, Irving PD's TCOLE department number, the appointment and the license as that row writes them, the row's start date (his Irving start is 2008-01-28), and an empty end date because the appointment is open.
+The last ID is the source ID of his Irving row in TCOLE's `Services` sheet: his `PUBLIC_GUID`, Irving PD's TCOLE department number, the appointment and the license as that row writes them, the row's start date (his Irving start is 2008-01-28), and an empty end date because the appointment is open.
 
-- The command exists today. Nothing in `src/cli/cache/` changes. It writes a property correction for that roster record.
-- `data generate gov/texas/tcole` applies it and `data up` writes `badge_number` 1020 to his row. It publishes a `correction` annotation on the row with the message, as every `cache set` does.
-- The next `data transform gov/irvingtx/arrests` finds badge 1020 on his record at step 1 and links its arrests. `data generate gov/irvingtx/arrests` and `data up` load them.
-- When Irving PD answers a case of the list (decision 8), the owner enters the answer with this command.
-- To move a badge that is on the wrong officer: `cache unset` it on that officer's record and `cache set` it on the right one, then the same commands.
-- A derived badge that is only unset is derived again on the next run, because no officer has it then.
+- `cache alias` exists. Today it reads the existing source ID in the namespace of the command, so it can only add a second name inside one source. The smallest addition is one option, `--existing-namespace <namespace>`: the existing source ID is read in that namespace, and the new name is written in the namespace of the command. The checks, the `SourceNameToCanonicalId` envelope and the command log stay as they are. No database row changes. This is the Recommended option of open question 1; the owner has not decided it.
+- `cache set gov/texas/tcole AgencyPersonnel <source-id> badge_number 1020` cannot make the link. It writes a property of the TCOLE roster record. It writes nothing in Irving's namespace, so no ID link exists, and the column would be the fact again.
+- `cache canonical-id` exists and can write the link, but the owner would type the canonical ID of the row, which is a database row ID. It is not used.
+- Then `data transform gov/irvingtx/arrests`, `data generate gov/irvingtx/arrests` and `data up`: step 1 of the order finds the link, the arrests with badge 1020 are linked to him, and his row shows badge 1020. No TCOLE command runs.
+- The other way needs no command: the owner enters `1342670` in `tcole_public_guid` on the row of badge `1020` in a copy of the badge list file, places it beside `arrests.xlsx`, and runs acquire, transform, generate and `data up` for `gov/irvingtx/arrests` (decision 4).
+- When Irving PD answers a case of the list (decision 8), the owner enters the answer in one of these two ways.
+- No command moves or removes a link today. `cache alias` stops when the new name already maps to another record. See "For the main session".
 
 ### 7. How a link record is named
 
@@ -260,14 +321,14 @@ A run emits a link for each officer the order gives in that run. Intake never de
 
 One annotation for each agency with a count, reported as the four arrest findings are (`import-arrest-records` D3).
 
-| Code                                            | Counts                                                         | Message                                                                                                                                      |
-| ----------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `arrest_officer_not_matched` (existing)         | Bookings whose arresting officer no step identifies            | Unchanged: "The records for 12 of this agency's arrests name an arresting officer who is not matched to an officer on this agency's roster." |
-| `arrest_officer_not_identified` (existing)      | Bookings with no arresting badge and no arresting name         | Unchanged                                                                                                                                    |
-| `arrest_badge_without_officer` (new)            | Badge numbers, in any of the four columns, that no officer has | "39 badge numbers in this agency's arrest records are not linked to an officer."                                                             |
-| `arrest_assisting_officer_not_matched` (new)    | Bookings whose assisting officer no step identifies            | "The records for 12 of this agency's arrests name an assisting officer who is not matched to an officer on this agency's roster."            |
-| `arrest_transporting_officer_not_matched` (new) | Bookings whose transporting officer no step identifies         | "The records for 12 of this agency's arrests name a transporting officer who is not matched to an officer on this agency's roster."          |
-| `arrest_booking_officer_not_matched` (new)      | Bookings whose booking officer no step identifies              | "The records for 12 of this agency's arrests name a booking officer who is not matched to an officer on this agency's roster."               |
+| Code                                            | Counts                                                       | Message                                                                                                                                      |
+| ----------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `arrest_officer_not_matched` (existing)         | Bookings whose arresting officer no step identifies          | Unchanged: "The records for 12 of this agency's arrests name an arresting officer who is not matched to an officer on this agency's roster." |
+| `arrest_officer_not_identified` (existing)      | Bookings with no arresting badge and no arresting name       | Unchanged                                                                                                                                    |
+| `arrest_badge_without_officer` (new)            | Badge numbers, in any of the four columns, that have no link | "39 badge numbers in this agency's arrest records are not linked to an officer."                                                             |
+| `arrest_assisting_officer_not_matched` (new)    | Bookings whose assisting officer no step identifies          | "The records for 12 of this agency's arrests name an assisting officer who is not matched to an officer on this agency's roster."            |
+| `arrest_transporting_officer_not_matched` (new) | Bookings whose transporting officer no step identifies       | "The records for 12 of this agency's arrests name a transporting officer who is not matched to an officer on this agency's roster."          |
+| `arrest_booking_officer_not_matched` (new)      | Bookings whose booking officer no step identifies            | "The records for 12 of this agency's arrests name a booking officer who is not matched to an officer on this agency's roster."               |
 
 In each message the number is the count; 12 and 39 are examples. The texts of the last three are the text of `arrest_officer_not_matched` with the role's word in place of "an arresting".
 
@@ -277,9 +338,9 @@ No annotation counts the rows whose badge is one officer's and whose name is ano
 
 The transform writes `<state>/arrest-badge-report.json` and logs its totals. The owner asked on 2026-12-24 for "some way to detect when this happens". The report has:
 
-- every badge, with its names, their cells and periods, which names are holders, and whether an officer has it: from an earlier run, derived in this run, or none;
+- every badge, with its names, their cells and periods, which names are holders, and whether it has a link: from an earlier run, derived in this run, from a TCOLE ID of the badge list file in this run, or none;
 - for a badge with no officer, how many of its names are one roster officer, several, or none, so the owner knows what to set;
-- every badge that two people at the agency hold;
+- every row of the badge list file whose TCOLE ID names nobody with a row at the agency;
 - every officer seen with more than one badge, with the cells and the period of each;
 - for each role, the cells that no step identified, most frequent first;
 - every pair of a badge and a name where the badge is one officer's and the name is another's.
@@ -291,60 +352,65 @@ The report also holds the list for Irving PD: every case that the file cannot se
 - an officer seen with more than one badge, also when one of them is set (Lecroy: 1209, C2321, C2038; Nash: 470, R470);
 - a name on a badge inside another name's period (badge 1266, "WAGNER,ANIBAL" on 1 row);
 - a badge value that starts with a letter, with the columns it is in and its number of cells (`C1245`, `R470`, `X`);
-- a badge value that is only in the `booking officer` column and that no officer has.
+- a badge value that is only in the `booking officer` column and that has no link.
 
-The transform writes the list on every run, so it is made again after a new acquire or after the owner sets a badge. A badge that is on an officer's record is no longer on the list as a badge with more than one holder or as a badge whose holder is no roster name. The list is added to the owner's records request to Irving PD: `import-arrest-records` task 5.1, the request for the sworn roster with employee numbers and badge numbers. The request document is drafted outside this change.
+The transform writes the list on every run, so it is made again after a new acquire or after the owner links a badge. A badge that has a link is no longer on the list as a badge with more than one holder or as a badge whose holder is no roster name. The list is added to the owner's records request to Irving PD: `import-arrest-records` task 5.1, the request for the sworn roster with employee numbers and badge numbers. The request document is drafted outside this change.
 
-The report names an officer by the source's own ID only (ADR 0023). It holds officer names from the workbook, which are public, and no arrestee data.
+The report names an officer by the source's own ID only (ADR 0023). It holds officer names from the workbook, which are public, and no arrestee data. The TCOLE ID of a linked officer is in `<state>/arrest-officer-badges.csv` (decision 4), not in the report.
 
 ### 9. The site's arrest counts keep their meaning
 
 An officer's arrest total and the arrest views (`site_arrest_coverage`, `site_arrest_breakdown`) count arrests where the officer is the arresting officer, as today. The migration changes the views to read `arrest_agency_personnel` rows with `role` `arresting` only. Links with the other roles are stored and not counted there. Showing them on the site is a later decision.
 
-`agency_personnel.badge_number` is already in the site's views (`headline_badge_number`). Where the site shows it, it now shows Irving's badges. A cross-repo note goes to `policeconduct.org`.
+`agency_personnel.badge_number` is already in the site's views (`headline_badge_number`). Where the site shows it, it now shows Irving's linked badges (decision 5). A cross-repo note goes to `policeconduct.org`.
 
 ### 10. What does not change
 
 - The rules of `resolvePersonnel` and every saved name match.
-- The cache commands.
+- The cache commands, but for the one option of `cache alias` (decision 6). `cache set` and `cache unset` do not change.
 - `agency_personnel.employee_number` and the roster request to Irving.
 - The source text on `arrest`.
 
 ## Risks / Trade-offs
 
-- [A badge derived for the wrong officer] → Task 2.1 runs the transform on a throwaway copy of the workspace and the owner reads the report before the real run. Afterwards the owner corrects it with `cache unset` and `cache set`; links that are already loaded for the first officer are not removed (decision 7).
-- [A badge reused by a second officer] → The record holds the current badge, with no dates (owner, 2026-11-22). A badge with more than one holder is never set from the file; it waits for Irving PD. After the owner sets it, all arrests with that badge link to that officer.
-- [167 badges wait for Irving PD] → Until the owner sets them, their arrests link by the name step, as today.
-- [Building the chain again from an empty workspace] → Badges are derived again, against the roster of that day. The saved name matches stay; a derived badge is kept only by the chain and the database.
-- [Two sources write `badge_number`] → TCOLE's records have no badge, so they never overwrite it. A `cache set` on the roster record overwrites a derived badge, which is what a correction is for. A derived badge never overwrites anything (decision 4, step 6).
+- [A badge linked to the wrong officer] → Task 2.1 runs the transform on a throwaway copy of the workspace, so the links of that run are in the copy only, and the owner reads the report before the real run. After the real run, no command moves or removes a link (see "For the main session"), and links of arrests that are already loaded are not removed (decision 7).
+- [A badge reused by a second officer] → The link holds the current officer, with no dates (owner, 2026-11-22). A badge with more than one holder is never linked from the file; it waits for Irving PD. After the owner links it, all arrests with that badge link to that officer.
+- [167 badges wait for Irving PD] → Until the owner links them, their arrests link by the name step, as today.
+- [An empty workspace] → `data reset` keeps the cache, so the links stay. A workspace with no cache has no links, and badges are derived again, against the roster of that day.
+- [A person enters a wrong TCOLE ID in the badge list file] → A TCOLE ID that names nobody at the agency links nothing and is in the report. A TCOLE ID of another officer than the linked one stops the transform. A TCOLE ID of a wrong officer of the agency, for a badge with no link, makes a wrong link; the report shows every link made in the run.
+- [Two writers of `badge_number`] → TCOLE's records have no badge. A `cache set ... badge_number` on a roster record would show a badge that no link uses; this change does not use that command for a badge.
 - [The exact-name rule is a second name rule beside `resolvePersonnel`] → It is in shared code, is used only for the first derivation of a badge, and is the rule of the owner's card: "the name on that badge matches exactly one Irving officer".
-- [The report cannot show TCOLE IDs] → A source sees only its own IDs. The owner looks up the officer in the TCOLE roster.
+- [The badge is the only ID Irving gives] → The link is keyed by the badge until Irving supplies an officer ID. Then the ID is a second source name of the same record (decision 1), and the links stay.
 
 ## Migration Plan
 
 1. Build the change, with the migration for `arrest_agency_personnel.role` and the views.
 2. Owner: `data acquire gov/irvingtx/arrests`.
-3. `data transform gov/irvingtx/arrests` on a throwaway copy of the workspace. The owner reads the report and the comparison with today's links.
-4. Owner: transform, generate and `data up` for `gov/irvingtx/arrests`. This writes the derived badges and the links.
+3. `data transform gov/irvingtx/arrests` on a throwaway copy of the workspace. The owner reads the report, the badge list file and the comparison with today's links.
+4. Owner: transform, generate and `data up` for `gov/irvingtx/arrests`. This writes the links to the cache, and the badges and the arrest links to the database.
 5. Owner: add the report's list for Irving PD to the records request (`import-arrest-records` task 5.1).
-6. Owner: `cache set` for each badge to add, from Irving's answer, `data generate gov/texas/tcole`, `data up`, then transform, generate and `data up` for `gov/irvingtx/arrests` again.
+6. Owner: for each badge to add, from Irving's answer, the `cache alias` command of decision 6 or a TCOLE ID in the badge list file; then acquire when the file changed, and transform, generate and `data up` for `gov/irvingtx/arrests` again.
 
-Rollback: revert the change and its migration before the first import. The tables are empty.
+Rollback: revert the change and its migration before the first import. The tables are empty. Links that a run wrote to the cache stay in the workspace; nothing reads them after the revert.
 
 ## Open Questions
 
 ### For the owner
 
-None.
+1. **To add one badge by command, does `cache alias` get one new option?** The owner's words: "adding more can be done via cache and the cli, right?" and "there is already a way to cache a property for a record". The command that sets a property, `cache set ... badge_number`, cannot make an ID link (decision 6). Example: badge 1020 is Kenneth D Stump, TCOLE `PUBLIC_GUID` 1342670.
+   - **Yes: `cache alias` gets `--existing-namespace` (Recommended).** One command names the badge and the officer's TCOLE source ID. Example: `cache alias gov/irvingtx/arrests AgencyPersonnel 'badge:1020' '1342670|...' --existing-namespace gov/texas/tcole --evidence "..."`, then transform, generate and `data up`.
+   - **No: a badge is added only in the badge list file.** No cache command changes. Example: the owner enters `1342670` on the row of badge `1020` in a copy of `arrest-officer-badges.csv`, places it beside `arrests.xlsx`, and runs acquire, transform, generate and `data up`.
 
 ### Answered
 
-- **Is the badge stored on the officer?** Owner, 2026-12-26: "show the badge on the officer in the database". Decision 1.
-- **How does the owner add a badge?** Owner, 2026-12-26: "there is already a way to cache a property for a record". `cache set`, decision 6. The proposals for `cache canonical-id` and `cache alias --existing-namespace` are dropped.
+- **Is the badge stored on the officer?** Owner, 2026-12-26: "show the badge on the officer in the database". It is shown there and is written from the link. Decision 5.
+- **Is the badge the lasting link?** No. Owner, 2026-12-26: "whoa, linking by badge all we can do today - but that is not the long term path -- there needs to a an id linking them together in the future - so update the cache now, and maybe insert TCOLE ids into the spreadsheet now so it continues to work - but going forward the source will match by the earlier described algorithm". The main session's reading is at the top. The link is an entry of the cache (decision 1), written in the run that derives it (decision 4), and the badge list file has a TCOLE ID column that a person can fill (decision 4).
+- **Is the first derivation saved, so that it is not made again by name?** Yes. Owner, 2026-12-26: "update the cache now". The saved thing is the link itself, so there is no second record of the fact. Decision 1.
+- **How does the owner add a badge?** Owner, 2026-12-26: "there is already a way to cache a property for a record". With the later direction for an ID link, `cache set ... badge_number` is not enough, and `cache alias --existing-namespace` is proposed again. Open question 1.
 - **What becomes of today's saved name matches for Irving?** Asked whether the badge replaces them (the saved match puts the 127 arrests of badge 1257 on Arturo L Torres; the badge puts them on Arturo Torres), the owner answered, 2026-12-26: "going forward, arrests can match on badge number, TCOLE ID, employee id, and then name, in that order". Decision 2. The saved matches stay and are read at the name step.
 - **Several officers have the first and last name on a badge. Which one is it?** Owner, 2026-12-26: "middle initial decides, but also are you 100% sure that they are two different people? they sound like the same person and the records use middle initial inconsistently". They are two people (Measured). Decision 4, step 3.
-- **A badge has several names. Which names decide its officer?** Owner, 2026-12-26: "Yes, that rule" (the full quotes are at the top). Decision 4, step 4. Badge 1266 gets no officer until the owner sets it.
-- **A badge has more than one holder. Which officer gets it?** Owner, 2026-12-26, on badge 1249: "Sabine may have started after the data from TCOLE was sent, I suspect that is the issue and will continue to happen. Since there is no name to match it to, what do you think you should do?" Then, the same day: "I will have to send that to Irving - same for sabine". No officer from the file. The badge is on the list for Irving PD, and the owner enters Irving's answer with `cache set`. Decision 4, step 5, and decision 8. The options "The last holder" and "The only roster officer among the holders" are dropped.
+- **A badge has several names. Which names decide its officer?** Owner, 2026-12-26: "Yes, that rule" (the full quotes are at the top). Decision 4, step 4. Badge 1266 gets no officer until the owner links it.
+- **A badge has more than one holder. Which officer gets it?** Owner, 2026-12-26, on badge 1249: "Sabine may have started after the data from TCOLE was sent, I suspect that is the issue and will continue to happen. Since there is no name to match it to, what do you think you should do?" Then, the same day: "I will have to send that to Irving - same for sabine". No officer from the file. The badge is on the list for Irving PD, and the owner enters Irving's answer by command or in the badge list file (decision 6). Decision 4, step 5, and decision 8. The options "The last holder" and "The only roster officer among the holders" are dropped.
 - **One officer is seen with more than one badge. Which badge goes on the record?** Owner, 2026-12-26: "how the fuck would I know which one is correct? 1289 matches the badge number pattern - I have no idea about C or R prefixes I will have to send that to Irving - same for sabine - so now I need one more bit of output from this task - a data request to Irving PD asking about every single data error in the arrest or other data supplied by irving pd so these issues can be resolved by them" The main session's reading: intake does not decide it. Cells of an officer inside the officer's own period on another badge do not count as a second badge, as the owner's holder rule says of names; Lecroy gets 1209. An officer with more than one badge left gets none; Nash gets none. Every such officer is on the list for Irving PD. Decision 4, step 5. "1289" in the answer is not a badge of the examples; the example's badge with no letter is 1209.
 - **What do the letters in a badge value mean?** Not known. Owner, 2026-12-26: "I have no idea about C or R prefixes I will have to send that to Irving". Intake gives them no meaning, and the values are on the list for Irving PD. Decision 4, step 5.
 - **A row has the badge of one officer and the name of another. Who is linked?** The officer with the badge. It follows from the owner's rules of 2026-12-26: "the matching going forward needs to be by source id, not name - only the initial matching is by name", and the badge first in the order. Decision 2. No annotation counts these rows.
@@ -354,9 +420,13 @@ None.
 
 ### For the main session, not the owner
 
-Internal mechanics. The owner's command is settled: `cache set ... badge_number`.
+Internal mechanics. The spec and the tasks are written for the Recommended choices, but for the last item, which is in neither.
 
-- **How a derived badge reaches the row.** Recommended: a `PATCH` record named by the source's own ID (decision 5), which needs the unbuilt `PATCH` by name. Others: resolve the link at `data generate` by a selector on the agency and `badge_number` (the selector fails on no row, and the later steps of the order would have to move into generate); or a `PATCH` by a selector on names (it cannot tell the two Arturo Torres rows apart).
-- **Is the first derivation also saved in the call cache**, as a name match is, so that building the chain again gives the same badges? Recommended: no; it would be a second record of the fact.
+- **How the badge gets on the row.** Recommended: a `PATCH` record named by the link's source name (decision 5), which needs the unbuilt `PATCH` by name. Other: a `PATCH` by a selector on names (it cannot tell the two Arturo Torres rows apart).
+- **How the data context finds an officer by TCOLE ID.** Recommended: through the source-name mapping of the TCOLE roster's `Personnel` records, whose source name is the `PUBLIC_GUID`, then the person's rows at the arresting agency. The database has no column with the `PUBLIC_GUID`. The data context is root intake, which owns identity across sources (ADR 0015); the source does not read another namespace.
+- **Who writes the TCOLE ID into `<state>/arrest-officer-badges.csv`.** A `PUBLIC_GUID` is a source name of another namespace, and a source knows only its own names (ADR 0015, ADR 0023). ADR 0044 rule 5 also says a transform writes no files, and this change already has the transform write the badge report. Recommended: the transform command writes both files from what the data context returns, the source holds no TCOLE ID but the ones it read from its own input, and ADR 0044 records the two files.
+- **How a later run knows whether a link was `derived` or `entered`.** Recommended: from the `SourceNameToCanonicalId` envelope that each write of a link already records, with its `operation`.
+- **Which source name the data context returns for a linked officer.** An officer whom the name matcher found earlier already has a minted source ID in `gov/irvingtx/arrests`, and `cache alias` makes the new name the preferred one. A link record is named with that ID (decision 7), so the name must be one for each officer and the same on every run. Recommended: the data context always returns the first source ID the officer got in the namespace, and a link's `badge:` name is used only as the key of step 1 and of the `PATCH` record.
+- **The hand-placed input folder.** Acquire reads `arrests.xlsx` from `<workspace>/gov/irvingtx/arrests/source/` today; ADR 0045 says hand-placed input enters through `data acquire --from-local`. Recommended: the badge list input is read where `arrests.xlsx` is read, and moves with it.
 - **`role` as text with a check**, as the other text columns of the arrest migration are checked, or as an enum.
-- **A badge on the rows of two people** identifies nobody and is in the report (decision 2). The other choice is to stop the transform.
+- **Moving or removing a link, and an officer with two linked badges.** No command moves or removes a source-name mapping today, so a wrong link cannot be corrected by command. An officer with two linked badges would get two `PATCH` records for one `badge_number`. Recommended: the transform stops and names both badges when one row has two linked badges; a way to move a link (`--force` on `cache alias`, the word `cache set` already uses) is settled before approval. Neither is in the spec or the tasks yet.
