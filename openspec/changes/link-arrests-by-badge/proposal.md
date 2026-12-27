@@ -12,6 +12,7 @@ Owner decisions, 2026-12-26:
 - "going forward, arrests can match on badge number, TCOLE ID, employee id, and then name, in that order".
 - "it should include linking N officers with various roles like arresting, assisting, et al".
 - On a badge with more than one name: "I assume badge numbers can be reissued but only one is active at a time - in this case, does the data support that? if not, if they have overlapping service time for example, they don't set wagners badge number since it is only one instance". Then, asked "A badge has one holder at a time. A name that appears on a badge only inside another name's period (Wagner's 1 row on badge 1266) does not set the badge. The holder is the name whose rows cover the period.": "Yes, that rule".
+- On badge 1249, whose earlier names "HOPSON,SABINE" and "BROWN,SABINE" are no roster names: "Sabine may have started after the data from TCOLE was sent, I suspect that is the issue and will continue to happen. Since there is no name to match it to, what do you think you should do?" The main session reads this with the rulings above as: a name with no roster match sets nothing, and the badge goes to the roster officer named on it (design decision 4, step 5).
 - On two officers with one first and last name: "middle initial decides, but also are you 100% sure that they are two different people? they sound like the same person and the records use middle initial inconsistently". They are two people (design, Measured).
 
 ## What Changes
