@@ -8,8 +8,12 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 // agency-s: selected (p-1 and p-2 Current)
 //   arrest-1  2024-01-15, 2 source rows, links ap-s1 and ap-s2
 //             charges: 3 rows, 2 distinct records; offenses: 2 rows, 1 distinct
-//   arrest-2  2024-03-02, 1 source row, links ap-s1, no charge, no offense
-//   arrest-3  2023-11-30, 1 source row, no officer, 1 charge, 1 offense
+//   arrest-2  2024-03-02, 1 source row, links ap-s1, no charge, no offense;
+//             ap-s3 is its transporting officer only
+//   arrest-3  2023-11-30, 1 source row, no arresting officer, 1 charge,
+//             1 offense; ap-s2 is its booking officer only
+// Every link not named otherwise has the role arresting
+// (link-arrests-by-badge, decision 7).
 // agency-b: aged out (p-3 Former, ended 2015); arrest-b links ap-b
 // agency-u: no staff, not selected; arrest-u
 let database: IntakeDatabase;
@@ -30,11 +34,12 @@ beforeAll(async () => {
       ('agency-b','Agency B','A Place','TX','2 St','00002',1,1,'agency-b','lp-a'),
       ('agency-u','Agency U','A Place','TX','3 St','00003',1,1,'agency-u','lp-a');
     insert into public.personnel(id,first_name,slug)
-    values ('p-1','Pat','p-1'), ('p-2','Sam','p-2'), ('p-3','Lee','p-3');
+    values ('p-1','Pat','p-1'), ('p-2','Sam','p-2'), ('p-3','Lee','p-3'), ('p-4','Kai','p-4');
     insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,labels)
     values
       ('ap-s1','agency-s','p-1','Officer','2016-01-01',null,'[]'),
       ('ap-s2','agency-s','p-2','Officer','2016-01-01',null,'[]'),
+      ('ap-s3','agency-s','p-4','Officer','2016-01-01',null,'[]'),
       ('ap-b','agency-b','p-3','Officer','2010-01-01','2015-01-01','[]');
     insert into public.arrest(id,agency_id,booking_number,arrest_date,source_row_count)
     values
@@ -43,12 +48,14 @@ beforeAll(async () => {
       ('arrest-3','agency-s','1000003','2023-11-30',1),
       ('arrest-b','agency-b','2000001','2012-05-05',1),
       ('arrest-u','agency-u','3000001','2024-02-02',1);
-    insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,source_officer_name)
+    insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,role,source_officer_name)
     values
-      ('link-1','arrest-1','ap-s1','SYNTHETIC,ONE'),
-      ('link-2','arrest-1','ap-s2','SYNTHETIC,TWO'),
-      ('link-3','arrest-2','ap-s1','SYNTHETIC,ONE'),
-      ('link-b','arrest-b','ap-b','SYNTHETIC,THREE');
+      ('link-1','arrest-1','ap-s1','arresting','SYNTHETIC,ONE'),
+      ('link-2','arrest-1','ap-s2','arresting','SYNTHETIC,TWO'),
+      ('link-3','arrest-2','ap-s1','arresting','SYNTHETIC,ONE'),
+      ('link-4','arrest-2','ap-s3','transporting','SYNTHETIC,FOUR'),
+      ('link-5','arrest-3','ap-s2','booking',null),
+      ('link-b','arrest-b','ap-b','arresting','SYNTHETIC,THREE');
     insert into public.arrest_charge(id,arrest_id,charge_code,charge_literal,charge_level,source_ordinal)
     values
       ('charge-1','arrest-1','C1','SYNTHETIC CHARGE','MA',1),
@@ -157,6 +164,15 @@ describe("site_arrest_coverage", () => {
         arrest_without_officer_count: null,
       },
     ]);
+  });
+
+  test("an officer who is only the transporting officer of an arrest has no arrest counted", async () => {
+    expect(
+      await rows(
+        "select role from public.arrest_agency_personnel as link inner join public.reached_record as reached on reached.table_name = 'public.arrest_agency_personnel' and reached.row_id = link.id and reached.published where link.agency_personnel_id = 'ap-s3'",
+      ),
+    ).toEqual([{ role: "transporting" }]);
+    expect(await coverage("agency_personnel_id = 'ap-s3'")).toEqual([]);
   });
 
   test("only a reached agency and its officers have rows", async () => {

@@ -2845,6 +2845,7 @@ test("an Arrest and its rows take stable IDs from their source names and link th
       {
         arrest_id: "1000001",
         agency_personnel_id: "assignment",
+        role: "arresting",
         source_officer_name: "SYNTHETIC,OFFICER",
       },
     ],

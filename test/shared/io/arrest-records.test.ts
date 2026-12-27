@@ -57,6 +57,7 @@ const kinds: [string, Record<string, unknown>][] = [
     {
       arrest_id: "1000001",
       agency_personnel_id: "assignment",
+      role: "arresting",
       source_officer_name: "SYNTHETIC,OFFICER",
     },
   ],

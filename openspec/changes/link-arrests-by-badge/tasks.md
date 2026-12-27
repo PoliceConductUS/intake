@@ -14,9 +14,9 @@
 
 ## 2. Migration: roles
 
-- [ ] 2.1 Write SQL tests, then the forward migration: `arrest_agency_personnel.role` (`text not null`, with a check constraint for `arresting`, `assisting`, `transporting`, `booking`; no enum); unique `(arrest_id, agency_personnel_id, role)` in place of `(arrest_id, agency_personnel_id)`; `source_officer_name` nullable and not blank when present. Tests: one officer with three roles on one arrest is three rows; the same officer, arrest and role twice fails; a role outside the list fails.
-- [ ] 2.2 In the same migration, change the arrest views to read `arresting` links only. Test: an officer who is only the transporting officer of an arrest has no arrest counted.
-- [ ] 2.3 Apply the migration to the shared local database with no reset, then regenerate the envelope types. The arrest tables are empty, so the migration moves no data. Do not run `npm run supabase:reset`, `supabase db reset` or `data reset`: every worktree uses this one database. The steps, in this order:
+- [x] 2.1 Write SQL tests, then the forward migration: `arrest_agency_personnel.role` (`text not null`, with a check constraint for `arresting`, `assisting`, `transporting`, `booking`; no enum); unique `(arrest_id, agency_personnel_id, role)` in place of `(arrest_id, agency_personnel_id)`; `source_officer_name` nullable and not blank when present. Tests: one officer with three roles on one arrest is three rows; the same officer, arrest and role twice fails; a role outside the list fails.
+- [x] 2.2 In the same migration, change the arrest views to read `arresting` links only. Test: an officer who is only the transporting officer of an arrest has no arrest counted.
+- [x] 2.3 Apply the migration to the shared local database with no reset, then regenerate the envelope types. The arrest tables are empty, so the migration moves no data. Do not run `npm run supabase:reset`, `supabase db reset` or `data reset`: every worktree uses this one database. The steps, in this order:
   1. Confirm that no other session is mid-run: `pg_stat_activity` shows no session that is not idle, and no intake command, `supabase db` command or website build is running. When one is, wait; do not apply.
   2. Read-only check: `arrest` and `arrest_agency_personnel` have no rows. When either has a row, stop and report it. `npx supabase migration list` shows exactly one pending migration, the one of task 2.1. When it shows another, stop and report it.
   3. `npx supabase migration up`.

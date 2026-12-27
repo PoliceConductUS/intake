@@ -221,25 +221,67 @@ describe("arrest_charge and arrest_offense", () => {
 });
 
 describe("arrest_agency_personnel", () => {
-  test("a booking can link two officers, each once", async () => {
+  // link-arrests-by-badge, decision 4: one row is one officer in one role on
+  // one arrest.
+  test("a booking can link two officers, and the same officer, arrest and role only once", async () => {
     await database.query(`
-      insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,source_officer_name)
+      insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,role,source_officer_name)
       values
-        ('link-1','arrest-1','ap-a1','SYNTHETIC,ONE'),
-        ('link-2','arrest-1','ap-a2','SYNTHETIC,TWO')`);
+        ('link-1','arrest-1','ap-a1','arresting','SYNTHETIC,ONE'),
+        ('link-2','arrest-1','ap-a2','arresting','SYNTHETIC,TWO')`);
     await expect(
       database.query(
-        "insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,source_officer_name) values ('link-3','arrest-1','ap-a1','SYNTHETIC,ONE')",
+        "insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,role,source_officer_name) values ('link-3','arrest-1','ap-a1','arresting','SYNTHETIC,ONE')",
       ),
     ).rejects.toThrow(
-      /arrest_agency_personnel_arrest_id_agency_personnel_id_key/,
+      /arrest_agency_personnel_arrest_id_agency_personnel_id_role_key/,
     );
+  });
+
+  test("one officer with three roles on one arrest is three rows, and a booking officer has no name", async () => {
+    await database.query(`
+      insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,role,source_officer_name)
+      values
+        ('link-5','arrest-1','ap-a1','transporting','SYNTHETIC,ONE'),
+        ('link-6','arrest-1','ap-a1','booking',null)`);
+    expect(
+      (
+        await database.query(
+          "select role, source_officer_name from public.arrest_agency_personnel where arrest_id = 'arrest-1' and agency_personnel_id = 'ap-a1' order by role",
+        )
+      ).rows,
+    ).toEqual([
+      { role: "arresting", source_officer_name: "SYNTHETIC,ONE" },
+      { role: "booking", source_officer_name: null },
+      { role: "transporting", source_officer_name: "SYNTHETIC,ONE" },
+    ]);
+  });
+
+  test("a role outside the four fails, and a link needs a role", async () => {
+    await expect(
+      database.query(
+        "insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,role,source_officer_name) values ('link-7','arrest-1','ap-a2','witness','SYNTHETIC,TWO')",
+      ),
+    ).rejects.toThrow(/arrest_agency_personnel_role_check/);
+    await expect(
+      database.query(
+        "insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,source_officer_name) values ('link-8','arrest-1','ap-a2','SYNTHETIC,TWO')",
+      ),
+    ).rejects.toThrow(/"role"/);
+  });
+
+  test("a source officer name is not blank when present", async () => {
+    await expect(
+      database.query(
+        "insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,role,source_officer_name) values ('link-9','arrest-1','ap-a2','assisting',' ')",
+      ),
+    ).rejects.toThrow(/arrest_agency_personnel_source_officer_name_check/);
   });
 
   test("a link needs an officer", async () => {
     await expect(
       database.query(
-        "insert into public.arrest_agency_personnel(id,arrest_id,source_officer_name) values ('link-4','arrest-1','SYNTHETIC,NONE')",
+        "insert into public.arrest_agency_personnel(id,arrest_id,role,source_officer_name) values ('link-4','arrest-1','arresting','SYNTHETIC,NONE')",
       ),
     ).rejects.toThrow(/agency_personnel_id/);
   });

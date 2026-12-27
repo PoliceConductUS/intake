@@ -1015,6 +1015,7 @@ describe("arrest records (import-arrest-records)", () => {
         spec: {
           arrest_id: "1000001",
           agency_personnel_id: "ap-jones",
+          role: "arresting",
           source_officer_name: "JONES,MATTHEW AND FOWLER,BRENDON",
         },
       },
@@ -1022,6 +1023,7 @@ describe("arrest records (import-arrest-records)", () => {
         spec: {
           arrest_id: "1000001",
           agency_personnel_id: "ap-fowler",
+          role: "arresting",
           source_officer_name: "JONES,MATTHEW AND FOWLER,BRENDON",
         },
       },

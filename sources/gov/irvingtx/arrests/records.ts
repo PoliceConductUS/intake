@@ -234,6 +234,7 @@ export function arrestRecords(input: {
         spec: {
           arrest_id: bookingNo,
           agency_personnel_id: officerId,
+          role: "arresting",
           source_officer_name: values.Arrest_Officer_Name,
         },
       };

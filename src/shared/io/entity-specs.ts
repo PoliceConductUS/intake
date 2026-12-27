@@ -94,9 +94,10 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261225110000",
   "20261226000000",
   "20261226203155",
+  "20261227000000",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "65c1ef5d13f81823eac8370f01e45d9fa94de6e1b9c3af20b37aea1c4d9068d6";
+  "acf4249ec83ad9b0dd30934d1d7ab598b36a51a849ec0b83b795b77a3f45c121";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations
@@ -264,7 +265,7 @@ export const BUSINESS_KEYS: Record<string, readonly string[]> = {
   AgencyArrestProfile: ["agency_id"],
   PoliceBeat: ["agency_id", "code"],
   Arrest: ["agency_id", "booking_number"],
-  ArrestAgencyPersonnel: ["arrest_id", "agency_personnel_id"],
+  ArrestAgencyPersonnel: ["arrest_id", "agency_personnel_id", "role"],
   ArrestCharge: ["arrest_id", "source_ordinal"],
   ArrestIncident: ["arrest_id", "source_ordinal"],
   ArrestOffense: ["arrest_id", "source_ordinal"],
@@ -1600,8 +1601,9 @@ export const ArrestAgencyPersonnelSpec = z
     id: z.string().optional(),
     arrest_id: z.string(),
     agency_personnel_id: z.string(),
-    source_officer_name: nonEmptyString,
+    source_officer_name: nullableNonEmptyString.optional(),
     data_source_values: SourceValues.optional(),
+    role: z.enum(["arresting", "assisting", "transporting", "booking"]),
   })
   .strict();
 
