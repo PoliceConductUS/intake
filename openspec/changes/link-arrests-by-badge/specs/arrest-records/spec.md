@@ -52,6 +52,11 @@ The name step SHALL be the shared name matching with its saved matches. It SHALL
 - **WHEN** a booking officer is given as badge `C1245` and that badge has no link
 - **THEN** no booking officer is linked for that arrest
 
+#### Scenario: Saved name matches after a run
+
+- **WHEN** `data transform gov/irvingtx/arrests` runs, and the source has saved name matches from earlier runs
+- **THEN** every one of those saved name matches exists after the run with the same content, and the run adds a saved match only for a text that had none
+
 ### Requirement: An arrest links each officer with a role
 
 `arrest_agency_personnel` SHALL hold one row for each officer in each role on an arrest, with `role` one of `arresting`, `assisting`, `transporting` and `booking`. The row SHALL be unique by arrest, `agency_personnel` row and role. `source_officer_name` SHALL hold the name as the source wrote it and SHALL be empty when the source gives no name. The link record SHALL be named by the booking, the `agency_personnel` row and the role.
@@ -395,6 +400,20 @@ The badge list SHALL never change a link. When a badge has a link and the badge 
 
 - **WHEN** badge 1257 is linked to Arturo Torres, and the badge list has `tcole_public_guid` 1551153 for badge 1257
 - **THEN** the transform stops and names badge 1257, 1551153 and 1609464, and the link does not change
+
+### Requirement: The arrest source changes only its own records and the badge on the agency's officers
+
+Every record that `data transform gov/irvingtx/arrests` emits SHALL be in the namespace `gov/irvingtx/arrests`. On a row that another source created, the source SHALL change only `agency_personnel.badge_number`, and only on rows of the arresting agency. It SHALL create no `personnel` row and no `agency_personnel` row.
+
+#### Scenario: Officer of another agency
+
+- **WHEN** `data transform gov/irvingtx/arrests` and `data generate gov/irvingtx/arrests` run
+- **THEN** the recorded changes hold no change to an `agency_personnel` row of another agency
+
+#### Scenario: Other fields of an officer's row
+
+- **WHEN** badge 1257 is linked to Arturo Torres, and the run emits the partial update of his row
+- **THEN** the recorded change sets `badge_number` and changes no other field of the row
 
 ### Requirement: Arrest counts for an officer count arresting links
 

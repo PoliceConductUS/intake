@@ -57,7 +57,7 @@ The arrest tables are empty. The first import of the workbook has not run.
 
 ### Measured
 
-Measured on 2026-12-26 on the acquired workbook, against the 496 people of the Irving PD TCOLE roster, with throwaway scripts. Task 2.1 repeats every count with intake's code before anything is imported.
+Measured on 2026-12-26 on the acquired workbook, against the 496 people of the Irving PD TCOLE roster, with throwaway scripts. The roster is the one in the local database on that day: the `gov/texas/tcole` acquire of 2026-08-25 (workspace folder `command/2026-08-25T22-25-07-031Z-z8jcofzm0onuzg52b3dmsifz/gov/texas/tcole/output`), transformed on 2026-12-23. Task 2.1 repeats every count with intake's code before anything is imported, and compares them with "Expected numbers of the practice run" below.
 
 The four columns:
 
@@ -114,7 +114,7 @@ TCOLE has Sabine M Foust (`PUBLIC_GUID` 1606587) at Irving PD since 2019-04-04. 
 
 Badge values that start with a letter: the four columns hold 583 distinct badge values, and 130 start with a letter. `C`: 101 values, 90 of them only in the `booking officer` column. `X`, `XX`, `XXX` and `XP`: 19. `M`: 7. `R`: 2. `F`: 1. 40 of them are on the badge list. None is the plain case, so none is set.
 
-No badge has two names with the same period. An earlier count of the pairs with N and O gave 757 pairs and 492 badges; task 2.1 settles the difference.
+No badge has two names with the same period. An earlier count of the pairs with N and O gave 757 pairs and 492 badges. Which count is right is not known. Task 2.1 settles it before the practice run, by the method under "Expected numbers of the practice run", and the settled numbers are recorded there.
 
 Bookings whose badge then has an officer, with N and O used: arresting 33,445 of 41,211; assisting 8,979 of 10,427; transporting 19,586 of 23,143; booking 29,904 of 41,211. How many more the name step links is not measured. Today the name matcher links 34,622 of the 41,211 bookings to 330 officers.
 
@@ -122,6 +122,46 @@ Other examples:
 
 - Badge 1020 has only "STUMP,DAVID" (33 arresting rows). The roster has only Kenneth D Stump (`PUBLIC_GUID` 1342670).
 - The roster has Matthew R DeRoncey and Anibal J Wagner. "DERONCEY,MATHEW" is no roster name letter for letter.
+
+### Expected numbers of the practice run
+
+Task 2.1 compares the practice run with this table, number by number. The numbers are the ones measured above, with N and O used, against the roster named above (496 people). A number of the run that is not equal to its expected number stops the work (task 2.1).
+
+| ID  | Number                                                                    | Expected |
+| --- | ------------------------------------------------------------------------- | -------- |
+| E1  | Pairs of a badge and a name in the badge list                             | 756      |
+| E2  | Badges in the badge list                                                  | 490      |
+| E3  | Badges with one holder, who is a roster officer                           | 331      |
+| E4  | Badges of the plain case: links derived in the run                        | 323      |
+| E5  | Officers who get a badge                                                  | 323      |
+| E6  | Badges not set: cells of an officer inside that officer's own other badge | 4        |
+| E7  | Badges not set: of an officer seen with more than one badge               | 4        |
+| E8  | Officers seen with more than one badge left (Nash, Allen)                 | 2        |
+| E9  | Badges with one holder, who is no roster name                             | 145      |
+| E10 | Badges with more than one holder                                          | 14       |
+| E11 | Of E10: one roster officer among the holders                              | 5        |
+| E12 | Of E10: two roster officers in turn                                       | 3        |
+| E13 | Of E10: no roster name among the holders                                  | 6        |
+| E14 | Badges of the badge list with no link after the run                       | 167      |
+| E15 | Bookings whose arresting badge has a link                                 | 33,445   |
+| E16 | Bookings whose assisting badge has a link                                 | 8,979    |
+| E17 | Bookings whose transporting badge has a link                              | 19,586   |
+| E18 | Bookings whose booking badge has a link                                   | 29,904   |
+| E19 | Bookings                                                                  | 41,211   |
+| E20 | Bookings with an assisting officer                                        | 10,427   |
+| E21 | Bookings with a transporting officer                                      | 23,143   |
+| E22 | People of the Irving PD roster the run compared against                   | 496      |
+
+E1 and E2 are not settled: one throwaway count gave 756 pairs and 490 badges, an earlier one 757 and 492. The method that settles them, before the practice run:
+
+1. Count the rows and the distinct `badge` values of the `arrest-officer-badges.csv` that `data acquire gov/irvingtx/arrests` wrote (task 4.2).
+2. Count the same two numbers from the workbook with a second script that is written from the text of decision 4 and uses none of intake's code.
+3. When the two counts are equal, they are the settled E1 and E2. When they are not, the pairs that are in one count and not in the other go to the owner, and the work stops.
+4. When the settled numbers are 756 and 490, the table stands. When they are not, the settled numbers and the pairs and badges that make the difference are recorded here, and the list goes to the owner before the practice run, because E3 to E18 were measured on 756 pairs. The practice run starts after the owner's answer.
+
+Settled E1 and E2: not yet recorded.
+
+Today's links, which task 2.2 compares with: the name matcher links 34,622 of the 41,211 bookings to 330 officers.
 
 ## Goals / Non-Goals
 
@@ -179,6 +219,7 @@ A later step is used only when no earlier step identifies an officer.
 
 - Irving's workbook carries a badge and a name. It has no TCOLE ID and no employee number today; the employee number is expected with Irving's roster reply (`import-arrest-records` D2). The badge list file carries a TCOLE ID for a badge once a person enters one, so this change builds step 2. Step 3 has its place in the order and is built with the first source that carries an employee ID.
 - A badge that step 2 identifies gets its link in the cache in that run, so the next run finds it at step 1.
+- Step 2 finds the person through the source-name mapping of the `Personnel` records of `gov/texas/tcole`, whose source name is the `PUBLIC_GUID`, and then takes the person's rows at the arresting agency. The database has no column with the `PUBLIC_GUID`. The data context does this as root intake, which owns identity across sources (ADR 0015); the source reads no other namespace.
 - A `PUBLIC_GUID` that names nobody with a row at the arresting agency identifies nobody.
 - The booking officer has a badge only. When the badge identifies nobody, the booking officer is not linked.
 - The 127 arrests with badge 1257 link to Arturo Torres once badge 1257 is linked to him. The saved name match of "ARTURO TORRES" to Arturo L Torres is not read for them, because the badge comes first. No saved name match is deleted or edited.
@@ -200,12 +241,12 @@ The data context does this, not the source (`shared-officer-matching`, "One matc
 | `transporting` | `transporting officers`                    |
 | `booking`      | `booking officer`                          |
 
-- `role` is `text not null`, limited to these four values. The words are the source's column names.
+- `role` is `text not null` with a check constraint that limits it to these four values. It is no enum: the checked text columns of the arrest migration (`20261225010000_arrest_records.sql`) are written the same way. The words are the source's column names.
 - Unique: `(arrest_id, agency_personnel_id, role)`. It replaces `(arrest_id, agency_personnel_id)`.
 - An officer with two roles on one arrest has two rows. Example: on 16,126 bookings one badge is the arresting, transporting and booking officer; that officer has three rows for the arrest.
 - `source_officer_name` becomes nullable. It holds the name as the source wrote it, and is empty for a booking officer, whom the source gives by badge only.
 - For "PATTERSON,KENNETH #1167" the badge is `1167` and the name is "PATTERSON,KENNETH": the text after the last `#`, and the text before it.
-- A new forward migration changes the table. The table is empty. Nothing keeps the old shape.
+- A new forward migration changes the table. The table is empty. Nothing keeps the old shape. The shared local database gets the migration with `npx supabase migration up`, with no reset (task 3.3).
 - The source text of all four columns stays on `arrest`, as today.
 
 ### 4. Acquire writes the badge list; a badge's officer is derived from it once
@@ -268,10 +309,10 @@ The file is `arrest-officer-badges.csv`. It has one row for each badge and each 
 
 Where the file is in the workflow:
 
-1. **Input, optional.** A person places a filled copy beside `arrests.xlsx`, in the source's folder of hand-placed input. The person fills `tcole_public_guid` on the rows of a badge that waits. The other columns stay as intake wrote them.
+1. **Input, optional.** A person places a filled copy beside `arrests.xlsx`, in the folder acquire reads the workbook from: `<workspace>/gov/irvingtx/arrests/source/` today. When the workbook moves to `data acquire --from-local` (ADR 0045), the badge list input moves with it. The person fills `tcole_public_guid` on the rows of a badge that waits. The other columns stay as intake wrote them.
 2. **Acquire** writes `<sourceDir>/arrest-officer-badges.csv` from the workbook. When the input file is there, acquire copies each `tcole_public_guid` of the input to the rows of that badge, with `set` `entered`. Acquire reads no roster and matches nothing. It stops and names the row when an input row has a badge and name that the workbook does not have, when the rows of one badge have two different TCOLE IDs, or when a `tcole_public_guid` is not a number.
 3. **Transform** uses the acquired file. A badge with no link and with a TCOLE ID is identified by step 2 of the order, and its link is written to the cache. A badge with no link and no TCOLE ID goes to the first derivation.
-4. **Transform** writes `<state>/arrest-officer-badges.csv`: the same rows, where every linked badge has the TCOLE ID of its officer and how it was set. This is the file a person copies, fills and places as input. A file that intake wrote is a valid input as it is.
+4. **Transform** writes `<state>/arrest-officer-badges.csv`: the same rows, where every linked badge has the TCOLE ID of its officer and how it was set. This is the file a person copies, fills and places as input. A file that intake wrote is a valid input as it is. The transform command writes this file, and the badge report of decision 8, from what the data context returns. The source's own transform writes no file (ADR 0044 rule 5) and holds no TCOLE ID but the ones acquire read from the placed file (ADR 0015, ADR 0023). ADR 0044 records the two files (task 1.4).
 
 When a row of the file and the cache disagree, the cache is the fact. The file never changes a link.
 
@@ -371,10 +412,24 @@ An officer's arrest total and the arrest views (`site_arrest_coverage`, `site_ar
 - `agency_personnel.employee_number` and the roster request to Irving.
 - The source text on `arrest`.
 
+What a run must not do, each with its check:
+
+- **Change a saved name match.** Every saved name match of `gov/irvingtx/arrests` that exists before a run exists after it with the same content. The saved matches are the officer matcher's call results with a succeeded outcome, under `state/intake/namespaces/gov/irvingtx/arrests/CallResult/`. A run may save a match for a text that had none, as the name step does today; the assisting and transporting names are new texts for it. Checks: tasks 5.5 and 2.1.
+- **Write to the real workspace in the practice run.** The practice run of task 2.1 writes to the throwaway copy only. Check: task 2.1 compares the real workspace's state for `gov/irvingtx/arrests` before and after.
+- **Change another source's records.** Transform and generate of `gov/irvingtx/arrests` record changes to records of `gov/irvingtx/arrests` and to `badge_number` on `agency_personnel` rows of Irving PD, and to nothing else: no other field of those rows, no row of another agency, no new `personnel` or `agency_personnel` row. Checks: tasks 6.2 and 8.3.
+- **Change a number the site shows today.** After `data up` (task 8.6):
+  - the number of `personnel` rows and of `agency_personnel` rows, in all and at Irving PD, is the same as before task 8.3;
+  - every `personnel` row, and every `agency_personnel` row in every column but `badge_number`, is the same as before task 8.3, slugs included; `badge_number` changes only on rows of Irving PD;
+  - Irving PD has 41,211 arrests, one for each booking;
+  - an officer whose badge and saved name match agree has the arrest count of today: `site_arrest_coverage.arrest_count` is equal to the officer's arrests today in the list of task 2.2. The badge and the saved name match of an officer agree when every booking that today's links give the officer has an arresting badge that is linked to the officer, and every booking whose arresting badge is linked to the officer is given to the officer today;
+  - every other officer has the arrest count that the list of task 2.2 gives after the change, which the owner read.
+
 ## Risks / Trade-offs
 
 - [A badge linked to the wrong officer] → Task 2.1 runs the transform on a throwaway copy of the workspace, so the links of that run are in the copy only, and the owner reads the report before the real run. After the real run, no command moves or removes a link (see "For the main session"), and links of arrests that are already loaded are not removed (decision 7).
 - [A badge reused by a second officer] → The link holds the current officer, with no dates (owner, 2026-11-22). A badge with more than one holder is never linked from the file; it waits for Irving PD. After the owner links it, all arrests with that badge link to that officer.
+- [The roster changes between the measurement and the run] → The first derivation compares names with the roster that is in the database on the day of the run. The numbers under Measured were taken against the `gov/texas/tcole` acquire of 2026-08-25, with 496 people at Irving PD. A later TCOLE acquire can add or remove an officer, and then a badge is derived that was not, or the reverse. Task 2.1 records the roster's acquire folder, its date and the number of Irving PD people the run compared against, next to the run's numbers. When that roster is not the one named here, the expected numbers do not hold: the work stops and the owner gets the two rosters' dates and row counts.
+- [The practice run writes to the real workspace] → Task 2.1 checks before the run that `INTAKE_WORKSPACE` is the throwaway copy and not the real workspace, and after the run that the real workspace's state for `gov/irvingtx/arrests` is unchanged.
 - [167 badges wait for Irving PD] → Until the owner links them, their arrests link by the name step, as today.
 - [An empty workspace] → `data reset` keeps the cache, so the links stay. A workspace with no cache has no links, and badges are derived again, against the roster of that day.
 - [A person enters a wrong TCOLE ID in the badge list file] → A TCOLE ID that names nobody at the agency links nothing and is in the report. A TCOLE ID of another officer than the linked one stops the transform. A TCOLE ID of a wrong officer of the agency, for a badge with no link, makes a wrong link; the report shows every link made in the run.
@@ -384,9 +439,9 @@ An officer's arrest total and the arrest views (`site_arrest_coverage`, `site_ar
 
 ## Migration Plan
 
-1. Build the change, with the migration for `arrest_agency_personnel.role` and the views.
+1. Build the change, with the migration for `arrest_agency_personnel.role` and the views. The shared local database gets the migration with `npx supabase migration up`, after the check that no other session is using the database (task 3.3). No reset is run: the arrest tables are empty, and a reset would empty every table that every other worktree uses.
 2. Owner: `data acquire gov/irvingtx/arrests`.
-3. `data transform gov/irvingtx/arrests` on a throwaway copy of the workspace. The owner reads the report, the badge list file and the comparison with today's links.
+3. `data transform gov/irvingtx/arrests` on a throwaway copy of the workspace (task 2.1). Every number of the run is equal to its expected number, or the work stops. The owner reads the report, the badge list file and the comparison with today's links (task 2.2).
 4. Owner: transform, generate and `data up` for `gov/irvingtx/arrests`. This writes the links to the cache, and the badges and the arrest links to the database.
 5. Owner: add the report's list for Irving PD to the records request (`import-arrest-records` task 5.1).
 6. Owner: for each badge to add, from Irving's answer, the `cache alias` command of decision 6 or a TCOLE ID in the badge list file; then acquire when the file changed, and transform, generate and `data up` for `gov/irvingtx/arrests` again.
@@ -420,13 +475,19 @@ Rollback: revert the change and its migration before the first import. The table
 
 ### For the main session, not the owner
 
-Internal mechanics. The spec and the tasks are written for the Recommended choices, but for the last item, which is in neither.
+Internal mechanics.
 
-- **How the badge gets on the row.** Recommended: a `PATCH` record named by the link's source name (decision 5), which needs the unbuilt `PATCH` by name. Other: a `PATCH` by a selector on names (it cannot tell the two Arturo Torres rows apart).
-- **How the data context finds an officer by TCOLE ID.** Recommended: through the source-name mapping of the TCOLE roster's `Personnel` records, whose source name is the `PUBLIC_GUID`, then the person's rows at the arresting agency. The database has no column with the `PUBLIC_GUID`. The data context is root intake, which owns identity across sources (ADR 0015); the source does not read another namespace.
-- **Who writes the TCOLE ID into `<state>/arrest-officer-badges.csv`.** A `PUBLIC_GUID` is a source name of another namespace, and a source knows only its own names (ADR 0015, ADR 0023). ADR 0044 rule 5 also says a transform writes no files, and this change already has the transform write the badge report. Recommended: the transform command writes both files from what the data context returns, the source holds no TCOLE ID but the ones it read from its own input, and ADR 0044 records the two files.
-- **How a later run knows whether a link was `derived` or `entered`.** Recommended: from the `SourceNameToCanonicalId` envelope that each write of a link already records, with its `operation`.
-- **Which source name the data context returns for a linked officer.** An officer whom the name matcher found earlier already has a minted source ID in `gov/irvingtx/arrests`, and `cache alias` makes the new name the preferred one. A link record is named with that ID (decision 7), so the name must be one for each officer and the same on every run. Recommended: the data context always returns the first source ID the officer got in the namespace, and a link's `badge:` name is used only as the key of step 1 and of the `PATCH` record.
-- **The hand-placed input folder.** Acquire reads `arrests.xlsx` from `<workspace>/gov/irvingtx/arrests/source/` today; ADR 0045 says hand-placed input enters through `data acquire --from-local`. Recommended: the badge list input is read where `arrests.xlsx` is read, and moves with it.
-- **`role` as text with a check**, as the other text columns of the arrest migration are checked, or as an enum.
-- **Moving or removing a link, and an officer with two linked badges.** No command moves or removes a source-name mapping today, so a wrong link cannot be corrected by command. An officer with two linked badges would get two `PATCH` records for one `badge_number`. Recommended: the transform stops and names both badges when one row has two linked badges; a way to move a link (`--force` on `cache alias`, the word `cache set` already uses) is settled before approval. Neither is in the spec or the tasks yet.
+Settled. Each had one answer that fits the rest of the design, and is now in a decision, the spec and the tasks:
+
+- **How the data context finds an officer by TCOLE ID.** Through the source-name mapping of the TCOLE roster's `Personnel` records, then the person's rows at the arresting agency. Decision 2; task 5.5.
+- **Who writes the TCOLE ID into `<state>/arrest-officer-badges.csv`.** The transform command writes that file and the badge report from what the data context returns; the source's transform writes no file. Decision 4; tasks 1.4, 6.5 and 6.7.
+- **The hand-placed input folder.** The badge list input is read where `arrests.xlsx` is read, and moves with it. Decision 4; task 4.3.
+- **`role` as text with a check, or as an enum.** Text with a check constraint. Decision 3; task 3.1.
+- **How the migration reaches the shared local database.** `npx supabase migration up`, with no reset. Decision 3; task 3.3.
+
+Waits for the owner's answer on the mechanism (open question 1; decisions 1, 5 and 6). Not settled here. The spec and the tasks are written for the Recommended choices, but for the last item, which is in neither.
+
+- **How the badge gets on the row.** Waits for the owner's answer on the mechanism. Recommended: a `PATCH` record named by the link's source name (decision 5), which needs the unbuilt `PATCH` by name. Other: a `PATCH` by a selector on names (it cannot tell the two Arturo Torres rows apart).
+- **How a later run knows whether a link was `derived` or `entered`.** Waits for the owner's answer on the mechanism. Recommended: from the `SourceNameToCanonicalId` envelope that each write of a link already records, with its `operation`.
+- **Which source name the data context returns for a linked officer.** Waits for the owner's answer on the mechanism. An officer whom the name matcher found earlier already has a minted source ID in `gov/irvingtx/arrests`, and `cache alias` makes the new name the preferred one. A link record is named with that ID (decision 7), so the name must be one for each officer and the same on every run. Recommended: the data context always returns the first source ID the officer got in the namespace, and a link's `badge:` name is used only as the key of step 1 and of the `PATCH` record.
+- **Moving or removing a link, and an officer with two linked badges.** Waits for the owner's answer on the mechanism. No command moves or removes a source-name mapping today, so a wrong link cannot be corrected by command. An officer with two linked badges would get two `PATCH` records for one `badge_number`. Recommended: the transform stops and names both badges when one row has two linked badges; a way to move a link (`--force` on `cache alias`, the word `cache set` already uses) is settled before approval. Neither is in the spec or the tasks yet.
