@@ -13,8 +13,9 @@ import type { InputAccounting } from "./accounting.js";
 export type EmittedRecords = Record<
   string,
   {
-    metadata?: (
-      | { action: "PATCH"; selector: Record<string, unknown> }
+    metadata?: // Without a selector, the record's own name names the row (ADR 0034).
+    (
+      | { action: "PATCH"; selector?: Record<string, unknown> }
       | { action?: undefined; selector?: undefined }
     ) & { defects?: Finding[] };
     spec: unknown;

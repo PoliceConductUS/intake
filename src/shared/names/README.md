@@ -43,6 +43,24 @@ saved match of a text before it calls the matcher, and saves the match it makes
   question: capitals, accents, spaces and punctuation make no difference, except
   the marks that can separate people or add a nickname.
   `src/cli/transform/personnel-resolver.ts` builds the saved match's key with it.
+- `exact-name.ts:readLastFirstName(text)` reads a name a source writes as
+  "LAST,FIRST MIDDLE", with a suffix after the given names or after the last
+  name, as `LastFirstName`; null for a text with no comma, no last name or no
+  first name. Two texts with the same `key` are the same name.
+- `exact-name.ts:officerNamed(name, officers)` gives the one officer the name
+  is by the exact-name rule of `link-arrests-by-badge` decision 1: the stored
+  first and last name are the name's, without capitals, accents and
+  punctuation, and without spaces and hyphens in the last name; no short name
+  and no initial fits; the suffix is not compared. When several officers have
+  that first and last name, the middle name decides. Undefined when that is
+  not exactly one officer.
+- `plain-case.ts:readBadges(cells, officers)` reads every badge of a file
+  against the officers of one agency (the same decision 1): the names on it
+  with their cells and periods, which names are holders, and its `BadgeKind`:
+  the plain case, or why it is not. `plain-case.ts:badgeNameKey(name)` is the
+  key under which two spellings are one name on a badge.
+- `officer-match.ts:suffixBesideName(word)` gives the suffix a word is at the
+  end of a "LAST,FIRST MIDDLE" name part, or undefined.
 - `agency-personnel-on-date.ts:AgencyPersonnel` - type; an agency_personnel row's `id`, `title`, `startDate` and `endDate`.
 - `agency-personnel-on-date.ts:RecordDay` - type; a record's date as the matcher compares
   it: its `kind` (`filed` or `event`), its `first` day and its `last` day.
@@ -86,6 +104,10 @@ saved match of a text before it calls the matcher, and saves the match it makes
   the variants of each part.
 
 ## Invariants
+
+- `exact-name.ts` and `plain-case.ts` keep nothing and read no file: every call
+  works from the cells and officers given. A badge is compared as written; no
+  code reads a letter in it.
 
 - `officer-match.ts` gives every officer a name fits, closest first; officers
   who fit equally keep their order. It links nobody itself.

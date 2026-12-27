@@ -190,9 +190,11 @@ serviceSkips }` or `{ ok: false, error }`. A dry import writes no file and retur
 - `resolver-kit.ts:facadeSelectorOrIdResolver` - for `PATCH` with a selector,
   throws when the mapped canonical ID differs from the selected row; that
   check runs only when the record's raw `source_namespace` is not null. It
-  throws
-  `<kind> <action> by <selector|name> is not yet implemented; use PATCH with a selector.`
-  for `POST`, and for `PATCH` without a selector.
+  for `PATCH` without a selector, gives the row the record's own name is mapped
+  to in the source-name mapping, and throws
+  `<kind> PATCH by name: <namespace>/<name> is mapped to no <kind> in namespace <namespace>.`
+  for an unmapped name; no ID is made. It throws
+  `<kind> POST by <selector|name> is not yet implemented; use PATCH.` for `POST`.
 - `resolver-kit.ts:facadeBusinessKeyIdResolver` - throws when a business-key
   column resolves to no value.
 - `resolver-kit.ts:facadeComposedIdResolver` - throws

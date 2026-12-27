@@ -67,6 +67,20 @@ const suffixOf = (word: string | undefined): string | undefined =>
 const isSuffixBeforeLast = (word: string | undefined) =>
   word !== undefined && SUFFIXES.has(word) && word !== "i" && word !== "v";
 
+/**
+ * The suffix a word is when it stands at the end of a "LAST,FIRST MIDDLE" name
+ * part ("jr", "sr", "ii", "iii", "iv", or one written out); undefined for any
+ * other word. I and V are a middle initial there.
+ */
+export const suffixBesideName = (
+  word: string | undefined,
+): string | undefined =>
+  isSuffixBeforeLast(word)
+    ? word
+    : word === undefined
+      ? undefined
+      : WRITTEN_OUT[word];
+
 /** Whether `run` is in `words`, word for word and in order. */
 export function hasWords(
   words: readonly string[],

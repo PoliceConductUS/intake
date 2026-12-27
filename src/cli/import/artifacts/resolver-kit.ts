@@ -295,9 +295,10 @@ export type SelectorBackend = {
  * HTTP verbs. PUT (default) defers to the kind's normal identity resolver — the
  * ledger mint/find, byte-for-byte unchanged. PATCH with a `selector` addresses an
  * existing row (resolved through the standard chain — same links every reference
- * uses) and never mints. POST, and PATCH without a selector, are not implemented
- * and throw. The disposition lives in metadata; the
- * spec is only the payload.
+ * uses) and never mints. PATCH without a selector addresses the row the record's
+ * own name is mapped to in the source-name mapping; an unmapped name throws and
+ * nothing is minted. POST is not implemented and throws. The disposition lives
+ * in metadata; the spec is only the payload.
  */
 export function facadeSelectorOrIdResolver<Row, B extends ReferenceBackend>(
   kind: string,
@@ -327,9 +328,22 @@ export function facadeSelectorOrIdResolver<Row, B extends ReferenceBackend>(
       }
       return selected;
     }
-    if (action === "PATCH" || action === "POST") {
+    if (action === "PATCH") {
+      // By name: the row the record's own name is mapped to. Never mints.
+      const named = await context.backend.findCanonicalId({
+        namespace: source.namespace,
+        kind,
+        sourceId: source.name,
+      });
+      if (named === undefined)
+        throw new Error(
+          `${kind} PATCH by name: ${source.namespace}/${source.name} is mapped to no ${kind} in namespace ${source.namespace}.`,
+        );
+      return named;
+    }
+    if (action === "POST") {
       throw new Error(
-        `${kind} ${action} by ${source.selector ? "selector" : "name"} is not yet implemented; use PATCH with a selector.`,
+        `${kind} POST by ${source.selector ? "selector" : "name"} is not yet implemented; use PATCH.`,
       );
     }
     return fallback.resolve(context, () => `${kind}.${identity}`);
