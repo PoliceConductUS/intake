@@ -61,9 +61,9 @@
 
 ## 6. Validation
 
-- [ ] 6.1 Run `npx openspec validate link-arrests-by-badge --strict` and `npm run openspec:validate`.
-- [ ] 6.2 Run `npx vitest run test/sources/gov/irvingtx/arrests` and the tests of sections 2 and 4.
-- [ ] 6.3 Run `npm run validate`.
+- [x] 6.1 Run `npx openspec validate link-arrests-by-badge --strict` and `npm run openspec:validate`.
+- [x] 6.2 Run `npx vitest run test/sources/gov/irvingtx/arrests` and the tests of sections 2 and 4.
+- [x] 6.3 Run `npm run validate`.
 
 ## 7. The practice run and the comparison, before any import
 
