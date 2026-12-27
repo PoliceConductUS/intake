@@ -12,7 +12,8 @@ Owner decisions, 2026-12-26:
 - "going forward, arrests can match on badge number, TCOLE ID, employee id, and then name, in that order".
 - "it should include linking N officers with various roles like arresting, assisting, et al".
 - On a badge with more than one name: "I assume badge numbers can be reissued but only one is active at a time - in this case, does the data support that? if not, if they have overlapping service time for example, they don't set wagners badge number since it is only one instance". Then, asked "A badge has one holder at a time. A name that appears on a badge only inside another name's period (Wagner's 1 row on badge 1266) does not set the badge. The holder is the name whose rows cover the period.": "Yes, that rule".
-- On badge 1249, whose earlier names "HOPSON,SABINE" and "BROWN,SABINE" are no roster names: "Sabine may have started after the data from TCOLE was sent, I suspect that is the issue and will continue to happen. Since there is no name to match it to, what do you think you should do?" The main session reads this with the rulings above as: a name with no roster match sets nothing, and the badge goes to the roster officer named on it (design decision 4, step 5).
+- On badge 1249, whose earlier names "HOPSON,SABINE" and "BROWN,SABINE" are no roster names: "Sabine may have started after the data from TCOLE was sent, I suspect that is the issue and will continue to happen. Since there is no name to match it to, what do you think you should do?"
+- On an officer seen with more than one badge: "how the fuck would I know which one is correct? 1289 matches the badge number pattern - I have no idea about C or R prefixes I will have to send that to Irving - same for sabine - so now I need one more bit of output from this task - a data request to Irving PD asking about every single data error in the arrest or other data supplied by irving pd so these issues can be resolved by them" The main session reads the two answers as: intake does not decide a case the file cannot settle; such a case goes on a list for Irving PD (design decision 4, step 5, and decision 8).
 - On two officers with one first and last name: "middle initial decides, but also are you 100% sure that they are two different people? they sound like the same person and the records use middle initial inconsistently". They are two people (design, Measured).
 
 ## What Changes
@@ -21,10 +22,10 @@ Owner decisions, 2026-12-26:
 - An arrest's officers are identified, always within the agency, by the first of: badge number, TCOLE ID, employee ID, name. Irving's file carries a badge and a name. The name step is the existing name matching with its saved matches, unchanged.
 - **BREAKING:** `arrest_agency_personnel` gains `role` (`arresting`, `assisting`, `transporting`, `booking`). One row is one officer in one role on one arrest. `source_officer_name` becomes nullable, because the booking officer is given by badge only. The tables are empty.
 - `data acquire gov/irvingtx/arrests` writes the badge list: each badge with the names written beside it, the number of cells for each name, and the first and last arrest date of those cells.
-- `data transform gov/irvingtx/arrests` derives the officer of a badge that no officer has yet, once, from the names on the badge list (design decision 4), and emits the badge as a partial update of the officer's row.
+- `data transform gov/irvingtx/arrests` derives the officer of a badge that no officer has yet, once, from the names on the badge list, and only in the plain case: one holder, who is one roster officer seen with one badge (design decision 4). It emits the badge as a partial update of the officer's row.
 - The owner adds or corrects a badge with the existing `cache set <namespace> AgencyPersonnel <source-id> badge_number <value> --message "..."` on the officer's roster record. No new command and no new option.
 - Annotations, one for each agency with a count: badge numbers with no officer, and, for each role, arrests whose officer is not matched (design decision 8).
-- A report in the source's state folder lists every badge with its names and what became of it.
+- A report in the source's state folder lists every badge with its names and what became of it. It holds the list of cases that wait for Irving PD, which is added to the owner's records request to Irving (`import-arrest-records` task 5.1).
 - The site's arrest counts keep their meaning: arrests where the officer is the arresting officer.
 
 ## Capabilities

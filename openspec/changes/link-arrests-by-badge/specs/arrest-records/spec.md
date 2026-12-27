@@ -123,9 +123,9 @@ The period of a name on a badge SHALL be from the first to the last `Arrest_Date
 - **WHEN** a badge has two names, each on cells of the same first and last date
 - **THEN** neither name is a holder
 
-### Requirement: A badge's officer is derived once, from the roster officer named on the badge
+### Requirement: A badge's officer is derived once, from the one holder of the badge
 
-For a badge that no officer of the agency has, the transform SHALL ask the data context for its officer, giving the arresting agency, the badge and the names with their periods. The badge SHALL get the officer whose name is a holder. A holder whose name is not the name of exactly one officer of the agency SHALL be skipped. A name that is not a holder SHALL NOT give the badge an officer. A badge that gets no officer SHALL save nothing and SHALL be derived again on the next run.
+For a badge that no officer of the agency has, the transform SHALL ask the data context for its officer, giving the arresting agency, the badge and the names with their periods. The badge SHALL get an officer only when it has exactly one holder and the holder's name is the name of exactly one officer of the agency. A badge with more than one holder SHALL get no officer, whatever its names are. A badge that gets no officer SHALL save nothing and SHALL be derived again on the next run.
 
 #### Scenario: Stray row of another officer
 
@@ -137,20 +137,15 @@ For a badge that no officer of the agency has, the transform SHALL ask the data 
 - **WHEN** badge 1266 has `DERONCEY,MATHEW` on 280 rows from 2020-01-01 to 2026-04-25, which is no officer's name, and `WAGNER,ANIBAL` on 1 row on 2024-10-18, which is the name of one officer
 - **THEN** the one holder is `DERONCEY,MATHEW`, and badge 1266 gets no officer
 
-#### Scenario: Holders that are no roster name
+#### Scenario: More than one holder, one of them a roster name
 
-- **WHEN** badge 1249 has the holders `HOPSON,SABINE`, `BROWN,SABINE` and `FOUST,SABINE` one after another, and only `FOUST,SABINE` is the name of an officer, Sabine M Foust
-- **THEN** badge 1249 is derived for Sabine M Foust
+- **WHEN** badge 1249 has the holders `HOPSON,SABINE`, `BROWN,SABINE` and `FOUST,SABINE` one after another, and only `FOUST,SABINE` is the name of an officer
+- **THEN** badge 1249 gets no officer
 
-#### Scenario: A later holder that is no roster name
+#### Scenario: Two officers in turn
 
-- **WHEN** badge 1426 has the holder `CASTANEDA,CRYSTAL`, which is the name of one officer, and then the holder `RIVAS,CRYSTAL`, which is no officer's name
-- **THEN** badge 1426 is derived for the officer named `CASTANEDA,CRYSTAL`
-
-#### Scenario: No holder is a roster name
-
-- **WHEN** badge 798 has the holders `WORTHINGTON,MONA` and `GUTIERREZ,MONA` one after another, and neither is an officer's name
-- **THEN** badge 798 gets no officer
+- **WHEN** badge 1360 has the holder `GANNAM,ANDREW` on 1 row on 2022-06-19 and the holder `MITCHELL,JAYSON` on 361 rows from 2022-06-22, and each is the name of one officer
+- **THEN** badge 1360 gets no officer
 
 #### Scenario: No holder
 
@@ -159,22 +154,22 @@ For a badge that no officer of the agency has, the transform SHALL ask the data 
 
 #### Scenario: Officer added later
 
-- **WHEN** a badge got no officer, and a later run has an officer whose name is the name of a holder of the badge
+- **WHEN** a badge got no officer, and a later run has an officer whose name is the name of the badge's one holder
 - **THEN** the later run derives the badge for that officer
 
-### Requirement: Of several officers who are holders of a badge in turn, the latest gets it
+### Requirement: A letter in a badge value has no meaning to intake
 
-When the holders of a badge name two or more different officers of the agency and the periods of those names do not overlap, the badge SHALL get the officer whose period is the latest. When the periods of two different officers' names overlap, the badge SHALL get no officer.
+Intake SHALL compare a badge as the source wrote it. No rule SHALL read a letter in a badge value, and a badge value with a letter SHALL be derived, set and linked by the rules of every other badge value.
 
-#### Scenario: Two officers in turn
+#### Scenario: Value with a letter that is not the plain case
 
-- **WHEN** badge 1360 has the holder `GANNAM,ANDREW` on 1 row on 2022-06-19 and the holder `MITCHELL,JAYSON` on 361 rows from 2022-06-22, and each is the name of one officer
-- **THEN** badge 1360 is derived for Jayson C Mitchell, and the arrest of 2022-06-19 with badge 1360 links to him
+- **WHEN** one officer's name is on badge 1209 from 2020-01-02 to 2026-04-28 and on badge C2321 in 1 cell on 2024-01-11
+- **THEN** badge C2321 gets no officer, because its cell is inside the officer's period on badge 1209 and not because of the letter
 
-#### Scenario: Two officers whose periods overlap
+#### Scenario: Value with a letter set by the owner
 
-- **WHEN** a badge has two holders that are the names of two different officers, and their periods overlap
-- **THEN** the badge gets no officer
+- **WHEN** the owner has set `badge_number` R470 on an officer's row
+- **THEN** arrests with the badge `R470` link to that officer, and arrests with the badge `470` do not
 
 ### Requirement: A name on a badge is an officer's name only when first and last name are the same
 
@@ -223,18 +218,18 @@ For each derived badge, the source SHALL emit a partial update of the officer's 
 - **WHEN** badge 1257 is on Arturo Torres's row, and a later run has another officer whose name fits the names on the badge
 - **THEN** the later run derives nothing for badge 1257 and links its arrests to Arturo Torres
 
-### Requirement: An officer whom the derivation gives several badges gets at most one
+### Requirement: An officer seen with several badges gets at most one
 
-When the first derivation gives one officer several badges, a badge whose cells for that officer all fall inside the officer's period on another badge SHALL NOT be derived. When more than one badge is left, none SHALL be derived.
+When one officer is the one holder of several badges, a badge whose cells for that officer all fall inside the officer's period on another badge SHALL NOT be derived. When more than one badge is left, none SHALL be derived.
 
 #### Scenario: Stray cell on another badge
 
-- **WHEN** the first derivation gives one officer badge 1209, with that officer's name from 2020-01-02 to 2026-04-28, and badge C2321, with that name in 1 cell on 2024-01-11
+- **WHEN** one officer is the one holder of badge 1209 from 2020-01-02 to 2026-04-28 and of badge C2321 in 1 cell on 2024-01-11
 - **THEN** badge 1209 is derived for that officer and badge C2321 is not
 
 #### Scenario: Two badges that overlap in part
 
-- **WHEN** the first derivation gives one officer badge 470, with that officer's name from 2020-07-26 to 2023-02-15, and badge R470, with that name from 2021-12-02 to 2025-08-01
+- **WHEN** one officer is the one holder of badge 470 from 2020-07-26 to 2023-02-15 and of badge R470 from 2021-12-02 to 2025-08-01
 - **THEN** no badge is derived for that officer
 
 ### Requirement: The owner sets a badge with the existing property correction
@@ -267,7 +262,7 @@ For each role, an agency SHALL get one annotation holding the number of its book
 #### Scenario: Transporting officer of another agency
 
 - **WHEN** `transporting officers` is `AGENT MILLER #X` on a booking, and no step identifies an officer
-- **THEN** the booking is counted in the agency's `arrest_transporting_officer_not_matched` annotation, with the message "The records for 3,263 of this agency's arrests name a transporting officer who is not matched to an officer on this agency's roster." when the count is 3,263
+- **THEN** the booking is counted in the agency's `arrest_transporting_officer_not_matched` annotation, with the message "The records for 3,557 of this agency's arrests name a transporting officer who is not matched to an officer on this agency's roster." when the count is 3,557
 
 #### Scenario: No assisting officer
 
@@ -304,22 +299,45 @@ An agency SHALL get one annotation with code `arrest_badge_without_officer` hold
 
 ### Requirement: The badge report lists what needs the owner
 
-The badge report SHALL list every badge that two people at the agency hold, every officer whom the derivation gives more than one badge, every name that is a holder of a badge and is not the officer who has the badge, for each role the cells that no step identified, and every pair of a badge and a name where the badge is one officer's and the name is another's.
+The badge report SHALL list every badge that two people at the agency hold, every officer who is the one holder of more than one badge, for each role the cells that no step identified, and every pair of a badge and a name where the badge is one officer's and the name is another's.
 
 #### Scenario: Officer with two badges
 
-- **WHEN** the derivation gives one officer badges 1209 and C2321
+- **WHEN** one officer is the one holder of badges 1209 and C2321
 - **THEN** the report lists that officer with both badges and the cells of each
-
-#### Scenario: Earlier holder of a badge
-
-- **WHEN** badge 1360 is on Jayson C Mitchell's row, and `GANNAM,ANDREW` is a holder of badge 1360 on 1 row on 2022-06-19
-- **THEN** the report lists `GANNAM,ANDREW` under badge 1360 with 1 cell and that date
 
 #### Scenario: Cell that no step identified
 
 - **WHEN** `transporting officers` is `AGENT MILLER #X` on 2 bookings and no step identifies an officer
 - **THEN** the report lists `AGENT MILLER #X` under the role `transporting` with 2 bookings
+
+### Requirement: The badge report lists the cases that wait for Irving PD
+
+On every run, the badge report SHALL hold a list of the cases that the file does not settle, each with its kind, its badge, its names, and their numbers of cells and periods. A badge that is on an officer's row SHALL NOT be on the list as a badge with more than one holder or as a badge whose one holder is no officer's name.
+
+#### Scenario: Badge the owner has set
+
+- **WHEN** the owner has set badge 1020 on an officer's row, and badge 1020 has only the name `STUMP,DAVID`
+- **THEN** the next run's list does not have badge 1020
+
+#### Scenario: The list is made again
+
+- **WHEN** `data transform gov/irvingtx/arrests` runs twice on the same acquired file and the same database
+- **THEN** both runs write the same list
+
+### Requirement: The kinds of cases on the list for Irving PD
+
+The kinds of cases on the list SHALL be: a badge with more than one holder; a badge whose one holder is no officer's name; an officer who is the one holder of more than one badge; a name on a badge inside another name's period; a badge value that starts with a letter; a badge value only in the `booking officer` column that no officer has.
+
+#### Scenario: Badge with more than one holder
+
+- **WHEN** badge 1249 has the holders `HOPSON,SABINE`, `BROWN,SABINE` and `FOUST,SABINE`
+- **THEN** the list has badge 1249 as a badge with more than one holder, with the three names, their cells and their periods
+
+#### Scenario: Officer with two badges
+
+- **WHEN** one officer is the one holder of badge 470 from 2020-07-26 to 2023-02-15 and of badge R470 from 2021-12-02 to 2025-08-01
+- **THEN** the list has that officer with both badges, and has R470 as a badge value that starts with a letter
 
 ### Requirement: Arrest counts for an officer count arresting links
 
