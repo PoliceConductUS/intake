@@ -61,14 +61,21 @@ const linkArrestOfficers =
             tcolePublicGuid: entry.tcolePublicGuid,
             filledBy: "file" as const,
             agencyPersonnelId: `ap-${entry.tcolePublicGuid}`,
+            currentAgencyPersonnelId: `ap-${entry.tcolePublicGuid}`,
           };
         const officer = entry.name === null ? undefined : OFFICERS[entry.name];
         return officer === undefined
-          ? { tcolePublicGuid: null, filledBy: null, agencyPersonnelId: null }
+          ? {
+              tcolePublicGuid: null,
+              filledBy: null,
+              agencyPersonnelId: null,
+              currentAgencyPersonnelId: null,
+            }
           : {
               tcolePublicGuid: officer.guid,
               filledBy: "name alone" as const,
               agencyPersonnelId: officer.id,
+              currentAgencyPersonnelId: officer.id,
             };
       }),
       badgeNumbers,
@@ -547,6 +554,7 @@ describe("arrests run", () => {
             tcolePublicGuid: badge,
             filledBy: "badge and name" as const,
             agencyPersonnelId: name,
+            currentAgencyPersonnelId: name,
           })),
           badgeNumbers: [],
         }),
@@ -1174,6 +1182,31 @@ describe("arrest records (import-arrest-records)", () => {
       { code: "arrest_transporting_officer_not_matched", value: 1 },
       { code: "arrest_booking_officer_not_matched", value: 1 },
     ]);
+  });
+
+  it("names the link by the row the data context gives it, and builds the profile on the officer's row that started last", async () => {
+    // The link of booking 1 is loaded on an earlier row of the officer.
+    const manifest = await run(
+      [arrest({ bookingNo: "1" }), arrest({ bookingNo: "2" })],
+      async ({ entries }) => ({
+        links: entries.map(({ booking }) => ({
+          tcolePublicGuid: "2004",
+          filledBy: "badge and name" as const,
+          agencyPersonnelId: booking === "1" ? "ap-jones-earlier" : "ap-jones",
+          currentAgencyPersonnelId: "ap-jones",
+        })),
+        badgeNumbers: [],
+      }),
+    );
+    expect(Object.keys(records(manifest, "ArrestAgencyPersonnel"))).toEqual([
+      "1|ap-jones-earlier|arresting",
+      "2|ap-jones|arresting",
+    ]);
+    const profiles = records(manifest, "ArrestProfiles");
+    expect(Object.keys(profiles)).toEqual(["ap-jones"]);
+    expect(profiles["ap-jones"]!.spec).toMatchObject({
+      coverage: { totalArrests: 2 },
+    });
   });
 
   it("emits a partial update that sets only the badge number, named by the source's own ID of the officer's row", async () => {

@@ -51,15 +51,22 @@ saved match of a text before it calls the matcher, and saves the match it makes
   is by the exact-name rule of `link-arrests-by-badge` decision 1: the stored
   first and last name are the name's, without capitals, accents and
   punctuation, and without spaces and hyphens in the last name; no short name
-  and no initial fits; the suffix is not compared. When several officers have
-  that first and last name, the middle name decides. Undefined when that is
-  not exactly one officer.
+  and no initial fits. A suffix at the end of a stored last name is read out
+  of it (`officer-match.ts:storedLastName`). With one officer of that first
+  and last name the suffix is not compared, and a middle name or initial in
+  the name that conflicts with the officer's stored middle name makes it
+  nobody. When several officers have that first and last name, the suffix
+  decides first, then the middle name. Undefined when that is not exactly one
+  officer.
 - `plain-case.ts:readBadges(cells, officers)` reads every badge of a file
   against the officers of one agency (the same decision 1): the names on it
   with their cells and periods, which names are holders, and its `BadgeKind`:
   the plain case, or why it is not. `plain-case.ts:badgeNameKey(name)` is the
   key under which two spellings are one name on a badge.
   `src/cli/transform/arrest-officers.ts` uses both.
+- `officer-match.ts:storedLastName(officer)` gives an officer's stored last
+  name as words, without a suffix stored at its end, and the officer's suffix.
+  The shared name matching and the exact-name rule both read it.
 - `officer-match.ts:suffixBesideName(word)` gives the suffix a word is at the
   end of a "LAST,FIRST MIDDLE" name part, or undefined.
 - `agency-personnel-on-date.ts:AgencyPersonnel` - type; an agency_personnel row's `id`, `title`, `startDate` and `endDate`.

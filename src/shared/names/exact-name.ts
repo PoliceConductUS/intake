@@ -1,5 +1,9 @@
 import { nameWords } from "./name-variants.js";
-import { suffixBesideName, type Officer } from "./officer-match.js";
+import {
+  storedLastName,
+  suffixBesideName,
+  type Officer,
+} from "./officer-match.js";
 
 /**
  * A name a source writes as "LAST,FIRST MIDDLE": the last name without spaces
@@ -49,11 +53,19 @@ const fitsMiddle = (written: string, stored: string) =>
 /**
  * The one officer a name is, among the officers given: the officer whose
  * stored first and last name are the name's, word for word. No short name, no
- * initial and no other variant fits, and the suffix is not compared. When
- * several officers have that first and last name, the middle name decides: a
- * middle name or initial in the name must fit the officer's, and a name with
- * none is the officer with none. Undefined when that is not exactly one
- * officer.
+ * initial and no other variant fits. A suffix at the end of a stored last name
+ * is read out of it, as the shared name matching reads one.
+ *
+ * - One officer has that first and last name: that officer, unless the name
+ *   has a middle name or initial that does not fit the officer's stored middle
+ *   name; then nobody. A name with no middle name fits, and so does any middle
+ *   name when the officer has none stored. The suffix is not compared.
+ * - Several officers have it: the suffix decides first, when it fits any (a
+ *   name with no suffix is an officer with none). Among several that are left
+ *   the middle name decides: a middle name or initial in the name must fit the
+ *   officer's, and a name with none is the officer with none.
+ *
+ * Undefined when that is not exactly one officer.
  */
 export function officerNamed<T extends Officer>(
   name: LastFirstName,
@@ -61,22 +73,44 @@ export function officerNamed<T extends Officer>(
 ): T | undefined {
   const same = officers.flatMap((officer) => {
     const first = nameWords(officer.name.first);
+    const stored = storedLastName(officer);
     if (
       first.length === 0 ||
-      nameWords(officer.name.last).join("") !== name.last ||
+      stored.last.join("") !== name.last ||
       first.length > name.given.length ||
       first.some((word, index) => word !== name.given[index])
     )
       return [];
-    return [{ officer, middle: name.given.slice(first.length) }];
+    return [
+      {
+        officer,
+        written: name.given.slice(first.length),
+        middle: nameWords(officer.name.middle ?? ""),
+        suffix: stored.suffix ?? null,
+      },
+    ];
   });
-  if (same.length <= 1) return same[0]?.officer;
-  const fitting = same.filter(({ officer, middle }) => {
-    const stored = nameWords(officer.name.middle ?? "");
-    return middle.length === 0
-      ? stored.length === 0
-      : middle.length <= stored.length &&
-          middle.every((word, index) => fitsMiddle(word, stored[index]!));
-  });
+  type Candidate = (typeof same)[number];
+  const fits = ({ written, middle }: Candidate) =>
+    written.length <= middle.length &&
+    written.every((word, index) => fitsMiddle(word, middle[index]!));
+  // The one officer with the name: only a middle name that conflicts with a
+  // stored one says it is somebody else.
+  const one = (candidate: Candidate | undefined) =>
+    candidate === undefined ||
+    (candidate.written.length > 0 &&
+      candidate.middle.length > 0 &&
+      !fits(candidate))
+      ? undefined
+      : candidate.officer;
+  if (same.length <= 1) return one(same[0]);
+  const withSuffix = same.filter(({ suffix }) => suffix === name.suffix);
+  const left = withSuffix.length > 0 ? withSuffix : same;
+  if (left.length === 1) return one(left[0]);
+  const fitting = left.filter((candidate) =>
+    candidate.written.length === 0
+      ? candidate.middle.length === 0
+      : fits(candidate),
+  );
   return fitting.length === 1 ? fitting[0]!.officer : undefined;
 }

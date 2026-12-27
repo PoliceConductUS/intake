@@ -296,6 +296,15 @@ Intake SHALL NOT change or remove a link that is loaded. When the TCOLE ID of a 
 - **WHEN** the agency has no loaded arrest
 - **THEN** the badge report lists no such booking and role
 
+### Requirement: A loaded link stays on its row when the person gets a later row
+
+When a link of a booking and role is loaded on an `agency_personnel` row of the person the run links, the run's link SHALL be that row, also when the person has a row that started later, so the arrest gets no second link to that person.
+
+#### Scenario: The person got a later row after the link was loaded
+
+- **WHEN** the `arresting` link of a booking is loaded on a person's `agency_personnel` row, a later roster import adds a row of that person at the agency with a later start, and a run links the arresting officer of that booking and of a new booking to that person
+- **THEN** the link record of the loaded booking has the name it was loaded under and the arrest has one `arresting` link to the person, the new booking is linked on the row that started last, and the badge report does not list the loaded booking
+
 ### Requirement: The transform writes the TCOLE ID file
 
 `data transform gov/irvingtx/arrests` SHALL write `arrest-officer-tcole-ids.csv` to the source's state folder, with one row for each officer of each booking: `booking_no`, `role`, `badge`, `name`, the `tcole_public_guid` the officer was linked with, and in `filled_by` one of `file`, `badge and name`, `badge alone`, `name alone`, `saved name match`, or empty when the officer has no TCOLE ID. The file SHALL be a valid input of acquire as written.

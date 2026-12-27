@@ -315,11 +315,13 @@ describe("the filling: one test for each row of the table of decision 3", () => 
         tcolePublicGuid: "1609464",
         filledBy: "badge and name",
         agencyPersonnelId: await agency.own("torres"),
+        currentAgencyPersonnelId: await agency.own("torres"),
       },
       {
         tcolePublicGuid: "1551153",
         filledBy: "badge and name",
         agencyPersonnelId: await agency.own("torres-l"),
+        currentAgencyPersonnelId: await agency.own("torres-l"),
       },
     ]);
     expect(rows).toEqual([
@@ -352,6 +354,7 @@ describe("the filling: one test for each row of the table of decision 3", () => 
       tcolePublicGuid: "1609464",
       filledBy: "badge alone",
       agencyPersonnelId: await agency.own("torres"),
+      currentAgencyPersonnelId: await agency.own("torres"),
     });
   });
 
@@ -365,6 +368,7 @@ describe("the filling: one test for each row of the table of decision 3", () => 
       tcolePublicGuid: null,
       filledBy: null,
       agencyPersonnelId: null,
+      currentAgencyPersonnelId: null,
     });
     expect(rows[2]).toMatchObject({ tcole_public_guid: "", filled_by: "" });
     expect(report.entriesWithNoTcoleId.arresting).toEqual([
@@ -394,6 +398,7 @@ describe("the filling: one test for each row of the table of decision 3", () => 
       tcolePublicGuid: null,
       filledBy: null,
       agencyPersonnelId: null,
+      currentAgencyPersonnelId: null,
     });
     expect(report.entriesWithNoTcoleId.transporting).toEqual([
       {
@@ -421,6 +426,7 @@ describe("the filling: one test for each row of the table of decision 3", () => 
       tcolePublicGuid: "1606587",
       filledBy: "name alone",
       agencyPersonnelId: await agency.own("foust"),
+      currentAgencyPersonnelId: await agency.own("foust"),
     });
   });
 
@@ -437,11 +443,13 @@ describe("the filling: one test for each row of the table of decision 3", () => 
         tcolePublicGuid: "2002",
         filledBy: "saved name match",
         agencyPersonnelId: await agency.own("weinschreider"),
+        currentAgencyPersonnelId: await agency.own("weinschreider"),
       },
       {
         tcolePublicGuid: "2002",
         filledBy: "saved name match",
         agencyPersonnelId: await agency.own("weinschreider"),
+        currentAgencyPersonnelId: await agency.own("weinschreider"),
       },
     ]);
   });
@@ -625,6 +633,7 @@ describe("the saved match of a filled entry", () => {
     expect(links[0]).toMatchObject({
       tcolePublicGuid: "4002",
       agencyPersonnelId: await agency.own("stump"),
+      currentAgencyPersonnelId: await agency.own("stump"),
     });
     expect(Object.keys(await agency.callResults())).toHaveLength(1);
   });
@@ -733,11 +742,13 @@ describe("the lookup by TCOLE ID", () => {
         tcolePublicGuid: "2005",
         filledBy: "file",
         agencyPersonnelId: await agency.own("donahue-new"),
+        currentAgencyPersonnelId: await agency.own("donahue-new"),
       },
       {
         tcolePublicGuid: "2005",
         filledBy: "badge and name",
         agencyPersonnelId: await agency.own("donahue-new"),
+        currentAgencyPersonnelId: await agency.own("donahue-new"),
       },
     ]);
     expect(rows[0]).toMatchObject({
@@ -806,6 +817,7 @@ describe("the lookup by TCOLE ID", () => {
         tcolePublicGuid: "1551153",
         filledBy: "file",
         agencyPersonnelId: await agency.own("torres-l"),
+        currentAgencyPersonnelId: await agency.own("torres-l"),
       },
     ]);
     expect(report.fileIdIsNotTheSavedMatch).toEqual([
@@ -877,6 +889,79 @@ describe("the lookup by TCOLE ID", () => {
       ].sort((left, right) => (left.booking < right.booking ? -1 : 1)),
     );
     expect((await loaded()).rows).toEqual(before);
+  });
+
+  test("keeps a loaded link on the person's row it is on when the person has a later row, and uses the later row for a new booking", async () => {
+    // Matthew Jones has two rows; the roster added the later one after the
+    // arrest of the first booking was loaded on the earlier one.
+    const agency = await agencyWith([
+      {
+        ...jones,
+        rows: [
+          { key: "jones-earlier", start: "2015-01-01" },
+          { key: "jones", start: "2023-01-01" },
+        ],
+      },
+    ]);
+    const loadedBooking = entry("arresting", "1198", "JONES,MATTHEW");
+    const loadedAsBooking = {
+      ...entry("booking", "1198", null),
+      booking: loadedBooking.booking,
+    };
+    const newBooking = entry("arresting", "1198", "JONES,MATTHEW");
+    const tag = agency.tag;
+    await database.query(
+      `insert into public.arrest(id,agency_id,booking_number,arrest_date,source_row_count)
+         values ($1,$2,$3,'2022-06-01',1)`,
+      [
+        `${tag}-${loadedBooking.booking}`,
+        agency.agencyRow,
+        loadedBooking.booking,
+      ],
+    );
+    await database.query(
+      `insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,role,source_officer_name)
+         values ($1,$2,$3,'arresting','JONES,MATTHEW')`,
+      [
+        `${tag}-link-earlier`,
+        `${tag}-${loadedBooking.booking}`,
+        `${tag}-ap-jones-earlier`,
+      ],
+    );
+    const { links, badgeNumbers, report } = await agency.run([
+      loadedBooking,
+      loadedAsBooking,
+      newBooking,
+    ]);
+    expect(links).toEqual([
+      // The loaded link's own row: the same record name, so nothing is added.
+      {
+        tcolePublicGuid: "2004",
+        filledBy: "badge and name",
+        agencyPersonnelId: await agency.own("jones-earlier"),
+        currentAgencyPersonnelId: await agency.own("jones"),
+      },
+      // No link is loaded for this role of the booking: the later row.
+      {
+        tcolePublicGuid: "2004",
+        filledBy: "badge alone",
+        agencyPersonnelId: await agency.own("jones"),
+        currentAgencyPersonnelId: await agency.own("jones"),
+      },
+      // A new booking: the row that started last.
+      {
+        tcolePublicGuid: "2004",
+        filledBy: "badge and name",
+        agencyPersonnelId: await agency.own("jones"),
+        currentAgencyPersonnelId: await agency.own("jones"),
+      },
+    ]);
+    // The loaded link is the run's link, so the report does not list it.
+    expect(report.loadedLinkIsNotTheRuns).toEqual([]);
+    // The badge number is set on the row that started last.
+    expect(badgeNumbers).toEqual([
+      { agencyPersonnelId: await agency.own("jones"), badgeNumber: "1198" },
+    ]);
   });
 
   test("compares only the officers of the agency given", async () => {

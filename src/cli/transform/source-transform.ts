@@ -104,8 +104,19 @@ export type ArrestOfficerLink = {
   /** The officer's TCOLE `PUBLIC_GUID`; null when the entry has none. */
   tcolePublicGuid: string | null;
   filledBy: ArrestOfficerFill | null;
-  /** The source's own ID of the officer's agency_personnel row; null with no TCOLE ID. */
+  /**
+   * The source's own ID of the agency_personnel row the link is on; null with
+   * no TCOLE ID. It is the person's row that started last, unless a link of
+   * this booking and role is loaded on another row of the same person: then
+   * it is that row, so the loaded link is the run's link and nothing is added.
+   */
   agencyPersonnelId: string | null;
+  /**
+   * The source's own ID of the person's agency_personnel row that started
+   * last, which an arrest profile and the badge number are on; null with no
+   * TCOLE ID.
+   */
+  currentAgencyPersonnelId: string | null;
 };
 
 export type ArrestOfficerLinks = {

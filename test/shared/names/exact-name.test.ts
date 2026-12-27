@@ -167,8 +167,45 @@ describe("officerNamed: the middle initial decides among several", () => {
     ).toBe(undefined);
   });
 
-  it("does not check the middle name when one officer has the first and last name", () => {
-    expect(named("TORRES,ARTURO X", [withL])).toBe(withL);
+  it("is nobody for a middle initial that conflicts with the middle name of the one officer with the first and last name", () => {
+    expect(named("TORRES,ARTURO X", [withL])).toBe(undefined);
+    expect(named("TORRES,ARTURO XAVIER", [withL])).toBe(undefined);
+    expect(named("TORRES,ARTURO L", [withL])).toBe(withL);
+    expect(named("TORRES,ARTURO LUIS", [withL])).toBe(withL);
+  });
+
+  it("is the one officer with the first and last name for a name with no middle initial, and for a middle initial when the officer has no middle name", () => {
     expect(named("TORRES,ARTURO", [withL])).toBe(withL);
+    expect(named("TORRES,ARTURO X", [plain])).toBe(plain);
+  });
+});
+
+describe("officerNamed: a suffix stored in the last name", () => {
+  const smithJr = officer("John", "Smith Jr");
+  const smith = officer("John", "Smith");
+
+  it("reads the suffix out of a stored last name, as the shared name matching does", () => {
+    expect(named("SMITH,JOHN", [smithJr, smith])).toBe(smith);
+    expect(named("SMITH,JOHN JR", [smithJr, smith])).toBe(smithJr);
+    expect(named("SMITH JR,JOHN", [smithJr, smith])).toBe(smithJr);
+  });
+
+  it("gives the same answers when the suffix is stored in its own field", () => {
+    const stored = officer("John", "Smith", null, "Jr.");
+    expect(named("SMITH,JOHN", [stored, smith])).toBe(smith);
+    expect(named("SMITH,JOHN JR", [stored, smith])).toBe(stored);
+  });
+
+  it("is the one officer with the first and last name, whatever the suffix: the suffix decides only among several", () => {
+    expect(named("SMITH,JOHN", [smithJr])).toBe(smithJr);
+    expect(named("SMITH,JOHN JR", [smithJr])).toBe(smithJr);
+    expect(named("SMITH,JOHN JR", [smith])).toBe(smith);
+  });
+
+  it("lets the middle initial decide among several officers with the same suffix", () => {
+    const a = officer("John", "Smith Jr", "A");
+    const b = officer("John", "Smith Jr", "B");
+    expect(named("SMITH,JOHN B JR", [a, b, smith])).toBe(b);
+    expect(named("SMITH,JOHN JR", [a, b, smith])).toBe(undefined);
   });
 });

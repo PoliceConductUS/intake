@@ -327,6 +327,31 @@ export async function linkArrestOfficers(
     resolutions.set(key, { ...found, tcolePublicGuid });
   }
 
+  // The row a link is on. A link that is loaded does not move: when a link of
+  // the booking and role is loaded on a row of the same person, the run's
+  // link is that row, also when the person has a row that started later. Any
+  // other link is on the person's row that started last.
+  const loadedLinks = await deps.loadedLinks(agencyId);
+  const loadedRows = new Map<string, string[]>();
+  for (const loaded of loadedLinks) {
+    const key = JSON.stringify([loaded.booking, loaded.role]);
+    const rows = loadedRows.get(key);
+    if (rows === undefined) loadedRows.set(key, [loaded.agencyPersonnelRowId]);
+    else rows.push(loaded.agencyPersonnelRowId);
+  }
+  const linkRowOf = async (
+    entry: ArrestOfficerEntry,
+    person: ArrestRosterPerson,
+  ): Promise<string> => {
+    const current = rowOf(person).id;
+    const loaded = (
+      loadedRows.get(JSON.stringify([entry.booking, entry.role])) ?? []
+    ).filter((row) => personOfRow.get(row) === person);
+    return loaded.length === 0 || loaded.includes(current)
+      ? sourceIdOf(person)
+      : deps.sourceIdOfRow(loaded.sort(byText)[0]!);
+  };
+
   // The link of each entry.
   const links: ArrestOfficerLink[] = [];
   const linkedPeople: (ArrestRosterPerson | undefined)[] = [];
@@ -338,7 +363,8 @@ export async function linkArrestOfficers(
       links.push({
         tcolePublicGuid: entry.tcolePublicGuid,
         filledBy: "file",
-        agencyPersonnelId: await sourceIdOf(filePerson),
+        agencyPersonnelId: await linkRowOf(entry, filePerson),
+        currentAgencyPersonnelId: await sourceIdOf(filePerson),
       });
       linkedPeople.push(filePerson);
       const match = saved.get(key);
@@ -359,6 +385,7 @@ export async function linkArrestOfficers(
         tcolePublicGuid: null,
         filledBy: null,
         agencyPersonnelId: null,
+        currentAgencyPersonnelId: null,
       });
       linkedPeople.push(undefined);
       continue;
@@ -366,7 +393,8 @@ export async function linkArrestOfficers(
     links.push({
       tcolePublicGuid: found.tcolePublicGuid,
       filledBy: found.filledBy,
-      agencyPersonnelId: await sourceIdOf(found.person),
+      agencyPersonnelId: await linkRowOf(entry, found.person),
+      currentAgencyPersonnelId: await sourceIdOf(found.person),
     });
     linkedPeople.push(found.person);
   }
@@ -569,7 +597,7 @@ export async function linkArrestOfficers(
     if (officer !== null) officers.add(officer);
   }
   const loadedLinkIsNotTheRuns = [];
-  for (const loaded of await deps.loadedLinks(agencyId)) {
+  for (const loaded of loadedLinks) {
     const loadedOfficer = await deps.sourceIdOfRow(loaded.agencyPersonnelRowId);
     const officers =
       runOfficers.get(JSON.stringify([loaded.booking, loaded.role])) ??

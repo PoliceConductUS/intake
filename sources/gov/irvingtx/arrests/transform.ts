@@ -123,7 +123,9 @@ export const transform: SourceTransform = async ({
   const withArrestingOfficer = new Set<string>();
   for (const [index, entry] of entries.entries()) {
     if (entry.role !== "arresting") continue;
-    const officerId = links[index]!.agencyPersonnelId;
+    // The profile is on the officer's row that started last, also when the
+    // loaded link of the booking is on an earlier row of the officer.
+    const officerId = links[index]!.currentAgencyPersonnelId;
     if (officerId === null) {
       if (entry.name !== null) unresolvedNames.add(entry.name);
       continue;

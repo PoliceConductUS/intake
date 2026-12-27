@@ -179,7 +179,10 @@ transform access to personnel and agencies in the database.
 - `arrest-officers.ts:linkArrestOfficers` - links an officer entry only by its
   TCOLE ID: the person the `Personnel` record of that `PUBLIC_GUID` in
   `gov/texas/tcole` is mapped to, on the person's agency_personnel row at the
-  agency that started last. It never reads `agency_personnel.badge_number` to
+  agency that started last; when a link of the booking and role is loaded on
+  another row of that person, on that row, so a loaded link gets no second
+  link beside it (`agencyPersonnelId`; `currentAgencyPersonnelId` is always
+  the row that started last). It never reads `agency_personnel.badge_number` to
   link. The TCOLE ID of an entry comes from the placed file, then from the
   saved match of its badge and name, then from the filling: the badge names an
   officer when it is a plain-case badge (`shared/names/plain-case.ts`), the

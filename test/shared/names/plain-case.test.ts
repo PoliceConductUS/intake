@@ -281,6 +281,28 @@ describe("readBadges: the plain case", () => {
     expect(badges.get("1231")!.officer).toBe(wagner);
   });
 
+  it("does not count a later cell on a badge another name holds as a second badge: the officer must be a holder of it", () => {
+    // The officer holds 1207. One cell on 1469 is after the last cell on
+    // 1207, so it is not inside the officer's own period; the officer is no
+    // holder of 1469, whose holder's period it is inside. 1207 stays plain.
+    const badges = readBadges(
+      [
+        ...run("1207", "WAGNER,ANIBAL", "2020-01-17", "2026-04-04"),
+        ...run("1469", "MITCHELL,JAYSON", "2025-01-01", "2026-04-28"),
+        cell("1469", "WAGNER,ANIBAL", "2026-04-21"),
+      ],
+      roster,
+    );
+    expect(badges.get("1207")).toMatchObject({
+      kind: "plain",
+      officer: wagner,
+    });
+    expect(badges.get("1469")).toMatchObject({
+      kind: "plain",
+      officer: mitchell,
+    });
+  });
+
   it("gives a badge value with a letter the same rules: the same cells under another badge value give the same result", () => {
     const cells = (badge: string, other: string) => [
       ...run(badge, "LECROY,DYLAN", "2020-01-02", "2026-04-28"),

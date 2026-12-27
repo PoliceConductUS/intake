@@ -137,9 +137,11 @@ export function readBadges<T extends Officer>(
     }
   }
 
-  // An officer is seen with one badge. Cells inside the officer's own period on
-  // another badge are no second badge; when more than one badge is left, none
-  // is the plain case.
+  // A second badge counts only when the officer is its one holder: a badge
+  // another name holds, with a stray cell of the officer, is not in `heldBy`.
+  // Of the badges an officer holds, one whose cells are inside the officer's
+  // own period on another is no second badge; when more than one badge is
+  // left, none is the plain case.
   for (const held of heldBy.values()) {
     if (held.length === 1) continue;
     const left = held.filter(

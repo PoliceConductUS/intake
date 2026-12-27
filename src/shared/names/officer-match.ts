@@ -81,6 +81,26 @@ export const suffixBesideName = (
       ? undefined
       : WRITTEN_OUT[word];
 
+/**
+ * An officer's stored last name as words, without a suffix stored at its end
+ * ("Smith Jr" is "smith"), and the officer's suffix: the stored suffix when it
+ * is one, else the one at the end of the last name.
+ */
+export function storedLastName(officer: Officer): {
+  last: string[];
+  suffix: string | undefined;
+} {
+  const last = nameWords(officer.name.last);
+  const inLast =
+    last.length > 1 && SUFFIXES.has(last.at(-1)!) ? last.pop() : undefined;
+  const stored = nameWords(officer.name.suffix ?? "");
+  return {
+    last,
+    suffix:
+      stored.length === 1 && SUFFIXES.has(stored[0]!) ? stored[0] : inLast,
+  };
+}
+
 /** Whether `run` is in `words`, word for word and in order. */
 export function hasWords(
   words: readonly string[],
@@ -214,10 +234,7 @@ export function createOfficerMatcher(shortNames: ShortNames) {
   function prepare(officer: Officer): Prepared | null {
     const known = preparedOfficers.get(officer);
     if (known !== undefined) return known;
-    const last = nameWords(officer.name.last);
-    const inLast =
-      last.length > 1 && SUFFIXES.has(last.at(-1)!) ? last.pop() : undefined;
-    const stored = nameWords(officer.name.suffix ?? "");
+    const { last, suffix } = storedLastName(officer);
     const first = nameWords(officer.name.first);
     const middle = nameWords(officer.name.middle ?? "");
     const [firstSpelling, ...otherFirstSpellings] = spellings(
@@ -233,8 +250,7 @@ export function createOfficerMatcher(shortNames: ShortNames) {
       first,
       last,
       middle,
-      suffix:
-        stored.length === 1 && SUFFIXES.has(stored[0]!) ? stored[0] : inLast,
+      suffix,
       initialOnly: first.length === 1 && first[0]!.length === 1,
       firstSpellings: [firstSpelling, ...otherFirstSpellings],
       hasTitleWord: [...first, ...last].some((word) => BESIDE_A_NAME.has(word)),
