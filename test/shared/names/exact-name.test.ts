@@ -208,4 +208,23 @@ describe("officerNamed: a suffix stored in the last name", () => {
     expect(named("SMITH,JOHN B JR", [a, b, smith])).toBe(b);
     expect(named("SMITH,JOHN JR", [a, b, smith])).toBe(undefined);
   });
+
+  it("gives a middle initial to the officer whose middle name it fits, not to the officer with no middle name whose suffix the name has", () => {
+    const bJr = officer("John", "Smith", "B", "Jr");
+    expect(named("SMITH,JOHN B", [smith, bJr])).toBe(bJr);
+    expect(named("SMITH,JOHN B JR", [smith, bJr])).toBe(bJr);
+    expect(named("SMITH,JOHN", [smith, bJr])).toBe(smith);
+    expect(named("SMITH,JOHN JR", [smith, bJr])).toBe(bJr);
+    expect(named("SMITH,JOHN X", [smith, bJr])).toBe(undefined);
+  });
+
+  it("reads a V or an I at the end of a last name the same way in the name and in the stored last name", () => {
+    const smithV = officer("John", "Smith V");
+    expect(named("SMITH V,JOHN", [smithV])).toBe(smithV);
+    expect(named("SMITH V,JOHN", [smithV, smith])).toBe(smithV);
+    expect(named("SMITH,JOHN", [smithV, smith])).toBe(smith);
+    expect(named("SMITH,JOHN", [smithV])).toBe(smithV);
+    const smithI = officer("John", "Smith I");
+    expect(named("SMITH I,JOHN", [smithI])).toBe(smithI);
+  });
 });

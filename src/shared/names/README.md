@@ -56,8 +56,9 @@ saved match of a text before it calls the matcher, and saves the match it makes
   and last name the suffix is not compared, and a middle name or initial in
   the name that conflicts with the officer's stored middle name makes it
   nobody. When several officers have that first and last name, the suffix
-  decides first, then the middle name. Undefined when that is not exactly one
-  officer.
+  decides first, among the officers whom the name's middle name also fits,
+  then the middle name. A stored last name that ends in V or I is also
+  compared whole. Undefined when that is not exactly one officer.
 - `plain-case.ts:readBadges(cells, officers)` reads every badge of a file
   against the officers of one agency (the same decision 1): the names on it
   with their cells and periods, which names are holders, and its `BadgeKind`:

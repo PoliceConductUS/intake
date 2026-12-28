@@ -54,16 +54,18 @@ const fitsMiddle = (written: string, stored: string) =>
  * The one officer a name is, among the officers given: the officer whose
  * stored first and last name are the name's, word for word. No short name, no
  * initial and no other variant fits. A suffix at the end of a stored last name
- * is read out of it, as the shared name matching reads one.
+ * is read out of it, as the shared name matching reads one; a stored last name
+ * that ends in V or I is also the name's last name with that letter.
  *
  * - One officer has that first and last name: that officer, unless the name
  *   has a middle name or initial that does not fit the officer's stored middle
  *   name; then nobody. A name with no middle name fits, and so does any middle
  *   name when the officer has none stored. The suffix is not compared.
  * - Several officers have it: the suffix decides first, when it fits any (a
- *   name with no suffix is an officer with none). Among several that are left
- *   the middle name decides: a middle name or initial in the name must fit the
- *   officer's, and a name with none is the officer with none.
+ *   name with no suffix is an officer with none) whom the name's middle name
+ *   also fits. Among several that are left the middle name decides: a middle
+ *   name or initial in the name must fit the officer's, and a name with none
+ *   is the officer with none.
  *
  * Undefined when that is not exactly one officer.
  */
@@ -74,9 +76,12 @@ export function officerNamed<T extends Officer>(
   const same = officers.flatMap((officer) => {
     const first = nameWords(officer.name.first);
     const stored = storedLastName(officer);
+    // A V or an I at the end of a last name stays in the name's last name
+    // (`readLastFirstName`), so the stored last name is compared whole as well.
     if (
       first.length === 0 ||
-      stored.last.join("") !== name.last ||
+      (stored.last.join("") !== name.last &&
+        nameWords(officer.name.last).join("") !== name.last) ||
       first.length > name.given.length ||
       first.some((word, index) => word !== name.given[index])
     )
@@ -104,7 +109,14 @@ export function officerNamed<T extends Officer>(
       ? undefined
       : candidate.officer;
   if (same.length <= 1) return one(same[0]);
-  const withSuffix = same.filter(({ suffix }) => suffix === name.suffix);
+  // The suffix and the middle name narrow together: an officer with the
+  // name's suffix whom the name's middle name does not fit is not left alone
+  // to take the name from an officer whom it fits.
+  const withSuffix = same.filter(
+    (candidate) =>
+      candidate.suffix === name.suffix &&
+      (candidate.written.length === 0 || fits(candidate)),
+  );
   const left = withSuffix.length > 0 ? withSuffix : same;
   if (left.length === 1) return one(left[0]);
   const fitting = left.filter((candidate) =>
