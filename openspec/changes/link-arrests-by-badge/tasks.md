@@ -70,7 +70,7 @@
 Sections 1 to 6 are done before this section. The owner runs task 7.1.
 
 - [ ] 7.1 `npm run cli -- data acquire gov/irvingtx/arrests`. Confirm the acquire is complete before the transform.
-- [ ] 7.2 The practice run: `data transform gov/irvingtx/arrests` with `INTAKE_WORKSPACE` set to a throwaway copy of the workspace. This run makes the first version of the TCOLE ID file. The steps, in this order:
+- [x] 7.2 The practice run: `data transform gov/irvingtx/arrests` with `INTAKE_WORKSPACE` set to a throwaway copy of the workspace. This run makes the first version of the TCOLE ID file. The steps, in this order:
   1. **Count E2 a second time before the run**: the pairs of a badge and a name as the cells of the workbook write them, with a script that uses none of intake's code. It is 756, or the work stops and the owner gets the pairs that differ.
   2. **Make the copy and prove it is the copy.** Copy the real workspace with `cp -R`. Before the run, print the resolved path (`realpath`) of `INTAKE_WORKSPACE` and of the real workspace. The run starts only when the two paths differ, the copy is not inside the real workspace, and no path inside the copy's `state/` is a link into the real workspace.
   3. **Hash the workspaces.** Before the run, write the list of files with the SHA-256 of each for `state/gov/irvingtx/arrests/` and `state/intake/namespaces/gov/irvingtx/arrests/` of the real workspace. In the copy, write the same list for `state/intake/namespaces/gov/irvingtx/arrests/CallResult/`, which holds the saved matches.
@@ -79,13 +79,15 @@ Sections 1 to 6 are done before this section. The owner runs task 7.1.
   6. **Check the boundaries.** The two lists of the real workspace are the same after the run as before. Every file of the copy's list is in the copy after the run with the same SHA-256, and none is gone; report the number of saved matches the run added. Any other result fails the run: stop, and report the files that differ.
   7. **Compare the numbers.** Write one table with E1 to E18 of `design.md`: the expected number, the run's number from `arrest-badge-report.json` and `arrest-officer-tcole-ids.csv`, and equal or not equal. Also report, with no expected number: the number of cases of each kind in the list for Irving PD, and the number of bookings and roles whose loaded link is another officer's than the run's, which is 0 because no arrest is loaded.
   8. **Done or stop.** The task is done when every row of the table is equal. When any row is not equal, the work stops and goes to the owner with the table and the badges and rows that differ. The builder does not explain a difference, does not change an expected number, and does not go on to task 7.3.
-- [ ] 7.3 Produce the list that compares the arresting links of the practice run with today's links: for each officer, arrests today and arrests after; every arrest that loses or changes its officer, with its badge and name; the arrests of "ARTURO TORRES" and "ARTURO L TORRES". The task is done when the list exists and E19 to E22 of `design.md` hold; when one does not, stop and give the owner the officers and arrests that differ:
+- [x] 7.3 Produce the list that compares the arresting links of the practice run with today's links: for each officer, arrests today and arrests after; every arrest that loses or changes its officer, with its badge and name; the arrests of "ARTURO TORRES" and "ARTURO L TORRES". The task is done when the list exists and E19 to E22 of `design.md` hold; when one does not, stop and give the owner the officers and arrests that differ:
   - today's side has exactly 330 officers and exactly 34,622 linked arrests (E19);
   - of those, exactly 34,452 keep their officer, 43 lose it and 127 change it (E20);
   - after the change exactly 34,579 arrests are linked, to 331 officers (E21);
   - exactly 291 officers have the same number of arrests today and after (E22).
 
   Show the owner the list, the TCOLE ID file and the report. Do not import before the owner has read them.
+
+Tasks 7.2 and 7.3 were done by the practice run of 2026-12-27 on head `fc35cad5`, on a throwaway copy of the workspace. Every number E1 to E22 is equal to its expected number, with E3 = 729 (corrected by the owner on 2026-12-27; `design.md`, Measured). E19: 330 officers and 34,622 linked arrests today. E20: 34,452 keep their officer, 43 lose it and 127 change it. E21: 34,579 arrests linked to 331 officers after. E22: 291 officers with the same number today and after. Task 7.1, the owner's acquire on the real workspace, is not done.
 
 ## 8. The owner's data commands
 

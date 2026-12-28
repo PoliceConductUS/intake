@@ -125,7 +125,9 @@ Badge values that start with a letter: the four columns hold 583 distinct badge 
 
 No badge has two names with the same period.
 
-The pair counts, settled on 2026-12-27 with a second throwaway script: the cells of D and E, N and O write 756 different pairs of a badge and a name on 490 badges. When two spellings that read as the same name are one name ("MALONE,KARLI" and "MALONE, KARLI"; "LOPEZ,ROBERTO JR." and "LOPEZ,ROBERTO JR"), there are 730 pairs on the same 490 badges. The second script gives the same 331, 323, 4, 4, 145 and 14 as the table. An earlier count of 757 pairs and 492 badges is not reproduced and is dropped.
+The pair counts, settled on 2026-12-27 with a second throwaway script: the cells of D and E, N and O write 756 different pairs of a badge and a name on 490 badges. When two spellings that read as the same name are one name ("MALONE,KARLI" and "MALONE, KARLI"; "LOPEZ,ROBERTO JR." and "LOPEZ,ROBERTO JR"), there are 729 pairs on the same 490 badges. The second script gives the same 331, 323, 4, 4, 145 and 14 as the table. An earlier count of 757 pairs and 492 badges is not reproduced and is dropped.
+
+The second script gave 730 for that number, and 730 was the expected number E3 until the practice run of 2026-12-27, which gives 729. The owner corrected E3 to 729 on 2026-12-27. The cause: the second script kept one space inside a name, so it counted badge X "S.COOPER" (transporting, 1 cell) and "S. COOPER" (arresting, 1 cell) as two names. By the rule of this design, spaces do not count, so they are one name. The three counts on the workbook are 756 pairs as the cells write them, 730 by the second script, and 729 by the rule and by the code. The difference changes no link.
 
 How each officer entry gets a TCOLE ID (decision 3), measured on 2026-12-27 with a throwaway script on the acquired workbook, the 496 people of the roster and the 664 saved name match files. An officer entry is one officer in one role on one booking. Task 7.2 repeats every count with intake's code.
 
@@ -169,7 +171,7 @@ Task 7.2 compares the practice run with this table, number by number. The number
 | --- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | E1  | Bookings                                                                                                         | 41,211                          |
 | E2  | Pairs of a badge and a name, as the cells write them                                                             | 756                             |
-| E3  | Pairs of a badge and a name, two spellings of one name counted once                                              | 730                             |
+| E3  | Pairs of a badge and a name, two spellings of one name counted once                                              | 729                             |
 | E4  | Badges with a name beside them                                                                                   | 490                             |
 | E5  | Badges with one holder, who is a roster officer                                                                  | 331                             |
 | E6  | Badges of the plain case                                                                                         | 323                             |
@@ -190,7 +192,7 @@ Task 7.2 compares the practice run with this table, number by number. The number
 | E21 | Linked arrests after; officers with arrests after                                                                | 34,579; 331                     |
 | E22 | Officers with the same number of arrests today and after                                                         | 291                             |
 
-E2 to E4 are settled (Measured): two throwaway scripts give 756, 730 and 490. Task 7.2 still counts E2 a second time, with a script that uses none of intake's code, before the practice run.
+E2 to E4 are settled (Measured): two throwaway scripts give 756 and 490, and E3 is 729, the count by the rule (the second script gave 730; see Measured). Task 7.2 still counts E2 a second time, with a script that uses none of intake's code, before the practice run.
 
 ## Goals / Non-Goals
 
