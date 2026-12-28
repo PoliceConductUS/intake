@@ -104,9 +104,11 @@ whose `badge_number` is empty, and by the owner with `cache set`
 ## Open
 
 The open questions of `openspec/changes/import-arrest-records/design.md` stay
-with the owner. They include how an arrest whose incidents are in different
-beats is counted, and the rows of `site_arrest_breakdown` that the design does
-not define.
+with the owner. They include the rows of `site_arrest_breakdown` that the
+design does not define. How an arrest whose incidents are in different beats
+is counted is answered (owner, 2026-12-27: "Once in each beat"): it counts
+once in each beat and once in the total, so the rows of one dimension can sum
+to more than the total.
 
 ## Alternatives Considered
 

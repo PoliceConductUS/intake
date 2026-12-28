@@ -171,3 +171,22 @@ The materialized views `site_arrest_coverage` and `site_arrest_breakdown` SHALL 
 
 - **WHEN** an agency is not in `reached_record` with `published` true
 - **THEN** `site_arrest_coverage` has no row for the agency or for its `agency_personnel` rows
+
+### Requirement: A booking counts once in each breakdown value
+
+`site_arrest_breakdown` SHALL have one row per scope, dimension and bucket. In a dimension whose values come from a booking's `arrest_incident` rows (arrest beat, beat status, residential tract, income band), a booking SHALL count once in each value that any of its incidents has. A booking with no value in a dimension SHALL be in no row of that dimension.
+
+#### Scenario: Booking with incidents in two beats
+
+- **WHEN** a reached booking has one incident in beat 52 and one in beat 23
+- **THEN** `site_arrest_breakdown` counts it once in the row of each beat, and `site_arrest_coverage` counts it once in the scope's `arrest_count`
+
+#### Scenario: Booking with two incidents in one beat
+
+- **WHEN** a reached booking has two incidents in beat 52
+- **THEN** `site_arrest_breakdown` counts it once in the row of beat 52
+
+#### Scenario: Booking with no beat
+
+- **WHEN** none of a reached booking's incidents has a beat
+- **THEN** `site_arrest_breakdown` has it in no arrest-beat row, and no row stands for a missing beat
