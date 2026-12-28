@@ -1040,6 +1040,29 @@ describe("arrest records (import-arrest-records)", () => {
     ]);
   });
 
+  it("counts an arrest in arrest_without_district when the source gives it no District", async () => {
+    const manifest = await run([
+      arrest({ bookingNo: "1", enrichment: matched }),
+      arrest({
+        bookingNo: "2",
+        fieldValues: fields({ District: [""] }),
+        enrichment: matched,
+      }),
+      arrest({
+        bookingNo: "3",
+        fieldValues: fields({ District: [""] }),
+        enrichment: matched,
+      }),
+    ]);
+    expect(agencyDefects(manifest)).toMatchObject([
+      {
+        code: "arrest_without_district",
+        value: 2,
+        message: "No district is recorded for 2 of this agency's arrests.",
+      },
+    ]);
+  });
+
   it("stops on an incident whose beat has no patrol boundary", async () => {
     await expect(
       run([
@@ -1308,6 +1331,7 @@ describe("arrest records (import-arrest-records)", () => {
       }),
       arrest({
         bookingNo: "6",
+        fieldValues: fields({ District: [""] }),
         charges: [],
         enrichment: {
           beat: "1",
@@ -1346,6 +1370,11 @@ describe("arrest records (import-arrest-records)", () => {
               "No neighborhood income is recorded for 6 of this agency's arrests.",
             ),
             finding(
+              "arrest_without_district",
+              1,
+              "No district is recorded for 1 of this agency's arrests.",
+            ),
+            finding(
               "arrest_officer_not_identified",
               3,
               "The records for 3 of this agency's arrests do not name the arresting officer.",
@@ -1382,7 +1411,7 @@ describe("arrest records (import-arrest-records)", () => {
     });
   });
 
-  it("emits the agency record with no finding when every booking has a beat, a neighborhood income, a matched officer and a charge record", async () => {
+  it("emits the agency record with no finding when every booking has a beat, a neighborhood income, a district, a matched officer and a charge record", async () => {
     const manifest = await run([
       arrest({
         enrichment: {

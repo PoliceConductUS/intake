@@ -135,6 +135,15 @@ An agency with arrests that have no beat recorded SHALL get one annotation with 
 - **WHEN** 40 of an agency's arrests have no beat
 - **THEN** the agency has one annotation with code `arrest_without_beat` holding the count 40, and no arrest has one
 
+### Requirement: Arrests with no district are counted in one annotation on the agency
+
+An agency with arrests that have no district recorded SHALL get one annotation with code `arrest_without_district`, on the agency, holding the number of those arrests. An arrest has no district recorded when its `source_district` is empty. No arrest SHALL get an annotation with that code.
+
+#### Scenario: Arrests with no district
+
+- **WHEN** 30 of an agency's arrests have no `source_district`
+- **THEN** the agency has one annotation with code `arrest_without_district` holding the count 30 and the message "No district is recorded for 30 of this agency's arrests.", and no arrest has one
+
 ### Requirement: Arrests with no neighborhood income are counted in one annotation on the agency
 
 An agency with arrests that have no neighborhood income recorded SHALL get one annotation with code `arrest_without_neighborhood_income`, on the agency, holding the number of those arrests. An arrest has no neighborhood income recorded when none of its `arrest_incident` rows has a residential tract with an income estimate. No arrest SHALL get an annotation with that code.
