@@ -241,7 +241,6 @@ export function arrestRecords(input: {
   const censusTractHouseholdIncomes: EmittedRecords = {};
   let withoutBeat = 0;
   let withoutNeighborhoodIncome = 0;
-  let withoutDistrict = 0;
   let officerNotIdentified = 0;
   const officerNotMatched: Record<OfficerRole, number> = {
     arresting: 0,
@@ -273,8 +272,6 @@ export function arrestRecords(input: {
       )
     )
       withoutNeighborhoodIncome += 1;
-    // No district is recorded for an arrest when the source gives it none.
-    if (values.District === null) withoutDistrict += 1;
     arrests[bookingNo] = {
       spec: {
         agency_id: agencyId,
@@ -397,14 +394,6 @@ export function arrestRecords(input: {
         "arrest_without_neighborhood_income",
         withoutNeighborhoodIncome,
         `No neighborhood income is recorded for ${withoutNeighborhoodIncome} of this agency's arrests.`,
-      ),
-    );
-  if (withoutDistrict > 0)
-    defects.push(
-      agencyFinding(
-        "arrest_without_district",
-        withoutDistrict,
-        `No district is recorded for ${withoutDistrict} of this agency's arrests.`,
       ),
     );
   if (officerNotIdentified > 0)
