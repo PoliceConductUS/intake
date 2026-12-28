@@ -250,7 +250,7 @@ Each row of `site_arrest_coverage`, an agency's and an officer's, SHALL hold `so
 
 ### Requirement: Charges are counted by their stored text
 
-`site_arrest_breakdown` SHALL have the dimension `charge_literal`, for every scope, whose bucket is `arrest_charge.charge_literal` as stored: no letter case is changed, no space is removed and two spellings are two buckets. A booking SHALL count once in each text that its charge rows have. `charge_row_count` SHALL be the charge rows with that text, and `distinct_charge_record_count` the distinct charge records (code, literal and level) with that text, per booking. The `charge_code` dimension SHALL stay.
+`site_arrest_breakdown` SHALL have the dimension `charge_literal`, for every scope, whose bucket is `arrest_charge.charge_literal` as stored. A booking SHALL count once in each text that its charge rows have. `charge_row_count` and `distinct_charge_record_count` SHALL count the charge rows and the distinct charge records (code, literal and level, per booking) with that text. The `charge_code` dimension SHALL stay.
 
 #### Scenario: One text under two codes in one booking
 
