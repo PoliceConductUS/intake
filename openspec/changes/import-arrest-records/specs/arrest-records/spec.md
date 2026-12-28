@@ -247,3 +247,22 @@ Each row of `site_arrest_coverage`, an agency's and an officer's, SHALL hold `so
 
 - **WHEN** none of a reached booking's incidents has a beat
 - **THEN** `site_arrest_breakdown` has it in no arrest-beat row, and no row stands for a missing beat
+
+### Requirement: Charges are counted by their stored text
+
+`site_arrest_breakdown` SHALL have the dimension `charge_literal`, for every scope, whose bucket is `arrest_charge.charge_literal` as stored: no letter case is changed, no space is removed and two spellings are two buckets. A booking SHALL count once in each text that its charge rows have. `charge_row_count` SHALL be the charge rows with that text, and `distinct_charge_record_count` the distinct charge records (code, literal and level) with that text, per booking. The `charge_code` dimension SHALL stay.
+
+#### Scenario: One text under two codes in one booking
+
+- **WHEN** a reached booking has three charge rows with the text "SYNTHETIC CHARGE": two with one code and level, and one with another code and level
+- **THEN** the `charge_literal` row of "SYNTHETIC CHARGE" counts 1 booking, 3 charge rows and 2 distinct charge records
+
+#### Scenario: Two spellings of a text
+
+- **WHEN** one reached booking has a charge row with the text "SYNTHETIC CHARGE" and another has one with the text "Synthetic Charge " (a space at the end)
+- **THEN** `site_arrest_breakdown` has one `charge_literal` row for each text, and each bucket is the text as stored
+
+#### Scenario: Officer who is not the arresting officer
+
+- **WHEN** an officer is linked to a booking only as its transporting officer
+- **THEN** the officer has no `charge_literal` row from that booking

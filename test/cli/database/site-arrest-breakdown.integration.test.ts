@@ -7,7 +7,8 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 //
 // agency-s: selected (p-1 and p-2 Current)
 //   arrest-1  Mon 2024-01-15 13:45, district D1, arresting ap-s1 and ap-s2
-//             charges: C1/MA twice (one record), C2/MB
+//             charges: C1/MA "SYNTHETIC CHARGE" twice (one record), C2/MB
+//             with the same text
 //             incident 1: beat-52, tract 0100 (30,000: band-2)
 //             incident 2: beat-23, tract 0200 (50,000: band-3)
 //   arrest-2  Sat 2024-03-02, no time, no district, arresting ap-s1; ap-s3 is
@@ -15,7 +16,8 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 //             incident 1: beat-52, tract 0100 (band-2)
 //             incident 2: beat-52, tract 0400 (40,000: band-2)
 //   arrest-3  Thu 2023-11-30 02:05, district D1, no arresting officer; ap-s2
-//             is its booking officer only; charge C1/MA
+//             is its booking officer only; charge C1/MA "Synthetic Charge "
+//             (other letter case, a space at the end)
 //             incident 1: no beat, tract 0300 (no estimate: no band)
 //             incident 2: no beat, no tract
 // agency-b: aged out; arrest-b, arresting ap-b, incident in beat-52
@@ -111,8 +113,8 @@ beforeAll(async () => {
     values
       ('charge-1','arrest-1','C1','SYNTHETIC CHARGE','MA',1),
       ('charge-2','arrest-1','C1','SYNTHETIC CHARGE','MA',2),
-      ('charge-3','arrest-1','C2','OTHER CHARGE','MB',3),
-      ('charge-4','arrest-3','C1','SYNTHETIC CHARGE','MA',1),
+      ('charge-3','arrest-1','C2','SYNTHETIC CHARGE','MB',3),
+      ('charge-4','arrest-3','C1','Synthetic Charge ','MA',1),
       ('charge-b','arrest-b','C1','SYNTHETIC CHARGE','MA',1),
       ('charge-u','arrest-u','C1','SYNTHETIC CHARGE','MA',1);
   `);
@@ -150,7 +152,7 @@ const AGENCY = "agency_id = 'agency-s' and agency_personnel_id is null";
 const AGENCY_T = "agency_id = 'agency-t' and agency_personnel_id is null";
 
 describe("site_arrest_breakdown", () => {
-  test("it has the twelve dimensions of design D4 and no other", async () => {
+  test("it has the thirteen dimensions of design D4 and no other", async () => {
     expect(
       await rows(
         "select distinct dimension from public.site_arrest_breakdown order by dimension",
@@ -161,6 +163,7 @@ describe("site_arrest_breakdown", () => {
         "beat_status",
         "charge_code",
         "charge_level",
+        "charge_literal",
         "day_of_week",
         "hour",
         "income_band",
@@ -274,6 +277,27 @@ describe("site_arrest_breakdown", () => {
       ["MA", 2, 3, 2],
       ["MB", 1, 1, 1],
     ]);
+  });
+
+  test("a booking counts once in each charge text it has, and a text is the bucket as stored", async () => {
+    // arrest-1 has the text "SYNTHETIC CHARGE" on three charge rows that are
+    // two records (C1/MA twice, C2/MB): one booking, three rows, two records.
+    // arrest-3 has "Synthetic Charge " under the code C1. The two texts are
+    // two buckets: no letter case is changed and no space is removed.
+    expect(await buckets(AGENCY, "charge_literal")).toEqual([
+      ["SYNTHETIC CHARGE", 1, 3, 2],
+      ["Synthetic Charge ", 1, 1, 1],
+    ]);
+    // arrest-3 has no arresting officer; ap-s3 is a transporting officer only.
+    expect(
+      await buckets("agency_personnel_id = 'ap-s1'", "charge_literal"),
+    ).toEqual([["SYNTHETIC CHARGE", 1, 3, 2]]);
+    expect(
+      await buckets("agency_personnel_id = 'ap-s2'", "charge_literal"),
+    ).toEqual([["SYNTHETIC CHARGE", 1, 3, 2]]);
+    expect(
+      await buckets("agency_personnel_id = 'ap-s3'", "charge_literal"),
+    ).toEqual([]);
   });
 
   test("an officer's rows count only the bookings where the officer is the arresting officer", async () => {
