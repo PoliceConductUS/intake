@@ -1,4 +1,12 @@
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -23,6 +31,14 @@ async function tempDir(): Promise<string> {
 describe("the test runner", () => {
   it("blanks INTAKE_WORKSPACE", () => {
     expect(process.env.INTAKE_WORKSPACE).toBe("");
+  });
+});
+
+describe("mise.toml", () => {
+  it("does not set INTAKE_WORKSPACE, which comes only from .env or the caller", async () => {
+    expect(await readFile("mise.toml", "utf8")).not.toContain(
+      "INTAKE_WORKSPACE",
+    );
   });
 });
 

@@ -383,6 +383,16 @@ installs mise-managed tools, installs npm dependencies, verifies GitHub CLI
 authentication, checks Docker readiness, verifies local OpenSpec/Supabase CLI
 packages, and prints any manual follow-up needed before development starts.
 
+Machine settings go in the git-ignored `.env` at the repo root; copy
+`.env.example`. The workspace folder, `INTAKE_WORKSPACE`, is set only there:
+`mise.toml` does not set it and nothing supplies a default, so a command stops
+with `INTAKE_WORKSPACE is required` when it is not set. Each branch folder needs
+its own `.env`. A value already set in the environment wins for that command:
+
+```bash
+INTAKE_WORKSPACE=/absolute/path npm run cli -- data transform gov/texas/tcole
+```
+
 SQL formatting uses SQLFluff through `uvx`, so the repo does not need a checked
 in Python virtual environment. SQLFluff is Python-based, but `uvx` handles the
 tool environment and can use uv-managed Python when needed. `format:sql` and
