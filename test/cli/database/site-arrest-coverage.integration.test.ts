@@ -24,10 +24,18 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 // (link-arrests-by-badge, decision 7).
 // agency-b: aged out (p-3 Former, ended 2015); arrest-b links ap-b
 // agency-u: no staff, not selected; arrest-u
+// Every field of every arrest's data_source_values has the source namespace
+// test/synthetic/arrests.
 let database: IntakeDatabase;
+let coverageRowsOfEmptyDatabase: Record<string, unknown>[];
 
 beforeAll(async () => {
   database = await startIntakeDatabase();
+  // Before any row is inserted: the first refresh of an empty database.
+  await database.query("select public.refresh_site_projections('2026-12-03')");
+  coverageRowsOfEmptyDatabase = (
+    await database.query("select * from public.site_arrest_coverage")
+  ).rows;
   await database.query(`
     insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id,segment,state_code)
     values
@@ -56,6 +64,14 @@ beforeAll(async () => {
       ('arrest-3','agency-s','1000003','2023-11-30',1),
       ('arrest-b','agency-b','2000001','2012-05-05',1),
       ('arrest-u','agency-u','3000001','2024-02-02',1);
+    update public.arrest
+    set data_source_values = jsonb_build_object(
+      'booking_number', jsonb_build_object(
+        'value', booking_number, 'effective_value', booking_number,
+        'source_namespace', 'test/synthetic/arrests', 'source_record_id', booking_number),
+      'arrest_date', jsonb_build_object(
+        'value', arrest_date, 'effective_value', arrest_date,
+        'source_namespace', 'test/synthetic/arrests', 'source_record_id', booking_number));
     insert into public.police_beat(id,agency_id,code,name,geometry)
     values ('beat-52','agency-s','52','Beat 52','{"type":"Polygon","coordinates":[]}');
     insert into public.census_tract_household_income(id,tract_geoid,estimate,topcoded,vintage)
@@ -115,7 +131,7 @@ const coverage = (where: string): Promise<Record<string, unknown>[]> =>
       arrest_with_charge_count, arrest_without_charge_count, offense_row_count,
       distinct_offense_record_count, arrest_with_offense_count,
       arrest_without_officer_count, arrest_without_beat_count,
-      arrest_without_income_band_count
+      arrest_without_income_band_count, source_namespace
     from public.site_arrest_coverage
     where ${where}`);
 
@@ -152,6 +168,7 @@ describe("site_arrest_coverage", () => {
         arrest_without_officer_count: 1,
         arrest_without_beat_count: 1,
         arrest_without_income_band_count: 2,
+        source_namespace: "test/synthetic/arrests",
       },
     ]);
   });
@@ -175,6 +192,7 @@ describe("site_arrest_coverage", () => {
         arrest_without_officer_count: null,
         arrest_without_beat_count: 0,
         arrest_without_income_band_count: 1,
+        source_namespace: "test/synthetic/arrests",
       },
     ]);
     expect(await coverage("agency_personnel_id = 'ap-s2'")).toEqual([
@@ -195,6 +213,7 @@ describe("site_arrest_coverage", () => {
         arrest_without_officer_count: null,
         arrest_without_beat_count: 0,
         arrest_without_income_band_count: 0,
+        source_namespace: "test/synthetic/arrests",
       },
     ]);
   });
@@ -287,6 +306,103 @@ describe("site_arrest_coverage", () => {
       { agency_id: "agency-s", agency_personnel_id: null },
       { agency_id: "agency-s", agency_personnel_id: "ap-s1" },
       { agency_id: "agency-s", agency_personnel_id: "ap-s2" },
+    ]);
+  });
+
+  test("the first refresh of an empty database succeeds and gives no row", () => {
+    expect(coverageRowsOfEmptyDatabase).toEqual([]);
+  });
+
+  // Each of these changes the arrests inside a transaction, refreshes, and
+  // rolls back, so the rows the other tests read stay.
+  async function refreshAfter(change: string): Promise<unknown> {
+    await database.query("begin");
+    try {
+      await database.query(change);
+      await database.query(
+        "select public.refresh_site_projections('2026-12-03')",
+      );
+      return undefined;
+    } catch (error) {
+      return error;
+    } finally {
+      await database.query("rollback");
+    }
+  }
+
+  test("the refresh fails and names the scope when an agency's arrests come from two source namespaces", async () => {
+    // arrest-3 has no arresting officer, so only the agency's scope has two.
+    const error = await refreshAfter(`
+      update public.arrest
+      set data_source_values = jsonb_set(
+        jsonb_set(data_source_values, '{booking_number,source_namespace}', '"test/synthetic/other"'),
+        '{arrest_date,source_namespace}', '"test/synthetic/other"')
+      where id = 'arrest-3'`);
+    expect(error).toMatchObject({
+      message:
+        "site_arrest_coverage: the arrests of agency agency-s have the source namespaces test/synthetic/arrests, test/synthetic/other; the arrests of one scope must have exactly one source namespace",
+    });
+  });
+
+  test("the refresh fails when one arrest has fields from two source namespaces", async () => {
+    // arrest-2 is in the agency's scope and in ap-s1's scope; either fails.
+    const error = await refreshAfter(`
+      update public.arrest
+      set data_source_values = jsonb_set(
+        data_source_values, '{arrest_date,source_namespace}', '"test/synthetic/other"')
+      where id = 'arrest-2'`);
+    expect(error).toMatchObject({
+      message: expect.stringMatching(
+        /^site_arrest_coverage: the arrests of (agency_personnel ap-s1 of )?agency agency-s have the source namespaces test\/synthetic\/arrests, test\/synthetic\/other; /,
+      ),
+    });
+  });
+
+  test("the refresh fails when a reached arrest has a field with no source namespace, or no field", async () => {
+    expect(
+      await refreshAfter(
+        "update public.arrest set data_source_values = '{}' where id = 'arrest-3'",
+      ),
+    ).toMatchObject({
+      message:
+        "site_arrest_coverage: the arrests of agency agency-s have the source namespaces test/synthetic/arrests, (none); the arrests of one scope must have exactly one source namespace",
+    });
+    expect(
+      await refreshAfter(
+        "update public.arrest set data_source_values = data_source_values #- '{arrest_date,source_namespace}' where id = 'arrest-3'",
+      ),
+    ).toMatchObject({
+      message:
+        "site_arrest_coverage: the arrests of agency agency-s have the source namespaces test/synthetic/arrests, (none); the arrests of one scope must have exactly one source namespace",
+    });
+  });
+
+  test("the failure names an officer's scope by its agency_personnel row and its agency", async () => {
+    await expect(
+      database.query(
+        "select public.site_arrest_scope_source_namespace('agency-s', 'ap-s1', array['test/synthetic/arrests', 'test/synthetic/other'])",
+      ),
+    ).rejects.toMatchObject({
+      message:
+        "site_arrest_coverage: the arrests of agency_personnel ap-s1 of agency agency-s have the source namespaces test/synthetic/arrests, test/synthetic/other; the arrests of one scope must have exactly one source namespace",
+    });
+  });
+
+  test("the failed refreshes leave the rows as they were", async () => {
+    expect(
+      await rows(
+        "select agency_personnel_id, source_namespace from public.site_arrest_coverage order by agency_personnel_id nulls first",
+      ),
+    ).toEqual([
+      { agency_personnel_id: null, source_namespace: "test/synthetic/arrests" },
+      {
+        agency_personnel_id: "ap-s1",
+        source_namespace: "test/synthetic/arrests",
+      },
+      {
+        agency_personnel_id: "ap-s2",
+        source_namespace: "test/synthetic/arrests",
+      },
     ]);
   });
 

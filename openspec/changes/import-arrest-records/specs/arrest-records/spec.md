@@ -205,6 +205,30 @@ Each row of `site_arrest_coverage`, an agency's and an officer's, SHALL hold `ar
 - **WHEN** the only residential tract of a reached booking's incidents has no income estimate
 - **THEN** the booking is counted in `arrest_without_income_band_count` of its agency's row and of its arresting officer's row
 
+### Requirement: Each scope has the source namespace of its bookings
+
+Each row of `site_arrest_coverage`, an agency's and an officer's, SHALL hold `source_namespace`, the one source namespace of the scope's bookings: the one distinct `source_namespace` of every field in `arrest.data_source_values` over those bookings. When a scope does not have exactly one, `public.refresh_site_projections(as_of)` SHALL fail and name the scope and the namespaces. The view SHALL hold no list of namespaces and no date of the source.
+
+#### Scenario: Agency and officer with bookings from one source
+
+- **WHEN** every field of every reached booking of an agency has the source namespace `gov/irvingtx/arrests`
+- **THEN** the agency's row and each of its officers' rows of `site_arrest_coverage` have `source_namespace` `gov/irvingtx/arrests`
+
+#### Scenario: Agency with bookings from two sources
+
+- **WHEN** one reached booking of an agency has the source namespace of a second source on any field
+- **THEN** `public.refresh_site_projections(as_of)` fails, the message names the agency and both namespaces, and the projections stay as they were
+
+#### Scenario: Booking with no source namespace
+
+- **WHEN** a reached booking has a field with no source namespace, or no field in `data_source_values`
+- **THEN** `public.refresh_site_projections(as_of)` fails and the message names the scope
+
+#### Scenario: Database with no arrest
+
+- **WHEN** the database has no reached booking
+- **THEN** `public.refresh_site_projections(as_of)` succeeds and `site_arrest_coverage` has no row
+
 ### Requirement: A booking counts once in each breakdown value
 
 `site_arrest_breakdown` SHALL have one row per scope, dimension and bucket. In a dimension whose values come from a booking's `arrest_incident` rows (arrest beat, beat status, residential tract, income band), a booking SHALL count once in each value that any of its incidents has. A booking with no value in a dimension SHALL be in no row of that dimension.

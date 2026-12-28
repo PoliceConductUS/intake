@@ -80,6 +80,11 @@ beforeAll(async () => {
       ('arrest-b','agency-b','2000001','2012-05-05',null,null,1),
       ('arrest-u','agency-u','3000001','2024-02-02',null,null,1),
       ('arrest-t','agency-t','4000001','2024-12-30',null,null,1);
+    update public.arrest
+    set data_source_values = jsonb_build_object(
+      'booking_number', jsonb_build_object(
+        'value', booking_number, 'effective_value', booking_number,
+        'source_namespace', 'test/synthetic/arrests', 'source_record_id', booking_number));
     insert into public.arrest_incident(id,arrest_id,source_ordinal,police_beat_id,beat_status,residential_tract_geoid,income_status)
     values
       ('incident-1a','arrest-1',1,'beat-52','matched','48113000100','matched'),
