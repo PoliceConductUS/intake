@@ -259,7 +259,7 @@ The rule is worked out from the whole file and the roster on every run. Nothing 
 
 `agency_personnel.badge_number` holds the officer's badge so that it is shown with the officer (owner: "show the badge on the officer in the database"). It is a column value and nothing more. Nothing reads it to link an arrest.
 
-**Intake sets it for the plain case.** For each plain-case badge whose officer's row at the agency has an empty `badge_number`, the Irving transform emits one `AgencyPersonnel` record: a partial update (`metadata.action: PATCH`) of that row that sets `badge_number` to the badge and nothing else. `data generate gov/irvingtx/arrests` and `data up` write it. 323 rows are set in the first run (Measured).
+**Intake sets it for the plain case.** For each plain-case badge whose officer's row at the agency has an empty `badge_number`, the Irving transform emits one `AgencyPersonnel` record: a partial update (`metadata.action: PATCH`) of that row that sets `badge_number` to the badge and nothing else. `data generate gov/irvingtx/arrests` and `data up` write it. The recorded change sets `badge_number` and records its source under the `badge_number` key of the row's `data_source_values`, as the import records the source of every field's value: the value, and `source_namespace` `gov/irvingtx/arrests`. No other key of `data_source_values` changes. 323 rows are set in the first run (Measured).
 
 **Intake never changes a badge number that is there.** The data context reads the row. When `badge_number` already has a value, the transform emits no update for that row, whether the value is the plain-case badge or another one. When it is another one, the badge report lists the officer with both values.
 
@@ -470,10 +470,10 @@ What a run must not do, each with its check:
 
 - **Change a saved name match.** Every `CallResult` file of `gov/irvingtx/arrests` that exists before a run exists after it with the same content. That covers the saved name matches of earlier runs and the saved matches of a badge and name. A run adds a file only for a badge and name that had no saved match. Checks: tasks 4.4 and 7.2.
 - **Write to the real workspace in the practice run.** The practice run of task 7.2 writes to the throwaway copy only. Check: task 7.2 compares the real workspace's state for `gov/irvingtx/arrests` before and after.
-- **Change another source's records.** Transform and generate of `gov/irvingtx/arrests` record changes to records of `gov/irvingtx/arrests` and to `badge_number` on `agency_personnel` rows of Irving PD whose `badge_number` was empty, and to nothing else: no other field of those rows, no row of another agency, no new `personnel` or `agency_personnel` row. Checks: tasks 5.2 and 8.1.
+- **Change another source's records.** Transform and generate of `gov/irvingtx/arrests` record changes to records of `gov/irvingtx/arrests` and to `badge_number` on `agency_personnel` rows of Irving PD whose `badge_number` was empty, and to nothing else: no other field of those rows but the `badge_number` key of `data_source_values`, which records the source of the value (decision 2), no row of another agency, no new `personnel` or `agency_personnel` row. Checks: tasks 5.2 and 8.1.
 - **Change a number the site shows today.** After `data up` (task 8.4):
   - the number of `personnel` rows and of `agency_personnel` rows, in all and at Irving PD, is the same as before task 8.1;
-  - every `personnel` row, and every `agency_personnel` row in every column but `badge_number`, is the same as before task 8.1, slugs included; `badge_number` changes only on rows of Irving PD, and only from empty;
+  - every `personnel` row, and every `agency_personnel` row in every column but `badge_number` and the `badge_number` key of `data_source_values`, is the same as before task 8.1, slugs included; `badge_number` changes only on rows of Irving PD, and only from empty, and only those rows get the `badge_number` key of `data_source_values`;
   - Irving PD has 41,211 arrests, one for each booking;
   - each officer has in `site_arrest_coverage.arrest_count` the number of arrests that the list of task 7.3 gives the officer after the change, which the owner read. For 329 officers that is today's number (E22).
 

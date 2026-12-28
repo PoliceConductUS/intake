@@ -369,7 +369,7 @@ Every record that `data transform gov/irvingtx/arrests` emits SHALL be in the na
 #### Scenario: Other fields of an officer's row
 
 - **WHEN** the run emits the partial update of Arturo Torres's row
-- **THEN** the recorded change sets `badge_number` and changes no other field of the row
+- **THEN** the recorded change sets `badge_number`, records its source under the `badge_number` key of the row's `data_source_values`, and changes no other field of the row and no other key of `data_source_values`
 
 ### Requirement: Officers with no TCOLE ID are counted in annotations on the agency
 
