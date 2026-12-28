@@ -19,7 +19,12 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 //             incident 1: no beat, tract 0300 (no estimate: no band)
 //             incident 2: no beat, no tract
 // agency-b: aged out; arrest-b, arresting ap-b, incident in beat-52
-// agency-u: not selected; arrest-u, incident in beat-52
+// agency-u: not selected; arrest-u, incident in beat-52; ap-u starts after the
+//   as-of date, so its employment status is Unknown and nothing reaches it
+// agency-t: selected (p-5 Current)
+//   arrest-t  Mon 2024-12-30, no time, no district, no charge; arresting ap-u
+//             (not reached) and ap-b (reached with published false)
+//             incident 1: no beat, tract 0500 (150,000: band-6, no upper limit)
 let database: IntakeDatabase;
 
 beforeAll(async () => {
@@ -36,15 +41,20 @@ beforeAll(async () => {
     values
       ('agency-s','Agency S','A Place','TX','1 St','00001',1,1,'agency-s','lp-a'),
       ('agency-b','Agency B','A Place','TX','2 St','00002',1,1,'agency-b','lp-a'),
-      ('agency-u','Agency U','A Place','TX','3 St','00003',1,1,'agency-u','lp-a');
+      ('agency-u','Agency U','A Place','TX','3 St','00003',1,1,'agency-u','lp-a'),
+      ('agency-t','Agency T','A Place','TX','4 St','00004',1,1,'agency-t','lp-a');
     insert into public.personnel(id,first_name,slug)
-    values ('p-1','Pat','p-1'), ('p-2','Sam','p-2'), ('p-3','Lee','p-3'), ('p-4','Kai','p-4');
+    values
+      ('p-1','Pat','p-1'), ('p-2','Sam','p-2'), ('p-3','Lee','p-3'), ('p-4','Kai','p-4'),
+      ('p-5','Ash','p-5'), ('p-6','Rae','p-6');
     insert into public.agency_personnel(id,agency_id,personnel_id,title,start_date,end_date,labels)
     values
       ('ap-s1','agency-s','p-1','Officer','2016-01-01',null,'[]'),
       ('ap-s2','agency-s','p-2','Officer','2016-01-01',null,'[]'),
       ('ap-s3','agency-s','p-4','Officer','2016-01-01',null,'[]'),
-      ('ap-b','agency-b','p-3','Officer','2010-01-01','2015-01-01','[]');
+      ('ap-b','agency-b','p-3','Officer','2010-01-01','2015-01-01','[]'),
+      ('ap-t1','agency-t','p-5','Officer','2016-01-01',null,'[]'),
+      ('ap-u','agency-u','p-6','Officer','2027-06-01',null,'[]');
     insert into public.police_beat(id,agency_id,code,name,geometry)
     values
       ('beat-52','agency-s','52','Beat 52','{"type":"Polygon","coordinates":[]}'),
@@ -54,7 +64,8 @@ beforeAll(async () => {
       ('tract-1','48113000100',30000,false,'SYNTHETIC'),
       ('tract-2','48113000200',50000,false,'SYNTHETIC'),
       ('tract-3','48113000300',null,false,'SYNTHETIC'),
-      ('tract-4','48113000400',40000,false,'SYNTHETIC');
+      ('tract-4','48113000400',40000,false,'SYNTHETIC'),
+      ('tract-5','48113000500',150000,false,'SYNTHETIC');
     insert into public.household_income_band(id,label,lower_limit,upper_limit)
     values
       ('band-1','Under $25,000',0,25000),
@@ -67,7 +78,8 @@ beforeAll(async () => {
       ('arrest-2','agency-s','1000002','2024-03-02',null,null,2),
       ('arrest-3','agency-s','1000003','2023-11-30','02:05','D1',2),
       ('arrest-b','agency-b','2000001','2012-05-05',null,null,1),
-      ('arrest-u','agency-u','3000001','2024-02-02',null,null,1);
+      ('arrest-u','agency-u','3000001','2024-02-02',null,null,1),
+      ('arrest-t','agency-t','4000001','2024-12-30',null,null,1);
     insert into public.arrest_incident(id,arrest_id,source_ordinal,police_beat_id,beat_status,residential_tract_geoid,income_status)
     values
       ('incident-1a','arrest-1',1,'beat-52','matched','48113000100','matched'),
@@ -77,7 +89,8 @@ beforeAll(async () => {
       ('incident-3a','arrest-3',1,null,'missing_arrest_location','48113000300','unavailable_acs_income'),
       ('incident-3b','arrest-3',2,null,'missing_arrest_location',null,'missing_residential_address'),
       ('incident-b','arrest-b',1,'beat-52','matched','48113000100','matched'),
-      ('incident-u','arrest-u',1,'beat-52','matched','48113000100','matched');
+      ('incident-u','arrest-u',1,'beat-52','matched','48113000100','matched'),
+      ('incident-t','arrest-t',1,null,'missing_arrest_location','48113000500','matched');
     insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,role,source_officer_name)
     values
       ('link-1','arrest-1','ap-s1','arresting','SYNTHETIC,ONE'),
@@ -86,7 +99,9 @@ beforeAll(async () => {
       ('link-4','arrest-2','ap-s3','transporting','SYNTHETIC,FOUR'),
       ('link-5','arrest-3','ap-s2','booking',null),
       ('link-6','arrest-1','ap-s1','transporting','SYNTHETIC,ONE'),
-      ('link-b','arrest-b','ap-b','arresting','SYNTHETIC,THREE');
+      ('link-b','arrest-b','ap-b','arresting','SYNTHETIC,THREE'),
+      ('link-t-u','arrest-t','ap-u','arresting','SYNTHETIC,SIX'),
+      ('link-t-b','arrest-t','ap-b','arresting','SYNTHETIC,THREE');
     insert into public.arrest_charge(id,arrest_id,charge_code,charge_literal,charge_level,source_ordinal)
     values
       ('charge-1','arrest-1','C1','SYNTHETIC CHARGE','MA',1),
@@ -127,6 +142,7 @@ async function buckets(
 }
 
 const AGENCY = "agency_id = 'agency-s' and agency_personnel_id is null";
+const AGENCY_T = "agency_id = 'agency-t' and agency_personnel_id is null";
 
 describe("site_arrest_breakdown", () => {
   test("it has the twelve dimensions of design D4 and no other", async () => {
@@ -279,9 +295,61 @@ describe("site_arrest_breakdown", () => {
       ),
     ).toEqual([
       { agency_id: "agency-s", agency_personnel_id: null },
+      { agency_id: "agency-t", agency_personnel_id: null },
       { agency_id: "agency-s", agency_personnel_id: "ap-s1" },
       { agency_id: "agency-s", agency_personnel_id: "ap-s2" },
     ]);
+  });
+
+  test("a reached booking's arresting officer who is not reached with published true has no rows", async () => {
+    // arrest-t and both of its arresting links are reached with published
+    // true. ap-u is not in reached_record; ap-b is there with published false.
+    expect(
+      await rows(
+        "select table_name, row_id, published from public.reached_record where row_id in ('arrest-t','link-t-u','link-t-b','ap-u','ap-b') order by row_id",
+      ),
+    ).toEqual([
+      {
+        table_name: "public.agency_personnel",
+        row_id: "ap-b",
+        published: false,
+      },
+      { table_name: "public.arrest", row_id: "arrest-t", published: true },
+      {
+        table_name: "public.arrest_agency_personnel",
+        row_id: "link-t-b",
+        published: true,
+      },
+      {
+        table_name: "public.arrest_agency_personnel",
+        row_id: "link-t-u",
+        published: true,
+      },
+    ]);
+    expect(
+      await rows(
+        "select count(*)::integer as n from public.site_arrest_breakdown where agency_personnel_id in ('ap-u','ap-b') or agency_id in ('agency-u','agency-b')",
+      ),
+    ).toEqual([{ n: 0 }]);
+    // The agency's rows count the booking whoever its officers are.
+    expect(await buckets(AGENCY_T, "beat_status")).toEqual([
+      ["missing_arrest_location", 1, 0, 0],
+    ]);
+  });
+
+  test("an estimate at the lower limit of the band with no upper limit is in that band", async () => {
+    // Tract 0500 has an estimate of 150,000; band-6 starts at 150,000 and has
+    // a null upper_limit.
+    expect(await buckets(AGENCY_T, "income_band")).toEqual([
+      ["band-6", 1, 0, 0],
+    ]);
+  });
+
+  test("a booking on 2024-12-30 is in ISO week 2025-W01 and in the year 2024", async () => {
+    expect(await buckets(AGENCY_T, "iso_week")).toEqual([
+      ["2025-W01", 1, 0, 0],
+    ]);
+    expect(await buckets(AGENCY_T, "year")).toEqual([["2024", 1, 0, 0]]);
   });
 
   test("it is created with no data and has a unique index on its key", async () => {
