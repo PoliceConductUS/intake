@@ -88,15 +88,9 @@ export type ArrestOfficerDeps = {
 const ROLES = ["arresting", "assisting", "transporting", "booking"] as const;
 
 type EmptyReason =
-  | "badge-one-name-another"
-  | "badge-officer-name-nobody"
-  | "nobody"
-  | "badge-nobody"
-  | "no-tcole-record";
+  "badge-officer-name-nobody" | "nobody" | "badge-nobody" | "no-tcole-record";
 
 const REASON: Record<EmptyReason, string> = {
-  "badge-one-name-another":
-    "the badge is one officer's and the name is another's",
   "badge-officer-name-nobody":
     "the badge is one officer's and the name is no officer's",
   nobody: "the badge and the name are no officer's",
@@ -271,17 +265,31 @@ export async function linkArrestOfficers(
       return badgePerson === undefined
         ? { reason: "nobody" }
         : { reason: "badge-officer-name-nobody", badgePerson };
-    if (badgePerson !== undefined && badgePerson !== namePerson)
-      return { reason: "badge-one-name-another", badgePerson, namePerson };
+    // The entry is the named officer's, also when the badge is another
+    // officer's plain-case badge (owner, 2026-12-27).
     return {
       person: namePerson,
       filledBy: bySavedName
         ? "saved name match"
-        : badgePerson === undefined
-          ? "name alone"
-          : "badge and name",
+        : badgePerson === namePerson
+          ? "badge and name"
+          : "name alone",
     };
   }
+  // The officer whose plain-case badge the badge of an entry filled by its
+  // name is, when that is another officer than the entry's.
+  const badgeOfficerOfAnother = (
+    badge: string,
+    found: { person: ArrestRosterPerson; filledBy: Filling },
+  ) => {
+    const read = badges.get(badge);
+    return (found.filledBy === "name alone" ||
+      found.filledBy === "saved name match") &&
+      read?.kind === "plain" &&
+      read.officer !== found.person
+      ? read.officer
+      : undefined;
+  };
 
   // Each badge and name once: its saved match, else the filling, which is
   // saved when it gives an officer.
@@ -556,12 +564,15 @@ export async function linkArrestOfficers(
         .sort((left, right) => right.entries - left.entries),
     ]),
   );
-  const emptyBadgeOneOfficerNameAnother = Object.fromEntries(
+  // The entries whose badge is one officer's and whose name is another's.
+  // Each is filled with the named officer.
+  const entriesBadgeOneOfficerNameAnother = Object.fromEntries(
     (["arresting", "assisting", "transporting"] as const).map((role) => [
       role,
       orderedUses.reduce((count, [key, use]) => {
         const found = resolutions.get(key)!;
-        return "reason" in found && found.reason === "badge-one-name-another"
+        return !("reason" in found) &&
+          badgeOfficerOfAnother(use.badge, found) !== undefined
           ? count + use.entries[role]
           : count;
       }, 0),
@@ -729,7 +740,10 @@ export async function linkArrestOfficers(
         entries: empty,
       });
   }
-  const entryCases: [EmptyReason | "name-alone-other-badge", string][] = [
+  const entryCases: [
+    "badge-one-name-another" | EmptyReason | "name-alone-other-badge",
+    string,
+  ][] = [
     [
       "badge-one-name-another",
       "an entry whose badge is one officer's and whose name is another's",
@@ -764,6 +778,16 @@ export async function linkArrestOfficers(
             ? {}
             : { nameOfficer: await sourceIdOf(found.namePerson) }),
         });
+        continue;
+      }
+      const badgeOfficer = badgeOfficerOfAnother(use.badge, found);
+      if (badgeOfficer !== undefined) {
+        if (reason === "badge-one-name-another")
+          listForTheAgency.push({
+            ...about,
+            badgeOfficer: await sourceIdOf(badgeOfficer),
+            nameOfficer: await sourceIdOf(found.person),
+          });
         continue;
       }
       const own = plainBadgeOf.get(found.person);
@@ -803,7 +827,7 @@ export async function linkArrestOfficers(
     badgesWithMoreThanOneHolder: kinds("several-holders"),
     badgesWithNoHolder: kinds("no-holder"),
     entries: roleTotals,
-    emptyBadgeOneOfficerNameAnother,
+    entriesBadgeOneOfficerNameAnother,
     officersWithATcoleId: new Set(
       linkedPeople.filter((person) => person !== undefined),
     ).size,

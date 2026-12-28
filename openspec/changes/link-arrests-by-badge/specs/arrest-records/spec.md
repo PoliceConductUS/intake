@@ -23,10 +23,10 @@ Each officer an arrest record names SHALL have an optional TCOLE ID, the officer
 
 No badge, name or employee number SHALL link an arrest to an officer. The arrest source SHALL NOT call the shared name matching and SHALL have no matching rule of its own.
 
-#### Scenario: Badge of one officer, name of another, no TCOLE ID
+#### Scenario: Badge of one officer, name of nobody, no TCOLE ID
 
-- **WHEN** an arresting officer has a plain-case badge of one officer and the name of another officer, and so has no TCOLE ID
-- **THEN** the arrest is linked to neither officer
+- **WHEN** an arresting officer has a plain-case badge of one officer and a name that names nobody, and so has no TCOLE ID
+- **THEN** the arrest is not linked to the officer of the badge
 
 ### Requirement: A TCOLE ID that names nobody at the agency stops the transform
 
@@ -214,7 +214,7 @@ On every run, for each officer of a booking that has no TCOLE ID from the TCOLE 
 
 ### Requirement: A saved name match of an earlier run can name the officer
 
-When a name is not the name of exactly one officer, and an earlier run of the shared name matching saved a match for that name at the agency, the name SHALL name the officer of that saved match. A saved name match SHALL NOT be read for a name that is the name of exactly one officer.
+When a name is not the name of exactly one officer, and an earlier run of the shared name matching saved a match for that name at the agency, the name SHALL name the officer of that saved match. A saved name match SHALL NOT be read for a name that is the name of exactly one officer, also when the badge of the entry is another officer's.
 
 #### Scenario: Saved name match
 
@@ -226,14 +226,28 @@ When a name is not the name of exactly one officer, and an earlier run of the sh
 - **WHEN** an officer has the badge 1257 and the name `TORRES,ARTURO`, and an earlier run saved a name match of that name to Arturo L Torres
 - **THEN** the TCOLE ID is Arturo Torres's, and the saved name match is not read for the entry and is unchanged
 
-### Requirement: A badge and a name that do not agree fill nothing
+#### Scenario: Saved name match against the exact name, with another officer's badge
 
-When the badge names one officer and the name names another, the TCOLE ID SHALL stay empty. When the badge names an officer and the name is written and names nobody, the TCOLE ID SHALL stay empty.
+- **WHEN** an officer has a plain-case badge of a third officer and the name `TORRES,ARTURO`, and an earlier run saved a name match of that name to Arturo L Torres
+- **THEN** the TCOLE ID is Arturo Torres's, filled by name alone, and the saved name match is not read for the entry
+
+### Requirement: A name that names an officer fills the entry when the badge is another officer's
+
+When the badge names one officer and the name names another, the TCOLE ID SHALL be the named officer's: the officer of the exact name, filled by name alone, or, when the name is no officer's name by the exact-name rule, the officer of the saved name match, filled by a saved name match. The entry SHALL be on the list for Irving PD. The entry SHALL NOT set the badge as the named officer's `badge_number`.
 
 #### Scenario: Badge of one officer, name of another
 
-- **WHEN** an officer has the badge 1198, a plain-case badge of one officer, and the name `KENNEMUR,JERROD`, which names another officer
-- **THEN** the TCOLE ID stays empty, and the entry is on the list for Irving PD
+- **WHEN** an officer has the badge 1198, a plain-case badge of one officer, and the name `KENNEMUR,JERROD`, which is the name of exactly one other officer
+- **THEN** the TCOLE ID is Jerrod T Kennemur's, filled by name alone, the entry is on the list for Irving PD, and badge 1198 is not set on his row
+
+#### Scenario: Badge of one officer, saved name match of another
+
+- **WHEN** an officer has the badge 1262, a plain-case badge of one officer, and the name `GUTIERREZ,MONA`, which is no officer's name letter for letter, and an earlier run saved a name match of that name to Ramona Gutierrez
+- **THEN** the TCOLE ID is Ramona Gutierrez's, filled by a saved name match, and the entry is on the list for Irving PD
+
+### Requirement: A badge that names an officer fills nothing when the name is nobody's
+
+When the badge names an officer and the name is written and names nobody, the TCOLE ID SHALL stay empty.
 
 #### Scenario: Plain-case badge with a name that is nobody's
 
@@ -364,12 +378,12 @@ For each role, an agency SHALL get one annotation holding the number of its book
 #### Scenario: Transporting officer of another agency
 
 - **WHEN** `transporting officers` is `AGENT MILLER #X` on a booking, and the officer has no TCOLE ID
-- **THEN** the booking is counted in the agency's `arrest_transporting_officer_not_matched` annotation, with the message "The records for 3,100 of this agency's arrests name a transporting officer who is not matched to an officer on this agency's roster." when the count is 3,100
+- **THEN** the booking is counted in the agency's `arrest_transporting_officer_not_matched` annotation, with the message "The records for 3,093 of this agency's arrests name a transporting officer who is not matched to an officer on this agency's roster." when the count is 3,093
 
 #### Scenario: Assisting officer with no TCOLE ID
 
-- **WHEN** 1,196 bookings of an agency give an assisting officer who has no TCOLE ID
-- **THEN** the agency has one `arrest_assisting_officer_not_matched` annotation with the message "The records for 1,196 of this agency's arrests name an assisting officer who is not matched to an officer on this agency's roster."
+- **WHEN** 1,186 bookings of an agency give an assisting officer who has no TCOLE ID
+- **THEN** the agency has one `arrest_assisting_officer_not_matched` annotation with the message "The records for 1,186 of this agency's arrests name an assisting officer who is not matched to an officer on this agency's roster."
 
 #### Scenario: Booking officer with no TCOLE ID
 
@@ -434,12 +448,12 @@ The list SHALL have these kinds of cases about a badge: a badge with more than o
 
 ### Requirement: The kinds of officer cases on the list for Irving PD
 
-The list SHALL have these kinds of cases about an officer of a booking: an officer whose badge is one officer's and whose name is another's; an officer whose badge is a plain-case badge and whose name is no officer's; an officer filled by the name alone whose own plain-case badge is another badge.
+The list SHALL have these kinds of cases about an officer of a booking: an officer whose badge is one officer's and whose name is another's, who is filled with the named officer and still listed; an officer whose badge is a plain-case badge and whose name is no officer's; an officer filled by the name alone whose own plain-case badge is another badge.
 
 #### Scenario: Badge of one officer, name of another
 
 - **WHEN** an officer has the badge 1198, a plain-case badge of one officer, and the name `KENNEMUR,JERROD`, which names another officer
-- **THEN** the list has that badge and name as an officer whose badge is one officer's and whose name is another's
+- **THEN** the list has that badge and name as an officer whose badge is one officer's and whose name is another's, with the officer of the badge and the officer of the name, and has it once
 
 #### Scenario: Name alone, own badge is another
 

@@ -189,7 +189,8 @@ transform access to personnel and agencies in the database.
   name when it is one officer's by the exact-name rule
   (`shared/names/exact-name.ts`) or, when it is not, has a saved name match
   with one officer of the agency; the entry is filled when one of the two
-  names an officer and the other names no other officer. A filled match is
+  names an officer, and when they name two officers it is the named
+  officer's. A filled match is
   saved once, by the badge and the name as written, and a later run uses it
   and works nothing out. An entry that gets no officer saves nothing. It
   throws

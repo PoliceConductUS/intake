@@ -32,14 +32,14 @@ Two separate things.
 
 - An arrest is linked to an officer by the TCOLE ID (`PUBLIC_GUID`) on the arrest record, and by nothing else. Each of the four officers of a booking has its own optional TCOLE ID. The source no longer calls the shared name matching.
 - **BREAKING:** `arrest_agency_personnel` gains `role` (`arresting`, `assisting`, `transporting`, `booking`). One row is one officer in one role on one arrest. `source_officer_name` becomes nullable, because the booking officer is given by badge only. The tables are empty.
-- Intake fills the TCOLE ID of an officer entry when the badge or the name of the entry names one officer of the agency and the other value does not name another officer. The match is saved in the workspace, so it is made once and does not move, and `data reset` keeps it.
+- Intake fills the TCOLE ID of an officer entry when the badge or the name of the entry names one officer of the agency. When the badge names one officer and the name another, the entry is the named officer's (owner, 2026-12-27: "Link to the named officer"). The match is saved in the workspace, so it is made once and does not move, and `data reset` keeps it.
 - The TCOLE IDs are in a file of the source, `arrest-officer-tcole-ids.csv`, with one row for each booking and role. The transform writes it. A person can place a copy beside the workbook, with TCOLE IDs filled on entries that have none, and acquire reads it with the workbook. Irving's workbook is not edited.
 - Correcting a link that is already loaded is out of scope (owner, 2026-12-27). This change has no way to move or remove a loaded link. Changing the TCOLE ID of an already-linked booking and role in the file adds a second link and leaves the first; the run does not stop, and the report lists every such booking and role.
 - Annotations, one for each agency with a count, for each role: arrests that name an officer who has no TCOLE ID (design decision 8).
 - A report in the source's state folder lists every badge, every entry with no TCOLE ID and why, and the cases that wait for Irving PD. That list is added to the owner's records request to Irving (`import-arrest-records` task 5.1).
 - The site's arrest counts keep their meaning: arrests where the officer is the arresting officer.
 
-With today's file, 34,579 of the 41,211 arrests get an arresting officer, against 34,622 today. Of today's linked arrests 34,452 keep their officer, 43 lose it because the badge is one officer's and the name another's, and 127 move from Arturo L Torres to Arturo Torres (design, Measured).
+With today's file, 34,622 of the 41,211 arrests get an arresting officer, the same number as today. Of today's linked arrests 34,495 keep their officer, none loses it, and 127 move from Arturo L Torres to Arturo Torres (design, Measured).
 
 ## Capabilities
 

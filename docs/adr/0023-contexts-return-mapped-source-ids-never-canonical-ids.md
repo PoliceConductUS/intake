@@ -139,10 +139,10 @@ phase that needs it:
     empty `badge_number`, it returns the row's source id and the badge, so the
     source can emit the partial update; the source never reads `badge_number`.
   - **The filling and its saved match.** An entry with no TCOLE ID gets one
-    when its badge, its name, or both name one officer and the other value
-    does not name another. A name that is no officer's name by the exact-name
-    rule names the officer of the name match an earlier run saved for that
-    text. A filled match is saved in the source's call cache under the agency,
+    when its badge, its name, or both name one officer. When the badge names
+    one officer and the name another, the entry is the named officer's. A name
+    that is no officer's name by the exact-name rule names the officer of the
+    name match an earlier run saved for that text. A filled match is saved in the source's call cache under the agency,
     the badge and the name as written, with the officer's source id as the
     value; a later run uses it and works nothing out. An entry that gets no
     officer saves nothing. No saved match is changed or deleted.

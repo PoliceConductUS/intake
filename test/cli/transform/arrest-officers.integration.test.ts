@@ -358,34 +358,70 @@ describe("the filling: one test for each row of the table of decision 3", () => 
     });
   });
 
-  test("the badge names one officer and the name another: empty, and listed", async () => {
+  test("the badge names one officer and the name another: the named officer, by name alone, and listed", async () => {
     const agency = await agencyWith([jones, kennemur]);
-    const { links, report, rows } = await agency.run([
+    const { links, report, rows, badgeNumbers } = await agency.run([
       ...jonesHolds1198(),
       entry("arresting", "1198", "KENNEMUR,JERROD", "2023-03-03"),
     ]);
     expect(links[2]).toEqual({
-      tcolePublicGuid: null,
-      filledBy: null,
-      agencyPersonnelId: null,
-      currentAgencyPersonnelId: null,
+      tcolePublicGuid: "2003",
+      filledBy: "name alone",
+      agencyPersonnelId: await agency.own("kennemur"),
+      currentAgencyPersonnelId: await agency.own("kennemur"),
     });
-    expect(rows[2]).toMatchObject({ tcole_public_guid: "", filled_by: "" });
-    expect(report.entriesWithNoTcoleId.arresting).toEqual([
-      {
-        badge: "1198",
-        name: "KENNEMUR,JERROD",
-        entries: 1,
-        reason: "the badge is one officer's and the name is another's",
-      },
-    ]);
+    expect(rows[2]).toMatchObject({
+      tcole_public_guid: "2003",
+      filled_by: "name alone",
+    });
+    expect(report.entriesWithNoTcoleId.arresting).toEqual([]);
     expect(report.totals).toMatchObject({
-      emptyBadgeOneOfficerNameAnother: {
+      entriesBadgeOneOfficerNameAnother: {
         arresting: 1,
         assisting: 0,
         transporting: 0,
       },
     });
+    // The entry is still on the list for the agency, under its kind.
+    expect(report.listForTheAgency).toContainEqual({
+      kind: "an entry whose badge is one officer's and whose name is another's",
+      badge: "1198",
+      name: "KENNEMUR,JERROD",
+      entries: { arresting: 1, assisting: 0, transporting: 0, booking: 0 },
+      cells: 1,
+      first: "2023-03-03",
+      last: "2023-03-03",
+      badgeOfficer: await agency.own("jones"),
+      nameOfficer: await agency.own("kennemur"),
+    });
+    expect(
+      report.listForTheAgency.filter(({ name }) => name === "KENNEMUR,JERROD"),
+    ).toHaveLength(1);
+    // The saved match is keyed by the badge and the name as written, like
+    // every other.
+    const saved = await agency.cache.readCallResult(
+      arrestOfficerMatchRequest(agency.agencyId, "1198", "KENNEMUR,JERROD"),
+    );
+    expect(saved?.spec.outcomes).toMatchObject([
+      {
+        status: "succeeded",
+        response: {
+          agencyPersonnelId: await agency.own("kennemur"),
+          filledBy: "name alone",
+        },
+      },
+    ]);
+    // One stray entry does not make the named officer a holder of the badge.
+    expect(badgeNumbers).toEqual([
+      { agencyPersonnelId: await agency.own("jones"), badgeNumber: "1198" },
+    ]);
+    // A second run reads the saved match and lists the entry the same way.
+    const second = await agency.run([
+      ...jonesHolds1198(),
+      entry("arresting", "1198", "KENNEMUR,JERROD", "2023-03-03"),
+    ]);
+    expect(second.links[2]).toEqual(links[2]);
+    expect(second.report.listForTheAgency).toEqual(report.listForTheAgency);
   });
 
   test("the badge names an officer and the name nobody: empty, and listed", async () => {
@@ -519,14 +555,67 @@ describe("a saved name match", () => {
       expect(after[file]).toBe(hash);
   });
 
-  test("does not fill an entry whose badge names another officer", async () => {
+  test("fills an entry whose badge is another officer's when the name fits no officer by the exact-name rule, and the entry is listed", async () => {
     const agency = await agencyWith([jones, weinschreider]);
     await agency.saveNameMatch("JOSH WEINSCHREIDER", "weinschreider");
-    const { links } = await agency.run([
+    const { links, report, badgeNumbers } = await agency.run([
       ...jonesHolds1198(),
       entry("arresting", "1198", "WEINSCHREIDER,JOSH", "2023-03-03"),
     ]);
-    expect(links[2]!.tcolePublicGuid).toBeNull();
+    expect(links[2]).toEqual({
+      tcolePublicGuid: "2002",
+      filledBy: "saved name match",
+      agencyPersonnelId: await agency.own("weinschreider"),
+      currentAgencyPersonnelId: await agency.own("weinschreider"),
+    });
+    expect(report.entriesWithNoTcoleId.arresting).toEqual([]);
+    expect(report.totals).toMatchObject({
+      entriesBadgeOneOfficerNameAnother: {
+        arresting: 1,
+        assisting: 0,
+        transporting: 0,
+      },
+    });
+    expect(report.listForTheAgency).toContainEqual({
+      kind: "an entry whose badge is one officer's and whose name is another's",
+      badge: "1198",
+      name: "WEINSCHREIDER,JOSH",
+      entries: { arresting: 1, assisting: 0, transporting: 0, booking: 0 },
+      cells: 1,
+      first: "2023-03-03",
+      last: "2023-03-03",
+      badgeOfficer: await agency.own("jones"),
+      nameOfficer: await agency.own("weinschreider"),
+    });
+    const saved = await agency.cache.readCallResult(
+      arrestOfficerMatchRequest(agency.agencyId, "1198", "WEINSCHREIDER,JOSH"),
+    );
+    expect(saved?.spec.outcomes).toMatchObject([
+      {
+        response: {
+          agencyPersonnelId: await agency.own("weinschreider"),
+          filledBy: "saved name match",
+        },
+      },
+    ]);
+    expect(badgeNumbers).toEqual([
+      { agencyPersonnelId: await agency.own("jones"), badgeNumber: "1198" },
+    ]);
+  });
+
+  test("is not read for an exact name whose badge is another officer's: the entry is the officer of the exact name", async () => {
+    const agency = await agencyWith([jones, torres, torresL]);
+    await agency.saveNameMatch("ARTURO TORRES", "torres-l");
+    const { links } = await agency.run([
+      ...jonesHolds1198(),
+      entry("arresting", "1198", "TORRES,ARTURO", "2023-03-03"),
+    ]);
+    expect(links[2]).toEqual({
+      tcolePublicGuid: "1609464",
+      filledBy: "name alone",
+      agencyPersonnelId: await agency.own("torres"),
+      currentAgencyPersonnelId: await agency.own("torres"),
+    });
   });
 
   test("of a row that is not at the agency names nobody", async () => {
@@ -1072,9 +1161,9 @@ describe("the report and the list for the agency", () => {
           file: 0,
           badgeAndName: 4,
           badgeAlone: 0,
-          nameAlone: 5,
+          nameAlone: 6,
           savedNameMatch: 0,
-          empty: 5,
+          empty: 4,
         },
         assisting: {
           all: 1,
@@ -1105,7 +1194,7 @@ describe("the report and the list for the agency", () => {
         },
       },
       // E16
-      emptyBadgeOneOfficerNameAnother: {
+      entriesBadgeOneOfficerNameAnother: {
         arresting: 1,
         assisting: 0,
         transporting: 0,
@@ -1268,7 +1357,7 @@ describe("the report and the list for the agency", () => {
       transporting: [{ badge: "1020", name: "STUMP,DAVID", entries: 1 }],
       booking: [{ badge: "C1245", name: null, entries: 2 }],
     });
-    expect(report.entriesWithNoTcoleId.arresting).toHaveLength(3);
+    expect(report.entriesWithNoTcoleId.arresting).toHaveLength(2);
   });
 
   test("keeps an entry with a TCOLE ID from the placed file off the list", async () => {
@@ -1335,7 +1424,7 @@ describe("the report and the list for the agency", () => {
     expect(rows.slice(0, 4)).toEqual([
       row("L1", "arresting", "1198", "JONES,MATTHEW", "2004", "badge and name"),
       row("L2", "arresting", "1198", "JONES,MATTHEW", "2004", "badge and name"),
-      row("L3", "arresting", "1198", "KENNEMUR,JERROD", "", ""),
+      row("L3", "arresting", "1198", "KENNEMUR,JERROD", "2003", "name alone"),
       row("L4", "assisting", "1198", "MEHDI", "", ""),
     ]);
     expect(rows.slice(15)).toEqual([
