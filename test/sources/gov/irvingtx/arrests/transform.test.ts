@@ -997,6 +997,46 @@ describe("arrest records (import-arrest-records)", () => {
     ]);
     expect(agencyDefects(manifest)).toMatchObject([
       { code: "arrest_without_beat", value: 1 },
+      { code: "arrest_without_neighborhood_income", value: 1 },
+    ]);
+  });
+
+  it("counts an arrest in arrest_without_neighborhood_income only when none of its incidents has a tract with an income estimate", async () => {
+    const incident = (
+      enrichment: NormalizedArrest["incidents"][number]["enrichment"],
+    ) => ({
+      incidentNumber: "200000011",
+      bookingAddress: "1 EXAMPLE ST, A PLACE, TX 00001",
+      arrestLocation: "100 EXAMPLE RD",
+      enrichment,
+    });
+    // A tract whose ACS response has no estimate.
+    const noEstimate = {
+      ...matched,
+      incomeTract: "48113000300",
+      income: { ...income, estimate: null, topcoded: false },
+      incomeStatus: "unavailable_acs_income",
+    };
+    const manifest = await run([
+      arrest({
+        bookingNo: "1",
+        sourceRowCount: 2,
+        incidents: [incident(unplaced), incident(matched)],
+      }),
+      arrest({
+        bookingNo: "2",
+        sourceRowCount: 2,
+        incidents: [incident(unplaced), incident(unplaced)],
+      }),
+      arrest({
+        bookingNo: "3",
+        sourceRowCount: 2,
+        incidents: [incident(noEstimate), incident(unplaced)],
+      }),
+    ]);
+    expect(agencyDefects(manifest)).toMatchObject([
+      { code: "arrest_without_beat", value: 1 },
+      { code: "arrest_without_neighborhood_income", value: 2 },
     ]);
   });
 
@@ -1177,6 +1217,7 @@ describe("arrest records (import-arrest-records)", () => {
     });
     expect(agencyDefects(manifest)).toMatchObject([
       { code: "arrest_without_beat", value: 3 },
+      { code: "arrest_without_neighborhood_income", value: 3 },
       { code: "arrest_officer_not_matched", value: 1 },
       { code: "arrest_assisting_officer_not_matched", value: 1 },
       { code: "arrest_transporting_officer_not_matched", value: 1 },
@@ -1300,6 +1341,11 @@ describe("arrest records (import-arrest-records)", () => {
               "No police beat is recorded for 5 of this agency's arrests.",
             ),
             finding(
+              "arrest_without_neighborhood_income",
+              6,
+              "No neighborhood income is recorded for 6 of this agency's arrests.",
+            ),
+            finding(
               "arrest_officer_not_identified",
               3,
               "The records for 3 of this agency's arrests do not name the arresting officer.",
@@ -1336,15 +1382,15 @@ describe("arrest records (import-arrest-records)", () => {
     });
   });
 
-  it("emits the agency record with no finding when every booking has a beat, a matched officer and a charge record", async () => {
+  it("emits the agency record with no finding when every booking has a beat, a neighborhood income, a matched officer and a charge record", async () => {
     const manifest = await run([
       arrest({
         enrichment: {
           beat: "1",
           beatStatus: "matched",
-          incomeTract: null,
-          income: null,
-          incomeStatus: "unavailable",
+          incomeTract: "48113000100",
+          income,
+          incomeStatus: "matched",
           arrestGeocode: null,
           homePoint: null,
         },

@@ -240,6 +240,7 @@ export function arrestRecords(input: {
   const arrestOffenses: EmittedRecords = {};
   const censusTractHouseholdIncomes: EmittedRecords = {};
   let withoutBeat = 0;
+  let withoutNeighborhoodIncome = 0;
   let officerNotIdentified = 0;
   const officerNotMatched: Record<OfficerRole, number> = {
     arresting: 0,
@@ -263,6 +264,14 @@ export function arrestRecords(input: {
     // No beat is recorded for an arrest when none of its incidents has one.
     if (arrest.incidents.every((incident) => incident.enrichment.beat === null))
       withoutBeat += 1;
+    // No neighborhood income is recorded for an arrest when none of its
+    // incidents has a tract with an income estimate.
+    if (
+      arrest.incidents.every(
+        (incident) => (incident.enrichment.income?.estimate ?? null) === null,
+      )
+    )
+      withoutNeighborhoodIncome += 1;
     arrests[bookingNo] = {
       spec: {
         agency_id: agencyId,
@@ -377,6 +386,14 @@ export function arrestRecords(input: {
         "arrest_without_beat",
         withoutBeat,
         `No police beat is recorded for ${withoutBeat} of this agency's arrests.`,
+      ),
+    );
+  if (withoutNeighborhoodIncome > 0)
+    defects.push(
+      agencyFinding(
+        "arrest_without_neighborhood_income",
+        withoutNeighborhoodIncome,
+        `No neighborhood income is recorded for ${withoutNeighborhoodIncome} of this agency's arrests.`,
       ),
     );
   if (officerNotIdentified > 0)

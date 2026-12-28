@@ -14,6 +14,12 @@ import { startIntakeDatabase, type IntakeDatabase } from "./intake-postgres.js";
 //             officer in three roles on one arrest
 //   arrest-3  2023-11-30, 1 source row, no arresting officer, 1 charge,
 //             1 offense; ap-s2 is its booking officer only
+// Incidents (beat-52 is the agency's beat; tract 0100 has the estimate
+// 30,000, in band-2; tract 0300 has no estimate; tract 0600 has an estimate
+// below every band):
+//   arrest-1  incident 1: no beat, tract 0300; incident 2: beat-52, tract 0100
+//   arrest-2  incident 1: beat-52, tract 0300; incident 2: beat-52, no tract
+//   arrest-3  incident 1: no beat, tract 0600
 // Every link not named otherwise has the role arresting
 // (link-arrests-by-badge, decision 7).
 // agency-b: aged out (p-3 Former, ended 2015); arrest-b links ap-b
@@ -50,6 +56,22 @@ beforeAll(async () => {
       ('arrest-3','agency-s','1000003','2023-11-30',1),
       ('arrest-b','agency-b','2000001','2012-05-05',1),
       ('arrest-u','agency-u','3000001','2024-02-02',1);
+    insert into public.police_beat(id,agency_id,code,name,geometry)
+    values ('beat-52','agency-s','52','Beat 52','{"type":"Polygon","coordinates":[]}');
+    insert into public.census_tract_household_income(id,tract_geoid,estimate,topcoded,vintage)
+    values
+      ('tract-1','48113000100',30000,false,'SYNTHETIC'),
+      ('tract-3','48113000300',null,false,'SYNTHETIC'),
+      ('tract-6','48113000600',10000,false,'SYNTHETIC');
+    insert into public.household_income_band(id,label,lower_limit,upper_limit)
+    values ('band-2','$25,000–$49,999',25000,50000);
+    insert into public.arrest_incident(id,arrest_id,source_ordinal,police_beat_id,beat_status,residential_tract_geoid,income_status)
+    values
+      ('incident-1a','arrest-1',1,null,'missing_arrest_location','48113000300','unavailable_acs_income'),
+      ('incident-1b','arrest-1',2,'beat-52','matched','48113000100','matched'),
+      ('incident-2a','arrest-2',1,'beat-52','matched','48113000300','unavailable_acs_income'),
+      ('incident-2b','arrest-2',2,'beat-52','matched',null,'missing_residential_address'),
+      ('incident-3a','arrest-3',1,null,'missing_arrest_location','48113000600','matched');
     insert into public.arrest_agency_personnel(id,arrest_id,agency_personnel_id,role,source_officer_name)
     values
       ('link-1','arrest-1','ap-s1','arresting','SYNTHETIC,ONE'),
@@ -92,7 +114,8 @@ const coverage = (where: string): Promise<Record<string, unknown>[]> =>
       source_arrest_row_count, charge_row_count, distinct_charge_record_count,
       arrest_with_charge_count, arrest_without_charge_count, offense_row_count,
       distinct_offense_record_count, arrest_with_offense_count,
-      arrest_without_officer_count
+      arrest_without_officer_count, arrest_without_beat_count,
+      arrest_without_income_band_count
     from public.site_arrest_coverage
     where ${where}`);
 
@@ -127,6 +150,8 @@ describe("site_arrest_coverage", () => {
         distinct_offense_record_count: 2,
         arrest_with_offense_count: 2,
         arrest_without_officer_count: 1,
+        arrest_without_beat_count: 1,
+        arrest_without_income_band_count: 2,
       },
     ]);
   });
@@ -148,6 +173,8 @@ describe("site_arrest_coverage", () => {
         distinct_offense_record_count: 1,
         arrest_with_offense_count: 1,
         arrest_without_officer_count: null,
+        arrest_without_beat_count: 0,
+        arrest_without_income_band_count: 1,
       },
     ]);
     expect(await coverage("agency_personnel_id = 'ap-s2'")).toEqual([
@@ -166,6 +193,39 @@ describe("site_arrest_coverage", () => {
         distinct_offense_record_count: 1,
         arrest_with_offense_count: 1,
         arrest_without_officer_count: null,
+        arrest_without_beat_count: 0,
+        arrest_without_income_band_count: 0,
+      },
+    ]);
+  });
+
+  test("a booking has no beat when none of its incidents has one, and no income band when no incident's tract has an estimate in a band", async () => {
+    // arrest-1 has one incident with no beat and one with a beat, so only
+    // arrest-3 has no beat. arrest-2's tract has no estimate and arrest-3's
+    // estimate is in no band. ap-s1 has arrest-1 and arrest-2; ap-s2 has
+    // arrest-1.
+    expect(
+      await rows(
+        "select agency_personnel_id, arrest_count, arrest_without_beat_count, arrest_without_income_band_count from public.site_arrest_coverage where agency_id = 'agency-s' order by agency_personnel_id nulls first",
+      ),
+    ).toEqual([
+      {
+        agency_personnel_id: null,
+        arrest_count: 3,
+        arrest_without_beat_count: 1,
+        arrest_without_income_band_count: 2,
+      },
+      {
+        agency_personnel_id: "ap-s1",
+        arrest_count: 2,
+        arrest_without_beat_count: 0,
+        arrest_without_income_band_count: 1,
+      },
+      {
+        agency_personnel_id: "ap-s2",
+        arrest_count: 1,
+        arrest_without_beat_count: 0,
+        arrest_without_income_band_count: 0,
       },
     ]);
   });

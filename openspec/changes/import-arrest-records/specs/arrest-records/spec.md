@@ -135,6 +135,20 @@ An agency with arrests that have no beat recorded SHALL get one annotation with 
 - **WHEN** 40 of an agency's arrests have no beat
 - **THEN** the agency has one annotation with code `arrest_without_beat` holding the count 40, and no arrest has one
 
+### Requirement: Arrests with no neighborhood income are counted in one annotation on the agency
+
+An agency with arrests that have no neighborhood income recorded SHALL get one annotation with code `arrest_without_neighborhood_income`, on the agency, holding the number of those arrests. An arrest has no neighborhood income recorded when none of its `arrest_incident` rows has a residential tract with an income estimate. No arrest SHALL get an annotation with that code.
+
+#### Scenario: Arrests with no neighborhood income
+
+- **WHEN** 25 of an agency's arrests have no residential tract or only tracts with no income estimate
+- **THEN** the agency has one annotation with code `arrest_without_neighborhood_income` holding the count 25 and the message "No neighborhood income is recorded for 25 of this agency's arrests.", and no arrest has one
+
+#### Scenario: One incident with an income estimate
+
+- **WHEN** an arrest has one incident with no residential tract and one incident whose tract has an income estimate
+- **THEN** the arrest is not counted in the annotation
+
 ### Requirement: Employee and badge numbers identify officers when supplied
 
 `agency_personnel.employee_number` SHALL hold an agency's internal employee number, unique within the agency. `agency_personnel.badge_number` SHALL hold the assignment's current badge number only. Intake SHALL NOT store earlier badge numbers. `employee_number` SHALL be filled only from a source that maps numbers to named personnel. `badge_number` SHALL be set by such a source, by an arrest source for a plain-case badge on a row whose `badge_number` is empty, and by the owner with `cache set`.
@@ -171,6 +185,25 @@ The materialized views `site_arrest_coverage` and `site_arrest_breakdown` SHALL 
 
 - **WHEN** an agency is not in `reached_record` with `published` true
 - **THEN** `site_arrest_coverage` has no row for the agency or for its `agency_personnel` rows
+
+### Requirement: Each scope has its numbers of bookings with no beat and with no income band
+
+Each row of `site_arrest_coverage`, an agency's and an officer's, SHALL hold `arrest_without_beat_count`, the number of the scope's bookings none of whose `arrest_incident` rows has a beat, and `arrest_without_income_band_count`, the number of the scope's bookings none of whose `arrest_incident` rows has a residential tract with an income estimate in a `household_income_band`. Each SHALL count a booking once and SHALL be at most the row's `arrest_count`.
+
+#### Scenario: Officer with arrests that have no beat
+
+- **WHEN** an officer is the arresting officer of 640 reached bookings and 165 of them have no incident with a beat
+- **THEN** the officer's row of `site_arrest_coverage` has `arrest_count` 640 and `arrest_without_beat_count` 165
+
+#### Scenario: Booking with one incident that has a beat
+
+- **WHEN** a reached booking has one incident with a beat and one with none
+- **THEN** it is not counted in `arrest_without_beat_count`
+
+#### Scenario: Tract with no income estimate
+
+- **WHEN** the only residential tract of a reached booking's incidents has no income estimate
+- **THEN** the booking is counted in `arrest_without_income_band_count` of its agency's row and of its arresting officer's row
 
 ### Requirement: A booking counts once in each breakdown value
 
