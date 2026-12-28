@@ -245,10 +245,10 @@ The website build reads arrest data only through `site_arrest_coverage`, `site_a
 
 1. Migrations: new tables and `employee_number`; views; drop `arrest_profile` and `agency_arrest_profile`.
 2. Update the source; add `HouseholdIncomeBand` manual records.
-3. `data reset` on a database with no other rebuild in progress; integrity checks.
+3. Apply the migrations forward (`npx supabase migration up`) and import through `data up`, on a database with no other rebuild in progress; integrity checks. The shared database is not reset.
 4. Rebuild production; deploy the website follow-up.
 
-Rollback: revert migrations and source, then `data reset` from the previous commit.
+Rollback: revert the source, and add a migration that reverses these migrations, applied forward. The shared database is not reset.
 
 ## Answered Questions
 
