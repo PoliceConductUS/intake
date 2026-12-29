@@ -113,8 +113,7 @@ export type ArrestOfficerLink = {
   agencyPersonnelId: string | null;
   /**
    * The source's own ID of the person's agency_personnel row that started
-   * last, which an arrest profile and the badge number are on; null with no
-   * TCOLE ID.
+   * last, which the badge number is on; null with no TCOLE ID.
    */
   currentAgencyPersonnelId: string | null;
 };

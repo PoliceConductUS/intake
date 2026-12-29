@@ -172,18 +172,6 @@ import {
   write as writeReviewLinks,
 } from "./ReviewLinks.js";
 import {
-  ArrestProfiles,
-  ArrestProfileSpec,
-  read as readArrestProfiles,
-  write as writeArrestProfiles,
-} from "./ArrestProfiles.js";
-import {
-  AgencyArrestProfiles,
-  AgencyArrestProfileSpec,
-  read as readAgencyArrestProfiles,
-  write as writeAgencyArrestProfiles,
-} from "./AgencyArrestProfiles.js";
-import {
   PoliceBeats,
   PoliceBeatSpec,
   read as readPoliceBeats,
@@ -407,18 +395,6 @@ export const ARTIFACT_MODULES = {
     recordSpec: ReviewLinkSpec,
     read: readReviewLinks,
     write: writeReviewLinks,
-  },
-  ArrestProfiles: {
-    envelope: ArrestProfiles,
-    recordSpec: ArrestProfileSpec,
-    read: readArrestProfiles,
-    write: writeArrestProfiles,
-  },
-  AgencyArrestProfiles: {
-    envelope: AgencyArrestProfiles,
-    recordSpec: AgencyArrestProfileSpec,
-    read: readAgencyArrestProfiles,
-    write: writeAgencyArrestProfiles,
   },
   PoliceBeats: {
     envelope: PoliceBeats,

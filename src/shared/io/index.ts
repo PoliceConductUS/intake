@@ -15,11 +15,6 @@ export {
   DataAnnotations,
   DataAnnotationSpec,
 } from "./DataAnnotations.js";
-export {
-  AgencyArrestProfiles,
-  AgencyArrestProfileSpec,
-} from "./AgencyArrestProfiles.js";
-export { ArrestProfiles } from "./ArrestProfiles.js";
 export { Agencies, Agency, AgencySpec } from "./Agencies.js";
 export { AgencyPersonnel, AgencyPersonnelSpec } from "./AgencyPersonnel.js";
 export {

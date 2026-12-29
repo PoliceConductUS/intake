@@ -3,7 +3,12 @@
 Checked on 2026-12-28 on the branch `owner-list-fixes`, with Node 26.13.1.
 Every database check is a read-only query (`default_transaction_read_only`
 on) of the shared local database. No `data` command, no reset and no
-migration was run for this document. Times are UTC.
+migration was run for this document, except in the section of task 4.2. Times
+are UTC.
+
+The sections of task 4.2, and what task 4.2 changed in the sections of tasks
+7.2 and 7.4, were checked on 2026-12-28 on the branch
+`drop-arrest-profile-tables`.
 
 ## Task 1.3: the beat map change reads `police_beat`
 
@@ -112,6 +117,93 @@ Values of `coverage` that no view holds: `agency`, `provenance`, `audit`,
 provenance stays in the acquisition's `analytics-provenance.json` (D1), and the
 findings are annotations (D3). D4 lists no column for the others.
 
+## Task 4.2: the profile tables are dropped
+
+`supabase/migrations/20261228020000_drop_arrest_profile_tables.sql` deletes the
+2 `meta.approved_edge` rows and the 2 `meta.catalog` rows of the two tables and
+drops `arrest_profile` and `agency_arrest_profile`.
+
+**What depended on the two tables**, read from the shared local database before
+the migration:
+
+| Looked in                                             | Found                                                                                                       |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pg_depend`                                           | only each table's own row type, toast table and `data_source_values` check                                  |
+| foreign keys to either table                          | none                                                                                                        |
+| views, materialized views (`pg_views`, `pg_matviews`) | none                                                                                                        |
+| functions, `refresh_site_projections(date)` included  | none names either table                                                                                     |
+| triggers that are not internal, policies              | none                                                                                                        |
+| `meta.catalog`                                        | 2 rows, each `{"graph": "record"}`                                                                          |
+| `meta.approved_edge`                                  | `agency_arrest_profile_agency_id_fkey` (distance 1), `arrest_profile_agency_personnel_id_fkey` (distance 2) |
+| `data_annotation`, `legacy_data_annotation_evidence`  | no row with `subject_kind` `ArrestProfile` or `AgencyArrestProfile`                                         |
+| `reached_record`                                      | 332 rows: 331 of `public.arrest_profile`, 1 of `public.agency_arrest_profile`                               |
+
+The migration does not change `reached_record`:
+`refresh_site_projections(as_of)` empties and fills it on every run, so the 332
+rows stay until the website build's next refresh.
+
+**The website reads neither table.** In the `policeconduct.org` repository,
+`main` at 70cf08ee, `arrest_profile` is in two files under `src/` and
+`scripts/`: `src/lib/data/annotation-contract.json`, which intake's
+`scripts/publish-data-annotation-contract.ts` writes, and
+`src/lib/data/EGM.md`, which describes that file. No query reads either table.
+
+**Applied** to the shared local database with `npx supabase migration up`, with
+no reset, on 2026-12-28. Before it, `pg_stat_activity` showed no active session
+and no intake command, `supabase db` command or website build was running.
+
+| Checked                                            | Before                             | After                              |
+| -------------------------------------------------- | ---------------------------------- | ---------------------------------- |
+| `arrest_profile` rows                              | 331                                | no table                           |
+| `agency_arrest_profile` rows                       | 1                                  | no table                           |
+| `site_arrest_coverage` rows                        | 332                                | 332                                |
+| `site_arrest_breakdown` rows                       | 118,048                            | 118,048                            |
+| md5 of every `site_arrest_coverage` row, in order  | `440d127231d64e0dee0b2a60a8e97cfe` | `440d127231d64e0dee0b2a60a8e97cfe` |
+| md5 of every `site_arrest_breakdown` row, in order | `97e112b87aadd3491a9f8c1335459fbd` | `97e112b87aadd3491a9f8c1335459fbd` |
+| `meta.check_graph()` edges not in `approved_edge`  | 0                                  | 0                                  |
+
+**Removed with the tables**: the entity descriptors of `ArrestProfile` and
+`AgencyArrestProfile` in `scripts/lib/entity-spec-generator.ts`; the generated
+envelope kinds (`ArrestProfiles`, `AgencyArrestProfiles`, and the Create, Read
+and Update kinds of both), regenerated with `npm run generate:envelope-types`;
+their resolvers and annotation targets; the two names in the data request
+generator's omitted kinds; and the two artifacts in the
+`gov/irvingtx/arrests` transform, with the code that built only them.
+
+**Kept**: `arrest.ts:buildProfile`. The transform calls it with every booking
+to stop on a duplicate booking and to count the bookings, and the test of task
+4.1c compares the views with it. `currentAgencyPersonnelId` of the data
+context's officer links stays: the badge number is on that row.
+
+**Tests.** `test/cli/database/meta-graph.integration.test.ts` expects the graph
+without the two edges. It was changed together with the migration, so it was
+not seen to fail first.
+`test/cli/database/refresh-walk.integration.test.ts` shows that a record of an
+agency carries the agency's `published` value with `agency_phone_numbers` rows
+in place of `agency_arrest_profile` rows.
+`test/sources/gov/irvingtx/arrests/transform.test.ts` expects no arrest profile
+kind in the transform's artifacts. The tests of the dropped table and of its
+envelope kind are deleted
+(`test/cli/database/agency-arrest-profile.test.ts`,
+`test/shared/io/agency-arrest-profile.test.ts`).
+
+**Not changed.** Three accepted specs name the dropped tables or kinds, and
+this change has no delta for them:
+`openspec/specs/publish-from-selected-agencies/spec.md` (scenario "Arrest
+profile of a reached agency"), `openspec/specs/business-key-identities/spec.md`
+(scenario "A new entity is resolved again after reset") and
+`openspec/specs/data-request-document/spec.md` (two scenarios).
+
+**Website follow-up** (`policeconduct.org` change `map-arrests-by-beat`, task
+3.12). From this repository, `npx tsx
+scripts/publish-data-annotation-contract.ts
+<policeconduct.org>/src/lib/data/annotation-contract.json`, then that
+repository's formatter. `records` goes from 29 entries to 36: `ArrestProfile`
+and `AgencyArrestProfile` leave, and `AgencyAlternateName`, `PoliceBeat`,
+`Arrest`, `ArrestAgencyPersonnel`, `ArrestCharge`, `ArrestIncident`,
+`ArrestOffense`, `CensusTractHouseholdIncome` and `HouseholdIncomeBand` enter.
+`annotation`, `annotationRecord` and `sourceValues` do not change.
+
 ## Task 7.1: OpenSpec validation
 
 | Command                                                | Exit | Result                        |
@@ -122,12 +214,13 @@ findings are annotations (D3). D4 lists no column for the others.
 
 ## Task 7.2: migrations applied forward, data loaded through `data up`
 
-Not ticked: the migration of task 4.2 is not written. What is applied:
+What is applied:
 
-- `npx supabase migration list`: each of the 86 migrations in
+- `npx supabase migration list`: each of the 87 migrations in
   `supabase/migrations/` has the same version on the local stack, the last
-  `20261228010000`. None is pending. The 12 migrations of this change, from
-  `20261225000000` to `20261228010000`, are among them.
+  `20261228020000`, the migration of task 4.2. None is pending. The 13
+  migrations of this change, from `20261225000000` to `20261228020000`, are
+  among them.
 - `data_mutation_applied` has 24 rows, in one line from 000001 to 000024. The
   workspace's `data/mutations/` has 24 entries, the last 000024. Entries 000020
   to 000024 were applied between 2026-12-28 04:12 and 22:04: 000020, 000022,
@@ -225,3 +318,18 @@ Exit 0. The pre-commit hook runs the same command on each commit.
 | `openspec:validate` | 78 passed, 0 failed, 78 items                                      |
 
 The log has no warning.
+
+Run again after task 4.2, with `caffeinate -dims npm run validate` on the
+branch `drop-arrest-profile-tables`. Exit 0.
+
+| Stage               | Result                                                             |
+| ------------------- | ------------------------------------------------------------------ |
+| `format:check`      | All matched files use Prettier code style                          |
+| `lint`, `typecheck` | no error                                                           |
+| `test:vitest`       | 269 files passed of 269; 4,160 tests passed of 4,160; none skipped |
+| `build`             | no error                                                           |
+| `openspec:validate` | 78 passed, 0 failed, 78 items                                      |
+
+The log has no warning. Two test files and 21 tests fewer than the first run:
+the tests of the dropped table, of its envelope kind, of the two kinds'
+business-key identities and of the profiles the transform no longer produces.

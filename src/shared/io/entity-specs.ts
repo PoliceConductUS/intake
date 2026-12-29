@@ -99,9 +99,10 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261227020000",
   "20261228000000",
   "20261228010000",
+  "20261228020000",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "e9d74d598ff1367aaa433c8190cf6875a5c8c3d5f778cb8a8d182da59dce8e65";
+  "1de1fce044cd5d66cc280f3aa1689af37a12a08924e016d9f5a7bb494b9db37e";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations
@@ -134,8 +135,6 @@ export const RECORD_KINDS_IN_DEPENDENCY_ORDER = [
   "Review",
   "ReviewPersonnel",
   "ReviewLink",
-  "ArrestProfile",
-  "AgencyArrestProfile",
   "PoliceBeat",
   "Arrest",
   "ArrestAgencyPersonnel",
@@ -214,10 +213,6 @@ export const FK_REFERENCES: Record<
     { field: "civil_case_id", targetKind: "CivilCase" },
     { field: "review_id", targetKind: "Review" },
   ],
-  ArrestProfile: [
-    { field: "agency_personnel_id", targetKind: "AgencyPersonnel" },
-  ],
-  AgencyArrestProfile: [{ field: "agency_id", targetKind: "Agency" }],
   PoliceBeat: [{ field: "agency_id", targetKind: "Agency" }],
   Arrest: [{ field: "agency_id", targetKind: "Agency" }],
   ArrestAgencyPersonnel: [
@@ -265,8 +260,6 @@ export const BUSINESS_KEYS: Record<string, readonly string[]> = {
   CoverageLinkAgencyPersonnel: ["source_namespace", "source_id"],
   AgencyAlternateName: ["agency_id", "name"],
   FederalAgency: ["slug"],
-  ArrestProfile: ["agency_personnel_id"],
-  AgencyArrestProfile: ["agency_id"],
   PoliceBeat: ["agency_id", "code"],
   Arrest: ["agency_id", "booking_number"],
   ArrestAgencyPersonnel: ["arrest_id", "agency_personnel_id", "role"],
@@ -320,8 +313,6 @@ export const RESOLVED_PROPERTIES: Record<string, readonly string[]> = {
   Review: ["id", "slug", "location_path_id", "latitude", "longitude"],
   ReviewPersonnel: ["id"],
   ReviewLink: ["id"],
-  ArrestProfile: ["id"],
-  AgencyArrestProfile: ["id"],
   PoliceBeat: ["id"],
   Arrest: ["id"],
   ArrestAgencyPersonnel: ["id"],
@@ -362,8 +353,6 @@ export const JSON_REQUIRED_PROPERTIES: Record<string, readonly string[]> = {
   Review: ["data_source_values"],
   ReviewPersonnel: ["data_source_values"],
   ReviewLink: ["data_source_values"],
-  ArrestProfile: ["coverage", "breakdowns", "data_source_values"],
-  AgencyArrestProfile: ["coverage", "breakdowns", "data_source_values"],
   PoliceBeat: ["geometry", "data_source_values"],
   Arrest: ["data_source_values"],
   ArrestAgencyPersonnel: ["data_source_values"],
@@ -408,8 +397,6 @@ export const JSON_PROPERTIES: Record<string, readonly string[]> = {
   Review: ["data_source_values"],
   ReviewPersonnel: ["data_source_values"],
   ReviewLink: ["data_source_values"],
-  ArrestProfile: ["coverage", "breakdowns", "data_source_values"],
-  AgencyArrestProfile: ["coverage", "breakdowns", "data_source_values"],
   PoliceBeat: ["geometry", "data_source_values"],
   Arrest: ["data_source_values"],
   ArrestAgencyPersonnel: ["data_source_values"],
@@ -450,8 +437,6 @@ export const DATE_PROPERTIES: Record<string, readonly string[]> = {
   Review: [],
   ReviewPersonnel: [],
   ReviewLink: [],
-  ArrestProfile: [],
-  AgencyArrestProfile: [],
   PoliceBeat: [],
   Arrest: ["arrest_date", "booking_date"],
   ArrestAgencyPersonnel: [],
@@ -499,8 +484,6 @@ export const TABLE_BY_KIND: Record<string, string> = {
   Review: "public.reviews",
   ReviewPersonnel: "public.review_personnel",
   ReviewLink: "public.review_links",
-  ArrestProfile: "public.arrest_profile",
-  AgencyArrestProfile: "public.agency_arrest_profile",
   PoliceBeat: "public.police_beat",
   Arrest: "public.arrest",
   ArrestAgencyPersonnel: "public.arrest_agency_personnel",
@@ -544,8 +527,6 @@ export type SupportedTableName =
   | "public.reviews"
   | "public.review_personnel"
   | "public.review_links"
-  | "public.arrest_profile"
-  | "public.agency_arrest_profile"
   | "public.police_beat"
   | "public.arrest"
   | "public.arrest_agency_personnel"
@@ -588,8 +569,6 @@ export const PRIMARY_KEY_BY_KIND: Record<string, string> = {
   Review: "id",
   ReviewPersonnel: "id",
   ReviewLink: "id",
-  ArrestProfile: "id",
-  AgencyArrestProfile: "id",
   PoliceBeat: "id",
   Arrest: "id",
   ArrestAgencyPersonnel: "id",
@@ -796,20 +775,6 @@ export const importTypeMetadata = {
     targetTable: "public.review_links",
     dependsOn: ["CivilCases", "Reviews"],
   },
-  ArrestProfiles: {
-    kind: "ArrestProfiles",
-    recordKind: "ArrestProfile",
-    entityName: "arrestProfiles",
-    targetTable: "public.arrest_profile",
-    dependsOn: ["AgencyPersonnel"],
-  },
-  AgencyArrestProfiles: {
-    kind: "AgencyArrestProfiles",
-    recordKind: "AgencyArrestProfile",
-    entityName: "agencyArrestProfiles",
-    targetTable: "public.agency_arrest_profile",
-    dependsOn: ["Agencies"],
-  },
   PoliceBeats: {
     kind: "PoliceBeats",
     recordKind: "PoliceBeat",
@@ -922,8 +887,6 @@ export const IMPORT_ARTIFACT_KINDS = [
   "Reviews",
   "ReviewPersonnel",
   "ReviewLinks",
-  "ArrestProfiles",
-  "AgencyArrestProfiles",
   "PoliceBeats",
   "Arrests",
   "ArrestAgencyPersonnel",
@@ -1524,36 +1487,6 @@ export const ReviewLinkSpec = z
 export const ReviewLinkCreateSpec = ReviewLinkSpec.safeExtend({
   id: z.string(),
 });
-
-export const ArrestProfileSpec = z
-  .object({
-    id: z.string().optional(),
-    agency_personnel_id: z.string(),
-    coverage: z.record(z.string(), z.unknown()),
-    breakdowns: z.record(z.string(), z.unknown()),
-    data_source_values: SourceValues.optional(),
-  })
-  .strict();
-
-export const ArrestProfileCreateSpec = ArrestProfileSpec.safeExtend({
-  id: z.string(),
-});
-
-export const AgencyArrestProfileSpec = z
-  .object({
-    id: z.string().optional(),
-    agency_id: z.string(),
-    coverage: z.record(z.string(), z.unknown()),
-    breakdowns: z.record(z.string(), z.unknown()),
-    data_source_values: SourceValues.optional(),
-  })
-  .strict();
-
-export const AgencyArrestProfileCreateSpec = AgencyArrestProfileSpec.safeExtend(
-  {
-    id: z.string(),
-  },
-);
 
 export const PoliceBeatSpec = z
   .object({

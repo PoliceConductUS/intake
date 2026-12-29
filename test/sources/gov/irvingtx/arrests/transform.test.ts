@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it, expect } from "vitest";
-import { ArrestProfiles } from "../../../../../src/shared/io/index.js";
 import { ARTIFACT_MODULES } from "../../../../../src/shared/io/artifact-modules.js";
 import { transform } from "../../../../../sources/gov/irvingtx/arrests/transform.js";
 import type {
@@ -193,7 +192,7 @@ function records(
 }
 
 describe("arrests run", () => {
-  it("emits one profile for each officer with an arresting link, counts the arresting names with no TCOLE ID, and writes no file", async () => {
+  it("emits no arrest profile kind, and writes no file", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
     tempDirs.push(dir);
     const state = path.join(dir, "state");
@@ -244,49 +243,8 @@ describe("arrests run", () => {
     });
 
     expect(
-      records(manifest, "AgencyArrestProfiles").irving?.spec,
-    ).toMatchObject({
-      agency_id: "irving",
-      breakdowns: { arrest_beat_boundaries: boundaries },
-      coverage: {
-        totalArrests: 4,
-        arrestsWithNoResolvedOfficer: 1,
-        unresolvedNameCount: 1,
-      },
-    });
-    expect(
-      records(manifest, "AgencyArrestProfiles").irving?.spec,
-    ).toMatchObject({
-      coverage: {
-        dataQualityFindings: [
-          {
-            code: "bookings_without_matching_charge_records",
-            count: 1,
-            totalBookings: 4,
-            reason: "unknown",
-          },
-        ],
-      },
-    });
-    const profiles = records(manifest, "ArrestProfiles");
-    expect(Object.keys(profiles).sort()).toEqual(["ap-fowler", "ap-jones"]);
-
-    const jones = profiles["ap-jones"]!.spec as {
-      agency_personnel_id: string;
-      coverage: { totalArrests: number };
-      breakdowns: Record<string, Record<string, number>>;
-    };
-    expect(jones.agency_personnel_id).toBe("ap-jones");
-    expect(jones.coverage.totalArrests).toBe(2);
-    expect(jones.breakdowns.by_year).toEqual({ "2020": 1, "2021": 1 });
-    expect(jones.breakdowns.arrests_by_offense).toEqual({
-      "PUBLIC INTOXICATION": 1,
-      THEFT: 1,
-    });
-
-    expect(
-      records(manifest, "AgencyArrestProfiles").irving?.spec,
-    ).toMatchObject({ coverage: { officersProfiled: 2 } });
+      manifest.artifacts.filter(({ kind }) => /ArrestProfiles$/.test(kind)),
+    ).toEqual([]);
     // The transform command writes the files of a run; the source writes none.
     expect(await readdir(state)).toEqual([]);
 
@@ -343,50 +301,6 @@ describe("arrests run", () => {
       logger: { info: (line) => lines.push(line) },
     });
   };
-
-  it("builds an officer's arrest profile from the arresting links only", async () => {
-    const manifest = await transformOf([
-      // Fowler arrests; Jones assists, transports and books.
-      arrest({
-        bookingNo: "1",
-        officers: officers({
-          arresting: officer("1002", "FOWLER,BRENDON"),
-          assisting: officer("1001", "JONES,MATTHEW"),
-          transporting: officer("1001", "JONES,MATTHEW"),
-          booking: officer("1001", null, "2004"),
-        }),
-      }),
-      // No arresting officer has a TCOLE ID; Fowler assists.
-      arrest({
-        bookingNo: "2",
-        officers: officers({
-          arresting: officer("9", "KNOWN,NOBODY"),
-          assisting: officer("1002", "FOWLER,BRENDON"),
-        }),
-      }),
-      arrest({ bookingNo: "3" }),
-    ]);
-    const profiles = records(manifest, "ArrestProfiles");
-    expect(
-      Object.fromEntries(
-        Object.entries(profiles).map(([id, { spec }]) => [
-          id,
-          (spec as { coverage: { totalArrests: number } }).coverage
-            .totalArrests,
-        ]),
-      ),
-    ).toEqual({ "ap-fowler": 1, "ap-jones": 1 });
-    expect(
-      records(manifest, "AgencyArrestProfiles").irving?.spec,
-    ).toMatchObject({
-      coverage: {
-        totalArrests: 3,
-        officersProfiled: 2,
-        arrestsWithNoResolvedOfficer: 1,
-        unresolvedNameCount: 1,
-      },
-    });
-  });
 
   it("gives the data context every officer entry of the file, in order, with the arrest date, the rows and the file's TCOLE ID", async () => {
     const seen: ArrestOfficerEntry[] = [];
@@ -473,9 +387,9 @@ describe("arrests run", () => {
     ]);
   });
 
-  it("skips and logs a blank officer name, and does not count it as unresolved (owner, 2026-12-22)", async () => {
+  it("logs a blank officer name, once for each booking (owner, 2026-12-22)", async () => {
     const lines: string[] = [];
-    const manifest = await transformOf(
+    await transformOf(
       [
         // A badge with no name: the officer is linked by what the data context
         // gives, and the blank name is logged.
@@ -486,96 +400,11 @@ describe("arrests run", () => {
       ],
       lines,
     );
-    expect(
-      records(manifest, "AgencyArrestProfiles").irving?.spec,
-    ).toMatchObject({
-      // No booking has an arresting link, and one name has no TCOLE ID.
-      coverage: { arrestsWithNoResolvedOfficer: 3, unresolvedNameCount: 1 },
-    });
     // One line for each booking.
     expect(lines.filter((line) => line.includes("blank"))).toEqual([
       "gov/irvingtx/arrests: booking 1 has a blank officer name; it is skipped.",
       "gov/irvingtx/arrests: booking 3 has a blank officer name; it is skipped.",
     ]);
-  });
-
-  it("round trips more than 100 officer profiles through canonical IO without shared aliases", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
-    tempDirs.push(dir);
-    const jsonl = path.join(dir, "arrests-normalized.jsonl");
-    const provenancePath = path.join(dir, "analytics-provenance.json");
-    const income = {
-      estimate: 50000,
-      marginOfError: 1000,
-      annotation: null,
-      marginOfErrorAnnotation: null,
-      topcoded: false,
-    };
-    const arrests = Array.from({ length: 150 }, (_, i) =>
-      arrest({
-        bookingNo: String(i),
-        officers: arrestedBy(`OFFICER ${i}`, String(1000 + i)),
-        enrichment: {
-          beat: "1",
-          beatStatus: "matched",
-          incomeTract: "tract",
-          income,
-          incomeStatus: "matched",
-          arrestGeocode: null,
-          homePoint: null,
-        },
-      }),
-    );
-    await writeFile(jsonl, arrests.map((a) => JSON.stringify(a)).join("\n"));
-    await writeFile(
-      provenancePath,
-      JSON.stringify({
-        beatBoundaries: boundaries,
-        provenance: {
-          workbook: { sha256: "hash" },
-          census: { vintage: "2024" },
-          income: { vintage: "ACS2024_Current" },
-        },
-        audit: {},
-      }),
-    );
-    const manifest = await transform({
-      paths: [jsonl, provenancePath],
-      readXlsx: (() => {
-        throw new Error("unused");
-      }) as never,
-      state: dir,
-      emit: async () => {},
-      env: {},
-      data: {
-        ...data,
-        linkArrestOfficers: async ({ entries }) => ({
-          links: entries.map(({ name, badge }) => ({
-            tcolePublicGuid: badge,
-            filledBy: "badge and name" as const,
-            agencyPersonnelId: name,
-            currentAgencyPersonnelId: name,
-          })),
-          badgeNumbers: [],
-        }),
-      },
-    });
-    const artifact = manifest.artifacts.find(
-      (a) => a.kind === "ArrestProfiles",
-    )!;
-    const envelope = ArrestProfiles.schema.parse({
-      apiVersion: "policeconduct.org/intake/v1alpha1",
-      kind: "ArrestProfiles",
-      metadata: { namespace: "test", name: "profiles" },
-      spec: { records: artifact.records },
-    });
-    const written = await ArrestProfiles.write(dir, envelope);
-    const read = await ArrestProfiles.read(written.path, { raw: true });
-    expect(Object.keys(read.spec.records)).toHaveLength(150);
-    expect(read.spec.records["OFFICER 149"]?.spec.coverage).toMatchObject({
-      totalArrests: 1,
-      provenance: { workbook: { sha256: "hash" } },
-    });
   });
 
   it("rejects obsolete normalized records and requires acquisition provenance", async () => {
@@ -1225,7 +1054,7 @@ describe("arrest records (import-arrest-records)", () => {
     ]);
   });
 
-  it("names the link by the row the data context gives it, and builds the profile on the officer's row that started last", async () => {
+  it("names the link by the row the data context gives it", async () => {
     // The link of booking 1 is loaded on an earlier row of the officer.
     const manifest = await run(
       [arrest({ bookingNo: "1" }), arrest({ bookingNo: "2" })],
@@ -1243,11 +1072,6 @@ describe("arrest records (import-arrest-records)", () => {
       "1|ap-jones-earlier|arresting",
       "2|ap-jones|arresting",
     ]);
-    const profiles = records(manifest, "ArrestProfiles");
-    expect(Object.keys(profiles)).toEqual(["ap-jones"]);
-    expect(profiles["ap-jones"]!.spec).toMatchObject({
-      coverage: { totalArrests: 2 },
-    });
   });
 
   it("emits a partial update that sets only the badge number, named by the source's own ID of the officer's row", async () => {

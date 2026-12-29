@@ -6,4 +6,4 @@ Groups the intake sources for the City of Irving, Texas. It holds no code of its
 
 ## Subdirectories & Boundaries
 
-- [arrests](./arrests/README.md) - Source namespace `gov/irvingtx/arrests`: Irving arrest analytics; verifies the private workbook and geographic evidence on acquire and produces `ArrestProfiles` and `AgencyArrestProfiles`.
+- [arrests](./arrests/README.md) - Source namespace `gov/irvingtx/arrests`: Irving arrest analytics; verifies the private workbook and geographic evidence on acquire and produces the arrest record kinds.

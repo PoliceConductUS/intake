@@ -2622,12 +2622,6 @@ describe("CivilCase cross-source convergence (ADR 0028)", () => {
 describe("durable business-key identities", () => {
   const cases = [
     {
-      kind: "AgencyArrestProfile",
-      table: "public.agency_arrest_profile",
-      spec: { agency_id: "agency" },
-      row: { id: "original-agency-profile-id", agency_id: "agency-id" },
-    },
-    {
       kind: "AuthorityLicense",
       table: "public.authority_license",
       spec: { licensing_authority_id: "authority", name: "Peace Officer" },
@@ -2646,12 +2640,6 @@ describe("durable business-key identities", () => {
         personnel_id: "person-id",
         authority_license_id: "type-id",
       },
-    },
-    {
-      kind: "ArrestProfile",
-      table: "public.arrest_profile",
-      spec: { agency_personnel_id: "assignment" },
-      row: { id: "original-profile-id", agency_personnel_id: "assignment-id" },
     },
   ];
 

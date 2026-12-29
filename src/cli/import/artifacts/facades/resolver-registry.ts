@@ -572,39 +572,6 @@ const REGISTRY: Record<string, KindConfig> = {
       ) as AnyResolver,
     },
   },
-  AgencyArrestProfile: {
-    identityKind: "natural",
-    overrides: {
-      id: facadeBusinessKeyIdResolver<Row>(
-        "AgencyArrestProfile",
-        BUSINESS_KEYS.AgencyArrestProfile,
-      ) as AnyResolver,
-      agency_id: facadeLedgerForeignKeyResolver<Row>(
-        "AgencyArrestProfile",
-        "agency_id",
-        "Agency",
-      ) as AnyResolver,
-    },
-  },
-  ArrestProfile: {
-    // A per-officer arrest profile (ADR 0032). Identity is find-or-mint by the
-    // unique agency_personnel_id business key, so a re-run updates the one row in
-    // place (the summary is recomputed each run). The
-    // officer resolves cross-source through the ledger; coverage/breakdowns jsonb
-    // pass through unresolved.
-    identityKind: "natural",
-    overrides: {
-      id: facadeBusinessKeyIdResolver<Row>(
-        "ArrestProfile",
-        BUSINESS_KEYS.ArrestProfile,
-      ) as AnyResolver,
-      agency_personnel_id: facadeLedgerForeignKeyResolver<Row>(
-        "ArrestProfile",
-        "agency_personnel_id",
-        "AgencyPersonnel",
-      ) as AnyResolver,
-    },
-  },
 };
 
 export function urlOwnershipForKind(kind: string) {

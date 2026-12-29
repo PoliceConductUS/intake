@@ -252,10 +252,6 @@ async function importArtifacts(
   artifacts: Awaited<ReturnType<typeof transformArrests>>,
   ledger: ReturnType<typeof createSourceNameToCanonicalIdLedger>,
 ) {
-  // The arrest record kinds only: the two aggregate kinds are not under test.
-  artifacts.spec.artifacts = artifacts.spec.artifacts.filter(
-    ({ kind }) => kind !== "ArrestProfiles" && kind !== "AgencyArrestProfiles",
-  );
   const context = new DataContext({
     client: { connect: async () => {}, end: async () => {}, query: db.query },
     ledger,

@@ -80,12 +80,6 @@ import { ReviewPersonnelUpdate } from "./ReviewPersonnelUpdate.js";
 import { ReviewLinkCreate } from "./ReviewLinkCreate.js";
 import { ReviewLinkRead } from "./ReviewLinkRead.js";
 import { ReviewLinkUpdate } from "./ReviewLinkUpdate.js";
-import { ArrestProfileCreate } from "./ArrestProfileCreate.js";
-import { ArrestProfileRead } from "./ArrestProfileRead.js";
-import { ArrestProfileUpdate } from "./ArrestProfileUpdate.js";
-import { AgencyArrestProfileCreate } from "./AgencyArrestProfileCreate.js";
-import { AgencyArrestProfileRead } from "./AgencyArrestProfileRead.js";
-import { AgencyArrestProfileUpdate } from "./AgencyArrestProfileUpdate.js";
 import { PoliceBeatCreate } from "./PoliceBeatCreate.js";
 import { PoliceBeatRead } from "./PoliceBeatRead.js";
 import { PoliceBeatUpdate } from "./PoliceBeatUpdate.js";
@@ -199,12 +193,6 @@ export const importMutationEnvelopeTypes = {
   ReviewLinkCreate,
   ReviewLinkRead,
   ReviewLinkUpdate,
-  ArrestProfileCreate,
-  ArrestProfileRead,
-  ArrestProfileUpdate,
-  AgencyArrestProfileCreate,
-  AgencyArrestProfileRead,
-  AgencyArrestProfileUpdate,
   PoliceBeatCreate,
   PoliceBeatRead,
   PoliceBeatUpdate,

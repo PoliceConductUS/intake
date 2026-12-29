@@ -39,7 +39,7 @@ Module entry point:
     `CensusTractHouseholdIncomes`, `HouseholdIncomeBands`,
     `PersonnelRecord`, and `AgencyPersonnelRecord`.
   - The specs `ReviewSpec`, `ReviewPersonnelSpec`, `ReviewLinkSpec`,
-    `ArrestProfileSpec`, `CoverageHomepageWindowSpec`,
+    `CoverageHomepageWindowSpec`,
     `CoverageHomepagePlacementSpec`, `AgencyAlternateNameSpec`,
     `DataAnnotationTypeSpec`, `LicensingAuthorityExplanationSpec`,
     `StateFilingPeriodSpec`, `PoliceBeatSpec`, `ArrestSpec`,
@@ -52,8 +52,7 @@ Module entry point:
     `AgencyAlternateNames`, `DataAnnotationTypes`,
     `LicensingAuthorityExplanations`, `StateFilingPeriods`, `FederalAgencies`,
     `CivilCases`, `CivilCasePersonnel`, `CivilCaseLinks`, `Reviews`,
-    `ReviewPersonnel`, `ReviewLinks`, `ArrestProfiles`,
-    `AgencyArrestProfiles`, `PoliceBeats`, `Arrests`, `ArrestAgencyPersonnel`,
+    `ReviewPersonnel`, `ReviewLinks`, `PoliceBeats`, `Arrests`, `ArrestAgencyPersonnel`,
     `ArrestCharges`, `ArrestIncidents`, `ArrestOffenses`, `CensusTractHouseholdIncomes`, and
     `HouseholdIncomeBands`.
 
@@ -453,14 +452,13 @@ The generated files are:
 
 - `entity-specs.ts`: one zod spec per entity plus per-kind tables derived
   from the database schema.
-- One file per plural artifact kind (38 files), all following one pattern.
+- One file per plural artifact kind (37 files), all following one pattern.
 - `artifact-modules.ts`: a lookup of the per-kind modules keyed by kind,
   and a lookup of the singular record IO objects.
 
-The 38 artifact kinds are `Agencies`, `AgencyAlternateNames`,
-`AgencyArrestProfiles`,
+The 37 artifact kinds are `Agencies`, `AgencyAlternateNames`,
 `AgencyPersonnel`, `AgencyPhoneNumbers`, `ArrestAgencyPersonnel`,
-`ArrestCharges`, `ArrestIncidents`, `ArrestOffenses`, `ArrestProfiles`, `Arrests`,
+`ArrestCharges`, `ArrestIncidents`, `ArrestOffenses`, `Arrests`,
 `AuthorityLicenses`, `CensusTractHouseholdIncomes`, `CivilCaseLinks`,
 `CivilCasePersonnel`, `CivilCases`,
 `CoverageHomepagePlacements`, `CoverageHomepageWindows`,
@@ -540,7 +538,7 @@ Other files:
   `PersonnelRecord` and `AgencyPersonnelRecord`.
 - `entity-specs.ts:AgencySpec` and `entity-specs.ts:AgencyCreateSpec`: the
   spec of a record and the spec of its create mutation, repeated for each of
-  the 38 entities.
+  the 37 entities.
 - `entity-specs.ts:importTypeMetadata` gives each plural kind its `kind`,
   `recordKind`, `entityName`, `targetTable`, and `dependsOn`;
   `entity-specs.ts:IMPORT_ARTIFACT_KINDS`,

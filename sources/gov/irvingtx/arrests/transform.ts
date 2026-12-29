@@ -3,7 +3,6 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import type { InputAccounting } from "../../../../src/cli/transform/accounting.js";
 import type {
-  EmittedRecords,
   SourceManifest,
   SourceTransform,
 } from "../../../../src/cli/transform/source-transform.js";
@@ -113,32 +112,8 @@ export const transform: SourceTransform = async ({
       `gov/irvingtx/arrests: the data context gave ${links.length} link(s) for ${entries.length} officer entries (invariant broken).`,
     );
 
-  // Agency coverage includes every booking; an officer's arrest profile
-  // includes each booking the officer is the arresting officer of.
-  const bookingOf = new Map(
-    arrests.map((arrest) => [arrest.bookingNo, arrest]),
-  );
-  const byOfficer = new Map<string, NormalizedArrest[]>();
-  const unresolvedNames = new Set<string>();
-  const withArrestingOfficer = new Set<string>();
-  for (const [index, entry] of entries.entries()) {
-    if (entry.role !== "arresting") continue;
-    // The profile is on the officer's row that started last, also when the
-    // loaded link of the booking is on an earlier row of the officer.
-    const officerId = links[index]!.currentAgencyPersonnelId;
-    if (officerId === null) {
-      if (entry.name !== null) unresolvedNames.add(entry.name);
-      continue;
-    }
-    withArrestingOfficer.add(entry.booking);
-    const arrest = bookingOf.get(entry.booking)!;
-    const list = byOfficer.get(officerId);
-    if (list === undefined) byOfficer.set(officerId, [arrest]);
-    else list.push(arrest);
-  }
-  const arrestsWithNoOfficer = arrests.length - withArrestingOfficer.size;
   // A blank arresting officer name is logged, once for each booking (owner,
-  // 2026-12-22), and is not counted as an unresolved name.
+  // 2026-12-22).
   for (const arrest of arrests)
     if ((arrest.officers.arresting?.name ?? null) === null)
       logger?.info(
@@ -160,27 +135,6 @@ export const transform: SourceTransform = async ({
         .parse(evidence.provenance).income.vintage,
   });
 
-  const records: EmittedRecords = {};
-  for (const [officerId, officerArrests] of byOfficer) {
-    const profile = buildProfile(officerArrests);
-    records[officerId] = {
-      spec: structuredClone({
-        agency_personnel_id: officerId,
-        coverage: {
-          source: "gov/irvingtx/arrests",
-          agency: AGENCY_NAME,
-          ...profile.coverage,
-          provenance: evidence.provenance,
-        },
-        breakdowns: profile.breakdowns,
-      }),
-    };
-  }
-
-  logger?.info(
-    `gov/irvingtx/arrests: ${byOfficer.size} officer profiles from ${arrests.length} arrests; ${unresolvedNames.size} unresolved names.`,
-  );
-
   return {
     artifacts: [
       { kind: "Agencies", records: rows.agencies },
@@ -194,39 +148,6 @@ export const transform: SourceTransform = async ({
       {
         kind: "CensusTractHouseholdIncomes",
         records: rows.censusTractHouseholdIncomes,
-      },
-      { kind: "ArrestProfiles", records },
-      {
-        kind: "AgencyArrestProfiles",
-        records: {
-          [agency.agencyId]: {
-            spec: {
-              agency_id: agency.agencyId,
-              coverage: {
-                source: "gov/irvingtx/arrests",
-                agency: AGENCY_NAME,
-                ...agencyProfile.coverage,
-                provenance: evidence.provenance,
-                audit: evidence.audit,
-                dataQualityFindings: [
-                  {
-                    code: "bookings_without_matching_charge_records",
-                    count: agencyProfile.coverage.arrestsWithoutLinkedCharges,
-                    totalBookings: agencyProfile.coverage.totalArrests,
-                    reason: "unknown",
-                  },
-                ],
-                officersProfiled: byOfficer.size,
-                unresolvedNameCount: unresolvedNames.size,
-                arrestsWithNoResolvedOfficer: arrestsWithNoOfficer,
-              },
-              breakdowns: {
-                ...agencyProfile.breakdowns,
-                arrest_beat_boundaries: evidence.beatBoundaries,
-              },
-            },
-          },
-        },
       },
     ],
     accounting: [

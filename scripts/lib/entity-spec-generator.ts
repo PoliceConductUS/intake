@@ -306,19 +306,6 @@ const DESCRIPTORS: EntityDescriptor[] = [
       }
     })`,
   },
-  {
-    // A per-officer arrest profile (ADR 0032): one recomputed row per officer,
-    // keyed on the unique agency_personnel_id, holding flexible jsonb summaries.
-    // id is find-or-mint by the business key; jsonb columns pass through.
-    recordKind: "ArrestProfile",
-    table: "arrest_profile",
-    createRequired: ["id"],
-  },
-  {
-    recordKind: "AgencyArrestProfile",
-    table: "agency_arrest_profile",
-    createRequired: ["id"],
-  },
   // Arrest records as rows (import-arrest-records, design D1). Each ID is
   // minted from the record's source name. PoliceBeat precedes Arrest, which
   // references it.
@@ -554,8 +541,6 @@ const ENTITY_NAME_BY_RECORD_KIND: Record<string, string> = {
   Review: "reviews",
   ReviewPersonnel: "reviewPersonnel",
   ReviewLink: "reviewLinks",
-  ArrestProfile: "arrestProfiles",
-  AgencyArrestProfile: "agencyArrestProfiles",
   PoliceBeat: "policeBeats",
   Arrest: "arrests",
   ArrestAgencyPersonnel: "arrestAgencyPersonnel",
