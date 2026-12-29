@@ -1,9 +1,15 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, it, expect } from "vitest";
 import { ARTIFACT_MODULES } from "../../../../../src/shared/io/artifact-modules.js";
-import { transform } from "../../../../../sources/gov/irvingtx/arrests/transform.js";
+import { BeatBoundariesSchema } from "../../../../../sources/gov/irvingtx/arrests/beats.js";
+import { acquire } from "../../../../../sources/gov/irvingtx/arrests/acquire.js";
+import {
+  transform,
+  transformBookings,
+} from "../../../../../sources/gov/irvingtx/arrests/transform.js";
+import { unusedServiceClients } from "../../../../shared/services/harness.js";
+import { evidenceFixture, removeEvidenceFixtures } from "./evidence-fixture.js";
 import type {
   BookingOfficer,
   NormalizedArrest,
@@ -32,10 +38,7 @@ const boundaries = [
     },
   },
 ];
-const tempDirs: string[] = [];
-afterEach(async () => {
-  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true })));
-});
+afterEach(removeEvidenceFixtures);
 
 // Stands in for the data context's link of arrest officers. An entry with a
 // TCOLE ID from the placed file is the officer `ap-<TCOLE ID>`; an entry with
@@ -94,6 +97,23 @@ const data: TransformDataContext = {
 };
 
 // An officer of a booking as acquire writes it.
+// The records of bookings, given as `evidence.ts:readEvidence` computes them.
+const bookingsRun = (
+  arrests: NormalizedArrest[],
+  options: {
+    provenance?: Record<string, unknown>;
+    data?: TransformDataContext;
+    logger?: { info: (message: string) => void };
+  } = {},
+) =>
+  transformBookings({
+    arrests,
+    beatBoundaries: BeatBoundariesSchema.parse(boundaries),
+    provenance: options.provenance ?? {},
+    data: options.data ?? data,
+    logger: options.logger,
+  });
+
 const officer = (
   badge: string,
   name: string | null,
@@ -192,12 +212,7 @@ function records(
 }
 
 describe("arrests run", () => {
-  it("emits no arrest profile kind, and writes no file", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
-    tempDirs.push(dir);
-    const state = path.join(dir, "state");
-    await mkdir(state, { recursive: true });
-    const jsonl = path.join(dir, "arrests-normalized.jsonl");
+  it("emits no arrest profile kind, and accounts for every booking", async () => {
     const arrests = [
       arrest({ year: "2020", bookingNo: "1" }),
       arrest({
@@ -217,98 +232,28 @@ describe("arrests run", () => {
         charges: [],
       }),
     ];
-    await writeFile(
-      jsonl,
-      arrests.map((a) => JSON.stringify(a)).join("\n"),
-      "utf8",
-    );
-
-    await writeFile(
-      path.join(dir, "analytics-provenance.json"),
-      JSON.stringify({
-        beatBoundaries: boundaries,
-        provenance: { workbookSha256: "hash" },
-        audit: { sourceArrestRows: 4 },
-      }),
-    );
-    const manifest = await transform({
-      paths: [jsonl, path.join(dir, "analytics-provenance.json")],
-      readXlsx: (() => {
-        throw new Error("unused");
-      }) as never,
-      state,
-      emit: async () => {},
-      env: {},
-      data,
-    });
+    const manifest = await bookingsRun(arrests);
 
     expect(
       manifest.artifacts.filter(({ kind }) => /ArrestProfiles$/.test(kind)),
     ).toEqual([]);
-    // The transform command writes the files of a run; the source writes none.
-    expect(await readdir(state)).toEqual([]);
-
     expect(manifest.accounting).toEqual([
       {
-        input: "arrests-normalized.jsonl",
+        input: "arrests.xlsx",
         read: 4,
         emitted: 4,
-        reported: 0,
-        notSelected: {},
-      },
-      {
-        input: "analytics-provenance.json",
-        read: 1,
-        emitted: 1,
         reported: 0,
         notSelected: {},
       },
     ]);
   });
 
-  const transformOf = async (
-    arrests: NormalizedArrest[],
-    lines: string[] = [],
-  ) => {
-    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
-    tempDirs.push(dir);
-    const state = path.join(dir, "state");
-    await mkdir(state, { recursive: true });
-    const jsonl = path.join(dir, "arrests-normalized.jsonl");
-    await writeFile(
-      jsonl,
-      arrests.map((a) => JSON.stringify(a)).join("\n"),
-      "utf8",
-    );
-    const provenance = path.join(dir, "analytics-provenance.json");
-    await writeFile(
-      provenance,
-      JSON.stringify({
-        beatBoundaries: boundaries,
-        provenance: { workbookSha256: "hash" },
-        audit: { sourceArrestRows: arrests.length },
-      }),
-    );
-    return transform({
-      paths: [jsonl, provenance],
-      readXlsx: (() => {
-        throw new Error("unused");
-      }) as never,
-      state,
-      emit: async () => {},
-      env: {},
-      data,
-      logger: { info: (line) => lines.push(line) },
-    });
-  };
+  const transformOf = (arrests: NormalizedArrest[], lines: string[] = []) =>
+    bookingsRun(arrests, { logger: { info: (line) => lines.push(line) } });
 
   it("gives the data context every officer entry of the file, in order, with the arrest date, the rows and the file's TCOLE ID", async () => {
     const seen: ArrestOfficerEntry[] = [];
-    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
-    tempDirs.push(dir);
-    const jsonl = path.join(dir, "arrests-normalized.jsonl");
-    await writeFile(
-      jsonl,
+    await bookingsRun(
       [
         arrest({
           bookingNo: "1",
@@ -326,25 +271,9 @@ describe("arrests run", () => {
           officers: officers({ arresting: officer("", "JONES,MATTHEW") }),
         }),
         arrest({ bookingNo: "3", officers: officers({ arresting: null }) }),
-      ]
-        .map((a) => JSON.stringify(a))
-        .join("\n"),
+      ],
+      { data: { ...data, linkArrestOfficers: linkArrestOfficers([], seen) } },
     );
-    const provenance = path.join(dir, "analytics-provenance.json");
-    await writeFile(
-      provenance,
-      JSON.stringify({ beatBoundaries: boundaries, provenance: {}, audit: {} }),
-    );
-    await transform({
-      paths: [jsonl, provenance],
-      readXlsx: (() => {
-        throw new Error("unused");
-      }) as never,
-      state: dir,
-      emit: async () => {},
-      env: {},
-      data: { ...data, linkArrestOfficers: linkArrestOfficers([], seen) },
-    });
     const first = { booking: "1", date: "2020-01-01", cells: 3 };
     expect(seen).toEqual([
       {
@@ -407,27 +336,112 @@ describe("arrests run", () => {
     ]);
   });
 
-  it("rejects obsolete normalized records and requires acquisition provenance", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
-    tempDirs.push(dir);
-    const jsonl = path.join(dir, "arrests-normalized.jsonl");
-    const context = {
-      paths: [jsonl],
+  describe("the acquisition's evidence", () => {
+    const context = (paths: string[], lines: string[] = []) => ({
+      paths,
       readXlsx: (() => {
         throw new Error("unused");
       }) as never,
-      state: dir,
+      state: "unused",
       emit: async () => {},
       env: {},
       data,
+      logger: { info: (line: string) => lines.push(line) },
+    });
+    const acquired = async () => {
+      const f = await evidenceFixture();
+      await acquire({
+        clients: unusedServiceClients(),
+        sourceDir: f.output,
+        state: path.join(f.workspace, "state"),
+        env: { INTAKE_WORKSPACE: f.workspace },
+        data: {} as never,
+      });
+      // The transform reads the acquisition, not the folder it was made from.
+      await rm(f.input, { recursive: true });
+      return f;
     };
-    await writeFile(
-      jsonl,
-      JSON.stringify({ officerNames: [], offense: "THEFT", chargeLevel: "MC" }),
-    );
-    await expect(transform(context)).rejects.toThrow();
-    await writeFile(jsonl, JSON.stringify(arrest({})));
-    await expect(transform(context)).rejects.toThrow(/analytics-provenance/);
+    const filesOf = async (directory: string) =>
+      (await readdir(directory, { recursive: true, withFileTypes: true }))
+        .filter((entry) => entry.isFile())
+        .map((entry) => path.join(entry.parentPath, entry.name))
+        .sort();
+
+    it("computes the bookings from the evidence of an acquisition that holds nothing else", async () => {
+      const f = await acquired();
+      const lines: string[] = [];
+      const manifest = await transform(context(await filesOf(f.output), lines));
+      expect(Object.keys(records(manifest, "Arrests"))).toEqual(["123"]);
+      expect(Object.keys(records(manifest, "ArrestIncidents"))).toEqual([
+        "123:incident:1",
+        "123:incident:2",
+      ]);
+      expect(Object.keys(records(manifest, "ArrestCharges"))).toHaveLength(3);
+      expect(Object.keys(records(manifest, "PoliceBeats"))).toEqual(["21"]);
+      expect(
+        records(manifest, "CensusTractHouseholdIncomes")["48113000100"]!.spec,
+      ).toMatchObject({ vintage: "ACS2024_Current" });
+      expect(manifest.accounting).toEqual([
+        {
+          input: "arrests.xlsx",
+          read: 1,
+          emitted: 1,
+          reported: 0,
+          notSelected: {},
+        },
+      ]);
+      // The source row counts are in the command's log.
+      expect(lines).toContain(
+        'gov/irvingtx/arrests: source row counts {"sourceArrestRows":2,"sourceChargeRows":3,"sourceOffenseRows":1,"orphanChargeRows":0,"orphanOffenseRows":0,"arrestBeatStatus":{"matched":1},"residentialIncomeStatus":{"matched":1}}',
+      );
+      // It writes no file.
+      expect(await filesOf(f.workspace)).toEqual(await filesOf(f.output));
+    });
+
+    it("never reads a normalized bookings file or a provenance file that an older acquisition holds", async () => {
+      const f = await acquired();
+      // What an acquisition held when acquire still wrote these two files, in
+      // a form of that time.
+      await rm(path.join(f.output, "arrests-normalized.jsonl"), {
+        force: true,
+      });
+      await rm(path.join(f.output, "analytics-provenance.json"), {
+        force: true,
+      });
+      const expected = await transform(context(await filesOf(f.output)));
+      await writeFile(
+        path.join(f.output, "arrests-normalized.jsonl"),
+        JSON.stringify({ bookingNo: "999", officerNames: ["SYNTHETIC"] }) +
+          "\n",
+      );
+      await writeFile(path.join(f.output, "analytics-provenance.json"), "{");
+      expect(await transform(context(await filesOf(f.output)))).toEqual(
+        expected,
+      );
+      expect(Object.keys(records(expected, "Arrests"))).toEqual(["123"]);
+    });
+
+    it("stops on an acquisition with no evidence, and on evidence that does not verify", async () => {
+      const f = await acquired();
+      await expect(
+        transform(context([path.join(f.output, "arrests-normalized.jsonl")])),
+      ).rejects.toThrow(
+        "gov/irvingtx/arrests: no acquired evidence/arrests.xlsx (run acquire first).",
+      );
+      await writeFile(
+        path.join(f.output, "evidence/geography/beat-polygons.geojson"),
+        "{}",
+      );
+      await expect(transform(context(await filesOf(f.output)))).rejects.toThrow(
+        "Beat polygon evidence SHA256 mismatch",
+      );
+    });
+
+    it("stops with no data context", async () => {
+      await expect(
+        transform({ ...context([]), data: undefined }),
+      ).rejects.toThrow("transform data context");
+    });
   });
 
   it("fails loud when the agency does not resolve", async () => {
@@ -437,46 +451,14 @@ describe("arrests run", () => {
         return null;
       },
     };
-    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
-    tempDirs.push(dir);
-    const jsonl = path.join(dir, "arrests-normalized.jsonl");
-    await writeFile(jsonl, JSON.stringify(arrest({})), "utf8");
-    await writeFile(
-      path.join(dir, "analytics-provenance.json"),
-      JSON.stringify({ provenance: {}, audit: {}, beatBoundaries: boundaries }),
+    await expect(bookingsRun([arrest({})], { data: noAgency })).rejects.toThrow(
+      /does not resolve to an agency/,
     );
-    await expect(
-      transform({
-        paths: [jsonl, path.join(dir, "analytics-provenance.json")],
-        readXlsx: (() => {
-          throw new Error("unused");
-        }) as never,
-        state: dir,
-        emit: async () => {},
-        env: {},
-        data: noAgency,
-      }),
-    ).rejects.toThrow(/does not resolve to an agency/);
   });
 
   it("throws its own error when the data context has no resolveAgency", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
-    tempDirs.push(dir);
-    const jsonl = path.join(dir, "arrests-normalized.jsonl");
-    await writeFile(jsonl, JSON.stringify(arrest({})), "utf8");
-    await writeFile(
-      path.join(dir, "analytics-provenance.json"),
-      JSON.stringify({ provenance: {}, audit: {}, beatBoundaries: boundaries }),
-    );
     await expect(
-      transform({
-        paths: [jsonl, path.join(dir, "analytics-provenance.json")],
-        readXlsx: (() => {
-          throw new Error("unused");
-        }) as never,
-        state: dir,
-        emit: async () => {},
-        env: {},
+      bookingsRun([arrest({})], {
         data: { resolvePersonnel: data.resolvePersonnel },
       }),
     ).rejects.toThrow(
@@ -485,26 +467,8 @@ describe("arrests run", () => {
   });
 
   it("throws its own error when the data context has no linkArrestOfficers, or gives another number of links than entries", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
-    tempDirs.push(dir);
-    const jsonl = path.join(dir, "arrests-normalized.jsonl");
-    await writeFile(jsonl, JSON.stringify(arrest({})), "utf8");
-    const provenance = path.join(dir, "analytics-provenance.json");
-    await writeFile(
-      provenance,
-      JSON.stringify({ provenance: {}, audit: {}, beatBoundaries: boundaries }),
-    );
     const run = (context: TransformDataContext) =>
-      transform({
-        paths: [jsonl, provenance],
-        readXlsx: (() => {
-          throw new Error("unused");
-        }) as never,
-        state: dir,
-        emit: async () => {},
-        env: {},
-        data: context,
-      });
+      bookingsRun([arrest({})], { data: context });
     await expect(
       run({
         resolveAgency: data.resolveAgency,
@@ -536,27 +500,8 @@ describe("arrest records (import-arrest-records)", () => {
     arrests: NormalizedArrest[],
     link = data.linkArrestOfficers,
   ) {
-    const dir = await mkdtemp(path.join(tmpdir(), "arrests-"));
-    tempDirs.push(dir);
-    const jsonl = path.join(dir, "arrests-normalized.jsonl");
-    await writeFile(jsonl, arrests.map((a) => JSON.stringify(a)).join("\n"));
-    const provenance = path.join(dir, "analytics-provenance.json");
-    await writeFile(
-      provenance,
-      JSON.stringify({
-        beatBoundaries: boundaries,
-        provenance: { income: { vintage: "ACS2024_Current" } },
-        audit: {},
-      }),
-    );
-    return transform({
-      paths: [jsonl, provenance],
-      readXlsx: (() => {
-        throw new Error("unused");
-      }) as never,
-      state: dir,
-      emit: async () => {},
-      env: {},
+    return bookingsRun(arrests, {
+      provenance: { income: { vintage: "ACS2024_Current" } },
       data: { ...data, linkArrestOfficers: link },
     });
   }

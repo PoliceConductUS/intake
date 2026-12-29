@@ -103,7 +103,7 @@ A blank cell and the text `NULL` are null, as `clean()` in `sources/gov/irvingtx
 
 `arrest_offense`: `id`, `arrest_id`, `offense_code` (`Offense`), `description`, `source_offenses` (`Offenses`), `source_ordinal`.
 
-`police_beat`: `id`, `agency_id`, `code`, `name`, `geometry` (`jsonb`, Polygon or MultiPolygon). The snapshot's source URL, retrieval time and SHA-256 stay in the acquisition's `analytics-provenance.json` (`provenance.beats`), as today: the shared import writes `data_source_values` itself, as the source evidence of each field, so a source cannot put a URL or a hash there.
+`police_beat`: `id`, `agency_id`, `code`, `name`, `geometry` (`jsonb`, Polygon or MultiPolygon). The snapshot's source URL, retrieval time and SHA-256 stay in the acquisition's evidence (`evidence/geography/beat-receipt.json`): the shared import writes `data_source_values` itself, as the source evidence of each field, so a source cannot put a URL or a hash there.
 
 `census_tract_household_income`: `id`, `tract_geoid` (unique), `estimate`, `margin_of_error`, `estimate_annotation`, `margin_of_error_annotation`, `topcoded`, `vintage`.
 

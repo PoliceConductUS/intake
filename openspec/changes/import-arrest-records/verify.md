@@ -114,7 +114,7 @@ The differences, each one a rule of design D4:
 
 Values of `coverage` that no view holds: `agency`, `provenance`, `audit`,
 `dataQualityFindings`, `officersProfiled` and `unresolvedNameCount`. The
-provenance stays in the acquisition's `analytics-provenance.json` (D1), and the
+provenance stays in the acquisition's evidence (D1; `Task 8.1` below), and the
 findings are annotations (D3). D4 lists no column for the others.
 
 ## Task 4.2: the profile tables are dropped
@@ -333,3 +333,140 @@ branch `drop-arrest-profile-tables`. Exit 0.
 The log has no warning. Two test files and 21 tests fewer than the first run:
 the tests of the dropped table, of its envelope kind, of the two kinds'
 business-key identities and of the profiles the transform no longer produces.
+
+## Task 8.1: an acquisition holds only evidence
+
+Written on 2026-12-29 on the branch `irving-replay-old-acquisition`. No `data`
+command, no reset and no migration was run for this section, and nothing was
+written to the dev workspace or the shared local database. The real files
+were read, and copied to a scratch folder for the runs.
+
+### The regression
+
+`data reset --no-acquire` runs transform, generate and `data up` for every
+completed acquisition of a source, oldest first. The dev workspace holds two
+completed acquisitions of `gov/irvingtx/arrests`, of 2026-10-26 and of
+2026-12-28. The reset of 2026-12-29 stopped at `data transform
+gov/irvingtx/arrests` on the one of 2026-10-26, with a `ZodError`
+(`Unrecognized key: officerNames`, `incidents` expected an array,
+`enrichment.homePoint` expected an object).
+
+The cause: until this task, acquire computed the normalized bookings and wrote
+them into the acquisition as `arrests-normalized.jsonl`, and the transform read
+that file. PR #107 (commit `4f9ae605`, 2026-12-28) changed the form of a
+normalized booking: it replaced `officerNames` with `officers`, and added
+`fieldValues`, `incidents`, `enrichment.arrestGeocode` and
+`enrichment.homePoint`. The file in the acquisition of 2026-10-26 kept the
+older form, and the transform rejected it.
+
+The acquisition of 2026-12-28 is no new data from the Irving Police
+Department. It is the same workbook and the same geographic evidence, acquired
+again so that the new code wrote the file in the new form. The two
+acquisitions' `evidence/` folders hold the same 64 files with the same SHA-256
+each: `arrests.xlsx` and 63 files in `geography/`. Neither holds an
+`arrest-officer-tcole-ids.csv`, and no officer of either has a TCOLE ID from a
+file.
+
+### The owner's rulings (2026-12-29)
+
+- On removing the acquisition of 2026-10-26: "removing the acquisirion is not
+  an option".
+- "dec is not a real acquire, you just invented a new format".
+- On building `arrests-normalized.jsonl` again inside the older acquisition:
+  "this seems like another hack - it should not be needed".
+- "yes, remove the duplicate december folder". This task does not remove it:
+  no command moves an acquisition out of `command/` or sets the acquire
+  pointer's `latest` to an older acquisition (ADR 0045: a person moves a
+  command folder to `backup/command/` by hand).
+
+### The fix
+
+An acquisition holds only what was acquired. `acquire.ts:acquire` verifies the
+evidence and copies it, and writes no other file. `transform.ts:transform`
+computes the normalized bookings from the acquisition's `evidence/` folder on
+every run, with `evidence.ts:readEvidence`, the code acquire ran before (moved,
+not copied). It reads no other file of the acquisition, so the
+`arrests-normalized.jsonl` and `analytics-provenance.json` of an older
+acquisition are never read, and no code tells an older form from the current
+one. The acquisition of 2026-10-26 is not changed.
+
+No record of a completed acquisition names or hashes its files: the completion
+record is the empty file `acquire-complete`
+(`src/cli/acquire/acquisition-completion.ts`). The transform's own record
+(`src/cli/state/transform-completion.ts`) hashes every file of the acquisition
+it read, at that transform, and compares it with the same folder later; the
+two unread files are part of that hash and do not change.
+
+### Tests that failed first
+
+Run against the source of `main` (`1bf29ac7`), in
+`test/sources/gov/irvingtx/arrests/transform.test.ts`, "the acquisition's
+evidence":
+
+- "computes the bookings from the evidence of an acquisition that holds
+  nothing else": failed on the row accounting, which named the two files.
+- "never reads a normalized bookings file or a provenance file that an older
+  acquisition holds": failed with `gov/irvingtx/arrests: no acquired
+arrests-normalized.jsonl (run acquire first).`
+- "stops on an acquisition with no evidence, and on evidence that does not
+  verify": failed with `Missing analytics-provenance.json (run acquire
+first).`
+
+All three pass with the fix.
+
+### On the real data, in a scratch copy
+
+The `output` folders of both acquisitions were copied to a scratch folder. The
+shared database was not read: the data context was a stand-in, the same for
+both runs, that resolves the agency and links no officer.
+
+| Check                                                                        | Result                    |
+| ---------------------------------------------------------------------------- | ------------------------- |
+| Bookings `readEvidence` computes from the evidence of 2026-10-26             | 41,211                    |
+| SHA-256 of those bookings, written one JSON line each                        | `6985c39daf9af3c6…`       |
+| SHA-256 of `arrests-normalized.jsonl` of 2026-12-28                          | `6985c39daf9af3c6…`, same |
+| SHA-256 of the provenance, beat boundaries and audit, written as acquire did | `5e8801026a5491c4…`       |
+| SHA-256 of `analytics-provenance.json` of 2026-12-28                         | `5e8801026a5491c4…`, same |
+| Time of `readEvidence`                                                       | 53.0 s                    |
+| Time of the whole transform, with the stand-in data context                  | 83.6 s                    |
+
+The records of `transform.ts:transform` on the copy of 2026-10-26, and of
+`transform.ts:transformBookings` on the bookings and provenance the transform
+read from the two files of 2026-12-28 before this task, are equal as JSON,
+kind by kind:
+
+| Kind                          | Records |
+| ----------------------------- | ------- |
+| `Agencies`                    | 1       |
+| `AgencyPersonnel`             | 0       |
+| `PoliceBeats`                 | 26      |
+| `Arrests`                     | 41,211  |
+| `ArrestAgencyPersonnel`       | 0       |
+| `ArrestCharges`               | 179,913 |
+| `ArrestIncidents`             | 41,757  |
+| `ArrestOffenses`              | 61,792  |
+| `CensusTractHouseholdIncomes` | 2,755   |
+
+`AgencyPersonnel` and `ArrestAgencyPersonnel` are 0 because the stand-in links
+no officer. With the real data context the links come from the saved matches
+and the database, which are the same for both acquisitions.
+
+### While both acquisitions stay in `command/`
+
+A reset replays both. They hold the same evidence, so both transforms return
+the same records. The first replay's `data up` loads them. The second replay's
+`data generate` compares the same records with the loaded rows and appends no
+entry (`src/cli/data/chain.ts:generateEntry` returns `mutationCount: 0`; the
+command prints `empty diff, nothing appended` and exits 0), and its `data up`
+applies nothing. No arrest is loaded twice: a record's ID comes from the
+source-name mapping of its `Booking_No`. Task 7.3 above records the same on the
+loaded data: a repeated generate gave `"databaseMutations":0`. The second
+replay costs one more transform and generate.
+
+### `npm run validate`
+
+Run with `caffeinate -dims npm run validate` on the working tree of this task,
+before the commit. Exit 0: `format:check` clean; `lint` and `typecheck` with no
+error; `test:vitest` 269 files passed of 269, 4,163 tests passed of 4,163, none
+skipped; `build` with no error; `openspec:validate` 78 passed, 0 failed. The
+log has no warning. The pre-commit hook runs the same command on the commit.

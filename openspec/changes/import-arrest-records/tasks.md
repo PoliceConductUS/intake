@@ -48,3 +48,7 @@
 - [x] 7.2 Apply every migration of this change to the shared local database with `npx supabase migration up` and load its data through `data up`, with no rebuild in progress. The shared database is not reset for this change. Applied forward by 2026-12-28: every migration through `supabase/migrations/20261228020000_drop_arrest_profile_tables.sql`, and the Irving data through chain entries 000020 to 000024 (`verify.md`, task 7.2).
 - [x] 7.3 Assert integrity: every `arrest.agency_id`, `arrest_incident.arrest_id` and `police_beat_id`, `arrest_agency_personnel.arrest_id` and `agency_personnel_id`, `arrest_charge.arrest_id` and `arrest_offense.arrest_id` resolves; every `arrest_agency_personnel` row's assignment is at the arrest's agency; every source field has a column; a repeated generate gives an empty diff. Done 2026-12-28: every assertion holds (`verify.md`, task 7.3).
 - [x] 7.4 Run `npm run validate`. Done 2026-12-28: exit 0, 4,181 tests in 271 files. Run again after task 4.2 on 2026-12-28: exit 0, 4,160 tests in 269 files (`verify.md`, task 7.4).
+
+## 8. Replay of older acquisitions
+
+- [x] 8.1 Make an Irving acquisition hold only what was acquired, and make the transform compute the normalized bookings from the acquisition's evidence on every run, so `data reset` replays every completed acquisition (owner, 2026-12-29). Done 2026-12-29 (`verify.md`, task 8.1).
