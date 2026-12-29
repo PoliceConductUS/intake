@@ -1,16 +1,13 @@
-import { BeatBoundariesSchema } from "./beats.js";
-import { readFile } from "node:fs/promises";
+import type { BeatBoundariesSchema } from "./beats.js";
+import path from "node:path";
 import { z } from "zod";
-import type { InputAccounting } from "../../../../src/cli/transform/accounting.js";
 import type {
   SourceManifest,
   SourceTransform,
+  TransformDataContext,
 } from "../../../../src/cli/transform/source-transform.js";
-import {
-  buildProfile,
-  parseNormalizedArrest,
-  type NormalizedArrest,
-} from "./arrest.js";
+import { buildProfile, type NormalizedArrest } from "./arrest.js";
+import { readEvidence, WORKBOOK_NAME } from "./evidence.js";
 import { arrestRecords, bookingValues, officerEntries } from "./records.js";
 
 // The officers of an arrest are linked to the imported roster, so the
@@ -22,6 +19,11 @@ import { arrestRecords, bookingValues, officerEntries } from "./records.js";
 
 const AGENCY_NAME = "Irving Police Department";
 
+/**
+ * Computes the normalized bookings from the evidence the acquisition holds,
+ * on every run, and returns their records. An acquisition holds only what was
+ * acquired: no other file of it is read.
+ */
 export const transform: SourceTransform = async ({
   paths,
   data,
@@ -32,47 +34,49 @@ export const transform: SourceTransform = async ({
       "gov/irvingtx/arrests: transform data context (resolveAgency/linkArrestOfficers) is required.",
     );
   }
-  const file = paths.find((candidate) =>
-    candidate.endsWith("arrests-normalized.jsonl"),
+  const workbook = paths.find((candidate) =>
+    candidate.endsWith(path.join("evidence", WORKBOOK_NAME)),
   );
-  if (file === undefined) {
+  if (workbook === undefined) {
     throw new Error(
-      "gov/irvingtx/arrests: no acquired arrests-normalized.jsonl (run acquire first).",
+      `gov/irvingtx/arrests: no acquired evidence/${WORKBOOK_NAME} (run acquire first).`,
     );
   }
-  const bookings: InputAccounting = {
-    input: "arrests-normalized.jsonl",
-    read: 0,
-    emitted: 0,
-    reported: 0,
-    notSelected: {},
-  };
-  const arrests: NormalizedArrest[] = [];
-  for (const line of (await readFile(file, "utf8")).split("\n")) {
-    if (line.trim() === "") continue;
-    bookings.read += 1;
-    arrests.push(parseNormalizedArrest(JSON.parse(line)));
-  }
-
-  const provenanceFile = paths.find((candidate) =>
-    candidate.endsWith("analytics-provenance.json"),
+  const { arrests, beatBoundaries, provenance, audit } = await readEvidence(
+    path.dirname(workbook),
   );
-  if (provenanceFile === undefined)
-    throw new Error("Missing analytics-provenance.json (run acquire first).");
-  const evidence = z
-    .object({
-      beatBoundaries: BeatBoundariesSchema,
-      provenance: z.record(z.string(), z.unknown()),
-      audit: z.record(z.string(), z.unknown()),
-    })
-    .strict()
-    .parse(JSON.parse(await readFile(provenanceFile, "utf8")));
+  logger?.info(
+    `gov/irvingtx/arrests: source row counts ${JSON.stringify(audit)}`,
+  );
+  return transformBookings({
+    arrests,
+    beatBoundaries,
+    provenance,
+    data,
+    logger,
+  });
+};
+
+/** The records of the normalized bookings `evidence.ts:readEvidence` computes. */
+export async function transformBookings({
+  arrests,
+  beatBoundaries,
+  provenance,
+  data,
+  logger,
+}: {
+  arrests: NormalizedArrest[];
+  beatBoundaries: z.infer<typeof BeatBoundariesSchema>;
+  provenance: Record<string, unknown>;
+  data: TransformDataContext;
+  logger?: { info: (message: string) => void };
+}): Promise<SourceManifest> {
+  const evidence = { beatBoundaries, provenance };
   // Stop before any officer is looked up when a booking does not fit one
   // arrest record.
   const values = bookingValues(arrests);
   // Validate uniqueness even if a duplicate booking has no resolvable officer.
   const agencyProfile = buildProfile(arrests);
-  bookings.emitted = agencyProfile.coverage.totalArrests;
   const beatCodes = new Set(evidence.beatBoundaries.map((beat) => beat.code));
   for (const arrest of arrests) {
     for (const { beat } of [
@@ -151,14 +155,13 @@ export const transform: SourceTransform = async ({
       },
     ],
     accounting: [
-      bookings,
       {
-        input: "analytics-provenance.json",
-        read: 1,
-        emitted: 1,
+        input: WORKBOOK_NAME,
+        read: arrests.length,
+        emitted: agencyProfile.coverage.totalArrests,
         reported: 0,
         notSelected: {},
       },
     ],
   };
-};
+}

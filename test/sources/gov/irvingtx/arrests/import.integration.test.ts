@@ -20,7 +20,8 @@ import type {
 } from "../../../../../sources/gov/irvingtx/arrests/arrest.js";
 import { source } from "../../../../../sources/gov/irvingtx/arrests/intake.source.js";
 import { applyTcoleIdFile } from "../../../../../sources/gov/irvingtx/arrests/tcole-id-file.js";
-import { transform } from "../../../../../sources/gov/irvingtx/arrests/transform.js";
+import { BeatBoundariesSchema } from "../../../../../sources/gov/irvingtx/arrests/beats.js";
+import { transformBookings } from "../../../../../sources/gov/irvingtx/arrests/transform.js";
 
 // The arrest records of `gov/irvingtx/arrests`, from the transform command to
 // database rows (import-arrest-records, design D1 to D3; link-arrests-by-badge,
@@ -186,21 +187,14 @@ const stateFile = (name: string) => readFile(path.join(state, name), "utf8");
 async function transformArrests(arrests: NormalizedArrest[]) {
   const dir = await mkdtemp(path.join(root, "run-"));
   state = await mkdtemp(path.join(root, "state-"));
-  const jsonl = path.join(dir, "arrests-normalized.jsonl");
-  await writeFile(jsonl, arrests.map((a) => JSON.stringify(a)).join("\n"));
-  const provenance = path.join(dir, "analytics-provenance.json");
-  await writeFile(
-    provenance,
-    JSON.stringify({
-      beatBoundaries: [beat],
-      provenance: { income: { vintage: "ACS2024_Current" } },
-      audit: {},
-    }),
-  );
+  // The transform command needs a path; the bookings are given as
+  // `evidence.ts:readEvidence` computes them.
+  const input = path.join(dir, "arrests.xlsx");
+  await writeFile(input, "");
   const output = await mkdtemp(path.join(root, "output-"));
   const result = await transformSource(
     namespace,
-    [jsonl, provenance],
+    [input],
     {},
     {
       sourcesRoot: root,
@@ -209,7 +203,16 @@ async function transformArrests(arrests: NormalizedArrest[]) {
       produces: source.produces,
       beginCompletion: async () => {},
       complete: async () => {},
-      loadSourceModule: async () => transform,
+      loadSourceModule:
+        async () =>
+        ({ data, logger }) =>
+          transformBookings({
+            arrests,
+            beatBoundaries: BeatBoundariesSchema.parse([beat]),
+            provenance: { income: { vintage: "ACS2024_Current" } },
+            data: data!,
+            logger,
+          }),
       readXlsx: async () => [],
       digest: async () => "source-digest",
       makeWorkspace: async () => ({
