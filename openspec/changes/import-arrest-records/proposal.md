@@ -28,7 +28,7 @@ A second owner decision the same day: "arrests - import everything". Arrest reco
 - **Supabase migrations:** the new tables, the `agency_personnel.employee_number` column and unique index (no migration for `agency_personnel.badge_number`, which already exists), the views, and dropping `arrest_profile` and `agency_arrest_profile`.
 - **Intake sources:** `sources/gov/irvingtx/arrests/` produces the new kinds. A source for the employee and badge roster is added when the roster arrives. The manual source handles `HouseholdIncomeBand`.
 - **Generated contracts:** envelope types regenerated; `ArrestProfiles` and `AgencyArrestProfiles` removed.
-- **Data reset:** required. The new rows are produced by regenerating the source.
+- **Data reset:** none. The shared database is not reset: the migrations are applied forward with `npx supabase migration up`, and the new rows are produced by a new acquire, transform and generate of the source and loaded with `data up`.
 - **Production migration plan:** rebuild production the same way, then deploy the website follow-up.
 - **Downstream contract (website, cross-repo note):** the personnel and agency arrest sections, the beat map and the income table read the new views and tables instead of the JSON columns. The website build reads no other arrest-record field. The in-flight change `map-arrests-by-beat` reads beat polygons from `police_beat` instead of `breakdowns.arrest_beat_boundaries`.
 - **Related changes:** `unknown-officer-records` decides how arrests with a known agency and unknown officer appear on pages. `supply-site-display-data` adds annotation message codes, which the new annotations use.
