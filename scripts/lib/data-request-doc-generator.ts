@@ -38,12 +38,10 @@ const PROVIDER_OPTIONAL = new Set(["latitude", "longitude"]);
 // itself tolerates their absence (e.g. an officer's last name).
 const SPEC_REQUIRED = new Set(["Personnel.last_name"]);
 
-// Internal geography, derived summaries, annotations, and intake's photo files
+// Internal geography, annotations, and intake's photo files
 // are not provider-supplied records. The data request does not ask for arrest
 // records or their reference rows.
 const OMITTED_KINDS = new Set([
-  "AgencyArrestProfile",
-  "ArrestProfile",
   "PoliceBeat",
   "Arrest",
   "ArrestAgencyPersonnel",

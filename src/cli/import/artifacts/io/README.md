@@ -102,12 +102,12 @@ the three operations (`create`, `read`, `update`) from
 templates `mutationModule`, `envelopeSupport` and `mutationIndexModule` in the
 generator.
 
-The 38 record kinds, each with a Create, Read and Update module (114 modules):
+The 37 record kinds, each with a Create, Read and Update module (111 modules):
 
-- `Agency`, `AgencyArrestProfile`, `AgencyPersonnel`, `AgencyPhoneNumber`,
+- `Agency`, `AgencyPersonnel`, `AgencyPhoneNumber`,
   `AgencyAlternateName`
 - `Arrest`, `ArrestAgencyPersonnel`, `ArrestCharge`, `ArrestIncident`, `ArrestOffense`,
-  `ArrestProfile`, `AuthorityLicense`
+  `AuthorityLicense`
 - `CensusTractHouseholdIncome`
 - `CivilCase`, `CivilCaseLink`, `CivilCasePersonnel`
 - `CoverageHomepagePlacement`, `CoverageHomepageWindow`, `CoverageLink`,
@@ -127,7 +127,7 @@ are the examples cited here; every other kind repeats them with its own name.
 Interface:
 
 - `index.ts:importMutationEnvelopeTypes` - the only export
-  of `index.ts`: an object holding all 114 envelope-type objects, keyed by
+  of `index.ts`: an object holding all 111 envelope-type objects, keyed by
   envelope kind.
 - `AgencyCreate.ts:AgencyCreate` -
   `{ kind, schema, new(input), read(pathOrRef, options?), write(directory, envelope) }`.

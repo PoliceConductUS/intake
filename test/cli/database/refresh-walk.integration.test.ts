@@ -32,8 +32,8 @@ beforeAll(async () => {
       ('agency-s','Agency S','S Place','TX','1 St','00001',1,1,'agency-s','lp-s'),
       ('agency-x','Agency X','X Place','TX','2 St','00002',1,1,'agency-x','lp-x'),
       ('agency-u','Agency U','U Place','TX','3 St','00003',1,1,'agency-u','lp-u');
-    insert into public.agency_arrest_profile(id,agency_id)
-    values ('aap-s','agency-s'), ('aap-x','agency-x');
+    insert into public.agency_phone_numbers(id,agency_id,phone_number)
+    values ('apn-s','agency-s','555-0100'), ('apn-x','agency-x','555-0101');
     insert into public.personnel(id,first_name,slug)
     values ('p-sx','Sam','p-sx'), ('p-x','Xan','p-x'), ('p-u','Uma','p-u');
     insert into public.licensing_authority(id,name,location_path_id)
@@ -131,9 +131,9 @@ describe("the walk", () => {
     expect(await reached("public.license", "l-unheld")).toBe("absent");
   });
 
-  test("an agency's arrest profile carries the agency's published value", async () => {
-    expect(await reached("public.agency_arrest_profile", "aap-s")).toBe(true);
-    expect(await reached("public.agency_arrest_profile", "aap-x")).toBe(false);
+  test("an agency's phone number carries the agency's published value", async () => {
+    expect(await reached("public.agency_phone_numbers", "apn-s")).toBe(true);
+    expect(await reached("public.agency_phone_numbers", "apn-x")).toBe(false);
   });
 
   test("a foreign key that is not approved is not followed", async () => {
@@ -159,8 +159,8 @@ describe("the walk", () => {
     ).toEqual(
       [
         "public.agency",
-        "public.agency_arrest_profile",
         "public.agency_personnel",
+        "public.agency_phone_numbers",
         "public.authority_license",
         "public.civil_case_personnel",
         "public.civil_cases",

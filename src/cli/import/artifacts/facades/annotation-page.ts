@@ -347,7 +347,6 @@ async function subjectTargets(
       ];
     case "AgencyPersonnel":
       return assignmentTargets(read, id, "agency-assignments");
-    case "ArrestProfile":
     case "CoverageLinkAgencyPersonnel":
       return assignmentTargets(
         read,
@@ -384,7 +383,6 @@ async function subjectTargets(
       return [await agencyTarget(read, id)];
     case "AgencyPhoneNumber":
     case "AgencyAlternateName":
-    case "AgencyArrestProfile":
       return [
         await agencyTarget(read, text(await read(kind, id), "agency_id", kind)),
       ];

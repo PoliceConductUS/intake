@@ -13,8 +13,6 @@ export const source = {
     "ArrestIncidents",
     "ArrestOffenses",
     "CensusTractHouseholdIncomes",
-    "ArrestProfiles",
-    "AgencyArrestProfiles",
   ],
   acquire,
   transform,
