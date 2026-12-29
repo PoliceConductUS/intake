@@ -40,7 +40,7 @@ beforeAll(async () => {
   db = await startIntakeDatabase();
   root = await mkdtemp(path.join(tmpdir(), "complaint-summary-"));
   await db.query(
-    "insert into public.location_path (location_path_id,path,level,display_name) values ('texas','/tx/','state','Texas')",
+    "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('texas','/tx/','state','Texas','tx','TX')",
   );
 }, 180000);
 afterAll(async () => {
@@ -125,14 +125,9 @@ test("a case whose complaint file does not match its recorded SHA-1 reaches the 
   expect(row.complaint_summary_unavailability).toBeNull();
   expect(row.ai_complaint_summary).toMatchObject({
     summary: "The plaintiff alleges an unlawful arrest.\n\nHe seeks damages.",
-    source: {
-      url: FILE_URL,
-      sourcePage: COMPLAINT_PAGE,
-      sha1: recorded,
-      sha256: PDF_SHA256,
-      sha1Verified: false,
-    },
+    source: { sourcePage: COMPLAINT_PAGE, sha1Verified: false },
   });
+  expect(JSON.stringify(row.ai_complaint_summary)).not.toContain(FILE_URL);
   expect(await h.binaryFileNames()).toContain(`${PDF_SHA256}.pdf`);
   expect(world.work()).toMatchObject({ model: 1 });
   const written = await annotations(caseId);
@@ -155,7 +150,7 @@ test("a case whose complaint file does not match its recorded SHA-1 reaches the 
   expect(written[0].evidence).toHaveLength(3);
 });
 
-test("a problem that goes away gives the case its summary and resolves the annotation, which keeps its ID; an outage in between changes nothing", async () => {
+test("a problem that goes away gives the case its summary and resolves the annotation, which keeps its ID; an outage of the docket entries in between stops the import, naming the case, and changes nothing (owner, 2026-12-22)", async () => {
   const caseId = "txnd:3:25-cv-0002";
   const h = await harness();
   await generateAndApply(
@@ -180,8 +175,9 @@ test("a problem that goes away gives the case its summary and resolves the annot
 
   h.advance(121 * DAY_MS);
   const down = outside(h.nextCommand(), { entries: { status: 503 } });
-  await generateAndApply(caseId, down.clients);
-  expect(down.clients.skips()).toHaveLength(1);
+  await expect(generateAndApply(caseId, down.clients)).rejects.toThrow(
+    `complaint summary of ${DOCKET_URL}: CourtListener's docket entries were skipped, so the import stops (owner, 2026-12-22).`,
+  );
   expect(await civilCase(caseId)).toEqual(before);
   expect(await annotations(caseId)).toEqual([reported]);
 
@@ -197,6 +193,58 @@ test("a problem that goes away gives the case its summary and resolves the annot
     { ...reported, status: "resolved" },
   ]);
 });
+
+test.each([
+  [
+    "a refreshed entries result records a SHA-1 equal to the file already kept, with no new download",
+    "txnd:3:25-cv-0004",
+    {},
+    0,
+  ],
+  [
+    "a refreshed entries result gives a new file address whose download matches",
+    "txnd:3:25-cv-0005",
+    { filepath_local: "recap/corrected.pdf" },
+    1,
+  ],
+])(
+  "the file later matches: %s; the summary records sha1Verified true and the complaint-mismatch annotation is resolved with its ID",
+  async (_branch, caseId, refreshed, downloads) => {
+    const h = await harness();
+    await generateAndApply(
+      caseId,
+      outside(h.deps, {
+        entries: entries(complaintEntry({ sha1: "0".repeat(40) })),
+      }).clients,
+    );
+    expect((await civilCase(caseId)).ai_complaint_summary).toMatchObject({
+      source: { sha1Verified: false },
+    });
+    const [mismatch] = await annotations(caseId);
+    expect(mismatch).toMatchObject({
+      type: "error",
+      value: { recordedSha1: "0".repeat(40), servedSha1: PDF_SHA1 },
+      status: "active",
+    });
+
+    h.advance(121 * DAY_MS);
+    const later = outside(h.nextCommand(), {
+      entries: entries(complaintEntry({ sha1: PDF_SHA1, ...refreshed })),
+    });
+    await generateAndApply(caseId, later.clients);
+
+    expect(later.work()).toMatchObject({ entries: 1, files: downloads });
+    const row = await civilCase(caseId);
+    expect(row.complaint_summary_unavailability).toBeNull();
+    expect(row.ai_complaint_summary).toMatchObject({
+      summary: "The plaintiff alleges an unlawful arrest.\n\nHe seeks damages.",
+      source: { sha1Verified: true },
+    });
+    expect(await annotations(caseId)).toEqual([
+      { ...mismatch, status: "resolved" },
+    ]);
+  },
+);
 
 test("a case whose primary source is not a CourtListener docket keeps what its source supplied, and no service is called", async () => {
   const caseId = "txnd:3:25-cv-0003";

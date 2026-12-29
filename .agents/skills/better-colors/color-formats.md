@@ -4,12 +4,12 @@ Which notation to write colors in, how to convert between them and what happens 
 
 ## Choosing a notation
 
-| Notation  | Good for                                                      | Weakness                                                                                                                |
-| --------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Hex       | Universal support, compact, what design tools hand you        | Opaque. No channel is readable or editable by hand                                                                      |
-| `rgb()`   | Same reach as hex, readable alpha                             | Channels do not correspond to anything a designer thinks about                                                          |
-| `hsl()`   | Channels look like design controls                            | Its lightness is not perceptual and its hue drifts; a ramp built by varying lightness bunches at one end and shifts hue |
-| `oklch()` | Perceptually uniform lightness, stable hue, predictable ramps | Baseline 2023, so very old browser matrices need a fallback                                                             |
+| Notation | Good for | Weakness |
+| --- | --- | --- |
+| Hex | Universal support, compact, what design tools hand you | Opaque. No channel is readable or editable by hand |
+| `rgb()` | Same reach as hex, readable alpha | Channels do not correspond to anything a designer thinks about |
+| `hsl()` | Channels look like design controls | Its lightness is not perceptual and its hue drifts; a ramp built by varying lightness bunches at one end and shifts hue |
+| `oklch()` | Perceptually uniform lightness, stable hue, predictable ramps | Baseline 2023, so very old browser matrices need a fallback |
 
 ```css
 oklch(L C H)          /* lightness 0–1, chroma 0–~0.4, hue 0–360 */
@@ -43,7 +43,7 @@ Bulk conversion is a migration, not cleanup. It shifts every rendered color by a
 
 Every sRGB color exists in Display P3, but not the reverse. The extra room is only at high chroma and varies by hue. At OKLCH `L` `0.65`, green gains about `0.07` of chroma while blue gains about `0.015`.
 
-A color more vivid than its display can render gets gamut-mapped, which in current browsers mostly means clipped. It flattens neighbouring steps into one rendered color, so the top of a ramp can lose its distinctions on an sRGB screen. Maximum vividness varies by hue and lightness. Cyans top out far lower than reds and purples, so a clipping ramp clips at some steps and not others.
+A color more vivid than its display can render gets gamut-mapped, which usually means clipped. It flattens neighbouring steps into one rendered color, so the top of a ramp can lose its distinctions on an sRGB screen. Maximum vividness varies by hue and lightness. Cyans top out far lower than reds and purples, so a clipping ramp clips at some steps and not others.
 
 The fix is to reduce vividness while holding hue and lightness. Generate ramps against sRGB unless the product is display-restricted, and add P3 as an enhancement:
 
@@ -80,7 +80,7 @@ Check the project's actual browser matrix before adding this. On a modern baseli
 ## Modern CSS worth knowing
 
 - **`color-mix()`** derives one color from another, as in `color-mix(in oklab, var(--color-accent-solid) 15%, white)` for a tinted background. Useful for states, but keep generated values out of the token layer, since a mixed color cannot be inspected in a design tool.
-- **Relative color syntax** adjusts one channel of an existing color. `oklch(from var(--color-accent-solid) calc(l - 0.1) c h)` darkens the accent by hand. Powerful and easy to overuse, since a token defined by three chained derivations is unreadable.
+- **Relative color syntax** adjusts one channel of an existing color. `oklch(from var(--color-accent-solid) calc(l - 0.1) c h)` darkens the accent by hand. Never chain derivations inside a token, because the result is unreadable.
 - **`light-dark()`** puts both appearances in one declaration. See [palette-generation.md](palette-generation.md).
 
 All three resolve at render time. Compute the resolved value with a color library, or measure the rendered result, before reporting contrast.

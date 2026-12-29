@@ -61,7 +61,7 @@ describe("loadSourceModule", () => {
 
   it("fails when the module has no transform export", async () => {
     await expect(loadSourceModule("no-transform", sourcesRoot)).rejects.toThrow(
-      /transform/,
+      new Error("Source no-transform does not support transform"),
     );
   });
 

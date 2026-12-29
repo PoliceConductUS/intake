@@ -119,6 +119,7 @@ describe("data reset against disposable Postgres", () => {
                       location_path_id: "/root/",
                       path: "/root/",
                       level: "state",
+                      state_code: "ZZ",
                       display_name: "Test State",
                       parent_location_path_id: null,
                     },
@@ -247,7 +248,7 @@ describe("data reset against disposable Postgres", () => {
       "alias_path",
     );
     await db.query(
-      "insert into public.location_path (location_path_id,path,level,display_name) values ('old-only','/old/','state','Old')",
+      "insert into public.location_path (location_path_id,path,level,display_name,segment,state_code) values ('old-only','/old/','state','Old','old','ZZ')",
     );
     expect(await resetData({ acquire: false }, deps)).toMatchObject({
       exitCode: 0,

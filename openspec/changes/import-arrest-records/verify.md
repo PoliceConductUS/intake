@@ -1,0 +1,227 @@
+# Verify: import-arrest-records
+
+Checked on 2026-12-28 on the branch `owner-list-fixes`, with Node 26.13.1.
+Every database check is a read-only query (`default_transaction_read_only`
+on) of the shared local database. No `data` command, no reset and no
+migration was run for this document. Times are UTC.
+
+## Task 1.3: the beat map change reads `police_beat`
+
+Read in the `policeconduct.org` repository, branch `personnel-section-order`:
+`openspec/changes/map-arrests-by-beat/design.md` ("Aligned on 2026-12-27",
+"Arrest values the pages read") and `tasks.md` of the same change. Both read
+the beat boundaries from `police_beat`, joined to the `bucket` of the
+`arrest_beat` rows of `site_arrest_breakdown` by `police_beat.id`, and cite the
+owner's answers of 2026-12-27 and 2026-12-28. Neither reads
+`breakdowns.arrest_beat_boundaries` for the new pages.
+
+## Task 4.1c: the views against the profile tables
+
+### On synthetic rows
+
+`test/cli/database/site-arrest-views-match-profiles.integration.test.ts`, 51
+cases, all pass. One set of synthetic workbook rows is read twice: as the
+profile that `buildProfile` makes, and as `arrest`, `arrest_incident`,
+`arrest_charge`, `arrest_offense` and `arrest_agency_personnel` rows under the
+refreshed views. For the agency and for two officers it compares the 11
+coverage numbers of `buildProfile`, the number of bookings with no resolved
+officer, and the 15 tables of `breakdowns` that a view holds. One case fails
+when `buildProfile` gains a table that is not compared.
+
+The views were built before the test, so the test was not seen to fail first.
+Each case fails when a view lacks the measure or counts it by another rule.
+
+### On the loaded Irving data
+
+`agency_arrest_profile` (1 row) and `arrest_profile` (331 rows) against
+`site_arrest_coverage` (332 rows) and `site_arrest_breakdown` (118,048 rows),
+joined by scope. Both sides have the same 332 scopes.
+
+Coverage: each of these is equal in all 332 scopes.
+
+| `coverage` key                 | `site_arrest_coverage` column   |
+| ------------------------------ | ------------------------------- |
+| `totalArrests`                 | `arrest_count`                  |
+| `sourceArrestRows`             | `source_arrest_row_count`       |
+| `chargeRows`                   | `charge_row_count`              |
+| `distinctChargeRecords`        | `distinct_charge_record_count`  |
+| `arrestsWithLinkedCharges`     | `arrest_with_charge_count`      |
+| `arrestsWithoutLinkedCharges`  | `arrest_without_charge_count`   |
+| `offenseRows`                  | `offense_row_count`             |
+| `distinctOffenseRecords`       | `distinct_offense_record_count` |
+| `arrestsWithLinkedOffenses`    | `arrest_with_offense_count`     |
+| `firstMonth`, `lastMonth`      | `first_month`, `last_month`     |
+| `arrestsWithNoResolvedOfficer` | `arrest_without_officer_count`  |
+| `source`                       | `source_namespace`              |
+
+`arrestsWithNoResolvedOfficer` is on the agency's profile only, and the column
+is null on each officer's row. The agency has 41,211 bookings and the 331
+officers' rows sum to 34,622, the number of `arresting` links. This is the
+check that `link-arrests-by-badge` task 8.4 could not make on the view while it
+had no rows.
+
+Breakdowns: the number of (scope, bucket) pairs on both sides, and how many
+have the same count.
+
+| `breakdowns` table                                     | Dimension           | Count                          | Pairs  | Equal  |
+| ------------------------------------------------------ | ------------------- | ------------------------------ | ------ | ------ |
+| `by_year`                                              | `year`              | `arrest_count`                 | 1,586  | 1,586  |
+| `by_month`                                             | `month`             | `arrest_count`                 | 10,118 | 10,118 |
+| `by_iso_week`                                          | `iso_week`          | `arrest_count`                 | 21,075 | 21,075 |
+| `by_day_of_week`                                       | `day_of_week`       | `arrest_count`                 | 1,846  | 1,846  |
+| `by_source_district`                                   | `source_district`   | `arrest_count`                 | 4,042  | 4,042  |
+| `arrests_by_level`                                     | `charge_level`      | `arrest_count`                 | 2,619  | 2,619  |
+| `charge_rows_by_level`                                 | `charge_level`      | `charge_row_count`             | 2,619  | 2,619  |
+| `distinct_charge_records_by_level`                     | `charge_level`      | `distinct_charge_record_count` | 2,619  | 2,619  |
+| `arrests_by_offense`                                   | `charge_literal`    | `arrest_count`                 | 30,928 | 30,928 |
+| `charge_rows_by_offense`                               | `charge_literal`    | `charge_row_count`             | 30,928 | 30,928 |
+| `distinct_charge_records_by_offense`                   | `charge_literal`    | `distinct_charge_record_count` | 30,928 | 30,928 |
+| `by_arrest_beat` (beat code, through `police_beat.id`) | `arrest_beat`       | `arrest_count`                 | 4,371  | 4,363  |
+| `by_beat_status`                                       | `beat_status`       | `arrest_count`                 | 868    | 863    |
+| `by_residential_tract`                                 | `residential_tract` | `arrest_count`                 | 19,301 | 19,292 |
+| `by_hour`                                              | `hour`              | `arrest_count`                 | 0      | 0      |
+
+The differences, each one a rule of design D4:
+
+- **No "unknown" bucket.** The profiles count a booking with no value in the
+  bucket "unknown": 332 scopes in `by_hour`, 330 in `by_source_district`, 316 in
+  `by_arrest_beat` and 305 in `by_residential_tract`. The view has no such row
+  (owner, 2026-12-26: "missing data is skipped and an annotation is added").
+- **Hour.** `by_hour` holds only "unknown" in every scope: the source's
+  `hourOf` reads a time written "13:45" and the workbook gives a time on the
+  date `1899-12-30`. The view's `hour` rows come from `arrest.arrest_time`: 24
+  buckets for the agency, 4,795 rows in all, and the agency's rows sum to
+  41,211.
+- **Bookings with several incident values.** 3 bookings have two arrest
+  locations and 5 have two home addresses. The profiles count each once, under
+  `conflicting_arrest_locations` or in "unknown". The view counts each once in
+  each beat, beat status and tract its incidents have (owner, 2026-12-27: "Once
+  in each beat"). That is every unequal pair of the three tables, the 3 pairs
+  of `conflicting_arrest_locations` that only the profiles have, and the 2 pairs
+  that only the view has (one beat and one tract, each on one officer's rows).
+  Proof: the three tables were counted again from the rows with those 3 and 5
+  bookings counted the profiles' way, and all 4,687, 871 and 19,606 pairs,
+  "unknown" included, equal the profiles.
+- **Tables with no row in the views.** `by_income_status` (the `income_band`
+  dimension is in its place), `residential_income_by_tract` (the 2,755
+  `census_tract_household_income` rows), `arrest_beat_boundaries` (the 26
+  `police_beat` rows) and `cells` (a joint count is a `group by`).
+
+Values of `coverage` that no view holds: `agency`, `provenance`, `audit`,
+`dataQualityFindings`, `officersProfiled` and `unresolvedNameCount`. The
+provenance stays in the acquisition's `analytics-provenance.json` (D1), and the
+findings are annotations (D3). D4 lists no column for the others.
+
+## Task 7.1: OpenSpec validation
+
+| Command                                                | Exit | Result                        |
+| ------------------------------------------------------ | ---- | ----------------------------- |
+| `npx openspec validate import-arrest-records`          | 0    | valid                         |
+| `npx openspec validate import-arrest-records --strict` | 0    | valid                         |
+| `npm run openspec:validate`                            | 0    | 78 passed, 0 failed, 78 items |
+
+## Task 7.2: migrations applied forward, data loaded through `data up`
+
+Not ticked: the migration of task 4.2 is not written. What is applied:
+
+- `npx supabase migration list`: each of the 86 migrations in
+  `supabase/migrations/` has the same version on the local stack, the last
+  `20261228010000`. None is pending. The 12 migrations of this change, from
+  `20261225000000` to `20261228010000`, are among them.
+- `data_mutation_applied` has 24 rows, in one line from 000001 to 000024. The
+  workspace's `data/mutations/` has 24 entries, the last 000024. Entries 000020
+  to 000024 were applied between 2026-12-28 04:12 and 22:04: 000020, 000022,
+  000023 and 000024 are of `gov/irvingtx/arrests`, and 000021 is the six
+  `HouseholdIncomeBandCreate` of `org/policeconduct/manual`.
+- No rebuild was in progress: `pg_stat_activity` showed 11 other sessions, none
+  active, and no intake command, `supabase db` command or website build was
+  running.
+
+| Rows                            | Count   |
+| ------------------------------- | ------- |
+| `arrest`                        | 41,211  |
+| `arrest_incident`               | 41,757  |
+| `arrest_charge`                 | 179,913 |
+| `arrest_offense`                | 61,792  |
+| `arrest_agency_personnel`       | 93,817  |
+| role `arresting`                | 34,622  |
+| role `assisting`                | 9,241   |
+| role `transporting`             | 20,050  |
+| role `booking`                  | 29,904  |
+| `police_beat`                   | 26      |
+| `census_tract_household_income` | 2,755   |
+| `household_income_band`         | 6       |
+| `site_arrest_coverage`          | 332     |
+| `site_arrest_breakdown`         | 118,048 |
+
+## Task 7.3: integrity
+
+| Assertion                                                          | Rows checked | Failing |
+| ------------------------------------------------------------------ | ------------ | ------- |
+| `arrest.agency_id` is an `agency` row                              | 41,211       | 0       |
+| `arrest_incident.arrest_id` is an `arrest` row                     | 41,757       | 0       |
+| `arrest_incident.police_beat_id`, when set, is a `police_beat` row | 29,094       | 0       |
+| `arrest_agency_personnel.arrest_id` is an `arrest` row             | 93,817       | 0       |
+| `arrest_agency_personnel.agency_personnel_id` is an assignment row | 93,817       | 0       |
+| `arrest_charge.arrest_id` is an `arrest` row                       | 179,913      | 0       |
+| `arrest_offense.arrest_id` is an `arrest` row                      | 61,792       | 0       |
+| The link's assignment is at the arrest's agency                    | 93,817       | 0       |
+| A source field has a column                                        | 24           | 0       |
+
+12,663 `arrest_incident` rows have no `police_beat_id`. No foreign key of an
+arrest table is unvalidated.
+
+**Every source field has a column.** The 24 header names of design D1
+("Workbook headers") against `information_schema.columns`:
+
+| Sheet         | Field                   | Column                                  |
+| ------------- | ----------------------- | --------------------------------------- |
+| `Arrest Data` | `Report_No`             | `arrest.report_no`                      |
+| `Arrest Data` | `Arrest_Date`           | `arrest.arrest_date`                    |
+| `Arrest Data` | `Arrest_Time`           | `arrest.arrest_time`                    |
+| `Arrest Data` | `Arr_Officer_Badge`     | `arrest.arr_officer_badge`              |
+| `Arrest Data` | `Arrest_Officer_Name`   | `arrest.arrest_officer_name`            |
+| `Arrest Data` | `Booking_No`            | `arrest.booking_number`                 |
+| `Arrest Data` | `Booking_Name`          | `arrest.arrestee_name`                  |
+| `Arrest Data` | `Booking_Address`       | `arrest_incident.arrestee_home_address` |
+| `Arrest Data` | `incident number`       | `arrest_incident.incident_number`       |
+| `Arrest Data` | `booking date`          | `arrest.booking_date`                   |
+| `Arrest Data` | `booking time`          | `arrest.booking_time`                   |
+| `Arrest Data` | `arrest location`       | `arrest_incident.arrest_location`       |
+| `Arrest Data` | `District`              | `arrest.source_district`                |
+| `Arrest Data` | `assisting officers`    | `arrest.assisting_officers`             |
+| `Arrest Data` | `transporting officers` | `arrest.transporting_officers`          |
+| `Arrest Data` | `booking officer`       | `arrest.booking_officer`                |
+| `Charges`     | `Booking_No`            | `arrest_charge.arrest_id`               |
+| `Charges`     | `Charge`                | `arrest_charge.charge_code`             |
+| `Charges`     | `Charge_Literal`        | `arrest_charge.charge_literal`          |
+| `Charges`     | `Level`                 | `arrest_charge.charge_level`            |
+| `Offenses`    | `Booking_No`            | `arrest_offense.arrest_id`              |
+| `Offenses`    | `Offenses`              | `arrest_offense.source_offenses`        |
+| `Offenses`    | `Offense`               | `arrest_offense.offense_code`           |
+| `Offenses`    | `Description`           | `arrest_offense.description`            |
+
+**A repeated generate gives an empty diff.** Not run again for this document.
+The record is the workspace's last command: `data generate
+gov/irvingtx/arrests`, started 2026-12-28 22:04:57, after entry 000024 was
+applied at 22:04:15. Its log ends with `"databaseMutations":0` and
+`"recordsByEntityType":{}`, and it appended no entry: 000024 is the last entry
+of the chain and of `data_mutation_applied`. The generate before it, of
+2026-12-28 20:38, after entry 000023, gave the same. `link-arrests-by-badge`
+task 8.4 records the same for the import itself, entry 000020.
+
+## Task 7.4: `npm run validate`
+
+Run with `caffeinate -dims npm run validate` on the working tree that holds
+the test of task 4.1c and these documents, before this section was written.
+Exit 0. The pre-commit hook runs the same command on each commit.
+
+| Stage               | Result                                                             |
+| ------------------- | ------------------------------------------------------------------ |
+| `format:check`      | All matched files use Prettier code style                          |
+| `lint`, `typecheck` | no error                                                           |
+| `test:vitest`       | 271 files passed of 271; 4,181 tests passed of 4,181; none skipped |
+| `build`             | no error                                                           |
+| `openspec:validate` | 78 passed, 0 failed, 78 items                                      |
+
+The log has no warning.

@@ -1,4 +1,5 @@
 import { it, expect, vi } from "vitest";
+import { assignmentKey } from "../../../../../sources/com/serpapi/landing-page-search/release-pages.js";
 import { newsResults as searchSerpApi } from "../../../../../sources/com/serpapi/landing-page-search/providers.js";
 import { runDaily } from "../../../../../sources/com/serpapi/landing-page-search/daily.js";
 import { personnelSearchNames } from "../../../../../sources/lib/personnel-names.js";
@@ -8,6 +9,10 @@ const origin = "https://site.example",
   path = "/personnel/test/",
   agency = "/area/test/",
   release = "prod-test";
+const ap = assignmentKey(path, "a", "Jan 1, 2020", "Officer");
+const otherPath = "/personnel/other/";
+const ao = assignmentKey(otherPath, "a", "Jan 1, 2020", "Officer"),
+  bo = assignmentKey(otherPath, "b", "Jan 1, 2020", "Officer");
 function dailyStorage() {
   let serial = 0;
   const objects = new Map<string, { value: unknown; etag: string }>();
@@ -18,8 +23,16 @@ function dailyStorage() {
     });
   put("builds/prod-test/data/roster.json", {
     agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
-    personnel: [{ id: "p", name: "Officer Example", path }],
-    assignments: [{ id: "ap", agencyId: "a", personnelId: "p" }],
+    personnel: [{ name: "Officer Example", path }],
+    assignments: [
+      {
+        id: ap,
+        agencyId: "a",
+        personnelPath: path,
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
+    ],
     news: { "/": [] },
   });
   const store: NewsStorage = {
@@ -106,7 +119,7 @@ it("saves one continuing article and combines query clicks across repeated daily
     },
     infer: async () => ({
       summary: "Site summary",
-      support: [{ assignmentId: "ap", paragraphIndexes: [0] }],
+      support: [{ assignmentId: ap, paragraphIndexes: [0] }],
     }),
     newsResults,
     readArticle,
@@ -148,7 +161,7 @@ it("saves one continuing article and combines query clicks across repeated daily
     .map(([, v]) => v.value);
   expect(outcomes).toHaveLength(2);
   expect(outcomes[0]).toMatchObject({
-    personnel: { id: "p", name: "Officer Example" },
+    personnel: { name: "Officer Example" },
     variations: ["Officer Example"],
     decisions: [
       {
@@ -236,8 +249,16 @@ it("saves one continuing article and combines query clicks across repeated daily
   queued.length = 0;
   put("builds/prod-test/data/roster.json", {
     agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
-    personnel: [{ id: "p", name: "Officer Example", path }],
-    assignments: [{ id: "ap", agencyId: "a", personnelId: "p" }],
+    personnel: [{ name: "Officer Example", path }],
+    assignments: [
+      {
+        id: ap,
+        agencyId: "a",
+        personnelPath: path,
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
+    ],
     news: { "/": [], [path]: [baseline, newer] },
   });
   await runDaily(current, deps);
@@ -268,9 +289,17 @@ it.each([undefined, "previous-article-id"])(
     const a = "https://wire.example/story",
       b = "https://publisher.example/story";
     const snapshot = {
-      personnel: [{ id: "p", name: "Officer Example", path }],
+      personnel: [{ name: "Officer Example", path }],
       agencies: [{ id: "a", name: "Test Agency", state: "TX", path: agency }],
-      assignments: [{ id: "ap", personnelId: "p", agencyId: "a" }],
+      assignments: [
+        {
+          id: ap,
+          personnelPath: path,
+          agencyId: "a",
+          startDate: "Jan 1, 2020",
+          title: "Officer",
+        },
+      ],
     };
     const occurrence = {
       url: a,
@@ -292,7 +321,7 @@ it.each([undefined, "previous-article-id"])(
         {
           namespace: "com/serpapi/landing-page-search",
           sourceId: "existing-link",
-          agencyPersonnelId: "ap",
+          agencyPersonnelId: ap,
           occurrenceUrl: a,
           confidence: "documented",
           notes: null,
@@ -309,7 +338,7 @@ it.each([undefined, "previous-article-id"])(
     const state = {
       releaseId: previous,
       articles: [article],
-      matches: [{ ...pair, articleKey: key }],
+      matches: [{ term: pair.term, path: pair.path, articleKey: key }],
       visible: {},
       comparisons: {},
       pending: { key: "unfinished", batch, articleKey: key, advance: true },
@@ -413,7 +442,7 @@ it.each([undefined, "previous-article-id"])(
       }),
       infer: async () => ({
         summary: "Summary",
-        support: [{ assignmentId: "ap", paragraphIndexes: [0] }],
+        support: [{ assignmentId: ap, paragraphIndexes: [0] }],
       }),
       publish: async (_s, _k, batch, roster) => {
         batches.push(batch);
@@ -450,22 +479,39 @@ it.each([undefined, "previous-article-id"])(
 
 it("uses five distinct Chicago-day slots and resumes SerpApi pagination without restarting the seven-day wait", async () => {
   const { store, put } = dailyStorage();
-  const other = "/personnel/other/";
+  const other = otherPath;
   const roster = {
     agencies: [
       { id: "a", name: "Test Agency", state: "TX", path: agency },
       { id: "b", name: "Other Agency", state: null, path: null },
     ],
     assignments: [
-      { id: "ap", personnelId: "p", agencyId: "a" },
-      { id: "ao", personnelId: "other", agencyId: "a" },
-      { id: "bo", personnelId: "other", agencyId: "b" },
-      { id: "bo2", personnelId: "other", agencyId: "b" },
+      {
+        id: ap,
+        personnelPath: path,
+        agencyId: "a",
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
+      {
+        id: ao,
+        personnelPath: other,
+        agencyId: "a",
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
+      {
+        id: bo,
+        personnelPath: other,
+        agencyId: "b",
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
     ],
     news: { "/": [] },
     personnel: [
-      { id: "p", name: "First Officer", path },
-      { id: "other", name: "Other Officer", path: other },
+      { name: "First Officer", path },
+      { name: "Other Officer", path: other },
     ],
   };
   put("builds/prod-test/data/roster.json", roster);
@@ -574,6 +620,20 @@ it("uses five distinct Chicago-day slots and resumes SerpApi pagination without 
     vi.unstubAllGlobals();
   }
 });
+
+it.each(["", "  "])(
+  "treats a blank middle name %j as no middle name",
+  (middleName) => {
+    expect(
+      personnelSearchNames({
+        name: "Example Person",
+        firstName: "Example",
+        middleName,
+        lastName: "Person",
+      }),
+    ).toEqual(["Example Person"]);
+  },
+);
 
 it("builds case-insensitive name checks from the stored profile with an embedded suffix", async () => {
   const { bodyNameMatcher } =

@@ -12,8 +12,9 @@ import { AgencySpec } from "../../../../../src/shared/io/index.js";
 import { canonicalLicenseType } from "../../../../../src/shared/license.js";
 import { waitLabels, type Label } from "../../../../../src/shared/labels.js";
 
-// Adverse actions (owner, 2026-12-13): revocation, suspensions, denial and
-// relinquishment, as DPSST spells them.
+// Adverse actions (the design the owner approved on 2026-12-13,
+// archive/2026-12-17-source-set-labels, "Labels"): revocation, suspensions,
+// denial and relinquishment, as DPSST spells them.
 const ADVERSE_ACTION_TEXTS: ReadonlySet<string> = new Set([
   "REVOKED",
   "Suspended",
@@ -571,12 +572,19 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
     }
   }
   agencyPages.emitted += Object.keys(agencies).length;
+  // An acquire of only some name prefixes did not read every officer, so the
+  // authority is emitted with no `defects` key and its earlier annotations
+  // stay (owner, 2026-11-19).
+  const acquired = new Set(manifest.prefixes.map((p) => p.toUpperCase()));
+  const statewide = Array.from({ length: 26 }, (_, i) =>
+    String.fromCharCode(65 + i),
+  ).every((letter) => acquired.has(letter));
   const artifacts = [
     {
       kind: "LicensingAuthorities" as const,
       records: {
         dpsst: {
-          metadata: { defects },
+          ...(statewide ? { metadata: { defects } } : {}),
           spec: {
             name: "Oregon Department of Public Safety Standards and Training",
             abbreviation: "DPSST",
@@ -600,7 +608,11 @@ export const transform: SourceTransform = async ({ paths, logger }) => {
     { kind: "AgencyPhoneNumbers" as const, records: phones },
   ];
   log(
-    `prefixes ${manifest.prefixes.join(", ")}; ${defects.length} findings; ${artifacts.map((a) => `${Object.keys(a.records).length} ${a.kind}`).join(", ")}`,
+    `prefixes ${manifest.prefixes.join(", ")}; ${defects.length} findings; ${artifacts.map((a) => `${Object.keys(a.records).length} ${a.kind}`).join(", ")}${
+      statewide
+        ? ""
+        : "; the acquire did not cover every name prefix A to Z, so the authority's earlier annotations stay and this run's findings are not written"
+    }`,
   );
   return {
     artifacts,

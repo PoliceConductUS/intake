@@ -399,6 +399,73 @@ it("creates and updates native annotations through the normal manual chain", asy
   }
 });
 
+it("acquires the six income bands and emits them as HouseholdIncomeBands", async () => {
+  const state = await tempDir();
+  const bands = [
+    {
+      id: "under-25000",
+      label: "Under $25,000",
+      lower_limit: 0,
+      upper_limit: 25000,
+    },
+    {
+      id: "25000-49999",
+      label: "$25,000–$49,999",
+      lower_limit: 25000,
+      upper_limit: 50000,
+    },
+    {
+      id: "50000-74999",
+      label: "$50,000–$74,999",
+      lower_limit: 50000,
+      upper_limit: 75000,
+    },
+    {
+      id: "75000-99999",
+      label: "$75,000–$99,999",
+      lower_limit: 75000,
+      upper_limit: 100000,
+    },
+    {
+      id: "100000-149999",
+      label: "$100,000–$149,999",
+      lower_limit: 100000,
+      upper_limit: 150000,
+    },
+    {
+      id: "150000-or-more",
+      label: "$150,000 or more",
+      lower_limit: 150000,
+      upper_limit: null,
+    },
+  ];
+  for (const record of bands)
+    await acquire({
+      clients: unusedServiceClients(),
+      sourceDir: state,
+      state,
+      env: {
+        MANUAL_KIND: "HouseholdIncomeBand",
+        MANUAL_RECORD: JSON.stringify(record),
+      },
+      data: {} as never,
+    });
+  expect(produces).toContain("HouseholdIncomeBands");
+  const manifest = await transform({
+    paths: [],
+    state,
+    emit: async () => {},
+  } as never);
+  expect(manifest.artifacts).toEqual([
+    {
+      kind: "HouseholdIncomeBands",
+      records: Object.fromEntries(
+        bands.map((record) => [record.id, { spec: record }]),
+      ),
+    },
+  ]);
+});
+
 it("rejects a kind that is not handled before it asks for any field", async () => {
   const state = await tempDir();
   prompts.length = 0;

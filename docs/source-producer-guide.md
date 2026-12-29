@@ -43,25 +43,41 @@ The old `run` and `import artifacts` command surfaces are retired. See
 ## Source Module Interfaces
 
 An optional `acquire.ts` exports `acquire`, implementing `SourceAcquire`. Intake
-passes `sourceDir`, `state`, `env`, a read-only `data` context, and an optional
-logger. Preserve downloaded or scraped raw inputs under the supplied
-`sourceDir`. Reusable source-owned download state belongs under the supplied
-`state` path.
+passes:
 
-`transform.ts` exports `transform`, implementing `SourceTransform`, and declares
-the artifact kinds it `produces`. Intake passes the saved input `paths`, shared
-readers such as `readXlsx`, source-owned `state`, an `emit` adapter, and the
-available environment, data context, and logger.
+- `sourceDir`, `state` and `env`;
+- a read-only `data` context;
+- `clients`, the command's clients for the services in
+  [ADR 0039](adr/0039-the-cache-holds-call-results-and-files.md)
+  (CourtListener, inference, claude-code, download, PDF text). An acquire uses
+  them for those services; other sites are called with `fetch` directly. MN
+  POST (`com/site/my/mnitservices/post-license-search`) is the exception: it
+  extracts PDF text and calls the Anthropic API directly, and caches both in
+  its own state;
+- an optional `previousSourceDirs`, the read-only inputs of earlier
+  acquisitions;
+- an optional logger.
+
+Preserve downloaded or scraped raw inputs under the supplied `sourceDir`.
+Reusable source-owned download state belongs under the supplied `state` path.
+
+`transform.ts` exports `transform`, implementing `SourceTransform`. The source's
+`intake.source.ts` declares the artifact kinds it `produces`. Intake passes the
+saved input `paths`, the shared `readXlsx` reader, source-owned `state`, an
+`emit` adapter, and, when given, the environment, the data context, a logger
+and `validationDate`, the UTC clock for date-sensitive sources.
 
 The transform returns a `SourceManifest`: an `artifacts` array of entries with
-`kind` and `records`. Each record is keyed by its stable source-local name and
-has a `spec`. For streamed output, use the supplied `emit(kind, key, spec)`
-adapter. Root intake assembles, validates, and writes the resulting envelopes.
+`kind` and `records`, and an `accounting` array that accounts for every input
+row ([ADR 0042](adr/0042-every-source-row-is-accounted-for.md)). Each record is keyed by its stable source-local name and
+has a `spec`. To stream `LocationPathGeometries` records, use the supplied
+`emit(kind, key, spec)` adapter. It rejects every other kind. Root intake
+assembles, validates, and writes the resulting envelopes.
 
 Root intake creates the command directory and `Command` envelope. Source modules
 receive typed dependencies; they do not need to construct or parse a `Command`
 envelope themselves. Use the paths passed to the module rather than reconstructing
-workspace paths from the working directory or finding another run's output.
+workspace paths from the working directory or finding another command's output.
 
 ## Workspace And Source Evidence
 
@@ -80,6 +96,14 @@ correction or replace the source with its transformed representation.
 Source acquisition owns network downloads. Transforms use saved inputs and
 explicit injected capabilities. Sources that need existing agencies, personnel,
 or cases use the supplied data context rather than direct database access.
+`data.resolvePersonnel` asks AI who a text names when the text is not a plain
+name (`src/shared/names/person-name-reader.ts`), and saves the match of each
+text in which at least one officer matched, with the reason of each person
+not matched (owner, 2026-12-22), in the source's call cache, under the record
+and the SHA-256 of the normalized text. A later transform looks it up first and uses it as
+is, with no officer lookup or AI call, and does not match that text again. A
+text where nobody matched saves nothing and is matched again on the next
+transform (owner, 2026-12-21).
 
 ## Stable Identity And References
 
@@ -116,16 +140,17 @@ nested source-specific schema for a kind that intake already defines.
 
 ## Civil Cases Require A Resolved Officer
 
-The redesign's Clearinghouse and CourtListener transforms retain a case only
+The Clearinghouse and CourtListener transforms retain a case only
 when at least one named officer resolves through
-`data.resolvePersonnel({ agencyId, personnelName })`. They emit `CivilCases`,
-`CivilCasePersonnel`, and `CivilCaseLinks` using the shared schemas. Cases with
-no resolved officer are skipped by those transforms; their acquired source
+`data.resolvePersonnel([{ record, agencyIds, text, recordDate }])`. They emit `CivilCases`,
+`CivilCasePersonnel`, and `CivilCaseLinks` using the shared schemas, and one
+`LicensingAuthorities` record for each state they processed. Cases with
+no resolved officer are left out with a reason by those transforms; their acquired source
 records remain available for inspection.
 
-An unidentified-officer placeholder does not satisfy this requirement. The
-abandoned draft's nested `involvement`, `unknownOfficer`, and mandatory
-`evidence` array with attachment hashes are not the redesign CivilCase contract.
+An unidentified-officer placeholder does not satisfy this requirement. A
+CivilCase record has no nested `involvement`, no `unknownOfficer`, and no
+mandatory `evidence` array with attachment hashes.
 Preserving source evidence and artifact digests remains required; it is distinct
 from a mandatory attachment field on every civil-case record.
 

@@ -6,6 +6,8 @@ export type GeographyEvidence = {
     string,
     { status: string; quality?: string; geoid?: string }
   >;
+  // The Census geocoder's point of each matched home address, by address ID.
+  addressPoints: Record<string, { latitude: number; longitude: number }>;
   acsRows: (string | null)[][][];
   beatGeojson: {
     type: "FeatureCollection";
@@ -119,37 +121,32 @@ function polygonMatch(
   return "inside";
 }
 
-export function enrichBookings(
+/**
+ * The beat and income of each `Arrest Data` row alone, from that row's own
+ * arrest location and home address, in the order of `rows`.
+ */
+export function enrichRows(
   rows: Record<string, string>[],
   evidence: GeographyEvidence,
-): Record<string, BookingEnrichment> {
+): BookingEnrichment[] {
   const incomeByTract = parseAcsIncome(evidence.acsRows);
   const locations = new Map<string, Record<string, string>[]>();
   for (const row of evidence.arrestLocationRows) {
     const key = row["arrest location"] ?? "";
     locations.set(key, [...(locations.get(key) ?? []), row]);
   }
-  const bookings = new Map<string, Record<string, string>[]>();
-  for (const [index, row] of rows.entries()) {
-    const booking = bookingNumber(row, "Arrest Data", index);
-    bookings.set(booking, [...(bookings.get(booking) ?? []), row]);
-  }
-  const result: Record<string, BookingEnrichment> = {};
-  for (const [booking, sourceRows] of bookings) {
+  return rows.map((row) => {
     const item: BookingEnrichment = {
       beat: null,
       beatStatus: "missing_arrest_location",
       incomeTract: null,
       income: null,
       incomeStatus: "missing_residential_address",
+      arrestGeocode: null,
+      homePoint: null,
     };
-    const arrestLocations = new Set(
-      sourceRows.map((row) => clean(row["arrest location"])),
-    );
-    if (arrestLocations.size > 1)
-      item.beatStatus = "conflicting_arrest_locations";
-    else if ([...arrestLocations][0]) {
-      const raw = sourceRows[0]!["arrest location"]!;
+    if (clean(row["arrest location"])) {
+      const raw = row["arrest location"]!;
       const audits = locations.get(raw) ?? [];
       if (!audits.length) item.beatStatus = "missing_geocode_evidence";
       else if (audits.length !== 1)
@@ -158,6 +155,18 @@ export function enrichBookings(
         const audit = audits[0]!;
         const x = Number(audit.Longitude),
           y = Number(audit.Latitude);
+        const coordinate = (raw: string | undefined, value: number) => {
+          if (clean(raw) === "") return null;
+          if (!Number.isFinite(value))
+            throw new Error("Invalid arrest geocode coordinate");
+          return value;
+        };
+        item.arrestGeocode = {
+          latitude: coordinate(audit.Latitude, y),
+          longitude: coordinate(audit.Longitude, x),
+          method: clean(audit.Geocode_Method) || null,
+          quality: clean(audit.Geocode_Quality) || null,
+        };
         if (!["HIGH", "MEDIUM"].includes(audit.Geocode_Quality ?? ""))
           item.beatStatus = "unreliable_geocode";
         else if (
@@ -217,36 +226,68 @@ export function enrichBookings(
         }
       }
     }
-    const addresses = new Set(
-      sourceRows.map((row) => clean(row.Booking_Address)),
-    );
-    if (addresses.size > 1)
-      item.incomeStatus = "conflicting_residential_addresses";
-    else {
-      const address = [...addresses][0];
-      if (address) {
-        const id = createHash("sha256")
-          .update(address)
-          .digest("hex")
-          .slice(0, 24);
-        const match = evidence.addressTracts[id];
-        if (!match) item.incomeStatus = "missing_residential_geocode_evidence";
-        else if (match.status === "pending")
-          throw new Error("Residential geocode is pending");
-        else if (match.status !== "matched") item.incomeStatus = match.status;
-        else {
-          if (!match.geoid || !/^\d{11}$/.test(match.geoid) || !match.quality)
-            throw new Error("Invalid matched residential tract evidence");
-          item.incomeTract = match.geoid;
-          item.income = incomeByTract[match.geoid] ?? null;
-          item.incomeStatus =
-            item.income === null
-              ? "missing_acs_tract"
-              : item.income.estimate === null
-                ? "unavailable_acs_income"
-                : "matched";
-        }
+    const address = clean(row.Booking_Address);
+    if (address) {
+      const id = createHash("sha256")
+        .update(address)
+        .digest("hex")
+        .slice(0, 24);
+      const match = evidence.addressTracts[id];
+      if (!match) item.incomeStatus = "missing_residential_geocode_evidence";
+      else if (match.status === "pending")
+        throw new Error("Residential geocode is pending");
+      else if (match.status !== "matched") item.incomeStatus = match.status;
+      else {
+        if (!match.geoid || !/^\d{11}$/.test(match.geoid) || !match.quality)
+          throw new Error("Invalid matched residential tract evidence");
+        const point = evidence.addressPoints[id];
+        if (point === undefined)
+          throw new Error("Matched residential address lacks a Census point");
+        item.homePoint = point;
+        item.incomeTract = match.geoid;
+        item.income = incomeByTract[match.geoid] ?? null;
+        item.incomeStatus =
+          item.income === null
+            ? "missing_acs_tract"
+            : item.income.estimate === null
+              ? "unavailable_acs_income"
+              : "matched";
       }
+    }
+    return item;
+  });
+}
+
+/**
+ * The beat and income of each booking as a whole, for the arrest profiles. A
+ * booking whose rows name several arrest locations has no beat, and one whose
+ * rows name several home addresses has no tract; each keeps a conflict status.
+ */
+export function enrichBookings(
+  rows: Record<string, string>[],
+  evidence: GeographyEvidence,
+): Record<string, BookingEnrichment> {
+  const rowEnrichment = enrichRows(rows, evidence);
+  const bookings = new Map<string, number[]>();
+  for (const [index, row] of rows.entries()) {
+    const booking = bookingNumber(row, "Arrest Data", index);
+    bookings.set(booking, [...(bookings.get(booking) ?? []), index]);
+  }
+  const result: Record<string, BookingEnrichment> = {};
+  for (const [booking, indexes] of bookings) {
+    const item: BookingEnrichment = { ...rowEnrichment[indexes[0]!]! };
+    const distinct = (field: string) =>
+      new Set(indexes.map((index) => clean(rows[index]![field]))).size;
+    if (distinct("arrest location") > 1) {
+      item.beat = null;
+      item.beatStatus = "conflicting_arrest_locations";
+      item.arrestGeocode = null;
+    }
+    if (distinct("Booking_Address") > 1) {
+      item.incomeTract = null;
+      item.income = null;
+      item.incomeStatus = "conflicting_residential_addresses";
+      item.homePoint = null;
     }
     result[booking] = item;
   }

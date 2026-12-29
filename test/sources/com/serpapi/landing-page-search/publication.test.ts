@@ -7,15 +7,27 @@ import {
   type Roster,
 } from "../../../../../sources/com/serpapi/landing-page-search/publication.js";
 import type { ReleaseArticle } from "../../../../../sources/lib/news.js";
+import { assignmentKey } from "../../../../../sources/com/serpapi/landing-page-search/release-pages.js";
 import type { NewsStorage } from "../../../../../sources/com/serpapi/landing-page-search/storage.js";
 
 const release = "prod-11111111-1111-4111-8111-111111111111";
 const path = "/personnel/one/";
+const otherPath = "/personnel/two/";
+const r = assignmentKey(path, "a", "Jan 1, 2020", "Officer"),
+  r2 = assignmentKey(otherPath, "a", "Jan 1, 2020", "Officer");
 const agency = "/area/police/";
 const roster: Roster = {
   agencies: [{ id: "a", name: "Department", state: "TX", path: agency }],
-  personnel: [{ id: "p", name: "Officer One", path }],
-  assignments: [{ id: "r", agencyId: "a", personnelId: "p" }],
+  personnel: [{ name: "Officer One", path }],
+  assignments: [
+    {
+      id: r,
+      agencyId: "a",
+      personnelPath: path,
+      startDate: "Jan 1, 2020",
+      title: "Officer",
+    },
+  ],
   news: {},
 };
 const original =
@@ -43,7 +55,7 @@ function article(id: string): ReleaseArticle {
       {
         namespace: "com/serpapi/landing-page-search",
         sourceId: "rel-" + id,
-        agencyPersonnelId: "r",
+        agencyPersonnelId: r,
         confidence: "documented",
         notes: "private note",
         occurrenceUrl: url,
@@ -127,6 +139,13 @@ it("regenerates all saved parts from the latest page, including escaped news and
       .querySelector("[data-news-officers] a")!
       .getAttribute("data-source-id"),
   ).toBe("rel-one");
+  expect(
+    item
+      .querySelector("[data-news-officers] a")!
+      .getAttribute("data-agency-key"),
+  ).toBe("a");
+  // No agency_personnel row ID is published (owner, 2026-12-22).
+  expect(html).not.toContain("data-agency-assignment-id");
   expect(html).not.toMatch(/private (story body|note)/);
 });
 it("starts the first update from the news the page shows, then from the saved record", async () => {
@@ -258,16 +277,18 @@ it("on a fresh runner replays every pinned destination after an agency visibilit
 });
 it("keeps the evidence-bearing copy on each profile and ranks homepage stories using their preferred source", async () => {
   const { storage, pages } = memory();
-  const otherPath = "/personnel/two/";
   const rosterTwo: Roster = {
     ...roster,
-    personnel: [
-      ...roster.personnel,
-      { id: "p2", name: "Officer Two", path: otherPath },
-    ],
+    personnel: [...roster.personnel, { name: "Officer Two", path: otherPath }],
     assignments: [
       ...roster.assignments,
-      { id: "r2", agencyId: "a", personnelId: "p2" },
+      {
+        id: r2,
+        agencyId: "a",
+        personnelPath: otherPath,
+        startDate: "Jan 1, 2020",
+        title: "Officer",
+      },
     ],
   };
   const source = article("wire");
@@ -282,7 +303,7 @@ it("keeps the evidence-bearing copy on each profile and ranks homepage stories u
   source.relationships.push({
     ...source.relationships[0]!,
     sourceId: "rel-2",
-    agencyPersonnelId: "r2",
+    agencyPersonnelId: r2,
     occurrenceUrl: source.preferredUrl,
   });
   const another = article("two");
@@ -384,8 +405,8 @@ it("a resumed batch regenerates updated parts without reverting a later saved ed
 });
 it("selects the cited evidence-bearing copy ahead of a higher-ranked reprint and preserves the newest observation", async () => {
   const { storage, pages } = memory();
-  const r2 = { ...roster.assignments[0], id: "r2" };
-  const persons = { ...roster, assignments: [...roster.assignments, r2] };
+  const second2 = { ...roster.assignments[0], id: r2 };
+  const persons = { ...roster, assignments: [...roster.assignments, second2] };
   const story = article("story"),
     first = "https://a.example/copy",
     second = "https://b.example/cited";
@@ -395,21 +416,21 @@ it("selects the cited evidence-bearing copy ahead of a higher-ranked reprint and
     url: first,
     domainRank: 1,
     publisherAttribution: second,
-    support: [{ assignmentId: "r", paragraphHashes: ["p"] }],
+    support: [{ assignmentId: r, paragraphHashes: ["p"] }],
   };
   story.occurrences[second] = {
     ...metadata,
     url: second,
     domainRank: 100,
     observedAt: "2026-11-14T12:00:00Z",
-    support: [{ assignmentId: "r2", paragraphHashes: ["p"] }],
+    support: [{ assignmentId: r2, paragraphHashes: ["p"] }],
     title: "Fresh correction",
   };
   story.relationships[0].occurrenceUrl = first;
   story.relationships.push({
     ...story.relationships[0],
-    sourceId: "r2",
-    agencyPersonnelId: "r2",
+    sourceId: r2,
+    agencyPersonnelId: r2,
     occurrenceUrl: second,
   });
   await publishPage(storage, release, agency, persons, { articles: [story] });
@@ -465,4 +486,56 @@ it("saves the copy aliases before publishing and replays the batch from the pinn
         .querySelector("ul li")!
         .getAttribute("data-source-id"),
     ).toBe(copy);
+});
+it("stops on saved page data written with agency_personnel database IDs, saying to delete it", async () => {
+  const { storage, records } = memory();
+  const key = "builds/" + release + "/data" + path + "index.json";
+  const old = article("old");
+  old.relationships[0].agencyPersonnelId = "cm0ab12cd0000xyz";
+  old.occurrences[old.preferredUrl].support = [
+    { assignmentId: "cm0ab12cd0000xyz", paragraphHashes: [] },
+  ] as never;
+  records.set(key, {
+    etag: "old",
+    value: {
+      news: {
+        target: "[data-page-part='news']",
+        template: { fromOriginal: "template[data-template='coverage-item']" },
+        data: { articles: [old] },
+      },
+    },
+  });
+  await expect(
+    publishPage(storage, release, path, roster, { articles: [article("new")] }),
+  ).rejects.toThrow(
+    new Error(
+      `com/serpapi/landing-page-search: ${key} does not have the expected shape (news.data.articles.0.occurrences.https://example.org/old.support.0.assignmentId: not an agency_personnel key (officer page path, agency key, start date and title); news.data.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path, agency key, start date and title)). Delete it together with builds/${release}/data/roster.json, in the order of "Recovery after the 2026-12-22 key change" in sources/com/serpapi/landing-page-search/README.md.`,
+    ),
+  );
+});
+it("stops on a saved publication checkpoint written with agency_personnel database IDs, saying to delete it", async () => {
+  const { storage, records } = memory();
+  const old = article("old");
+  old.relationships[0].agencyPersonnelId = "cm0ab12cd0000xyz";
+  records.set("batches/old.json", {
+    etag: "old",
+    value: {
+      releaseId: release,
+      destinations: [{ path, update: { articles: [old] } }],
+      visible: {},
+      complete: false,
+    },
+  });
+  await expect(
+    publishDestinations(
+      storage,
+      "batches/old.json",
+      { releaseId: release, destinations: [] },
+      roster,
+    ),
+  ).rejects.toThrow(
+    new Error(
+      'com/serpapi/landing-page-search: batches/old.json does not have the expected shape (destinations.0.update.articles.0.relationships.0.agencyPersonnelId: not an agency_personnel key (officer page path, agency key, start date and title)). Delete it in the order of "Recovery after the 2026-12-22 key change" in sources/com/serpapi/landing-page-search/README.md.',
+    ),
+  );
 });

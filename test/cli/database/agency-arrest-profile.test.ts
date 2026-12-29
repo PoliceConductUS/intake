@@ -15,7 +15,7 @@ afterAll(async () => {
   await db?.stop();
 });
 test("agency aggregate requires explicit identity, unique agency, JSON summaries, and cascades", async () => {
-  await db.query(`insert into location_path(location_path_id,path,level,display_name) values ('profile-place','/zz/profile/','place','Test');
+  await db.query(`insert into location_path(location_path_id,path,level,display_name,segment,state_code) values ('profile-place','/zz/profile/','place','Test','profile',null);
     insert into agency(id,name,city,state,address,zip_code,slug,location_path_id,latitude,longitude) values ('profile-agency','Agency','City','ZZ','1 Main','12345','profile-agency','profile-place',1,1)`);
   await expect(
     db.query(

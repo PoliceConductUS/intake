@@ -5,7 +5,8 @@
 State that outlives one command. The files in this directory keep per-source
 state in the source's state directory, `<workspace>/state/<source-id>/`: the
 command pointer, the manual records and the transform completion record. The
-subdirectories hold the resolved property cache and the source-name mapping.
+subdirectories hold the resolved property cache, the cache of call results
+and files, and the source-name mapping.
 
 It registers no CLI command.
 
@@ -20,13 +21,19 @@ It registers no CLI command.
   new `ManualOutput`.
 - `manual-records.ts:ManualEntry` - `{ kind, record }`.
 - `transform-completion.ts:beginTransform` - `(state)`.
-- `transform-completion.ts:snapshotInput` - `(workspace, state, standalone)`
-  returns `{ directory, digest }`, or `null` for a standalone source.
+- `transform-completion.ts:snapshotInput` -
+  `(workspace, state, standalone, acquisition?)` reads the latest acquisition
+  (the acquire pointer's `latest`, per call; `data reset` sets the pointer
+  for each replay), or the one named, and returns `{ directory, digest }`,
+  or `null` for a standalone source.
 - `transform-completion.ts:completeTransform` -
   `(state, artifactsPath, input)`.
 - `transform-completion.ts:requireTransformCompletion` -
-  `(workspace, sourceId, artifactsPath?)` returns the recorded `Artifacts`
-  path.
+  `(workspace, sourceId, artifactsPath?)` returns the
+  recorded `Artifacts` path.
+- `transform-completion.ts:recordedTransformArtifactsPath` -
+  `(workspace, sourceId)` returns the recorded `Artifacts` path without
+  checking the input or the output.
 - `transform-completion.ts:directoryDigest` - `(directory)` returns a sha256
   over the relative path and bytes of every file below the directory. An entry
   whose name starts with `.` is skipped, file or directory.
@@ -60,10 +67,14 @@ It registers no CLI command.
   `Acquired input changed during transform.` when the input digest changed.
 - `transform-completion.ts:requireTransformCompletion` - calls
   `assertValidSourceId(sourceId)` first. It throws when no completed transform
-  is recorded, when the `Artifacts` path differs, when the acquired input
-  changed, and when the `Artifacts` changed since the transform. A missing
-  record, a record that is not valid JSON and a record that fails its schema
-  all throw the same `No recorded successful transform for <sourceId>` error.
+  is recorded, when the `Artifacts` path differs, when the recorded input is
+  not the latest acquisition or that acquisition's files changed, and when
+  the `Artifacts` changed since the transform. A missing record throws
+  `No recorded successful transform for <sourceId>; run intake data transform <sourceId>.`
+  A record that cannot be read, is not valid JSON or fails its schema throws
+  `Cannot read the transform completion of <sourceId> at <path>.` A record
+  that only says `started` throws
+  `No recorded successful transform for <sourceId>; latest attempt did not complete.`
 - `transform-completion.ts:directoryDigest` - throws on an entry that is
   neither a file nor a directory.
 
@@ -79,8 +90,9 @@ It registers no CLI command.
 - `transform-completion.ts:beginTransform` - creates `state` and writes
   `<state>/transform-completion.json`.
 - `transform-completion.ts:snapshotInput` - for a source that is not
-  standalone, reads `<state>/acquire.yaml` and every file under the acquired
-  directory it names.
+  standalone, reads every file under the acquired directory: the named
+  acquisition, or, when none is named, the latest one that
+  `<state>/acquire.yaml` names.
 - `transform-completion.ts:completeTransform` - writes that file and reads
   the input directory and the `Artifacts` to compute digests.
 - `transform-completion.ts:requireTransformCompletion` - reads

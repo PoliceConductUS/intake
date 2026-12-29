@@ -2,16 +2,16 @@
 
 ### Requirement: One client per outside service
 
-Intake SHALL have one shared client each for CourtListener, inference, file download and PDF text. Code SHALL call CourtListener, a model or the PDF text programs only through these clients, and a `data generate` resolver and the Minnesota POST order download SHALL download a file only through the file download client. Each SHALL be passed the client it needs and SHALL name the record it calls for. The requirement "Code that still calls a service itself is named" names the exceptions.
+Intake SHALL have one shared client each for CourtListener, inference, file download and PDF text. Code SHALL call CourtListener, a model or the PDF text programs only through these clients, except the code named below, and a `data generate` resolver SHALL download a file only through the file download client. Each SHALL be passed the client it needs and SHALL name the record it calls for. The requirement "Code that still calls a service itself is named" names the exceptions.
 
-#### Scenario: Two sources summarize documents
+#### Scenario: Two resolvers need a model call
 
-- **WHEN** the CourtListener and Minnesota POST resolvers each need a model call
+- **WHEN** two resolvers each need a model call
 - **THEN** both use the same inference client code
 
 ### Requirement: Only the resolved-property store writes call results
 
-Within intake, call entries SHALL be read and written only through the resolved-property store. A file's bytes SHALL be written only through one store operation, which the clients and the `photo` command use.
+Within intake, call entries SHALL be read and written only through the resolved-property store, or by the shared officer matcher, which saves one answer for each text. A file's bytes SHALL be written only through one store operation, which the clients and the `photo` command use.
 
 #### Scenario: A photo is imported
 
@@ -34,7 +34,7 @@ Before its first call in a command that the cache does not answer, a client SHAL
 
 ### Requirement: A failed check ends the command non-zero
 
-After a failed check the command SHALL exit non-zero. `data update` SHALL first go on with its next source; every other command SHALL run no later source.
+After a failed check the command SHALL exit non-zero, except when only the shared officer matcher needed the service: the transform then goes on and logs the texts not read. `data update` SHALL first go on with its next source; every other command SHALL run no later source.
 
 #### Scenario: An update with a source whose service is down
 
@@ -87,9 +87,9 @@ When a service is down, the client SHALL record the failed outcome with a `retry
 - **WHEN** the command runs again after the `retryAfter` time and the service answers
 - **THEN** the skipped calls are made
 
-### Requirement: An acquire with failed or skipped calls fails at its end
+### Requirement: An acquire whose every call goes through the service clients fails at its end
 
-An acquire SHALL make every call it can, so that their answers are kept, and SHALL then exit non-zero naming each call that failed or was skipped. It SHALL NOT be recorded as completed.
+An acquire whose every call goes through the service clients (today only CourtListener's) SHALL make every call it can, so that their answers are kept, and SHALL then exit non-zero naming each call that failed or was skipped. It SHALL NOT be recorded as completed.
 
 #### Scenario: CourtListener goes down partway through an acquire
 
@@ -122,7 +122,7 @@ Each client SHALL count the calls it made, the calls the cache answered and the 
 
 ### Requirement: Code that still calls a service itself is named
 
-Until the change that moves it, this code SHALL be the only code that calls a model or the PDF text programs, or downloads a Minnesota order, without a client: the Minnesota acquire's order downloads, text extraction and analysis, until the Minnesota task; `requests sync`; and the news inference.
+This code SHALL be the only code that calls a model, runs the PDF text programs, or downloads an order without a client: the Minnesota POST acquire, for its order downloads, text extraction and analysis; `requests sync`; and the news inference.
 
 #### Scenario: A new source calls a service
 

@@ -1,0 +1,28 @@
+apiVersion: policeconduct.org/intake/v1alpha1
+kind: LocationPathGeometryUpdate
+metadata:
+  name: czz25canonical
+  namespace: gov/census/www2/gazetteer
+spec:
+  operations:
+    - path: geometry
+      reason: Set LocationPathGeometry geometry.
+      source:
+        namespace: gov/census/www2/gazetteer
+        command:
+          name: generate
+        kind: LocationPathGeometry
+        name: /zz/25/
+      action: set
+      from: '{"type":"MultiPolygon","coordinates":[[[[-90,32],[-95,32],[-95,33],[-90,32]]]]}'
+      to:
+        type: MultiPolygon
+        coordinates:
+          - - - - -121
+                - 32
+              - - -95
+                - 32
+              - - -95
+                - 33
+              - - -121
+                - 32

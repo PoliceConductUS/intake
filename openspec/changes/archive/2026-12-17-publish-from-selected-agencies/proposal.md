@@ -1,13 +1,13 @@
 ## Why
 
-Import drops valid records today: `selectAgencyGraph` keeps only agencies with an open assignment or a linked case, so history such as a 2024 job at Bastrop County Emergency Communications never reaches the database. Four definitions of "current" disagree across intake, the website script, PR #99 and website tests. The product owner wants the site to show the agencies a resident can still act on: an agency with a `Current` assignment, or a `Former` one that ended within the state's Section 1983 filing period, plus every federal office. That set changes daily as the filing period rolls forward, so selection belongs in each refresh, not at import. Approved design: website repository, `openspec/changes/publish-from-selected-agencies/brainstorm.md`, commit `97f2195`.
+Import drops valid records today: `selectAgencyGraph` keeps only agencies with an open assignment or a linked case, so history such as a 2024 agency_personnel row at Bastrop County Emergency Communications never reaches the database. Four definitions of "current" disagree across intake, the website script, PR #99 and website tests. The product owner wants the site to show the agencies a resident can still act on: an agency with a `Current` assignment, or a `Former` one that ended within the state's Section 1983 filing period, plus every federal office. That set changes daily as the filing period rolls forward, so selection belongs in each refresh, not at import. Approved design: website repository, `openspec/changes/publish-from-selected-agencies/brainstorm.md`, commit `97f2195`.
 
 ## What Changes
 
 **Import**
 
 - From: import keeps only records reachable from qualifying agency roots (`selectAgencyGraph`, `InitialAgencyRoots`, `personnelSourceNames`).
-- To: import keeps every valid record. Oregon keeps open-ended assignments and agencies with no assignment, MN POST keys roster job rows by agency and license, and Clearinghouse keeps pre-2022 cases.
+- To: import keeps every valid record. Oregon keeps open-ended assignments and agencies with no assignment, MN POST keys roster agency_personnel rows by agency and license, and Clearinghouse keeps pre-2022 cases.
 - Impact: **BREAKING**. A `data reset` is required.
 
 **Employment status**
@@ -50,7 +50,7 @@ Import drops valid records today: `selectAgencyGraph` keeps only agencies with a
 - `agency-record-selection`: selection at import is replaced by "intake imports every valid record". The validity, identity and evidence requirements stay.
 - `oregon-dpsst`: an open-ended assignment is kept whatever the affiliation's `active`, which sets `reported_employment`. Agencies with no assignment are kept.
 - `mn-post-discipline-coverage`: the selection-retention requirements and `personnelSourceNames` are removed.
-- `assignment-identities`: MN POST roster job rows are keyed `${agency.id}|${licenseId}`, and the discipline and coverage records that point at them point at the new key.
+- `assignment-identities`: MN POST roster agency_personnel rows are keyed `${agency.id}|${licenseId}`, and the discipline and coverage records that point at them point at the new key.
 
 ## Impact
 

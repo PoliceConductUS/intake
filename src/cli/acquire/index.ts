@@ -32,7 +32,7 @@ import {
 import { acquireFromLocal } from "./acquire-from-local.js";
 import { withParameterStoreSecrets } from "../parameter-store-env.js";
 import { buildServiceClients } from "../service-clients.js";
-import { formatServiceSkips } from "../../shared/services/client-base.js";
+import { requireNoSkips } from "../../shared/services/client-base.js";
 import {
   createCommandLog,
   recordCommandError,
@@ -123,19 +123,13 @@ export async function acquireSource(
     };
     await acquire(acquireDeps);
 
+    requireNoSkips(sourceId, clients.skips());
+
     await writeCommandPointer(deps.state, "acquire", {
       latest: outputRelative,
     });
     await recordCompletedAcquisition(outputDir);
-    const skips = formatServiceSkips(clients.skips());
-    return {
-      exitCode: 0,
-      ...(skips.length === 0
-        ? {}
-        : {
-            stdout: skips.map((line) => `${sourceId}: ${line}\n`).join(""),
-          }),
-    };
+    return { exitCode: 0 };
   } catch (error) {
     if (log !== undefined) recordCommandError(log.logger, error);
     return { exitCode: 1, stderr: `${errorMessage(error)}\n` };
@@ -217,6 +211,11 @@ export const registerAcquireCommand: RegisterCliCommand = (
             agencies: () => {
               throw new Error(
                 "DATABASE_URL is required for acquire data access (agencies).",
+              );
+            },
+            agencyNamesInState: () => {
+              throw new Error(
+                "DATABASE_URL is required for acquire data access (agencyNamesInState).",
               );
             },
           };

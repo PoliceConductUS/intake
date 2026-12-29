@@ -6,6 +6,8 @@ Accepted
 
 > **Status corrected 2026-11-30:** Built, with a different syntax: a selector is `metadata.action` plus `metadata.selector`, not `id: {patch: <selector>}`. The chain is at `<workspace>/data/mutations`.
 
+> **Amended 2026-12-27 (OpenSpec change `link-arrests-by-badge`): `PATCH` by name.** A record with `metadata.action: PATCH` and no selector names its row by the record's own name: the source id that a data context gave the source for a row another source created (ADR 0023). The name is looked up in the source-name mapping of the record's namespace. A mapped name updates only the fields given; an unmapped name fails, and no id is made. A selector on names cannot tell two rows of people with one name apart; the name can. `PATCH` with a selector is unchanged, and `POST` is still not built.
+
 > Amends ADR 0033 (Data Mutations as a Replayable Chain) — specifically its
 > "the chain directory is committed" consequence and its §4 "curated mutations
 > come from the manual source" — and ADR 0031 (Curated Location Aliases Source),

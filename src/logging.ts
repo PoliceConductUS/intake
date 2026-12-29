@@ -6,6 +6,7 @@ import pino, {
   type Logger,
   type StreamEntry,
 } from "pino";
+import { parameterStoreSecretValuesRead } from "./cli/parameter-store-env.js";
 
 export type TerminalStream = {
   write(text: string): unknown;
@@ -24,6 +25,24 @@ type CreateIntakeLogOptions = {
   level?: string;
   terminal?: TerminalStream | false;
 };
+
+// `text` is one serialized record, so a secret value appears in it as JSON
+// string content.
+function redactSecretValues(text: string): string {
+  return parameterStoreSecretValuesRead().reduce(
+    (redacted, value) =>
+      redacted.replaceAll(JSON.stringify(value).slice(1, -1), "[redacted]"),
+    text,
+  );
+}
+
+function redacting(stream: DestinationStream): DestinationStream {
+  return {
+    write(text: string): void {
+      stream.write(redactSecretValues(text));
+    },
+  };
+}
 
 function createTerminalLogStream(terminal: TerminalStream): DestinationStream {
   return {
@@ -52,11 +71,15 @@ function createIntakeLog(options: CreateIntakeLogOptions = {}): IntakeLog {
     sync: true,
     append: true,
   });
-  const streams: StreamEntry[] = [{ level: "trace", stream: destination }];
+  const streams: StreamEntry[] = [
+    { level: "trace", stream: redacting(destination) },
+  ];
   if (options.terminal !== false) {
     streams.push({
       level: "trace",
-      stream: createTerminalLogStream(options.terminal ?? process.stdout),
+      stream: redacting(
+        createTerminalLogStream(options.terminal ?? process.stdout),
+      ),
     });
   }
   const logger = pino(

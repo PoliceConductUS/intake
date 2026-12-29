@@ -7,7 +7,8 @@ and the import pipeline. The files directly in this directory are value
 rules that apply to every entity kind and source namespace: the source
 namespace pattern, timestamp and license-type normalization, agency address
 and location-path checks, data annotation schemas and the inspection that
-produces annotations, the AI complaint summary schema, and jsonb-aware value
+produces annotations, the AI complaint summary schema, source-set labels,
+CourtListener's complaint rule, the text of a zod error, and jsonb-aware value
 equality. Envelope IO lives in [`./io/`](./io/README.md), the command
 registration contract in [`./cli/`](./cli/README.md) and the clients for
 outside services in [`./services/`](./services/README.md).
@@ -74,6 +75,10 @@ Source value checks and data annotations:
 - `data-annotations.ts:DataAnnotation` is the zod union of `warning`,
   `error`, and `correction` annotations;
   `data-annotations.ts:CorrectionAnnotation` is the `correction` member.
+- `data-annotations.ts:Finding` is the zod schema of a finding a source or
+  resolver reports: a `warning` or `error` with a non-blank `code`, `field`
+  and `message`, a JSON `value`, optional `evidence`, and a non-blank
+  `source_namespace` and `source_record_id`.
 - `data-annotations.ts:CorrectionReplacement`,
   `data-annotations.ts:SourceFieldEvidence`,
   `data-annotations.ts:SourceValues`, and
@@ -99,6 +104,32 @@ sourceValues, validationDate)` returns keyed annotations for explicit
   `inspect-data-annotations.ts:reportedFieldValue(stored, evidence)` are the
   date-field test, the `YYYY-MM-DD` calendar-date test, and the choice of the
   effective source value when the stored value is null.
+
+Labels, complaints and zod errors:
+
+- `labels.ts:Label`, `labels.ts:Labels`, `labels.ts:Citation` and
+  `labels.ts:Citations` are the zod schemas of a source-set label (`text`,
+  `tone` `warning`, optional `explanation_id`) and of a citation with an
+  `https://` URL; `Citations` needs at least one.
+- `labels.ts:waitLabels(startDate, licenseGranted, explanationId)` returns
+  the label `Started <n> days before license granted` when an assignment
+  started more than `labels.ts:WAIT_LABEL_DAYS` (30) days before its entry
+  license was granted, and none otherwise or when a date is missing.
+- `courtlistener-complaint.ts:latestComplaint(entries)` picks the complaint
+  of a CourtListener case; `calendarDate(value)` returns a real `YYYY-MM-DD`
+  date or undefined, and `isComplaintText(value)` tells whether text is not
+  blank. `ComplaintDocument` and `Complaint` are its types. `latestComplaint`
+  throws a `ZodError` on an entry or document of a changed shape, a blank
+  `entry_number` included (owner, 2026-12-22) and any other non-digit one
+  (the design's reading of the 2026-12-22 zod rule). The full rule is
+  in [facades](../cli/import/artifacts/facades/README.md).
+- `zod-problems.ts:zodProblems(error)` returns the problems of a `ZodError`,
+  each as `<path>: <message>` (the message alone when the path is empty),
+  joined by `; `.
+
+Names:
+
+- [names](./names/README.md) finds the officer a text names.
 
 AI complaint summaries and release news:
 
@@ -130,8 +161,9 @@ Subdirectories:
 - `timestamp-value.ts:timestampValue` discards fractional seconds before
   conversion and passes `null`, `undefined`, and non-timestamp fields through
   unchanged. For any other value of a listed timestamp field it throws a
-  `ZodError` from `timestampWithTimezone` when the value has no explicit
-  timezone or its date is not a valid calendar date.
+  `ZodError` from `timestampWithTimezone` when the value is not a string or
+  `Date`, has no explicit timezone, or has a date that is not a valid calendar
+  date.
 - `license.ts:canonicalLicenseType` must byte-match the SQL
   `canonical_license_type` function (stated in the file's comment).
 - `agency-address-schema.ts:agencyAddressText` rejects empty text and the
@@ -166,8 +198,7 @@ Subdirectories:
   `LicensingAuthority` is not a valid `SourceExclusions`.
 - `ai-complaint-summary.ts:aiComplaintSummary` and
   `ai-complaint-summary.ts:complaintSummaryUnavailability` are strict; URLs
-  must be `http` or `https`, `sha1` is 40 and `sha256` 64 lower-case hex
-  characters, and `reason` is one of `missing_copy`, `pending`,
+  must be `http` or `https`, and `reason` is one of `missing_copy`, `pending`,
   `retrieval_failed`, `authentication_failed`, `generation_failed`, or
   `available_unsummarized`.
 

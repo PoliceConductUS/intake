@@ -32,6 +32,7 @@ and its EGM review (2026-11-27) found blockers in that part.
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------- |
 | `command/<timestamp>-<id>/`                    | One folder per command: its `Command` envelope, its log, and any `ArtifactMutation` for it.         | Every command.                    |
 | `command/<timestamp>-<id>/<namespace>/output/` | What that command produced for that source, such as acquired files.                                 | `data acquire`, `data transform`. |
+| `backup/command/`                              | Command folders moved out of `command/`, so that a reset does not load them. No command reads it.   | A person, by hand.                |
 | `state/<namespace>/`                           | A source's state that must survive across commands, including its records requests and their email. | The CLI for that source.          |
 | `state/intake/namespaces/<namespace>/<Kind>/`  | Root intake state: the source-name mapping, resolved properties, call results and binary files.     | Root intake only.                 |
 | `data/mutations/`                              | The mutation chain (ADR 0033).                                                                      | `data generate`.                  |

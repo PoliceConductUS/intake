@@ -78,7 +78,6 @@ test("reads every record the writer produces for generated names and annotation 
     resolveSourceNameToCanonicalIdPath(namespace, { rootDir }),
     "Agency",
   );
-  const ledger = createSourceNameToCanonicalIdLedger({ rootDir });
   const failures: string[] = [];
   let checked = 0;
   for (let index = 0; index < 2500; index += 1) {
@@ -101,6 +100,10 @@ test("reads every record the writer produces for generated names and annotation 
     });
     await SourceNameToCanonicalId.write(directory, written);
     checked += 1;
+    // Generated names repeat and each write replaces the record. A ledger
+    // caches what it read for its one command (ADR 0023), so every read here
+    // is a new command's first read of the file.
+    const ledger = createSourceNameToCanonicalIdLedger({ rootDir });
     try {
       expect(
         await ledger.read(namespace, "Agency", written.metadata.name),

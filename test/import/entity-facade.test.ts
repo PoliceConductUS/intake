@@ -368,6 +368,96 @@ describe("selector-resolved partial update (ADR 0034)", () => {
   });
 });
 
+describe("partial update by name (ADR 0034)", () => {
+  const irving = "gov/irvingtx/arrests";
+  // The source's own ID of each of the two rows, as the ledger maps them.
+  const mapped: Record<string, string> = {
+    "own-id-of-torres": "ap-torres",
+    "own-id-of-torres-l": "ap-torres-l",
+  };
+  function byName(name: string, created: string[]) {
+    const base = backend({
+      "ap-torres": {
+        id: "ap-torres",
+        badge_number: null,
+        title: "Peace Officer",
+      },
+      "ap-torres-l": {
+        id: "ap-torres-l",
+        badge_number: null,
+        title: "Peace Officer",
+      },
+    }).backend;
+    return buildFacadeForKind("AgencyPersonnel", {
+      source: {
+        namespace: irving,
+        name,
+        commandName: "transform",
+        action: "PATCH",
+      },
+      backend: {
+        ...base,
+        findCanonicalId: async ({ namespace, kind, sourceId }) =>
+          namespace === irving && kind === "AgencyPersonnel"
+            ? mapped[sourceId]
+            : undefined,
+        findOrCreateCanonicalId: async ({ sourceId }) => {
+          created.push(sourceId);
+          return `canon:${sourceId}`;
+        },
+        mintId: () => {
+          created.push("minted");
+          return "minted-id";
+        },
+      },
+    });
+  }
+
+  it("updates only the fields given on the row the name is mapped to", async () => {
+    const created: string[] = [];
+    const facade = byName("own-id-of-torres", created);
+    facade.merge({ badge_number: "1257" });
+
+    const mutation = (await facade.toMutation()) as {
+      kind: string;
+      metadata: { name: string };
+      spec: {
+        operations: Array<{ action: string; path: string; to?: unknown }>;
+      };
+    };
+
+    // Two officers have the same first and last name; the name tells them apart.
+    expect(mutation.kind).toBe("AgencyPersonnelUpdate");
+    expect(mutation.metadata.name).toBe("ap-torres");
+    expect(
+      mutation.spec.operations.filter((op) => op.action === "set"),
+    ).toEqual([expect.objectContaining({ path: "badge_number", to: "1257" })]);
+    expect(created).toEqual([]);
+  });
+
+  it("fails for a name that is not mapped, and makes no ID", async () => {
+    const created: string[] = [];
+    const facade = byName("own-id-of-nobody", created);
+    facade.merge({ badge_number: "1257" });
+
+    await expect(facade.toMutation()).rejects.toThrow(
+      "AgencyPersonnel PATCH by name: gov/irvingtx/arrests/own-id-of-nobody is mapped to no AgencyPersonnel in namespace gov/irvingtx/arrests.",
+    );
+    expect(created).toEqual([]);
+  });
+
+  it("still fails for POST", async () => {
+    const facade = buildFacadeForKind("AgencyPersonnel", {
+      source: { namespace: irving, name: "own-id-of-torres", action: "POST" },
+      ...backend(),
+    });
+    facade.merge({ badge_number: "1257" });
+    await expect(facade.toMutation()).rejects.toThrow(
+      "AgencyPersonnel POST by name is not yet implemented",
+    );
+  });
+});
+
 describe("registry coverage and identity", () => {
   // The generic builder must own every entity kind except the stream-only ones,
   // so a kind a source emits is never silently dropped for want of a hand-list

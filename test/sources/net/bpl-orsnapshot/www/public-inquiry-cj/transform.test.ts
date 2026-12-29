@@ -10,14 +10,21 @@ afterEach(async () => {
   await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true })));
   dirs.length = 0;
 });
+const letters = Array.from({ length: 26 }, (_, i) =>
+  String.fromCharCode(65 + i),
+);
 async function fixture() {
   const dir = await mkdtemp(join(tmpdir(), "oregon-transform-"));
   dirs.push(dir);
   const manifest = {
     version: 1,
     complete: true,
-    prefixes: ["Smith"],
-    searchFiles: ["search-Smith-1.html"],
+    // Statewide: every letter, and the one search that has a row.
+    prefixes: ["Smith", ...letters],
+    searchFiles: [
+      "search-Smith-1.html",
+      ...letters.map((letter) => `search-${letter}-1.html`),
+    ],
     officers: [
       {
         id: "13177",
@@ -30,6 +37,11 @@ async function fixture() {
   const search =
     '<table id="gvwEmployees"><tr><th>Name</th><th>ID</th><th>Agency Name</th><th>Rank/Position</th><th>Status</th></tr><tr><td><a href="EmployeeDetails.aspx?RecID=1&amp;RecNum=2&amp;AgcyID=ASH">Smith, Robert D. Jr.</a></td><td>13177</td><td><a href="AgencyList.aspx?Agcy=ASH">Ashland Police Department</a></td><td>Sergeant</td><td>Inactive</td></tr></table>';
   await writeFile(join(dir, "search-Smith-1.html"), search);
+  for (const letter of letters)
+    await writeFile(
+      join(dir, `search-${letter}-1.html`),
+      '<table id="gvwEmployees"><tr><td colspan="5">No Data Found</td></tr></table>',
+    );
   for (const name of ["employment", "certificates", "agency"]) {
     let html = await readFile(
       new URL(
@@ -398,6 +410,62 @@ describe("Oregon transform", () => {
       emitted: 10,
       reported: 0,
       notSelected: {},
+    });
+  });
+  it("keeps both employments on leave, each ending on its leave date, and reports only a separation whose rank matches neither (owner, 2026-11-19)", async () => {
+    const f = await fixture();
+    await addEmployment(
+      f.dir,
+      [
+        employmentRow("5/1/2022", "Resigned", "Sergeant"),
+        employmentRow("4/1/2022", "LOA", "Deputy"),
+        employmentRow("3/1/2022", "LOA", "Police Off"),
+        employmentRow("2/1/2022", "Hired", "Deputy"),
+        employmentRow("1/1/2022", "Hired", "Police Off"),
+      ],
+      "top",
+    );
+    const result = await f.run();
+    const employments = result.artifacts.find(
+      (a) => a.kind === "AgencyPersonnel",
+    )!.records;
+    expect(employments["13177|ASH|2022-01-01"]).toMatchObject({
+      spec: { end_date: "2022-03-01", title: "Police Off" },
+    });
+    expect(employments["13177|ASH|2022-02-01"]).toMatchObject({
+      spec: { end_date: "2022-04-01", title: "Deputy" },
+    });
+    expect(defects(result)!.map((finding) => finding.code)).toEqual([
+      "employment-position-ambiguous",
+    ]);
+    expect(accounting(result, "employment pages")).toMatchObject({
+      read: 12,
+      emitted: 11,
+      reported: 1,
+    });
+  });
+  it("attaches a promotion during a leave to the employment the leave paused, with no finding (owner, 2026-11-19)", async () => {
+    const f = await fixture();
+    await addEmployment(
+      f.dir,
+      [
+        employmentRow("5/1/2022", "Promotion", "Sergeant"),
+        employmentRow("3/1/2022", "LOA", "Police Off"),
+        employmentRow("1/1/2022", "Hired", "Police Off"),
+      ],
+      "top",
+    );
+    const result = await f.run();
+    expect(defects(result)).toEqual([]);
+    expect(
+      result.artifacts.find((a) => a.kind === "AgencyPersonnel")!.records[
+        "13177|ASH|2022-01-01"
+      ],
+    ).toMatchObject({ spec: { end_date: "2022-03-01", title: "Sergeant" } });
+    expect(accounting(result, "employment pages")).toMatchObject({
+      read: 10,
+      emitted: 10,
+      reported: 0,
     });
   });
   it("counts a leave during a leave as not selected", async () => {
@@ -1199,6 +1267,29 @@ describe("Oregon transform", () => {
       (await readFile(path, "utf8")).replace("8/1/2021", "2/30/2021"),
     );
     await expect(f.run()).rejects.toThrow(/Invalid DPSST date/);
+  });
+  it("emits the authority with no defects key when the acquire covered only some name prefixes (owner, 2026-11-19)", async () => {
+    const f = await fixture();
+    // A separation with no start is a finding in a statewide run.
+    await addEmployment(
+      f.dir,
+      [employmentRow("1/1/1990", "Resigned", "Officer")],
+      "bottom",
+    );
+    expect(defects(await f.run())).toHaveLength(1);
+    f.manifest.prefixes = ["Smith", ...letters.slice(0, 25)];
+    f.manifest.searchFiles = f.manifest.searchFiles.filter(
+      (file) => file !== "search-Z-1.html",
+    );
+    await writeFile(join(f.dir, "manifest.json"), JSON.stringify(f.manifest));
+    const authority = (await f.run()).artifacts.find(
+      (a) => a.kind === "LicensingAuthorities",
+    )!.records["dpsst"]!;
+    expect(authority.metadata ?? {}).not.toHaveProperty("defects");
+    expect(authority.spec).toMatchObject({ abbreviation: "DPSST" });
+    expect(f.logs.at(-1)).toContain(
+      "the acquire did not cover every name prefix A to Z, so the authority's earlier annotations stay",
+    );
   });
   it("rejects repeated page files", async () => {
     const f = await fixture();

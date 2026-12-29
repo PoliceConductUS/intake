@@ -1,5 +1,6 @@
 import { importArtifacts, type ImportArtifactsResult } from "./config.js";
 import { formatDatabaseMutationCountLines } from "./io/DatabaseMutationCounts.js";
+import type { DatabaseMutationsEnvelope } from "./io/DatabaseMutations.js";
 import {
   createCommandLog,
   recordCommandError,
@@ -8,7 +9,6 @@ import {
 import { createCommandDirectory } from "../../command-directory.js";
 import { Artifacts } from "../../../shared/io/index.js";
 import type { CommandResult } from "../../../shared/cli/types.js";
-import type { ExcludedRecords } from "../../../shared/io/excluded-records.js";
 import { formatServiceSkips } from "../../../shared/services/client-base.js";
 
 // The import phase is not its own CLI command: `data generate` calls this
@@ -23,20 +23,22 @@ export async function runImportArtifactsCommand(
       env?: Record<string, string | undefined>;
       commandDirectory?: string;
       commandName?: string;
-      excludedRecords?: ExcludedRecords;
       keepCachedCallResults?: boolean;
     }) => Promise<ImportArtifactsResult>;
     env?: Record<string, string | undefined>;
     terminal?: { write(text: string): unknown } | false;
     dryImport?: boolean;
-    excludedRecords?: ExcludedRecords;
     keepCachedCallResults?: boolean;
     args?: readonly string[];
     now?: Date;
     createCommandName?: () => string;
   } = {},
 ): Promise<
-  CommandResult & { databaseMutationsPath?: string; serviceSkips?: string[] }
+  CommandResult & {
+    databaseMutations?: DatabaseMutationsEnvelope;
+    databaseMutationsPath?: string;
+    serviceSkips?: string[];
+  }
 > {
   const env = dependencies.env ?? process.env;
   let command;
@@ -81,7 +83,6 @@ export async function runImportArtifactsCommand(
       env,
       commandDirectory: command.outputDirectory,
       commandName: command.commandName,
-      excludedRecords: dependencies.excludedRecords,
       keepCachedCallResults: dependencies.keepCachedCallResults,
     });
 
@@ -99,6 +100,7 @@ export async function runImportArtifactsCommand(
     const serviceSkips = formatServiceSkips(result.serviceSkips);
     return {
       exitCode: 0,
+      databaseMutations: result.databaseMutations,
       databaseMutationsPath: result.databaseMutationsPath,
       serviceSkips,
       stdout: [

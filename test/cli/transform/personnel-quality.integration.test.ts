@@ -380,6 +380,7 @@ async function run(
       digest: async () => "source-digest",
       makeWorkspace: async () => ({
         outputDirectory: root,
+        commandId: "command",
         logger: {
           info: (message: string) => logs.push(message),
           error: () => {},

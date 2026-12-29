@@ -383,7 +383,7 @@ git commit -m "feat(import): write manifest rows to database"
 Use the current manifest at:
 
 ```text
-/Users/dalelotts/dev/PoliceConductUS/intake.com.site.my.mnitservices.POSTLicenseSearch/.worktrees/import-minnesota-post-data/.manual-test/mn-post/runs/2026-06-07T00-00-00Z-manual/manifest.yaml
+intake.com.site.my.mnitservices.POSTLicenseSearch/.worktrees/import-minnesota-post-data/.manual-test/mn-post/runs/2026-06-07T00-00-00Z-manual/manifest.yaml
 ```
 
 Use current `supabase/seed.sql` as the source of known existing canonical IDs and slugs. This generation is manual implementation setup, not a product CLI command.

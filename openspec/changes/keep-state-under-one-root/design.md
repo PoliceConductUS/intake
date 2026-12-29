@@ -1,6 +1,8 @@
 # Design: keep state under one root and process every acquire in order
 
-Related documents: [proposal](proposal.md), [tasks](tasks.md), [workspace state layout spec](specs/workspace-state-layout/spec.md), and the deltas for [artifacts-database-import](specs/artifacts-database-import/spec.md), [data-reset](specs/data-reset/spec.md), [intake-stage-completion](specs/intake-stage-completion/spec.md) and [workspace-source-inputs](specs/workspace-source-inputs/spec.md). This change depends on [`cache-call-results-and-files`](../cache-call-results-and-files/design.md); [`cache-every-acquire`](../cache-every-acquire/design.md) follows it.
+**Closed (ADR 0045, 2026-11-30; marked here on 2026-12-23).** This design is not built and not planned; see the note at the top of [proposal.md](proposal.md).
+
+Related documents: [proposal](proposal.md), [tasks](tasks.md), [workspace state layout spec](specs/workspace-state-layout/spec.md), and the deltas for [artifacts-database-import](specs/artifacts-database-import/spec.md), [data-reset](specs/data-reset/spec.md), [intake-stage-completion](specs/intake-stage-completion/spec.md) and [workspace-source-inputs](specs/workspace-source-inputs/spec.md). This change depends on [`cache-call-results-and-files`](../cache-call-results-and-files/design.md).
 
 The owner's rulings of 2026-11-17 and 2026-11-18 decide the layout and the acquire model; they were given in the owner's working sessions and are cited here by date. Where a decision rests on a ruling, the design also gives the technical reason.
 
@@ -27,7 +29,7 @@ The owner's rulings of 2026-11-17 and 2026-11-18 decide the layout and the acqui
 
 **Non-Goals**
 
-- Removing `resume` and `previousSourceDirs`: `cache-every-acquire` does that.
+- Removing `resume` and `previousSourceDirs`.
 - A new cache: `cache-call-results-and-files` defines the only one.
 - Checking the top of the workspace at run time (owner's ruling, 2026-11-18).
 - Any Supabase migration, generated type or downstream app contract.
@@ -186,7 +188,7 @@ It leaves anything it has no rule for in place, fails before moving anything whe
 - [`data transform` and `data generate` of a source that is not standalone now read the database `DATABASE_URL` names, which the CLI loads from the env file] → They only read its ledger; `data update` remains the only one of them that writes, as today.
 - [An acquire that completes after a later-started acquire is in the database, or one left out of the database while a later one is in it, would put older data over newer] → The command fails, naming both (decision 6).
 - [Chain entries written before this change list no acquires] → `acquires` is required, and `data reset --no-acquire` runs right after this change's code (Migration Plan, step 3a), so every entry lists its acquires.
-- [`cache-call-results-and-files` deletes command-folder files whose bytes it moved into `BinaryFile` folders after its reset, which changes the digests of recorded acquires] → An acquire is identified by its command ID; the digest is evidence only, so the deletion does not change which acquires a database holds.
+- [`cache-call-results-and-files` deletes the `.api-calls.jsonl` files in command folders after its reset, which changes the digests of recorded acquires] → An acquire is identified by its command ID; the digest is evidence only, so the deletion does not change which acquires a database holds.
 - [A workspace that was not moved is read as if it had no state] → No command checks the top of the workspace (ruling). The reader of records requests fails on its old folder (decision 2); every workspace is moved before this change's code runs on it, and the move fails if it leaves anything under `intake/state/`.
 - [Two acquires of one namespace at once can lose a list entry or share a `resume` folder] → Left as today (owner's ruling, 2026-11-18).
 - [Working out the pending acquires reads every applied chain file and checks its checksum, once per command] → The same read `data verify` does today, through `listEntries` and `verify` (`src/cli/data/chain.ts`), which the check reuses. No acquire folder is digested to find the pending ones.
@@ -201,9 +203,7 @@ The order, shared with `cache-call-results-and-files`' section 8:
 3. This change's one-time move on the same clone, then this change's code; the script imports this change's IO, so both are written first. From then on only this change's code runs on that workspace, and no `data` command runs on it until step 3a.
    3a. `data reset --no-acquire` (owner's ruling, 2026-11-18), then the `id` and `slug` check (tasks, Validate).
 4. The full CourtListener acquire.
-5. `cache-call-results-and-files`' Minnesota task and move.
-6. The reset; once it is verified, that change deletes its old files (Risks).
-7. `cache-every-acquire`, which removes `resume` and `previousSourceDirs`.
+5. The reset; once it is verified, that change deletes its old files (Risks).
 
 The clone is made as in `~/dev/PoliceConductUS/intake-workspace/migration-2026-11-17/README.md`: check `lsof`, rename the workspace to a dated backup, `cp -c -R -p` it back (modification times kept), run the script twice (the second run changes nothing), and once on a fresh clone (the same output). The script's folder is `~/dev/PoliceConductUS/intake-workspace/migration-<date>-state-under-one-root/`. Rollback: the dated backup is the workspace as it was.
 

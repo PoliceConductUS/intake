@@ -1,12 +1,17 @@
-import { mkdtemp, readdir } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
-import { buildServiceClients } from "../../src/cli/service-clients.js";
+import {
+  buildPersonNameReader,
+  buildSourceCallCache,
+  buildServiceClients,
+} from "../../src/cli/service-clients.js";
 import { withParameterStoreSecrets } from "../../src/cli/parameter-store-env.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 function stubFetch(answer: (url: string) => Response) {
@@ -44,6 +49,11 @@ test("a client takes its key from Parameter Store at its first call, and its res
   });
   expect(read.mock.calls).toEqual([
     ["/policeconduct/secrets/COURTLISTENER_API_TOKEN"],
+  ]);
+  // Two requests, both with the stored key: the service check, then the call.
+  expect(calls.map((call) => call.url)).toEqual([
+    expect.stringContaining("/api/rest/v4/courts/"),
+    expect.stringContaining("/api/rest/v4/docket-entries/"),
   ]);
   expect(calls.map((call) => call.headers.get("authorization"))).toEqual([
     "Token stored-token",
@@ -97,4 +107,30 @@ test("with keepCachedCallResults a stale success is used and nothing is asked of
   expect(refreshed.status === "succeeded" && refreshed.entries).toEqual([
     { entry_number: 2 },
   ]);
+});
+
+test("the person name reader asks the claude program, and says when it is not logged in", async () => {
+  const workspace = await mkdtemp(path.join(tmpdir(), "intake-clients-"));
+  const program = path.join(workspace, "claude");
+  await writeFile(program, "#!/bin/sh\necho '{\"loggedIn\": false}'\n");
+  await chmod(program, 0o755);
+  vi.stubEnv("PATH", `${workspace}${path.delimiter}${process.env.PATH}`);
+  const lines: string[] = [];
+
+  const names = await buildPersonNameReader({
+    workspace,
+    namespace: "test/source",
+    cache: buildSourceCallCache({ workspace, namespace: "test/source" }),
+    commandId: "command-1",
+    env: {},
+    logger: { info: (line) => lines.push(line) },
+  })(["Smith & Co"]);
+
+  expect(names).toEqual([
+    {
+      type: "ai-not-reached",
+      reason: expect.stringContaining("not logged in"),
+    },
+  ]);
+  expect(lines.join("\n")).toContain("AI not reached");
 });

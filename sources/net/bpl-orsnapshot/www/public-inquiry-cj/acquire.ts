@@ -306,6 +306,7 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
     sourceDir,
     prefixes,
     request: createClient({
+      onRetry: (message) => logger?.info(message),
       onSessionRenewal: () =>
         logger?.info(
           "Oregon public session expired; renewing through the search form",

@@ -8,3 +8,7 @@
 - `npm run cli -- photo import --help`: verified exact personnel ID, local image and optional verified source URL arguments.
 - Root executed the Markham CLI import successfully using the authoritative dev-copy workspace. Source record and bytes are stored. Shared mutation generation/application remains coordinated with identity restoration; no pending unrelated chain entries were applied by this work.
 - A full database reset/seed cycle has not been run because preserving existing local data was required. Additive migration and focused shared-pipeline tests cover the scoped feature; reset/seed behavior is unverified.
+
+## 2.3: the Markham photo (2026-12-23)
+
+Read-only, on the shared database at `127.0.0.1:54322`: `personnel_photo` holds one row, for the person with slug `james-markham-v-7635c7`: `image/webp`, 165,452 bytes, `workspace_path` `assets/PersonnelPhoto/4e05f28cc526ab87e60f742ef9ab67d2067a0e18814bd32cc138caa7670f98f2.webp`. The policeconduct.org preview built on 2026-12-23 from `personnel-section-order` at `0ae8d670` serves that person's page, `https://pr-70.preview.policeconduct.org/personnel/james-markham-v-7635c7/`, with the portrait image `/img/personnel-photos/y22f2slwecj6ubefgj2bgg4a.webp`. No reset was run for this check.

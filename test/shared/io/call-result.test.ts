@@ -165,4 +165,44 @@ describe("CallResult", () => {
     ).rejects.toThrow("would drop or change earlier outcomes");
     expect(await readFile(first.path, "utf8")).toBe(before);
   });
+  describe("an outcome the one-time move writes (producedBy)", () => {
+    const moved = {
+      ...succeeded,
+      producedBy: "backup/command/x/.api-calls.jsonl",
+    };
+    const without = (outcome: Record<string, unknown>, key: string) => {
+      const { [key]: _dropped, ...rest } = outcome;
+      return rest;
+    };
+
+    test("may leave out startedAt", () => {
+      expect(() =>
+        CallResult.new(envelope([without(moved, "startedAt")])),
+      ).not.toThrow();
+    });
+
+    test("may leave out intakeVersion", () => {
+      expect(() =>
+        CallResult.new(envelope([without(moved, "intakeVersion")])),
+      ).not.toThrow();
+    });
+
+    test.each(["startedAt", "intakeVersion"])(
+      "an outcome without producedBy needs %s",
+      (key) => {
+        expect(() =>
+          CallResult.new(envelope([without(succeeded, key)])),
+        ).toThrow(`CallResult is malformed at spec.outcomes.0.${key}.`);
+      },
+    );
+
+    test.each([
+      ["with", moved],
+      ["without", succeeded],
+    ])("commandId is required %s producedBy", (_label, outcome) => {
+      expect(() =>
+        CallResult.new(envelope([without(outcome, "commandId")])),
+      ).toThrow("CallResult is malformed at spec.outcomes.0.commandId.");
+    });
+  });
 });

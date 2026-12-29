@@ -61,6 +61,7 @@ describe("manual report updates through the data CLI", () => {
       location_path_id: "/root/",
       path: "/root/",
       level: "state",
+      state_code: "ZZ",
       display_name: "Test State",
       parent_location_path_id: null,
     });

@@ -92,6 +92,22 @@ const succeeded = (
 });
 
 describe("reading an article", () => {
+  test.each([
+    ["is present", "a.txt"],
+    ["is missing", "missing.txt"],
+  ])(
+    "stops on an article with a text file but no SHA-256, whether the text file %s",
+    async (_label, textFile) => {
+      await expect(
+        read(succeeded([smith], [agency]), {
+          article: { sha256: null, textFile },
+        }),
+      ).rejects.toThrow(
+        `org/psvproject/arrest-tracker: article ${URL} has a text file but no SHA-256 (invariant broken).`,
+      );
+    },
+  );
+
   test("asks with the article's own tracker rows and keeps everything it says", async () => {
     const { result, ask } = await read(succeeded([smith], [agency]));
     expect(JSON.parse(ask.mock.calls[0][0].text)).toEqual({
@@ -167,6 +183,15 @@ describe("reading an article", () => {
     const { result, log } = await read(answer);
     expect(result).toEqual([]);
     expect(log).toContain(reason);
+  });
+
+  test("stops on an answer of a changed shape, naming the article (owner, 2026-12-22)", async () => {
+    await expect(
+      read({
+        status: "failed",
+        error: { kind: "shape", message: "The answer does not fit." },
+      }),
+    ).rejects.toThrow(/https?:.*changed shape.*The answer does not fit\./);
   });
 
   test("does not ask about an article that could not be downloaded", async () => {
@@ -248,10 +273,56 @@ describe("the officers to match", () => {
     ).toEqual(["Then"]);
   });
 
+  test("have every agency they worked for when the conduct happened", () => {
+    expect(
+      agencies(
+        job({ agency: "First", duringConduct: "yes" }),
+        job({ agency: "Possible" }),
+        job({ agency: "Second", duringConduct: "yes" }),
+      ),
+    ).toEqual(["First", "Second"]);
+  });
+
   test("never have an agency they did not work for when the conduct happened", () => {
     const later = job({ agency: "Later", duringConduct: "no" });
     expect(agencies(later, job({ agency: "Possible" }))).toEqual(["Possible"]);
     expect(agencies(later)).toEqual([]);
+  });
+
+  test("have the latest conduct date that can be read, else the article's date, and the dates that cannot", () => {
+    const dated = (
+      conductDates: (string | null)[],
+      publishedOn: string | null = "2024-06-01",
+    ) => {
+      const [officer] = accusedOfficers({
+        ...facts(URL, "page-digest", [
+          person("John Smith", {
+            accusations: conductDates.map((conductDate) => ({
+              ...accusation,
+              conductDate,
+            })),
+          }),
+        ]),
+        publishedOn,
+      });
+      return [officer!.recordDate, officer!.skippedDates];
+    };
+    expect(dated(["2020-03-01", "2021", "2021-04-05"])).toEqual(["2021", []]);
+    expect(dated(["2023-02-30", "2019-05"])).toEqual([
+      "2019-05",
+      ["2023-02-30"],
+    ]);
+    expect(dated(["2021-05", "2021", "2023-13"])).toEqual([
+      "2021",
+      ["2023-13"],
+    ]);
+    expect(dated(["2023-13"])).toEqual(["2024-06-01", ["2023-13"]]);
+    // A publication date that is not a real date is not used.
+    expect(dated([], "2024-02-30")).toEqual([null, []]);
+    expect(dated([], "2024-13")).toEqual([null, []]);
+    expect(dated([], "2024-02")).toEqual(["2024-02", []]);
+    expect(dated(["2023-02-30", null])).toEqual(["2024-06-01", ["2023-02-30"]]);
+    expect(dated([], null)).toEqual([null, []]);
   });
 
   test("have the most recent agency when the article does not say", () => {

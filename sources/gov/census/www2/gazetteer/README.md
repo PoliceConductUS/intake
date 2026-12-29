@@ -19,7 +19,7 @@ Source namespace `gov/census/www2/gazetteer`: the US Census Gazetteer and TIGER 
 - `acquire.ts:fetchOk` throws `census: failed to fetch <url>: <status>` on a response that is not ok.
 - `acquire.ts:readBytes` throws `census: incomplete download from <url>` when the response has a `content-length` header and the byte count differs from it. A response without that header is accepted. A downloaded zip is not opened by the acquire; a zip cut short has no end-of-central-directory record, so the transform fails when it opens it.
 - The `fetchRange` callback built in `acquire.ts:acquire` requests the last 65,557 bytes of the file with the header `Range: bytes=-65557`. It takes a 200 response as the full body, and otherwise throws `census: invalid range response from <url>` unless the response is a 206 whose `content-range` ends at the file's last byte and matches the bytes received.
-- `transform.ts:readGazetteerZip` reads the first zip entry whose name ends in `.txt`, in any letter case, and throws `No .txt entry found in Gazetteer zip` when there is none.
+- `transform.ts:readGazetteerZip` reads the first zip entry whose name ends in `.txt`, in any letter case, and throws `No .txt entry found in Gazetteer zip: <zip path>` when there is none.
 - `transform.ts:transform` takes the hierarchy from the hierarchy file when one was acquired and from `buildHierarchyFromTiger` otherwise.
 - `transform.ts:transform` writes no finding: no licensing authority stands for a location path. Every row and feature it reads is emitted, counted under a named reason, or stops the transform with an error.
 - `transform.ts:transform` states its row accounting with one entry for each input, named by the file name, or by `tl_<year>_<state>_<kind>.zip` for an input of one file per state:
@@ -30,13 +30,14 @@ Source namespace `gov/census/www2/gazetteer`: the US Census Gazetteer and TIGER 
   - the consolidated-city TIGER files: a feature is emitted, or counted under `outside 50 states plus District of Columbia`.
 - `transform.ts:transform` passes `addSupplementalPlaces`, as `places`, only the place TIGER features whose GEOID was imported as a `place:GEOID:<geoid>` location path. These are the polygons that decide whether a county subdivision is `covered`.
 - Each `LocationPathGeometries` record that `transform.ts:transform` emits is keyed by the location path's source key and holds `location_path_id`, `geometry` as a JSON string (`JSON.stringify` of the MultiPolygon), `sourceLocationPathKey` equal to the key, and `selectedYear` as a number.
-- `transform.ts:toLocationPathSpec` writes `path` only for a state-level location path and defaults `resolution_class` to `primary`.
+- `transform.ts:toLocationPathSpec` writes `path` and `state_code` only for a state-level location path and defaults `resolution_class` to `primary`.
 
 ## Side Effects
 
 - `acquire.ts:acquire` reads `env.CENSUS_GAZETTEER_PAGE_URL` and uses `acquire.ts:DEFAULT_PAGE_URL` when it is not set. A value that is set and blank throws `gov/census/www2/gazetteer: CENSUS_GAZETTEER_PAGE_URL is set and blank` before any request.
-- `acquire.ts:acquire` fetches the Gazetteer page, `acquire.ts:TIGER_INDEX_URL`, each TIGER directory index, and every source file, all through `acquire.ts:fetchOk`. When the selected shared year is older than the newest year on the Gazetteer page, it also fetches that year's own Gazetteer page.
-- `acquire.ts:acquire` writes the source files into `sourceDir` through `downloadGazetteerSources` and logs discovery, the selected year, and the file count.
+- `acquire.ts:acquire` fetches the Gazetteer page, `acquire.ts:TIGER_INDEX_URL`, and each TIGER directory index through `acquire.ts:fetchOk`. When the selected shared year is older than the newest year on the Gazetteer page, it also fetches that year's own Gazetteer page.
+- `acquire/download.ts:downloadGazetteerSources` first deletes each `.zip` in `sourceDir` that is not one of the selected files. For a selected zip that already exists in `sourceDir` or an earlier acquire's folder, it requests only the file's last 65,557 bytes and reuses the saved zip when it matches, logging `census: [<n>/<total>] reused verified <file>`. Any other file is downloaded in full. Each file is written as `<file>.partial` and then renamed to `<file>`.
+- `acquire.ts:acquire` logs discovery, the selected year, and the file count.
 - `transform.ts:transform` reads the Gazetteer zips, the hierarchy file, and the TIGER zips from the input paths.
 - `transform.ts:transform` creates the `deps.state` directory and writes `local-jurisdictions-<year>.json` there, the report of included, covered, and excluded supplemental places. The `lib` code it calls also writes extracted shapefiles and the per-state hierarchy files under `deps.state`.
 - `transform.ts:transform` calls `deps.emit("LocationPathGeometries", ...)` once per geometry row and logs the report counts and path.

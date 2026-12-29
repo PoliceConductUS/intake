@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { zodProblems } from "../../../../src/shared/zod-problems.js";
 
 // The bucket layout (ADR 0030): submissions/<date>/<formName>/<id>.json, plus
 // submissions/verify/<verificationId>.json (email verification) and
@@ -9,8 +10,7 @@ import { z } from "zod";
 export const REPORT_FORM = "reportNew";
 const SOURCE = "org/policeconduct/submissions";
 
-// One officer named in a report. The submission's `traits` (the retired rubric
-// model) is deprecated and ignored — never read, never persisted.
+// One officer named in a report.
 export type OfficerRef = {
   name: string;
   badge: string;
@@ -35,14 +35,16 @@ export type ReportSubmission = {
   relationship: string;
 };
 
-// traits (deprecated rubric model) is left in passthrough and never surfaced.
+// An officer entry has only these fields; any other field, such as traits,
+// is invalid input and stops the transform (owner, 2026-12-22: there are no
+// traits).
 const OfficerSchema = z
   .object({
     name: z.string().default(""),
     badge: z.string().default(""),
     department: z.string().default(""),
   })
-  .passthrough();
+  .strict();
 
 // Content-lenient (user fields may be blank; coherence is gated later in run) but
 // object-shaped: a data payload that is not an object is a malformed report.
@@ -83,6 +85,9 @@ const VerifySchema = z.strictObject({
   secretHash: z.string().optional(),
   providerMessageId: z.string().optional(),
   resendCount: z.number().optional(),
+  lastResentAt: z.string().optional(),
+  // Records written before the forms Lambda stored the key have none.
+  submissionKey: z.string().min(1).optional(),
 });
 
 const StatusSchema = z
@@ -121,7 +126,6 @@ export type Submissions = {
   otherFormSubmissionIds: ReadonlySet<string>;
 };
 
-// The engine's JSON error quotes the file content, which is submitter text.
 async function readJson(filePath: string): Promise<unknown> {
   const contents = await readFile(filePath, "utf8");
   try {
@@ -140,9 +144,7 @@ function parse<Schema extends z.ZodType>(
   const result = schema.safeParse(value);
   if (!result.success) {
     throw new Error(
-      `${SOURCE}: ${filePath} is not a valid ${what}: ${result.error.issues
-        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-        .join("; ")}`,
+      `${SOURCE}: ${filePath} is not a valid ${what}: ${zodProblems(result.error)}`,
     );
   }
   return result.data;
@@ -170,17 +172,41 @@ async function jsonFileNames(
 // Submissions are form-encoded: officers arrive as flat keys
 // (`officers[0][name]`, `officers[0][badge]`, ...), not a nested array. Rebuild the
 // nested `officers` the schema expects, indexed by N, so no named officer is lost.
-function deflattenOfficers(data: unknown): unknown {
+// A submission with both an officers list and flat keys is a changed shape:
+// it stops, naming the submission (the design's reading of the 2026-12-22
+// zod rule). A key that starts with `officers[` but is not `officers[N][field]`,
+// with N a number with no leading zero and field one the officer schema reads,
+// stops too, so no officer entry is dropped (owner, 2026-12-22: stop on
+// invalid input). The error names the submission and, when it can be read,
+// the officer's index. With no leading zero, two keys cannot set one field of
+// one officer.
+const FLAT_OFFICER_KEY =
+  /^officers\[(0|[1-9]\d*)\]\[(name|badge|department)\]$/;
+const OFFICER_INDEX = /^officers\[(0|[1-9]\d*)\]/;
+
+function deflattenOfficers(data: unknown, submissionId: string): unknown {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return data;
   }
   const record = data as Record<string, unknown>;
-  if (Array.isArray(record.officers)) {
-    return record;
+  for (const key of Object.keys(record)) {
+    if (!key.startsWith("officers[") || FLAT_OFFICER_KEY.test(key)) continue;
+    const index = OFFICER_INDEX.exec(key)?.[1];
+    throw new Error(
+      `${SOURCE}: submission ${submissionId} has ${
+        index === undefined ? "an officers key" : `an officers[${index}] key`
+      } that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.`,
+    );
   }
+  const flat = Object.keys(record).some((key) => FLAT_OFFICER_KEY.test(key));
+  if ("officers" in record && flat)
+    throw new Error(
+      `${SOURCE}: submission ${submissionId} has both an officers list and officers[N] keys, so its officers cannot be read.`,
+    );
+  if (Array.isArray(record.officers)) return record;
   const byIndex = new Map<number, Record<string, unknown>>();
   for (const [key, value] of Object.entries(record)) {
-    const match = key.match(/^officers\[(\d+)\]\[([a-zA-Z]+)\]$/);
+    const match = key.match(FLAT_OFFICER_KEY);
     if (match === null) {
       continue;
     }
@@ -192,6 +218,13 @@ function deflattenOfficers(data: unknown): unknown {
   if (byIndex.size === 0) {
     return record;
   }
+  // Indexes are kept as sent, so every message names the entry the
+  // submitter sent: a gap stops, naming the submission.
+  for (let index = 0; index < byIndex.size; index += 1)
+    if (!byIndex.has(index))
+      throw new Error(
+        `${SOURCE}: submission ${submissionId} has officers[N] keys with a gap: officers[${index}] is missing.`,
+      );
   const officers = [...byIndex.entries()]
     .sort(([left], [right]) => left - right)
     .map(([, officer]) => officer);
@@ -217,7 +250,7 @@ async function readReportSubmission(
   }
   const data = parse(
     ReportDataSchema,
-    deflattenOfficers(envelope.payload.data),
+    deflattenOfficers(envelope.payload.data, envelope.submissionId),
     filePath,
     what,
   );

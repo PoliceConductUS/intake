@@ -15,10 +15,28 @@ export function accountingTotals(
 ): string {
   if (!Array.isArray(accounting))
     throw new Error(`Source ${sourceId} did not state its row accounting.`);
+  const inputs = new Set<string>();
   const lines = accounting.map((entry: InputAccounting) => {
     if (typeof entry?.input !== "string" || !entry.input.trim())
       throw new Error(`Source ${sourceId} row accounting names no input.`);
-    const notSelected = Object.entries(entry.notSelected ?? {});
+    if (inputs.has(entry.input))
+      throw new Error(
+        `Source ${sourceId} row accounting states the input ${entry.input} twice.`,
+      );
+    inputs.add(entry.input);
+    if (
+      typeof entry.notSelected !== "object" ||
+      entry.notSelected === null ||
+      Array.isArray(entry.notSelected)
+    )
+      throw new Error(
+        `Source ${sourceId} row accounting for ${entry.input} states no notSelected.`,
+      );
+    const notSelected = Object.entries(entry.notSelected);
+    if (notSelected.some(([reason]) => !reason.trim()))
+      throw new Error(
+        `Source ${sourceId} row accounting for ${entry.input} has a blank not-selected reason.`,
+      );
     for (const [name, count] of [
       ["read", entry.read],
       ["emitted", entry.emitted],

@@ -1,3 +1,4 @@
+import { callRequestFingerprint } from "../../../src/shared/io/CallResult.js";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { ServiceUnavailableError } from "../../../src/shared/services/client-base.js";
@@ -57,6 +58,16 @@ describe("claude code client", () => {
     ]);
   });
 
+  test("sends no token cap on the subscription path, and the cap does not change the saved answer's key (owner: drop the cap there)", async () => {
+    const { claude, calls } = await client(answer());
+    await claude.structuredAnswer({ ...input, maxTokens: 8192 });
+    const { args } = calls[1];
+    expect(args.join(" ")).not.toMatch(/token|8192/i);
+    expect(
+      callRequestFingerprint(claudeCodeRequest({ ...input, maxTokens: 8192 })),
+    ).toBe(callRequestFingerprint(claudeCodeRequest(input)));
+  });
+
   test("gives Claude no tools, settings or saved session", async () => {
     const { claude, calls } = await client(answer());
     await claude.structuredAnswer(input);
@@ -78,11 +89,20 @@ describe("claude code client", () => {
   test.each([
     ["logged out", { loggedIn: false, authMethod: "none" }],
     ["an API key", { loggedIn: true, authMethod: "api_key" }],
-    ["no answer", "not JSON"],
   ])("asks nothing with %s", async (_name, status) => {
     const { claude, calls } = await client(answer(), status);
     await expect(claude.structuredAnswer(input)).rejects.toThrow(
-      ServiceUnavailableError,
+      /claude is not logged in to a Claude subscription/,
+    );
+    expect(calls).toHaveLength(1);
+  });
+
+  test("stops the run when claude auth status prints something that is not JSON (owner, 2026-12-22)", async () => {
+    const { claude, calls } = await client(answer(), "not JSON");
+    const error = await claude.structuredAnswer(input).catch((e) => e);
+    expect(error).not.toBeInstanceOf(ServiceUnavailableError);
+    expect(String(error)).toMatch(
+      /claude auth status gave an answer of a changed shape \(not JSON\)/,
     );
     expect(calls).toHaveLength(1);
   });
@@ -108,8 +128,39 @@ describe("claude code client", () => {
   });
 
   test.each([
+    ["with no models", { modelUsage: {} }],
+    ["with no modelUsage", { modelUsage: undefined }],
+  ])(
+    "gives a changed-shape failure for an answer %s (the design's reading of the 2026-12-22 zod rule)",
+    async (_name, failure) => {
+      const { claude } = await client(answer(failure));
+      expect(await claude.structuredAnswer(input)).toMatchObject({
+        status: "failed",
+        error: { kind: "shape", message: "The response names no model." },
+      });
+    },
+  );
+
+  test.each([
     ["does not fit the schema", { structured_output: { officers: [1] } }],
     ["is missing", { structured_output: undefined }],
+  ])(
+    "gives a changed-shape failure when its answer %s (owner, 2026-12-22)",
+    async (_name, failure) => {
+      const { claude } = await client(answer(failure));
+      const result = await claude.structuredAnswer(input);
+      expect(result).toMatchObject({
+        status: "failed",
+        error: { kind: "shape" },
+      });
+      expect(result.status === "failed" && result.error.message).toMatch(
+        /^The model's answer does not fit the schema: /,
+      );
+      expect(claude.skips()).toEqual([]);
+    },
+  );
+
+  test.each([
     [
       "never fitted the schema",
       { is_error: true, subtype: "error_max_structured_output_retries" },
@@ -122,5 +173,26 @@ describe("claude code client", () => {
       error: { kind: "item" },
     });
     expect(claude.skips()).toEqual([]);
+  });
+
+  test("treats output that is not JSON as an outage", async () => {
+    const { claude } = await client("not JSON");
+    expect(await claude.structuredAnswer(input)).toMatchObject({
+      status: "skipped",
+    });
+  });
+
+  test("stops with the zod problems on JSON output that does not fit the claude answer shape (owner, 2026-12-22)", async () => {
+    const { claude } = await client({ subtype: 7, is_error: false });
+    await expect(claude.structuredAnswer(input)).rejects.toThrow(
+      /^claude gave an answer of a changed shape \(subtype: /,
+    );
+  });
+
+  test("stops with the zod problems on a login status of a changed shape (owner, 2026-12-22)", async () => {
+    const { claude } = await client(answer(), { loggedIn: "yes" });
+    await expect(claude.structuredAnswer(input)).rejects.toThrow(
+      /^claude auth status gave an answer of a changed shape \(loggedIn: /,
+    );
   });
 });

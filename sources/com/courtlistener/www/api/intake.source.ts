@@ -4,7 +4,7 @@ import { transform } from "./transform.js";
 
 export const source = {
   description:
-    "CourtListener — federal dockets naming any U.S. agency with at least one officer (active or not), linked to any officer named as a party (plaintiff or defendant) via the fuzzy agency_personnel resolver.",
+    "CourtListener — federal dockets naming any U.S. agency with at least one officer (active or not), linked to any officer named as a party (plaintiff or defendant) by intake's officer matcher.",
   produces: [
     "CivilCases",
     "CivilCasePersonnel",

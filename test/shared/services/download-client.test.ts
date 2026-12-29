@@ -158,9 +158,13 @@ describe("DownloadClient", () => {
 
   test("a host that goes down is skipped; another host is still used", async () => {
     const h = await harness();
+    let checks = 0;
     const web = fakeFetch((url) => {
       const { host, pathname } = new URL(url);
-      if (pathname === "/") return { status: 200 };
+      if (pathname === "/")
+        return host === "down.example.org" && ++checks > 1
+          ? new Error("no answer")
+          : { status: 200 };
       return host === "down.example.org"
         ? { status: 503, headers: { "retry-after": "600" } }
         : pdf("hello");

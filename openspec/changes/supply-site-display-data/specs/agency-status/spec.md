@@ -2,7 +2,7 @@
 
 ### Requirement: Agency retains optional source-reported status and date
 
-Agency records SHALL support nullable text status and nullable date status_date. A supplied status SHALL be nonblank. Canonical artifacts and create/update contracts SHALL expose these fields. Sources that omit either field SHALL retain the existing absent-field update behavior. A known status SHALL NOT require a known status_date. A stored status SHALL be a standardized word from the standard-value manual records; the source text SHALL be kept in the correction annotation and in `data_source_values`.
+Agency records SHALL support nullable text status and nullable date status_date. A supplied status SHALL be nonblank. Canonical artifacts and create/update contracts SHALL expose these fields. Sources that omit either field SHALL retain the existing absent-field update behavior. A known status SHALL NOT require a known status_date.
 
 #### Scenario: Status with unknown official date
 
@@ -27,3 +27,14 @@ TCOLE SHALL map STATUS to agency status and DATE_OFFICIAL to status_date. Absent
 
 - **WHEN** intake applies a source update that changes status and status_date
 - **THEN** those values are persisted through the existing mutation pipeline without changing the agency ID, slug, or unrelated fields
+
+## ADDED Requirements
+
+### Requirement: A stored agency status is a standardized word
+
+A stored status SHALL be a standardized word from the standard-value manual records; the source text SHALL be kept in the correction annotation and in `data_source_values`.
+
+#### Scenario: Source status text
+
+- **WHEN** an agency has source status INACTIVE
+- **THEN** intake stores Inactive, and keeps INACTIVE in the correction annotation and in `data_source_values`

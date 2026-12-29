@@ -36,13 +36,20 @@ five years and is updated nightly.
 ## Meaning and identity
 
 - DPSST numbers identify people; agency codes identify organizations.
-- AgencyPersonnel represents active service. Leave (`LOA`, `Mil-LOA`,
-  `LveNonCert`) ends active service on the leave date; return from leave starts
-  a new AgencyPersonnel record. A separation that follows a leave with no
+- AgencyPersonnel represents service at the agency. Leave (`LOA`, `Mil-LOA`,
+  `LveNonCert`) sets the end date of the open AgencyPersonnel record to the
+  leave date and holds it as on leave until a start, a separation or the end
+  of the history; return from leave starts a new AgencyPersonnel record. A separation that follows a leave with no
   return and no new start between them is the end of that employment: the
-  AgencyPersonnel record ends on the separation date, not the leave date. No
+  AgencyPersonnel record ends on the separation date, not the leave date. When
+  more than one record is on leave and the separation's rank matches no one of
+  them, the separation row is reported as `employment-position-ambiguous` and
+  each of those records stays, ending on its leave date. A change of rank
+  while the officer is on leave, with no record open, attaches to the record
+  the leave paused: its title changes and it still ends on the leave date
+  (owner, 2026-11-19). No
   field of AgencyPersonnel holds the reason for the end. Promotions and rank
-  changes do not invent new start dates. An employment with no separation is
+  changes do not invent new start dates. An employment with no separation and no leave is
   emitted with no end date and `reported_employment` `employed` when the
   officer's search row at that agency is Active, `not_employed` when it is
   Inactive. An agency or an employment that cannot be
@@ -63,8 +70,13 @@ five years and is updated nightly.
   than 30 days before the officer's first `<job> Basic` award gets
   `Started <n> days before license granted` (tone `warning`) with
   `explanation_id` `dpsst|working-before-certification`; otherwise, or with no
-  linked certificate, no level, or no Basic award, `[]`. License actions carry
-  `labels: []`.
+  linked certificate, no level, or no Basic award, `[]`. A license action whose
+  status is `REVOKED`, `Suspended`, `SuspendMnt`, `SuspenMUR`, `Denied` or
+  `Relinquish` carries `{ text: "Adverse Action", tone: "warning" }`; any
+  other carries `labels: []` (`transform.ts:ADVERSE_ACTION_TEXTS`; the
+  owner approved the design on 2026-12-13,
+  `openspec/changes/archive/2026-12-17-source-set-labels/design.md`,
+  "Labels").
 - One LicensingAuthorityExplanations record,
   `dpsst|working-before-certification`, states how long Oregon law lets a
   person work before certification, citing ORS 181A.490, 181A.520, 181A.530
@@ -86,7 +98,9 @@ a count does not balance.
 
 A row that cannot be built is left out and reported as one finding on the
 `dpsst` `LicensingAuthorities` record (`metadata.defects`), which is emitted on
-every run:
+every run. When the acquire's prefixes do not include every letter A to Z, the
+record is emitted with no `defects` key, so its earlier annotations stay and
+the findings of that run are not written (owner, 2026-11-19):
 
 | Finding code                    | Left out                                                                                    | Source record ID                          |
 | ------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------- |
@@ -138,8 +152,8 @@ All roster personnel are retained regardless of certificate presence, type,
 level or status. Available employment relationships and actual supplied
 credentials are retained. Empty certificate data produces no licenses. Strict
 parsing and required-field validation still apply. No code in this folder reads
-or applies a correction or an exclusion. Every valid agency and its phone
-record is emitted, whether or not an `AgencyPersonnel` record references it.
+or applies a correction or an exclusion. Every valid agency is emitted, with its phone record when the agency page
+gives a phone, whether or not an `AgencyPersonnel` record references it.
 Employments with no end date are emitted with `reported_employment`.
 
 ## Interface
@@ -157,12 +171,12 @@ Employments with no end date are emitted with `reported_employment`.
   `sourceDir`.
 - `transform.ts:transform` - `SourceTransform`,
   `({ paths, logger }) => { artifacts, accounting }`. Reads the complete
-  `manifest.json` and the HTML files it names and returns the eight artifacts
+  `manifest.json` and the HTML files it names and returns the nine artifacts
   listed in `produces` and the row accounting of its four inputs.
 - `manifest.ts:manifestSchema`, `manifest.ts:AcquisitionManifest` - the strict
   zod schema and type of `manifest.json`:
   `{ version: 1, complete, prefixes, searchFiles, officers, agencies }`.
-- `client.ts:createClient` - `({ fetch?, delayMs?, onSessionRenewal? }) => RequestHtml`.
+- `client.ts:createClient` - `({ fetch?, delayMs?, retryDelayMs?, onRetry?, onSessionRenewal? }) => RequestHtml`.
   A cookie-keeping, throttled requester (GET without a body, form POST with
   one) that renews the session once.
 - `client.ts:RequestHtml` - type `(url, body?: URLSearchParams) => Promise<string>`.
@@ -201,6 +215,9 @@ Employments with no end date are emitted with `reported_employment`.
   response that is not ok throws `Oregon request failed: HTTP <status> ...`. A
   transport failure or a timeout is rethrown as
   `Oregon request failed: <METHOD> <url>: <detail>`.
+- `client.ts:createClient` - a 302 to `Error.aspx` is asked again up to 5
+  times, after 1, 2, 4, 8 and 16 seconds, and logged each time. When that
+  outlasts the retries the acquire stops with an error.
 - `client.ts:createClient` - the session is renewed only on a 302 to
   `Logout.aspx`, and the original request is retried exactly once. The renewal
   is a GET of `EmployeeSearch.aspx`; it throws `Missing ASP.NET viewstate` when
@@ -312,10 +329,12 @@ Employments with no end date are emitted with `reported_employment`.
   city, state or ZIP code.
 - `transform.ts:transform` - every row read is counted once in `accounting` as
   emitted, reported or not selected, as the section "Rows left out" states. The
-  `dpsst` `LicensingAuthorities` record always carries `metadata.defects`,
-  empty when no row was left out.
-- `transform.ts:transform` - every valid agency is emitted with its
-  `AgencyPhoneNumbers` record, and `reported_employment` is `null` on an
+  `dpsst` `LicensingAuthorities` record carries `metadata.defects`, empty when
+  no row was left out, unless the acquire's prefixes do not include every
+  letter A to Z: then it has no `metadata`, and the last log line ends with
+  `the acquire did not cover every name prefix A to Z, so the authority's earlier annotations stay and this run's findings are not written`.
+- `transform.ts:transform` - every valid agency is emitted, with its
+  `AgencyPhoneNumbers` record when the agency page gives a phone, and `reported_employment` is `null` on an
   employment with an end date.
 
 ## Side Effects

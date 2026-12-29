@@ -8,41 +8,15 @@ Users read a near-miss in hue as a slightly different shade, not as a different 
 
 ```css
 /* Bad: the accent means both "link" and "decorative heading" */
-a {
-  color: #3b82f6;
-}
-.section-title {
-  color: #4f8ef7;
-}
+a { color: #3b82f6; }
+.section-title { color: #4f8ef7; }
 
 /* Good: interactive elements own the accent; headings stay neutral */
-a {
-  color: var(--color-accent-text);
-}
-.section-title {
-  color: var(--color-text-primary);
-}
+a { color: var(--color-accent-text); }
+.section-title { color: var(--color-text-primary); }
 ```
 
-The rule runs both ways. A color must not be _absent_ where its meaning occurs. If the accent means interactive, an interactive element rendered neutral is just as misleading.
-
-## Use tokens in their role
-
-A value that happens to work in two roles stops working in both at the next theme change.
-
-```css
-/* Bad: separator token repurposed as a text color because it looked right */
-.caption {
-  color: var(--color-border);
-}
-
-/* Bad: text token repurposed as a background */
-.tag {
-  background: var(--color-text-secondary);
-}
-```
-
-The role inventory in [token-naming.md](token-naming.md) is the list of roles a system needs.
+The rule runs both ways. A color must not be *absent* where its meaning occurs. If the accent means interactive, an interactive element rendered neutral is just as misleading.
 
 ## One colored action per view
 
@@ -106,21 +80,15 @@ When the product ships a dark appearance, every custom color needs a dark varian
 }
 
 @media (prefers-contrast: more) {
-  :root {
-    --color-accent-solid: var(--blue-900);
-  }
+  :root { --color-accent-solid: var(--blue-900); }
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --color-accent-solid: var(--blue-400);
-  }
+  :root { --color-accent-solid: var(--blue-400); }
 }
 
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
-  :root {
-    --color-accent-solid: var(--blue-200);
-  }
+  :root { --color-accent-solid: var(--blue-200); }
 }
 ```
 

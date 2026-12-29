@@ -32,8 +32,8 @@ describe("authority_license + license import (real Postgres)", () => {
   beforeEach(async () => {
     await db.truncateAll();
     await db.query(
-      `insert into public.location_path (location_path_id, path, level, display_name)
-       values ('tx-lp', '/tx/', 'place', 'Texas')`,
+      `insert into public.location_path (location_path_id, path, level, display_name,segment,state_code)
+       values ('tx-lp', '/tx/', 'place', 'Texas','tx',null)`,
     );
   });
 

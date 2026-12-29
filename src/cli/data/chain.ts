@@ -157,17 +157,15 @@ async function fileChecksum(filePath: string): Promise<string> {
 }
 
 /**
- * Turn the DatabaseMutations envelope `data generate` produced (the dry import's
- * diff) into the next chain entry: skip an empty diff, else stamp its version +
- * predecessor and write it to the workspace chain dir. Returns the written path, or
- * undefined when the diff was empty.
+ * Turn the DatabaseMutations envelope `data generate`'s dry import built in
+ * memory into the next chain entry: skip an empty diff, else stamp its version +
+ * predecessor and write it to the workspace chain dir, the one place it is
+ * written. Returns the written path, or undefined when the diff was empty.
  */
 export async function generateEntry(
-  mutationsEnvelopePath: string,
+  envelope: DatabaseMutationsEnvelope,
   root?: string,
 ): Promise<{ written?: string; version?: string; mutationCount: number }> {
-  // Read fully-expanded (chunks inlined) so the re-write re-chunks into the chain.
-  const envelope = await DatabaseMutations.read(mutationsEnvelopePath);
   // A `*Read` mutation explicitly asserts an existing row (ADR 0011/0014) — a
   // no-op that persists nothing. An envelope of only reads is an empty delta (a
   // re-import of an already-applied source) and is never appended to the chain.

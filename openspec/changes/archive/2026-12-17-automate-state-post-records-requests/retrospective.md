@@ -1,7 +1,7 @@
 # Retrospective: automate-state-post-records-requests
 
 Written 2026-10-24 after the verification report's qualified pass.
-Checkout: `/Users/dalelotts/dev/PoliceConductUS/intake`.
+Checkout: `intake`.
 
 ## 0. Evidence
 

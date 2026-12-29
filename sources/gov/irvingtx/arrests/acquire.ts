@@ -14,9 +14,15 @@ import { z } from "zod";
 import type { SourceAcquire } from "../../../../src/cli/transform/source-transform.js";
 import { readXlsx } from "../../../../src/cli/transform/read-xlsx.js";
 import { intakeWorkspace } from "../../../../src/cli/command-directory.js";
-import { clean, normalizeWorkbook } from "./arrest.js";
+import { TCOLE_ID_FILE } from "../../../../src/cli/transform/arrest-officers.js";
+import { clean, normalizeWorkbook, SOURCE_FIELDS } from "./arrest.js";
+import { applyTcoleIdFile } from "./tcole-id-file.js";
 import { readChildSheets } from "./workbook.js";
-import { enrichBookings, type GeographyEvidence } from "./enrichment.js";
+import {
+  enrichBookings,
+  enrichRows,
+  type GeographyEvidence,
+} from "./enrichment.js";
 
 const digest = (value: string | Buffer) =>
   createHash("sha256").update(value).digest("hex");
@@ -48,13 +54,17 @@ const tractMapSchema = z.record(
     .strict(),
 );
 
-/** Verify the reusable residential matches against raw Census responses and input addresses. */
+/**
+ * Verify the reusable residential matches against raw Census responses and input addresses.
+ * Returns the Census point of each matched address, by address ID.
+ */
 async function verifyResidentialEvidence(
   geo: string,
   files: string[],
   rows: Record<string, string>[],
   mapping: GeographyEvidence["addressTracts"],
-): Promise<void> {
+): Promise<GeographyEvidence["addressPoints"]> {
+  const points: GeographyEvidence["addressPoints"] = {};
   const addresses = new Map(
     rows.map((row) => {
       const raw = clean(row.Booking_Address);
@@ -128,6 +138,16 @@ async function verifyResidentialEvidence(
           responseState !== state
         )
           throw new Error("Census geocoder tract evidence mismatch");
+        // The response gives the point as "longitude,latitude".
+        const point = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(
+          output[5] ?? "",
+        );
+        if (point === null)
+          throw new Error("Census geocoder response has no point for a match");
+        points[id!] = {
+          latitude: Number(point[2]),
+          longitude: Number(point[1]),
+        };
       } else if (cached.status === "pending")
         throw new Error("Unfinished Census geocoder evidence");
     }
@@ -135,6 +155,7 @@ async function verifyResidentialEvidence(
   for (const [id, value] of Object.entries(mapping))
     if (value.status === "matched" && !submitted.has(id))
       throw new Error("Matched Census geocoder tract lacks raw response");
+  return points;
 }
 
 /** Acquire an explicit, source-hash-matched evidence bundle; no old truncated-input fallback. */
@@ -175,12 +196,7 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
   const files = (await readdir(geo)).sort();
   const arrests = await readXlsx(workbook, "Arrest Data", [
     "Booking_No",
-    "Arrest_Officer_Name",
-    "Arrest_Date",
-    "Arrest_Time",
-    "District",
-    "Booking_Address",
-    "arrest location",
+    ...SOURCE_FIELDS,
   ]);
   const { charges, offenses } = await readChildSheets(workbook);
   const addressTracts = tractMapSchema.parse(
@@ -188,7 +204,12 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
       await readFile(path.join(geo, "address-tract-map.json"), "utf8"),
     ),
   );
-  await verifyResidentialEvidence(geo, files, arrests, addressTracts);
+  const addressPoints = await verifyResidentialEvidence(
+    geo,
+    files,
+    arrests,
+    addressTracts,
+  );
   const acsFiles = files.filter((name) =>
     /^acs2024-state-\d{2}\.json$/.test(name),
   );
@@ -207,13 +228,33 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
   const beatGeojson = JSON.parse(
     beatBytes.toString("utf8"),
   ) as GeographyEvidence["beatGeojson"];
-  const enrichment = enrichBookings(arrests, {
+  const geography: GeographyEvidence = {
     addressTracts,
+    addressPoints,
     acsRows,
     arrestLocationRows,
     beatGeojson,
-  });
-  const normalized = normalizeWorkbook(arrests, charges, offenses, enrichment);
+  };
+  const enrichment = enrichBookings(arrests, geography);
+  const normalized = normalizeWorkbook(
+    arrests,
+    charges,
+    offenses,
+    enrichment,
+    enrichRows(arrests, geography),
+  );
+  // The TCOLE ID file a person placed beside the workbook, when there is one.
+  const placedTcoleIds = path.join(input, TCOLE_ID_FILE);
+  const tcoleIdCsv = await readFile(placedTcoleIds, "utf8").catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return undefined;
+      throw error;
+    },
+  );
+  const tcoleIds =
+    tcoleIdCsv === undefined
+      ? 0
+      : applyTcoleIdFile(normalized.arrests, tcoleIdCsv);
   const incomeReceipt = JSON.parse(
     await readFile(path.join(geo, "income-receipt.json"), "utf8"),
   ) as Record<string, unknown>;
@@ -265,6 +306,11 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
   await cp(geo, path.join(sourceDir, "evidence", "geography"), {
     recursive: true,
   });
+  if (tcoleIdCsv !== undefined)
+    await copyFile(
+      placedTcoleIds,
+      path.join(sourceDir, "evidence", TCOLE_ID_FILE),
+    );
   await writeFile(
     path.join(sourceDir, "arrests-normalized.jsonl"),
     normalized.arrests.map((row) => JSON.stringify(row)).join("\n") + "\n",
@@ -287,5 +333,10 @@ export const acquire: SourceAcquire = async ({ sourceDir, env, logger }) => {
   );
   logger?.info(
     `gov/irvingtx/arrests: ${normalized.arrests.length} bookings, ${charges.length} source charge rows, original workbook and geographic evidence preserved`,
+  );
+  logger?.info(
+    tcoleIdCsv === undefined
+      ? `gov/irvingtx/arrests: no placed ${TCOLE_ID_FILE}; no officer has a TCOLE ID from a file`
+      : `gov/irvingtx/arrests: ${tcoleIds} TCOLE ID(s) from the placed ${TCOLE_ID_FILE}`,
   );
 };

@@ -14,7 +14,7 @@ test("restores a real ReviewLink inside a rollback-only transaction", async () =
     await client.connect();
     await client.query("begin");
     await client.query(
-      "insert into location_path (location_path_id,path,level,display_name) values ('identity-fixture','/identity-fixture/','state','Synthetic fixture')",
+      "insert into location_path (location_path_id,path,level,display_name,segment,state_code) values ('identity-fixture','/identity-fixture/','state','Synthetic fixture','identity-fixture','ZZ')",
     );
     await client.query(
       "insert into reviews (id,title,slug,location_path_id,latitude,longitude) values ('identity-fixture','Synthetic identity test','identity-fixture','identity-fixture',0,0)",

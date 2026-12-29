@@ -1,4 +1,12 @@
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -19,6 +27,20 @@ async function tempDir(): Promise<string> {
   tempDirs.push(dir);
   return dir;
 }
+
+describe("the test runner", () => {
+  it("blanks INTAKE_WORKSPACE", () => {
+    expect(process.env.INTAKE_WORKSPACE).toBe("");
+  });
+});
+
+describe("mise.toml", () => {
+  it("does not set INTAKE_WORKSPACE, which comes only from .env or the caller", async () => {
+    expect(await readFile("mise.toml", "utf8")).not.toContain(
+      "INTAKE_WORKSPACE",
+    );
+  });
+});
 
 describe("intakeWorkspace", () => {
   it("returns an existing folder", async () => {
@@ -83,35 +105,17 @@ describe("intakeWorkspace", () => {
     }
   });
 
-  it("ignores INTAKE_WORKSPACE_TEST", async () => {
-    const ignored = await tempDir();
+  it("fails when INTAKE_WORKSPACE_TEST is set", async () => {
+    const retired = await tempDir();
     const workspace = await tempDir();
-    const missing = path.join(workspace, "absent");
-    expect(
-      intakeWorkspace({
-        INTAKE_WORKSPACE_TEST: ignored,
-        INTAKE_WORKSPACE: workspace,
-      }),
-    ).toBe(workspace);
     for (const env of [
-      { INTAKE_WORKSPACE_TEST: ignored },
-      { INTAKE_WORKSPACE_TEST: ignored, INTAKE_WORKSPACE: " " },
+      { INTAKE_WORKSPACE_TEST: retired, INTAKE_WORKSPACE: workspace },
+      { INTAKE_WORKSPACE_TEST: " ", INTAKE_WORKSPACE: workspace },
+      { INTAKE_WORKSPACE_TEST: retired },
     ])
       expect(() => intakeWorkspace(env)).toThrow(
-        "INTAKE_WORKSPACE is required: the absolute path of an existing workspace folder.",
+        "INTAKE_WORKSPACE_TEST is no longer read; unset it and set INTAKE_WORKSPACE.",
       );
-    expect(() =>
-      intakeWorkspace({
-        INTAKE_WORKSPACE_TEST: ignored,
-        INTAKE_WORKSPACE: "relative/workspace",
-      }),
-    ).toThrow("INTAKE_WORKSPACE must be an absolute path: relative/workspace");
-    expect(() =>
-      intakeWorkspace({
-        INTAKE_WORKSPACE_TEST: ignored,
-        INTAKE_WORKSPACE: missing,
-      }),
-    ).toThrow(`INTAKE_WORKSPACE ${missing} is not an existing folder.`);
   });
 });
 

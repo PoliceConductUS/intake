@@ -28,10 +28,9 @@ What breaks the rule today:
 
 - MN POST acquire swallows errors: `.catch(() => {})` and `.catch(() => null)`
   in `acquire/agency-csv.ts`, `.catch(() => false)` in `document-fetch.ts`.
-- Clearinghouse logs a failed search and still completes the acquire.
 - Clearinghouse falls back when a case has no docket number: its ID becomes
-  `court:slugify(title)` and its `cause_number` that ID. An unmapped court name
-  falls back to its slug (`sources/lib/civil-case-id.ts`).
+  `<court token>:slugify(title)` and its `cause_number` that ID. An unmapped
+  court name falls back to its slug (`sources/lib/civil-case-id.ts`).
 - `mutation-plan.ts` falls back to input order on a self-reference cycle.
 - Four transforms write files of their own into `state`: submissions
   (`review-report.json`, the held and rejected reports), Irving arrests

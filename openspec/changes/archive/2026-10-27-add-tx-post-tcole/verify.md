@@ -78,7 +78,7 @@ this verification does not reintroduce them.
 ### Evidence
 
 Audit directory:
-`/Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy/audits/tcole-reconstruction-20260929/`.
+`intake-workspace/dev-copy/audits/tcole-reconstruction-20260929/`.
 
 - `report.json`: source provenance, all legacy-map counts, chain creates and
   presence checks, current artifact counts, and scoped license-link checks.

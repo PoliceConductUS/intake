@@ -111,6 +111,7 @@ describe("emit sink integration (via transformSource)", () => {
       expect(
         logs.some((message) => message.includes(`excluded ${kind} ${key}:`)),
       ).toBe(excluded);
+      expect(logs.join("\n")).not.toContain("matched no record");
       if (excluded) expect(logs.join("\n")).toContain("LocationPathGeometry=1");
       const retained = geometries!.spec.records["keep-state"];
       expect(retained).toMatchObject({
@@ -123,22 +124,28 @@ describe("emit sink integration (via transformSource)", () => {
     },
   );
 
-  it("active streamed exclusions retain the existing evidence-owner error", async () => {
+  it("a streamed exclusion with no authority for the source is only logged", async () => {
     await appendExcludedRecord(workspace, {
       kind: "LocationPathGeometry",
       key: "az-state",
       reason: "reviewed source issue",
       when: { location_path_id: "az" },
     });
-    const result = await runStreamedSource(workspace, false, []);
-    expect(result).toMatchObject({
-      error: {
-        exitCode: 1,
-        stderr: expect.stringMatching(
-          /exactly one explicitly mapped licensing authority/,
-        ),
-      },
-    });
+    const logs: string[] = [];
+    const result = await runStreamedSource(workspace, false, logs);
+    if ("error" in result) throw new Error(result.error.stderr);
+    const output = await Artifacts.read(result.artifactsPath);
+    expect(
+      Object.keys(
+        output.spec.artifacts.find(
+          (artifact) => artifact.kind === "LocationPathGeometries",
+        )!.spec.records,
+      ),
+    ).toEqual(["keep-state"]);
+    expect(logs.join("\n")).toContain(
+      "excluded LocationPathGeometry az-state: reviewed source issue",
+    );
+    expect(logs.join("\n")).not.toContain("matched no record");
   });
 
   it("filtering every streamed record does not hide an undeclared output kind", async () => {
@@ -209,6 +216,7 @@ describe("emit sink integration (via transformSource)", () => {
         digest: async () => "abc123def4567890",
         makeWorkspace: async () => ({
           outputDirectory: workspace,
+          commandId: "command",
           logger: { info: () => {}, error: () => {} },
           close: () => {},
         }),
@@ -350,6 +358,7 @@ async function runStreamedSource(
       digest: async () => "stream-test",
       makeWorkspace: async () => ({
         outputDirectory: workspace,
+        commandId: "command",
         logger: {
           info: (message: string) => logs.push(message),
           error: () => {},

@@ -1,0 +1,158 @@
+[
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz1canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz2canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz4canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz5canonical.LocationPathGeometryUpdate.yaml",
+      "kind": "LocationPathGeometryUpdate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz7canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz8canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz10canonical.LocationPathGeometryUpdate.yaml",
+      "kind": "LocationPathGeometryUpdate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz11canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz13canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz14canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz16canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz17canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz19canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz20canonical.LocationPathGeometryUpdate.yaml",
+      "kind": "LocationPathGeometryUpdate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz22canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz23canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz25canonical.LocationPathGeometryUpdate.yaml",
+      "kind": "LocationPathGeometryUpdate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz26canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz28canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz29canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz31canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz32canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz34canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz35canonical.LocationPathGeometryUpdate.yaml",
+      "kind": "LocationPathGeometryUpdate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz37canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  },
+  {
+    "ref": {
+      "path": "generate.DatabaseMutations.records/czz38canonical.LocationPathGeometryCreate.yaml",
+      "kind": "LocationPathGeometryCreate"
+    }
+  }
+]

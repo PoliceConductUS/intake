@@ -64,7 +64,7 @@ When a transform builds a valid record and had to correct, replace or leave off 
 #### Scenario: One officer of two does not resolve
 
 - **WHEN** an approved submission names two officers and one resolves
-- **THEN** the review is emitted for the resolved officer and carries a finding about the other, naming the officer by position in the submission and holding none of the submitter's text
+- **THEN** the review is emitted for the resolved officer and carries a finding about the other, naming the officer by position in the submission and holding none of the submitter's text, unless the other was not matched only because AI could not be reached
 
 ### Requirement: A run that did not cover an authority leaves its annotations
 
@@ -96,7 +96,7 @@ These conditions SHALL be listed as impossible in good data for every source tha
 
 #### Scenario: A minimum year that is not a number
 
-- **WHEN** `COURTLISTENER_MIN_YEAR` is `abc`
+- **WHEN** `YOUTUBE_MIN_YEAR` is `abc`
 - **THEN** the acquire exits non-zero naming the setting and its value
 
 #### Scenario: Two rows with one key
@@ -106,7 +106,7 @@ These conditions SHALL be listed as impossible in good data for every source tha
 
 ### Requirement: A row that is not selected is counted
 
-A row that is read and is left out by the source's stated selection rule SHALL be counted under a named reason. A selection rule leaves out a row that names no officer or agency the database knows, a row outside the source's stated scope, a row that adds no fact an emitted record lacks (for example a second separation), and an agency the acquire skipped because `excluded.yaml` lists it. The transform SHALL log the count for each reason. No annotation SHALL be written for it.
+A row that is read and is left out by the source's stated selection rule SHALL be counted under a named reason. A selection rule leaves out a row with no officer linked, a row whose agency the database does not know, a row outside the source's stated scope, a row that adds no fact an emitted record lacks (for example a second separation), and an agency the acquire skipped because `excluded.yaml` lists it. The transform SHALL log the count for each reason. No annotation SHALL be written for it.
 
 #### Scenario: A case that names no known officer
 

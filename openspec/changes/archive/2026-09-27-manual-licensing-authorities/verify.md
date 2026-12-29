@@ -7,6 +7,6 @@
 - Exactly 48 LicensingAuthorityCreate mutations generated, inspected through DatabaseMutations canonical IO, and applied as chain version 000009. No unrelated pending entry was applied.
 - Database verification: 50 distinct state authorities; each state path resolves to a state; new name/site fields exactly match sourced records; original TX/MN IDs/names preserved.
 - Repeating data generate produced an empty diff. Source IDs are assigned through the existing ledger; no database IDs were generated manually.
-- Evidence: /Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy/audits/2026-09-27-state-licensing-authorities/{official-sources,database-verification}.json. Persistent manual records and mutation chain remain in that workspace.
+- Evidence: intake-workspace/dev-copy/audits/2026-09-27-state-licensing-authorities/{official-sources,database-verification}.json. Persistent manual records and mutation chain remain in that workspace.
 - DC omitted: conflicting official names, no current authority homepage verified.
 - No full database reset was needed or run: this change adds manual source acceptance and uses existing schema. No production deployment.

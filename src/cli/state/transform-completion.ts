@@ -60,16 +60,19 @@ async function writeCompletion(
 export async function beginTransform(state: string): Promise<void> {
   await writeCompletion(state, { status: "started" });
 }
+/** The latest acquired input, or `acquisition`, with the digest of its files. */
 export async function snapshotInput(
   workspace: string,
   state: string,
   standalone: boolean,
+  acquisition?: string,
 ) {
   if (standalone) return null;
-  const { latest } = await readCommandPointer(state, "acquire");
-  if (latest === undefined)
+  const input =
+    acquisition ?? (await readCommandPointer(state, "acquire")).latest;
+  if (input === undefined)
     throw new Error("No completed acquisition for transform.");
-  const directory = path.resolve(workspace, latest);
+  const directory = path.resolve(workspace, input);
   return { directory, digest: await directoryDigest(directory) };
 }
 export async function completeTransform(
@@ -105,14 +108,27 @@ async function completedTransform(
 ): Promise<Extract<Completion, { status: "complete" }>> {
   assertValidSourceId(sourceId);
   const state = sourceStatePath(workspace, sourceId);
+  const file = statePath(state);
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      throw new Error(
+        `No recorded successful transform for ${sourceId}; run intake data transform ${sourceId}.`,
+      );
+    throw new Error(
+      `Cannot read the transform completion of ${sourceId} at ${file}.`,
+      { cause: error },
+    );
+  }
   let record: Completion;
   try {
-    record = Completion.parse(
-      JSON.parse(await readFile(statePath(state), "utf8")),
-    );
-  } catch {
+    record = Completion.parse(JSON.parse(text));
+  } catch (error) {
     throw new Error(
-      `No recorded successful transform for ${sourceId}; run intake data transform ${sourceId}.`,
+      `Cannot read the transform completion of ${sourceId} at ${file}.`,
+      { cause: error },
     );
   }
   if (record.status !== "complete")

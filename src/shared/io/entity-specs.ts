@@ -81,9 +81,27 @@ export const GENERATED_MIGRATION_VERSIONS = [
   "20261213000000",
   "20261214000000",
   "20261214010000",
+  "20261219000000",
+  "20261220000000",
+  "20261222000000",
+  "20261223000000",
+  "20261223010000",
+  "20261223020000",
+  "20261225000000",
+  "20261225010000",
+  "20261225091900",
+  "20261225100000",
+  "20261225110000",
+  "20261226000000",
+  "20261226203155",
+  "20261227000000",
+  "20261227010000",
+  "20261227020000",
+  "20261228000000",
+  "20261228010000",
 ] as const;
 export const GENERATED_MIGRATION_FINGERPRINT =
-  "8bb628e143e314f5e5494a4e71ba730181bff3a4810132c0f6555af803e356c2";
+  "e9d74d598ff1367aaa433c8190cf6875a5c8c3d5f778cb8a8d182da59dce8e65";
 
 // Entity record kinds in database-dependency order (topological sort of the
 // foreign-key graph): a referenced entity precedes its referrer, so mutations
@@ -109,6 +127,7 @@ export const RECORD_KINDS_IN_DEPENDENCY_ORDER = [
   "CoverageHomepagePlacement",
   "CoverageLinkAgencyPersonnel",
   "AgencyPhoneNumber",
+  "AgencyAlternateName",
   "CivilCase",
   "CivilCasePersonnel",
   "CivilCaseLink",
@@ -117,6 +136,14 @@ export const RECORD_KINDS_IN_DEPENDENCY_ORDER = [
   "ReviewLink",
   "ArrestProfile",
   "AgencyArrestProfile",
+  "PoliceBeat",
+  "Arrest",
+  "ArrestAgencyPersonnel",
+  "ArrestCharge",
+  "ArrestIncident",
+  "ArrestOffense",
+  "CensusTractHouseholdIncome",
+  "HouseholdIncomeBand",
   "DataAnnotation",
   "DataAnnotationType",
 ] as const;
@@ -171,6 +198,7 @@ export const FK_REFERENCES: Record<
     { field: "coverage_link_id", targetKind: "CoverageLink" },
   ],
   AgencyPhoneNumber: [{ field: "agency_id", targetKind: "Agency" }],
+  AgencyAlternateName: [{ field: "agency_id", targetKind: "Agency" }],
   CivilCase: [{ field: "location_path_id", targetKind: "LocationPath" }],
   CivilCasePersonnel: [
     { field: "agency_personnel_id", targetKind: "AgencyPersonnel" },
@@ -190,6 +218,18 @@ export const FK_REFERENCES: Record<
     { field: "agency_personnel_id", targetKind: "AgencyPersonnel" },
   ],
   AgencyArrestProfile: [{ field: "agency_id", targetKind: "Agency" }],
+  PoliceBeat: [{ field: "agency_id", targetKind: "Agency" }],
+  Arrest: [{ field: "agency_id", targetKind: "Agency" }],
+  ArrestAgencyPersonnel: [
+    { field: "agency_personnel_id", targetKind: "AgencyPersonnel" },
+    { field: "arrest_id", targetKind: "Arrest" },
+  ],
+  ArrestCharge: [{ field: "arrest_id", targetKind: "Arrest" }],
+  ArrestIncident: [
+    { field: "arrest_id", targetKind: "Arrest" },
+    { field: "police_beat_id", targetKind: "PoliceBeat" },
+  ],
+  ArrestOffense: [{ field: "arrest_id", targetKind: "Arrest" }],
   DataAnnotation: [
     { field: "agency_id", targetKind: "Agency" },
     { field: "civil_case_id", targetKind: "CivilCase" },
@@ -223,9 +263,18 @@ export const BUSINESS_KEYS: Record<string, readonly string[]> = {
   CoverageHomepagePlacement: ["window_id", "position"],
   CoverageLink: ["source_namespace", "source_id"],
   CoverageLinkAgencyPersonnel: ["source_namespace", "source_id"],
+  AgencyAlternateName: ["agency_id", "name"],
   FederalAgency: ["slug"],
   ArrestProfile: ["agency_personnel_id"],
   AgencyArrestProfile: ["agency_id"],
+  PoliceBeat: ["agency_id", "code"],
+  Arrest: ["agency_id", "booking_number"],
+  ArrestAgencyPersonnel: ["arrest_id", "agency_personnel_id", "role"],
+  ArrestCharge: ["arrest_id", "source_ordinal"],
+  ArrestIncident: ["arrest_id", "source_ordinal"],
+  ArrestOffense: ["arrest_id", "source_ordinal"],
+  CensusTractHouseholdIncome: ["tract_geoid"],
+  HouseholdIncomeBand: ["label"],
   DataAnnotation: ["producer_namespace", "producer_record_id"],
 };
 
@@ -263,6 +312,7 @@ export const RESOLVED_PROPERTIES: Record<string, readonly string[]> = {
   CoverageLink: ["id"],
   CoverageLinkAgencyPersonnel: ["id"],
   AgencyPhoneNumber: ["id"],
+  AgencyAlternateName: ["id"],
   FederalAgency: ["id", "slug"],
   CivilCase: ["id", "slug", "location_path_id"],
   CivilCasePersonnel: ["id"],
@@ -272,6 +322,14 @@ export const RESOLVED_PROPERTIES: Record<string, readonly string[]> = {
   ReviewLink: ["id"],
   ArrestProfile: ["id"],
   AgencyArrestProfile: ["id"],
+  PoliceBeat: ["id"],
+  Arrest: ["id"],
+  ArrestAgencyPersonnel: ["id"],
+  ArrestCharge: ["id"],
+  ArrestIncident: ["id"],
+  ArrestOffense: ["id"],
+  CensusTractHouseholdIncome: ["id"],
+  HouseholdIncomeBand: ["id"],
   DataAnnotation: ["id"],
   DataAnnotationType: ["type"],
 };
@@ -296,6 +354,7 @@ export const JSON_REQUIRED_PROPERTIES: Record<string, readonly string[]> = {
   CoverageLink: ["data_source_values"],
   CoverageLinkAgencyPersonnel: ["data_source_values"],
   AgencyPhoneNumber: ["data_source_values"],
+  AgencyAlternateName: ["data_source_values"],
   FederalAgency: ["data_source_values"],
   CivilCase: ["data_source_values"],
   CivilCasePersonnel: ["data_source_values"],
@@ -305,7 +364,15 @@ export const JSON_REQUIRED_PROPERTIES: Record<string, readonly string[]> = {
   ReviewLink: ["data_source_values"],
   ArrestProfile: ["coverage", "breakdowns", "data_source_values"],
   AgencyArrestProfile: ["coverage", "breakdowns", "data_source_values"],
-  DataAnnotation: ["value"],
+  PoliceBeat: ["geometry", "data_source_values"],
+  Arrest: ["data_source_values"],
+  ArrestAgencyPersonnel: ["data_source_values"],
+  ArrestCharge: ["data_source_values"],
+  ArrestIncident: ["data_source_values"],
+  ArrestOffense: ["data_source_values"],
+  CensusTractHouseholdIncome: ["data_source_values"],
+  HouseholdIncomeBand: ["data_source_values"],
+  DataAnnotation: ["value", "links"],
   DataAnnotationType: ["data_source_values"],
 };
 
@@ -329,6 +396,7 @@ export const JSON_PROPERTIES: Record<string, readonly string[]> = {
   CoverageLink: ["data_source_values", "occurrences"],
   CoverageLinkAgencyPersonnel: ["data_source_values"],
   AgencyPhoneNumber: ["data_source_values"],
+  AgencyAlternateName: ["data_source_values"],
   FederalAgency: ["data_source_values"],
   CivilCase: [
     "data_source_values",
@@ -342,6 +410,14 @@ export const JSON_PROPERTIES: Record<string, readonly string[]> = {
   ReviewLink: ["data_source_values"],
   ArrestProfile: ["coverage", "breakdowns", "data_source_values"],
   AgencyArrestProfile: ["coverage", "breakdowns", "data_source_values"],
+  PoliceBeat: ["geometry", "data_source_values"],
+  Arrest: ["data_source_values"],
+  ArrestAgencyPersonnel: ["data_source_values"],
+  ArrestCharge: ["data_source_values"],
+  ArrestIncident: ["data_source_values"],
+  ArrestOffense: ["data_source_values"],
+  CensusTractHouseholdIncome: ["data_source_values"],
+  HouseholdIncomeBand: ["data_source_values"],
   DataAnnotation: ["value", "replacement_value", "evidence", "links"],
   DataAnnotationType: ["data_source_values"],
 };
@@ -366,6 +442,7 @@ export const DATE_PROPERTIES: Record<string, readonly string[]> = {
   CoverageLink: ["published_at"],
   CoverageLinkAgencyPersonnel: [],
   AgencyPhoneNumber: [],
+  AgencyAlternateName: [],
   FederalAgency: [],
   CivilCase: ["filed_date", "date_terminated"],
   CivilCasePersonnel: [],
@@ -375,6 +452,14 @@ export const DATE_PROPERTIES: Record<string, readonly string[]> = {
   ReviewLink: [],
   ArrestProfile: [],
   AgencyArrestProfile: [],
+  PoliceBeat: [],
+  Arrest: ["arrest_date", "booking_date"],
+  ArrestAgencyPersonnel: [],
+  ArrestCharge: [],
+  ArrestIncident: [],
+  ArrestOffense: [],
+  CensusTractHouseholdIncome: [],
+  HouseholdIncomeBand: [],
   DataAnnotation: [],
   DataAnnotationType: [],
 };
@@ -406,6 +491,7 @@ export const TABLE_BY_KIND: Record<string, string> = {
   CoverageLink: "public.coverage_links",
   CoverageLinkAgencyPersonnel: "public.coverage_link_agency_personnel",
   AgencyPhoneNumber: "public.agency_phone_numbers",
+  AgencyAlternateName: "public.agency_alternate_name",
   FederalAgency: "public.federal_agency",
   CivilCase: "public.civil_cases",
   CivilCasePersonnel: "public.civil_case_personnel",
@@ -415,6 +501,14 @@ export const TABLE_BY_KIND: Record<string, string> = {
   ReviewLink: "public.review_links",
   ArrestProfile: "public.arrest_profile",
   AgencyArrestProfile: "public.agency_arrest_profile",
+  PoliceBeat: "public.police_beat",
+  Arrest: "public.arrest",
+  ArrestAgencyPersonnel: "public.arrest_agency_personnel",
+  ArrestCharge: "public.arrest_charge",
+  ArrestIncident: "public.arrest_incident",
+  ArrestOffense: "public.arrest_offense",
+  CensusTractHouseholdIncome: "public.census_tract_household_income",
+  HouseholdIncomeBand: "public.household_income_band",
   DataAnnotation: "public.data_annotation",
   DataAnnotationType: "public.data_annotation_type",
 };
@@ -442,6 +536,7 @@ export type SupportedTableName =
   | "public.coverage_links"
   | "public.coverage_link_agency_personnel"
   | "public.agency_phone_numbers"
+  | "public.agency_alternate_name"
   | "public.federal_agency"
   | "public.civil_cases"
   | "public.civil_case_personnel"
@@ -451,6 +546,14 @@ export type SupportedTableName =
   | "public.review_links"
   | "public.arrest_profile"
   | "public.agency_arrest_profile"
+  | "public.police_beat"
+  | "public.arrest"
+  | "public.arrest_agency_personnel"
+  | "public.arrest_charge"
+  | "public.arrest_incident"
+  | "public.arrest_offense"
+  | "public.census_tract_household_income"
+  | "public.household_income_band"
   | "public.data_annotation"
   | "public.data_annotation_type";
 
@@ -477,6 +580,7 @@ export const PRIMARY_KEY_BY_KIND: Record<string, string> = {
   CoverageLink: "id",
   CoverageLinkAgencyPersonnel: "id",
   AgencyPhoneNumber: "id",
+  AgencyAlternateName: "id",
   FederalAgency: "id",
   CivilCase: "id",
   CivilCasePersonnel: "id",
@@ -486,6 +590,14 @@ export const PRIMARY_KEY_BY_KIND: Record<string, string> = {
   ReviewLink: "id",
   ArrestProfile: "id",
   AgencyArrestProfile: "id",
+  PoliceBeat: "id",
+  Arrest: "id",
+  ArrestAgencyPersonnel: "id",
+  ArrestCharge: "id",
+  ArrestIncident: "id",
+  ArrestOffense: "id",
+  CensusTractHouseholdIncome: "id",
+  HouseholdIncomeBand: "id",
   DataAnnotation: "id",
   DataAnnotationType: "type",
 };
@@ -628,6 +740,13 @@ export const importTypeMetadata = {
     targetTable: "public.agency_phone_numbers",
     dependsOn: ["Agencies"],
   },
+  AgencyAlternateNames: {
+    kind: "AgencyAlternateNames",
+    recordKind: "AgencyAlternateName",
+    entityName: "agencyAlternateNames",
+    targetTable: "public.agency_alternate_name",
+    dependsOn: ["Agencies"],
+  },
   FederalAgencies: {
     kind: "FederalAgencies",
     recordKind: "FederalAgency",
@@ -691,6 +810,62 @@ export const importTypeMetadata = {
     targetTable: "public.agency_arrest_profile",
     dependsOn: ["Agencies"],
   },
+  PoliceBeats: {
+    kind: "PoliceBeats",
+    recordKind: "PoliceBeat",
+    entityName: "policeBeats",
+    targetTable: "public.police_beat",
+    dependsOn: ["Agencies"],
+  },
+  Arrests: {
+    kind: "Arrests",
+    recordKind: "Arrest",
+    entityName: "arrests",
+    targetTable: "public.arrest",
+    dependsOn: ["Agencies"],
+  },
+  ArrestAgencyPersonnel: {
+    kind: "ArrestAgencyPersonnel",
+    recordKind: "ArrestAgencyPersonnel",
+    entityName: "arrestAgencyPersonnel",
+    targetTable: "public.arrest_agency_personnel",
+    dependsOn: ["AgencyPersonnel", "Arrests"],
+  },
+  ArrestCharges: {
+    kind: "ArrestCharges",
+    recordKind: "ArrestCharge",
+    entityName: "arrestCharges",
+    targetTable: "public.arrest_charge",
+    dependsOn: ["Arrests"],
+  },
+  ArrestIncidents: {
+    kind: "ArrestIncidents",
+    recordKind: "ArrestIncident",
+    entityName: "arrestIncidents",
+    targetTable: "public.arrest_incident",
+    dependsOn: ["PoliceBeats", "Arrests"],
+  },
+  ArrestOffenses: {
+    kind: "ArrestOffenses",
+    recordKind: "ArrestOffense",
+    entityName: "arrestOffenses",
+    targetTable: "public.arrest_offense",
+    dependsOn: ["Arrests"],
+  },
+  CensusTractHouseholdIncomes: {
+    kind: "CensusTractHouseholdIncomes",
+    recordKind: "CensusTractHouseholdIncome",
+    entityName: "censusTractHouseholdIncomes",
+    targetTable: "public.census_tract_household_income",
+    dependsOn: [],
+  },
+  HouseholdIncomeBands: {
+    kind: "HouseholdIncomeBands",
+    recordKind: "HouseholdIncomeBand",
+    entityName: "householdIncomeBands",
+    targetTable: "public.household_income_band",
+    dependsOn: [],
+  },
   DataAnnotations: {
     kind: "DataAnnotations",
     recordKind: "DataAnnotation",
@@ -739,6 +914,7 @@ export const IMPORT_ARTIFACT_KINDS = [
   "CoverageLinks",
   "CoverageLinkAgencyPersonnel",
   "AgencyPhoneNumbers",
+  "AgencyAlternateNames",
   "FederalAgencies",
   "CivilCases",
   "CivilCasePersonnel",
@@ -748,6 +924,14 @@ export const IMPORT_ARTIFACT_KINDS = [
   "ReviewLinks",
   "ArrestProfiles",
   "AgencyArrestProfiles",
+  "PoliceBeats",
+  "Arrests",
+  "ArrestAgencyPersonnel",
+  "ArrestCharges",
+  "ArrestIncidents",
+  "ArrestOffenses",
+  "CensusTractHouseholdIncomes",
+  "HouseholdIncomeBands",
   "DataAnnotations",
   "DataAnnotationTypes",
 ] as const satisfies readonly ImportArtifactKind[];
@@ -952,6 +1136,7 @@ export const AgencyPersonnelSpec = z
       .nullable()
       .optional(),
     labels: Labels,
+    employee_number: nullableNonEmptyString.optional(),
   })
   .strict();
 
@@ -1168,6 +1353,21 @@ export const AgencyPhoneNumberCreateSpec = AgencyPhoneNumberSpec.safeExtend({
   id: z.string(),
 });
 
+export const AgencyAlternateNameSpec = z
+  .object({
+    id: z.string().optional(),
+    agency_id: z.string(),
+    name: nonEmptyString,
+    data_source_values: SourceValues.optional(),
+  })
+  .strict();
+
+export const AgencyAlternateNameCreateSpec = AgencyAlternateNameSpec.safeExtend(
+  {
+    id: z.string(),
+  },
+);
+
 export const FederalAgencySpec = z
   .object({
     id: z.string().optional(),
@@ -1350,6 +1550,160 @@ export const AgencyArrestProfileSpec = z
   .strict();
 
 export const AgencyArrestProfileCreateSpec = AgencyArrestProfileSpec.safeExtend(
+  {
+    id: z.string(),
+  },
+);
+
+export const PoliceBeatSpec = z
+  .object({
+    id: z.string().optional(),
+    agency_id: z.string(),
+    code: nonEmptyString,
+    name: nonEmptyString,
+    geometry: z.record(z.string(), z.unknown()),
+    data_source_values: SourceValues.optional(),
+  })
+  .strict();
+
+export const PoliceBeatCreateSpec = PoliceBeatSpec.safeExtend({
+  id: z.string(),
+});
+
+export const ArrestSpec = z
+  .object({
+    id: z.string().optional(),
+    agency_id: z.string(),
+    booking_number: nonEmptyString,
+    arrestee_name: z.string().nullable().optional(),
+    arrestee_home_zip: z.string().nullable().optional(),
+    arrestee_race: z.string().nullable().optional(),
+    arrestee_sex: z.string().nullable().optional(),
+    arrestee_age: z.string().nullable().optional(),
+    arrest_date: z.string(),
+    arrest_time: nullableNonEmptyString.optional(),
+    source_district: z.string().nullable().optional(),
+    source_row_count: z.number().int(),
+    report_no: z.string().nullable().optional(),
+    arr_officer_badge: z.string().nullable().optional(),
+    arrest_officer_name: z.string().nullable().optional(),
+    booking_date: z.string().nullable().optional(),
+    booking_time: nullableNonEmptyString.optional(),
+    assisting_officers: z.string().nullable().optional(),
+    transporting_officers: z.string().nullable().optional(),
+    booking_officer: z.string().nullable().optional(),
+    data_source_values: SourceValues.optional(),
+  })
+  .strict();
+
+export const ArrestCreateSpec = ArrestSpec.safeExtend({
+  id: z.string(),
+});
+
+export const ArrestAgencyPersonnelSpec = z
+  .object({
+    id: z.string().optional(),
+    arrest_id: z.string(),
+    agency_personnel_id: z.string(),
+    source_officer_name: nullableNonEmptyString.optional(),
+    data_source_values: SourceValues.optional(),
+    role: z.enum(["arresting", "assisting", "transporting", "booking"]),
+  })
+  .strict();
+
+export const ArrestAgencyPersonnelCreateSpec =
+  ArrestAgencyPersonnelSpec.safeExtend({
+    id: z.string(),
+  });
+
+export const ArrestChargeSpec = z
+  .object({
+    id: z.string().optional(),
+    arrest_id: z.string(),
+    charge_code: z.string(),
+    charge_literal: z.string(),
+    charge_level: z.string(),
+    source_ordinal: z.number().int(),
+    data_source_values: SourceValues.optional(),
+  })
+  .strict();
+
+export const ArrestChargeCreateSpec = ArrestChargeSpec.safeExtend({
+  id: z.string(),
+});
+
+export const ArrestIncidentSpec = z
+  .object({
+    id: z.string().optional(),
+    arrest_id: z.string(),
+    source_ordinal: z.number().int(),
+    incident_number: z.string().nullable().optional(),
+    arrestee_home_address: z.string().nullable().optional(),
+    arrestee_home_latitude: z.number().finite().nullable().optional(),
+    arrestee_home_longitude: z.number().finite().nullable().optional(),
+    residential_tract_geoid: z.string().nullable().optional(),
+    arrest_location: z.string().nullable().optional(),
+    arrest_latitude: z.number().finite().nullable().optional(),
+    arrest_longitude: z.number().finite().nullable().optional(),
+    arrest_geocode_method: z.string().nullable().optional(),
+    arrest_geocode_quality: z.string().nullable().optional(),
+    police_beat_id: z.string().nullable().optional(),
+    beat_status: nonEmptyString,
+    income_status: nonEmptyString,
+    data_source_values: SourceValues.optional(),
+  })
+  .strict();
+
+export const ArrestIncidentCreateSpec = ArrestIncidentSpec.safeExtend({
+  id: z.string(),
+});
+
+export const ArrestOffenseSpec = z
+  .object({
+    id: z.string().optional(),
+    arrest_id: z.string(),
+    offense_code: z.string(),
+    description: z.string(),
+    source_offenses: z.string(),
+    source_ordinal: z.number().int(),
+    data_source_values: SourceValues.optional(),
+  })
+  .strict();
+
+export const ArrestOffenseCreateSpec = ArrestOffenseSpec.safeExtend({
+  id: z.string(),
+});
+
+export const CensusTractHouseholdIncomeSpec = z
+  .object({
+    id: z.string().optional(),
+    tract_geoid: z.string(),
+    estimate: z.number().int().nullable().optional(),
+    margin_of_error: z.number().int().nullable().optional(),
+    estimate_annotation: z.string().nullable().optional(),
+    margin_of_error_annotation: z.string().nullable().optional(),
+    topcoded: z.boolean(),
+    vintage: nonEmptyString,
+    data_source_values: SourceValues.optional(),
+  })
+  .strict();
+
+export const CensusTractHouseholdIncomeCreateSpec =
+  CensusTractHouseholdIncomeSpec.safeExtend({
+    id: z.string(),
+  });
+
+export const HouseholdIncomeBandSpec = z
+  .object({
+    id: z.string().optional(),
+    label: nonEmptyString,
+    lower_limit: z.number().int(),
+    upper_limit: z.number().int().nullable().optional(),
+    data_source_values: SourceValues.optional(),
+  })
+  .strict();
+
+export const HouseholdIncomeBandCreateSpec = HouseholdIncomeBandSpec.safeExtend(
   {
     id: z.string(),
   },

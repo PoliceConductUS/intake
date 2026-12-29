@@ -76,7 +76,8 @@ the underlying export grows.
 
 **5. acquire owns the read; ordering is FK-derived, not standalone.** The workbook
 path is `IRVING_ARRESTS_FILE` (never committed — it carries PII); the parse/scrub
-happens in `acquire`, so `transform` is deterministic. Name resolution needs the full
+happens in `acquire`, so `transform` is deterministic, except that intake's officer
+matcher can ask AI who a name field names (ADR 0041). Name resolution needs the full
 roster, so the source must run after `AgencyPersonnel` is applied — but that ordering
 already falls out of the FK dependency (`ArrestProfile → agency_personnel`, ADR 0021),
 so **no `standalone` flag is used**. `standalone` means "reads its records from state

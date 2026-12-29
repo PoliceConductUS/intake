@@ -28,12 +28,15 @@ it.each([
       )
       .mockResolvedValue(Response.json({ results: [], next: null }));
     try {
-      await acquire({
+      const lines: string[] = [];
+      const run = acquire({
+        logger: { info: (line) => lines.push(line) },
         clients: unusedServiceClients(),
         sourceDir: dir,
         state: dir,
         env: { [key]: "fixture" },
         data: {
+          agencyNamesInState: async () => [],
           agencies: async () => ({
             items: [
               {
@@ -42,14 +45,31 @@ it.each([
                 state: "MN",
                 place: null,
                 county: null,
+                earliestStart: null,
+                alternateNames: [],
+              },
+              {
+                agencyId: "next",
+                name: "Next Police",
+                state: "MN",
+                place: null,
+                county: null,
+                earliestStart: null,
+                alternateNames: [],
               },
             ],
           }),
         },
       });
+      // A next link off the API is never asked for: that agency's search
+      // fails, the next agency is searched, and the acquire fails at its end
+      // (owner, 2026-12-22).
+      await expect(run).rejects.toThrow(
+        /^net\/clearinghouse\/api: 1 agency search\(es\) failed[^\n]*\nExample Police \(fixture\): clearinghouse: \S+ gives an unusable next page: https:\/\/untrusted\.example\/page\/3$/,
+      );
       expect(
         fetch.mock.calls.map(([url]) => new URL(String(url)).origin),
-      ).toEqual([origin, origin]);
+      ).toEqual([origin, origin, origin]);
       expect(fetch.mock.calls[1]).toEqual([
         origin + "/?page=2",
         { headers: { Authorization: "Token fixture" } },

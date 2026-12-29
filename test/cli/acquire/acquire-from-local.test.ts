@@ -1,4 +1,12 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it, expect } from "vitest";
@@ -128,6 +136,44 @@ describe("resolveLocalInputs", () => {
       ),
     ).rejects.toThrow(/collide on destination name: same\.json/);
   });
+
+  it("fails on a folder entry that is neither a file nor a folder", async () => {
+    const dir = await tempDir("from-local-link-");
+    await mkdir(path.join(dir, "in"));
+    await writeFile(path.join(dir, "in", "real.csv"), "a");
+    const link = path.join(dir, "in", "link.csv");
+    await symlink(path.join(dir, "in", "real.csv"), link);
+    await expect(resolveLocalInputs(["in"], dir, silent)).rejects.toThrow(
+      `--from-local: unsupported entry, neither a file nor a folder: ${link}`,
+    );
+  });
+
+  it("fails on a glob match that is neither a file nor a folder", async () => {
+    const dir = await tempDir("fl-");
+    await writeFile(path.join(dir, "real.csv"), "a");
+    const socket = path.join(dir, "s.csv");
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(socket, resolve));
+    try {
+      await expect(resolveLocalInputs(["*.csv"], dir, silent)).rejects.toThrow(
+        `--from-local: unsupported entry, neither a file nor a folder: ${socket}`,
+      );
+      await expect(resolveLocalInputs(["s.csv"], dir, silent)).rejects.toThrow(
+        `--from-local: unsupported entry, neither a file nor a folder: ${socket}`,
+      );
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("lets a stat error other than a missing path stop the command", async () => {
+    const dir = await tempDir("from-local-loop-");
+    const loop = path.join(dir, "loop.csv");
+    await symlink(loop, loop);
+    await expect(resolveLocalInputs(["loop.csv"], dir, silent)).rejects.toThrow(
+      /ELOOP/,
+    );
+  });
 });
 
 describe("acquireFromLocal", () => {
@@ -156,7 +202,10 @@ describe("acquireFromLocal", () => {
           ).toBe("cached");
           throw new Error("analysis incomplete");
         },
-        data: { agencies: async () => ({ items: [] }) },
+        data: {
+          agencies: async () => ({ items: [] }),
+          agencyNamesInState: async () => [],
+        },
       }),
     ).rejects.toThrow("analysis incomplete");
     await expect(
@@ -186,6 +235,72 @@ describe("acquireFromLocal", () => {
     ).toBe(false);
   });
 
+  it("logs each left-out dotfile as a progress line in the command log", async () => {
+    const workspace = await tempDir("from-local-dotfile-ws-");
+    const inputs = await tempDir("from-local-dotfile-src-");
+    await mkdir(path.join(inputs, "in"));
+    await writeFile(path.join(inputs, "in", "a.json"), "a");
+    await writeFile(path.join(inputs, "in", ".DS_Store"), "junk");
+    const { writeCommandPointer } =
+      await import("../../../src/cli/state/command-pointer.js");
+    const printed: string[] = [];
+    await acquireFromLocal("test", ["in"], {
+      env: { INTAKE_WORKSPACE: workspace },
+      workspace,
+      state: path.join(workspace, "state", "test"),
+      cwd: inputs,
+      createCommandDirectory: fakeCreateCommandDirectory("dotfile"),
+      writeCommandPointer,
+      terminal: { write: (text) => printed.push(text) },
+      acquire: undefined,
+      data: {
+        agencies: async () => ({ items: [] }),
+        agencyNamesInState: async () => [],
+      },
+    });
+    const lines = [
+      `--from-local: left out dotfile ${path.join(inputs, "in", ".DS_Store")}`,
+      `test: staged 1 local input file(s) at ${path.join("command", "dotfile", "test", "output")}`,
+    ];
+    expect(printed).toEqual(lines.map((line) => `${line}\n`));
+    expect(
+      (
+        await readLogRecords(
+          path.join(workspace, "command/dotfile/dotfile.log"),
+        )
+      ).map((record) => record.msg),
+    ).toEqual(lines);
+  });
+
+  it("records an input that does not resolve as the last record of the command log", async () => {
+    const workspace = await tempDir("from-local-missing-ws-");
+    const inputs = await tempDir("from-local-missing-src-");
+    const { writeCommandPointer } =
+      await import("../../../src/cli/state/command-pointer.js");
+    await expect(
+      acquireFromLocal("test", ["roster.xls"], {
+        env: { INTAKE_WORKSPACE: workspace },
+        workspace,
+        state: path.join(workspace, "state", "test"),
+        cwd: inputs,
+        createCommandDirectory: fakeCreateCommandDirectory("missing"),
+        writeCommandPointer,
+        terminal: false,
+        acquire: undefined,
+        data: {
+          agencies: async () => ({ items: [] }),
+          agencyNamesInState: async () => [],
+        },
+      }),
+    ).rejects.toThrow("--from-local: no such file or folder: roster.xls");
+    const logPath = path.join(workspace, "command/missing/missing.log");
+    expect((await readLogRecords(logPath)).at(-1)).toMatchObject({
+      level: 50,
+      error: { message: "--from-local: no such file or folder: roster.xls" },
+    });
+    expect(await wasLogOpen(logPath)).toBe(false);
+  });
+
   it("copies inputs into the command output and points the acquire pointer at it", async () => {
     const workspace = await tempDir("from-local-ws-");
     const inputs = await tempDir("from-local-src-");
@@ -200,7 +315,10 @@ describe("acquireFromLocal", () => {
       cwd: inputs,
       createCommandDirectory: fakeCreateCommandDirectory("2026-08-25-abc"),
       acquire: undefined,
-      data: { agencies: async () => ({ items: [] }) },
+      data: {
+        agencies: async () => ({ items: [] }),
+        agencyNamesInState: async () => [],
+      },
       // real pointer writer
       writeCommandPointer: (
         await import("../../../src/cli/state/command-pointer.js")

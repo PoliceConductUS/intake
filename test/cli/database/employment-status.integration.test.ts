@@ -10,10 +10,10 @@ let nextId = 0;
 beforeAll(async () => {
   database = await startIntakeDatabase();
   await database.query(`
-    insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id)
-      values ('lp-zz','/zz/','state','Test State',null),
-             ('lp-zz-area','/zz/test-county/','administrative_area','Test County','lp-zz'),
-             ('lp-zz-place','/zz/test-county/test-city/','place','Test City','lp-zz-area');
+    insert into public.location_path(location_path_id,path,level,display_name,parent_location_path_id,segment,state_code)
+      values ('lp-zz','/zz/','state','Test State',null,'zz','ZZ'),
+             ('lp-zz-area','/zz/test-county/','administrative_area','Test County','lp-zz','test-county',null),
+             ('lp-zz-place','/zz/test-county/test-city/','place','Test City','lp-zz-area','test-city',null);
     insert into public.agency(id,name,city,state,address,zip_code,latitude,longitude,slug,location_path_id)
       values ('agency-a','Agency A','Test City','ZZ','1 Test St','00001',1,1,'agency-a','lp-zz-place');
     insert into public.personnel(id,first_name,slug)

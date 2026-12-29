@@ -389,7 +389,7 @@ describe("com/site/my/mnitservices/post-license-search document completion", () 
         const { sourceInputPaths } =
           await import("../../../../../../../src/cli/transform/index.js");
         const pending = transform({
-          paths: await sourceInputPaths(dir),
+          paths: await sourceInputPaths(dir, { info: () => {} }),
           readXlsx: async () => [],
           state: "/unused",
           emit: async () => {},
@@ -854,9 +854,9 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
     }
   });
 
-  it("keys roster job rows by agency and license, each current and employed", async () => {
+  it("keys roster agency_personnel rows by agency and license, each current and employed", async () => {
     const assignments = recordsOf(await runFixture(), "AgencyPersonnel");
-    // Officer 0031 at both agencies -> two roster job rows; 0032 and the
+    // Officer 0031 at both agencies -> two roster agency_personnel rows; 0032 and the
     // disciplined 0099 at Alpha only.
     expect(Object.keys(assignments).sort()).toEqual([
       "a2jALPHA|a2jLIC31",
@@ -883,7 +883,7 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
     }
   });
 
-  it("emits one roster job row per license a contact holds on one roster, without inferring order links", async () => {
+  it("emits one roster agency_personnel row per license a contact holds on one roster, without inferring order links", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "mn-post-dual-"));
     try {
       const detail = JSON.parse(detail0031);
@@ -1003,7 +1003,9 @@ describe("com/site/my/mnitservices/post-license-search run", () => {
     it("throws when the repeat carries a different record", async () => {
       await expect(
         runWithRepeat({ contactId: "0777", name: "Doe, Jane" }),
-      ).rejects.toThrow("conflicting roster job a2jALPHA|a2jLIC31");
+      ).rejects.toThrow(
+        "conflicting roster agency_personnel row a2jALPHA|a2jLIC31",
+      );
     });
   });
 
@@ -2064,12 +2066,22 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
       /a\.detail\.json activeEmployment row 1: blank agencyName/,
     ],
     [
+      "an activeEmployment row with a null agencyName (null is no data, as blank is; owner, 2026-12-22)",
+      {
+        "a.detail.json": JSON.stringify({
+          licenses: { POSTLicenseList: [officer] },
+          activeEmployment: [{ rosterId: "a2m32ALPHA", agencyName: null }],
+        }),
+      },
+      /a\.detail\.json activeEmployment row 1: blank agencyName/,
+    ],
+    [
       "a detail value that is neither a list nor the site's none text",
       {
         "a.detail.json": JSON.stringify({
           ...employment,
           licenses: { POSTLicenseList: [officer] },
-          education: null,
+          education: 7,
         }),
       },
       /a\.detail\.json education: expected a list or "No Courses found"/,
@@ -2099,7 +2111,126 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
     [
       "a skip report with no skippedAgencies list",
       { "skipped.yaml": stringifyYaml({ skippedDocuments: [] }) },
-      /malformed skipped agency report/,
+      /skipped\.yaml does not have the expected shape \(skippedAgencies: /,
+    ],
+    [
+      "an agency-ids.yaml id that is a number",
+      { "agency-ids.yaml": "Alpha Police Dept.:\n  id: 7\n" },
+      /agency-ids\.yaml does not have the expected shape \(Alpha Police Dept\.\.id: /,
+    ],
+    [
+      "a detail license list that is not a list",
+      {
+        "a.detail.json": JSON.stringify({
+          ...employment,
+          licenses: { POSTLicenseList: "none" },
+        }),
+      },
+      /a\.detail\.json does not have the expected shape \(licenses\.POSTLicenseList: /,
+    ],
+    [
+      "a detail license contact ID that is a number",
+      {
+        "a.detail.json": JSON.stringify({
+          ...employment,
+          licenses: { POSTLicenseList: [{ ...officer, contactId: 31 }] },
+        }),
+      },
+      /a\.detail\.json does not have the expected shape \(licenses\.POSTLicenseList\.0\.contactId: /,
+    ],
+    [
+      "a roster row whose status is not text",
+      { [rosterFile]: JSON.stringify([{ ...officer, status: true }]) },
+      /roster .* row 1 does not have the expected shape \(status: /,
+    ],
+    [
+      "a roster row whose license type is a number",
+      { [rosterFile]: JSON.stringify([{ ...officer, licenseType: 7 }]) },
+      /roster .* row 1 does not have the expected shape \(licenseType: /,
+    ],
+    [
+      "an activeEmployment row whose agencyName is a number",
+      {
+        "a.detail.json": JSON.stringify({
+          activeEmployment: [{ agencyName: 7 }],
+          licenses: { POSTLicenseList: [officer] },
+        }),
+      },
+      /activeEmployment row 1 does not have the expected shape \(agencyName: /,
+    ],
+    [
+      "a disciplinary action whose case number is a number",
+      {
+        "a.detail.json": JSON.stringify({
+          ...employment,
+          licenses: { POSTLicenseList: [officer] },
+          disciplinaryActions: [{ contactId: "0032", caseNumber: 7 }],
+        }),
+      },
+      /disciplinaryActions row does not have the expected shape \(caseNumber: /,
+    ],
+    [
+      "a course whose credits are text",
+      {
+        "a.detail.json": JSON.stringify({
+          ...employment,
+          licenses: { POSTLicenseList: [officer] },
+          education: [{ courseId: "c1", contactId: "0032", credits: "one" }],
+        }),
+      },
+      /education row does not have the expected shape \(credits: /,
+    ],
+    [
+      "an unresolved-license entry whose name is a number",
+      {
+        "discipline-personnel.json": JSON.stringify({
+          people: [],
+          missingActions: [],
+        }),
+        "discipline-unresolved-licenses.json": JSON.stringify([
+          { licenseNumber: "1", name: 7, sourceRow: 2 },
+        ]),
+      },
+      /discipline-unresolved-licenses\.json entry 1 does not have the expected shape \(name: /,
+    ],
+    [
+      "a skipped agency whose reason is a number",
+      {
+        "skipped.yaml": stringifyYaml({
+          skippedAgencies: [{ agencyName: "A", reason: 7 }],
+          skippedDocuments: [],
+        }),
+      },
+      /skipped\.yaml does not have the expected shape \(skippedAgencies\.0\.reason: /,
+    ],
+    [
+      "a roster row that is not an object",
+      { [rosterFile]: JSON.stringify([null]) },
+      /roster .* row 1 does not have the expected shape/,
+    ],
+    [
+      "discipline people whose license number is a number",
+      {
+        "discipline-personnel.json": JSON.stringify({
+          people: [{ licenseNumber: 7 }],
+          missingActions: [],
+        }),
+      },
+      /discipline-personnel\.json does not have the expected shape \(people\.0\.licenseNumber: /,
+    ],
+    [
+      "an unresolved-agency report entry whose reason is a number",
+      {
+        "discipline-personnel.json": JSON.stringify({
+          people: [],
+          missingActions: [],
+        }),
+        "discipline-unresolved-licenses.json": "[]",
+        "discipline-unresolved-agencies.json": JSON.stringify([
+          { agencyName: "A", kind: "skip", reason: 7 },
+        ]),
+      },
+      /discipline-unresolved-agencies\.json does not have the expected shape \(0\.reason: /,
     ],
     [
       "discipline people with no unresolved-license report",
@@ -2124,6 +2255,98 @@ describe("com/site/my/mnitservices/post-license-search left-out records", () => 
         ...files,
       }),
     ).rejects.toThrow(message);
+  });
+
+  it.each(["education", "activeEmployment", "disciplinaryActions"])(
+    "reads a null %s list as a missing one (owner, 2026-12-22: null is no data)",
+    async (field) => {
+      const outcome = (extra: Record<string, unknown>) =>
+        run({
+          "agency-ids.yaml": agencyIds,
+          "agencies.csv": agenciesCsv,
+          [rosterFile]: JSON.stringify([officer]),
+          "a.detail.json": JSON.stringify({
+            ...employment,
+            licenses: { POSTLicenseList: [officer] },
+            ...extra,
+          }),
+        }).then(
+          (result) => JSON.stringify(result),
+          (error: Error) => error.message,
+        );
+      const base: Record<string, unknown> = { ...employment };
+      delete base[field];
+      const withNull = await outcome({ [field]: null });
+      expect(withNull).not.toMatch(/expected a list/);
+      expect(withNull).toBe(
+        await run({
+          "agency-ids.yaml": agencyIds,
+          "agencies.csv": agenciesCsv,
+          [rosterFile]: JSON.stringify([officer]),
+          "a.detail.json": JSON.stringify({
+            ...base,
+            licenses: { POSTLicenseList: [officer] },
+          }),
+        }).then(
+          (result) => JSON.stringify(result),
+          (error: Error) => error.message,
+        ),
+      );
+    },
+  );
+
+  it("reads null officer fields in discipline-personnel.json as no data, and a wrong type as a changed shape", async () => {
+    const outcome = (fields: Record<string, unknown>) =>
+      run({
+        "agency-ids.yaml": agencyIds,
+        "agencies.csv": agenciesCsv,
+        [rosterFile]: JSON.stringify([officer]),
+        "discipline-personnel.json": JSON.stringify({
+          people: [
+            {
+              licenseNumber: "12527",
+              sourceRow: 2,
+              name: officer.name,
+              officer: { ...officer, ...fields },
+              history: [],
+            },
+          ],
+          missingActions: [],
+        }),
+        "discipline-unresolved-licenses.json": "[]",
+      }).then(
+        () => "resolved",
+        (error: Error) => error.message,
+      );
+    expect(
+      await outcome({
+        name: null,
+        licenseType: null,
+        status: null,
+        originalLicenseIssueDate: null,
+      }),
+    ).not.toMatch(/expected shape/);
+    expect(await outcome({ status: 7 })).toMatch(/expected shape/);
+  });
+
+  it("reads a null field of a detail license as a missing one, not as a changed shape", async () => {
+    const outcome = (license: Record<string, unknown>) =>
+      run({
+        "agency-ids.yaml": agencyIds,
+        "agencies.csv": agenciesCsv,
+        [rosterFile]: JSON.stringify([officer]),
+        "a.detail.json": JSON.stringify({
+          ...employment,
+          licenses: { POSTLicenseList: [officer, license] },
+        }),
+      }).then(
+        () => "resolved",
+        (error: Error) => error.message,
+      );
+    const { licenseType: _omitted, ...missing } = officer;
+    const withNull = await outcome({ ...officer, licenseType: null });
+    expect(withNull).not.toMatch(/expected shape/);
+    expect(withNull).toBe(await outcome(missing));
   });
 
   it("reports an unavailable document, with the reason, on the license action", async () => {

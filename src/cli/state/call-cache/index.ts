@@ -72,7 +72,7 @@ export async function appendOutcome(
   return envelope;
 }
 
-// ADR 0039, decision 3. With `keepSucceeded` (`data reset --no-acquire`) a
+// ADR 0039, section 3b. With `keepSucceeded` (`data reset --no-acquire`) a
 // successful outcome stands whatever its `retryAfter`.
 export function standingOutcome(
   envelope: CallResultEnvelope | undefined,

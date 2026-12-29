@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { InferenceClient } from "../../../../src/shared/services/inference-client.js";
+import { readRecordDate } from "../../../../src/shared/names/agency-personnel-on-date.js";
 import type { Article } from "./acquire.js";
 import type { SourceRow } from "./spreadsheet.js";
 
@@ -239,8 +240,12 @@ export async function readArticles(
       if (before !== undefined) results.push(before);
       continue;
     }
+    if (article.sha256 === null)
+      throw new Error(
+        `org/psvproject/arrest-tracker: article ${article.url} has a text file but no SHA-256 (invariant broken).`,
+      );
     const page = await readFile(path.join(dir, article.textFile), "utf8");
-    const bound = { url: article.url, sha256: article.sha256!, reader: READER };
+    const bound = { url: article.url, sha256: article.sha256, reader: READER };
     if (before?.reader === READER) {
       const quotes = allPassages(before);
       if (
@@ -268,6 +273,12 @@ export async function readArticles(
       maxTokens: 16384,
     });
     asked += 1;
+    // An answer that does not fit the schema is a changed shape: it stops the
+    // run, never "Not read" (owner, 2026-12-22).
+    if (answer.status === "failed" && answer.error.kind === "shape")
+      throw new Error(
+        `Claude's answer for ${article.url} has a changed shape: ${answer.error.message}`,
+      );
     if (answer.status === "succeeded")
       results.push({
         ...bound,
@@ -293,7 +304,37 @@ export type AccusedOfficer = {
   /** Null for a federal agency. */
   state: string | null;
   passages: string[];
+  /** When the conduct happened, else when the article was published. */
+  recordDate: string | null;
+  /** When the conduct happened, as far as it can be read. */
+  conductDate: string | null;
+  /** Dates of the conduct that are not real dates. */
+  skippedDates: string[];
 };
+
+// The latest date of the conduct as written, a year or month compared by its
+// last day.
+function conductDate(
+  person: Person,
+): Pick<AccusedOfficer, "recordDate" | "skippedDates"> {
+  const skippedDates: string[] = [];
+  let latest: { value: string; last: string } | null = null;
+  for (const { conductDate } of person.accusations) {
+    if (conductDate === null) continue;
+    const { date, skipped } = readRecordDate(conductDate);
+    if (skipped) skippedDates.push(conductDate);
+    if (date !== null && (latest === null || date > latest.last))
+      latest = { value: conductDate, last: date };
+  }
+  return { recordDate: latest?.value ?? null, skippedDates };
+}
+
+/** The article's publication date, when it is a real date. */
+export function publishedOn(facts: ArticleFacts): string | null {
+  return readRecordDate(facts.publishedOn).date === null
+    ? null
+    : facts.publishedOn;
+}
 
 /**
  * Each accused person with the agencies that employed them when the conduct
@@ -311,11 +352,15 @@ export function accusedOfficers(facts: ArticleFacts): AccusedOfficer[] {
       const possible = person.employment.filter(
         (job) => job.duringConduct === "unknown",
       );
+      const conduct = conductDate(person);
       return (during.length > 0 ? during : possible.slice(0, 1)).map((job) => ({
         name: person.name,
         agency: job.agency,
         state: job.state,
         passages: [...new Set([...person.passages, ...job.passages])],
+        recordDate: conduct.recordDate ?? publishedOn(facts),
+        conductDate: conduct.recordDate,
+        skippedDates: conduct.skippedDates,
       }));
     });
 }

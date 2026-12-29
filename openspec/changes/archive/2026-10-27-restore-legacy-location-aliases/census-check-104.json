@@ -1,7 +1,7 @@
 {
   "checked_at": "2026-09-21",
   "census_year": 2025,
-  "raw_input_directory": "/Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy/command/2026-08-22T07-38-16-990Z-alprnve2ra3xikdv758bkcz3/us-census-gazetteer/output",
+  "raw_input_directory": "intake-workspace/dev-copy/command/2026-08-22T07-38-16-990Z-alprnve2ra3xikdv758bkcz3/us-census-gazetteer/output",
   "audit_rows": 104,
   "reconstructed_paths": 35249,
   "current_paths": 35249,

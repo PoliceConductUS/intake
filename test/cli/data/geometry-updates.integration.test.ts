@@ -1,5 +1,5 @@
 import { completeTransform } from "../../../src/cli/state/transform-completion.js";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
@@ -81,6 +81,7 @@ describe("streamed geometry updates through the data CLI", () => {
         location_path_id: "/zz/",
         path: "/zz/",
         level: "state",
+        state_code: "ZZ",
         display_name: "Test State",
         parent_location_path_id: null,
       }),
@@ -127,6 +128,13 @@ describe("streamed geometry updates through the data CLI", () => {
     await stageGeometry(revised);
     const result = await command("generate", source);
     expect(await stored()).toEqual(original);
+    // Generate writes its envelope once, into the chain: no command-folder copy
+    // and no geometry mutation files.
+    expect(
+      (
+        await readdir(path.join(workspace, "command"), { recursive: true })
+      ).filter((file) => file.includes("DatabaseMutations")),
+    ).toEqual([]);
     const entries = await listEntries();
     expect(entries, result.stdout).toHaveLength(3);
     const updates = (await DatabaseMutations.read(entries[2]!.filePath)).spec

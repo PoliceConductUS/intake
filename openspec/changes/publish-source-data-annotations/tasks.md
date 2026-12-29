@@ -23,7 +23,7 @@
 
 ## 4. Verification and rollout
 
-- [ ] 4.1 Run focused intake tests and type checks, plus disposable migration/reset/seed validation and existing post-seed integrity assertions. If any new referenced seed row is necessary, give it a checked-in ID and assert its presence and relationships.
+- [x] 4.1 Run the intake tests and type checks, with every migration applied to a disposable database. Corrected on 2026-12-23 (owner, 2026-12-23: bring the design in line with the implementation): `supabase/seed.sql` is retired (`AGENTS.md`, "Database Writes"), so there is no seed validation, no post-seed assertion and no seed row to give an ID. The earlier text was: run focused intake tests and type checks, plus disposable migration/reset/seed validation and existing post-seed integrity assertions; if any new referenced seed row is necessary, give it a checked-in ID and assert its presence and relationships. Done: `mise exec -- npm run validate` on `owner-list-fixes` on 2026-12-23, on the tree of the commit that records this: exit 0; 261 test files and 3,777 tests passed, none failed or skipped; OpenSpec 77 passed. Its integration tests build a fresh database with every migration applied in file-name order (`startMigratedDatabase`).
 - [ ] 4.2 Run focused site tests for display, filters, pagination, attribution and CSV completeness, then verify a generated preview across profile/central/authority routes.
 - [x] 4.3 Run `npm run openspec:validate`; reconcile specification conflicts before archiving.
 - [ ] 4.4 Apply the forward migration and regenerated imports through normal release procedures, rebuild the site and verify published counts/links. Do not reset production.
@@ -38,7 +38,7 @@ Verification scope: the audited date pairs and scheduled employment pass synthet
 ## Follow-up: POST source issue annotations
 
 - [ ] Capture structured POST-source issues, including automatic omissions and explicit exclusions, and attach them to the explicitly identified licensing authority with source identifiers, reasons, and evidence references. Preserve unverified identity status and trace dependent omissions to their cause.
-- [ ] Verify DPSST missing-agency omissions, explicit personnel exclusions and their dependents, rerun replacement, and authority HTML/CSV visibility. Existing explicit-exclusion support covers only part of this requirement; automatic DPSST omission logs are not yet annotations.
+- [ ] Verify DPSST missing-agency omissions, explicit personnel exclusions and their dependents, rerun replacement, and authority HTML/CSV visibility. Corrected on 2026-12-23: the Oregon DPSST source (`net/bpl-orsnapshot/www/public-inquiry-cj`) now reports the agencies and employments it leaves out as annotations on its licensing authority (`report-every-left-out-source-record`); read on 2026-12-23, the shared database holds 99 active `agencies` and 168 active `agency_personnel` annotations from that source on the authority. The earlier text said automatic DPSST omission logs were not yet annotations. The checks this task lists have not been run.
 
 ## Multiple source contact emails
 

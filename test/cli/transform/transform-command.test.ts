@@ -65,6 +65,7 @@ function makeOkDeps(
     writeEnvelope: vi.fn(async () => ({ path: "/ws/artifacts.yaml" })),
     makeWorkspace: vi.fn(async () => ({
       outputDirectory: "/ws",
+      commandId: "command",
       logger,
       close: () => {},
     })),
@@ -204,7 +205,10 @@ describe("transformSource", () => {
       expect(logger.info).toHaveBeenLastCalledWith(
         "gov/az/post/roster: row accounting: no rows",
       );
-      expect(logger.info).toHaveBeenCalledTimes(3);
+      expect(logger.info).toHaveBeenCalledWith(
+        "gov/az/post/roster: the exclusion of Personnel 9999 matched no record",
+      );
+      expect(logger.info).toHaveBeenCalledTimes(4);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

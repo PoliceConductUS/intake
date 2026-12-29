@@ -77,7 +77,6 @@ async function bucket(): Promise<string> {
           name: "J. Smith",
           badge: "4412",
           department: "Palestine Police Department",
-          traits: { professionalism: 2 },
         },
       ],
       reporterName: "Jane Doe",
@@ -100,7 +99,7 @@ async function bucket(): Promise<string> {
 }
 
 describe("readSubmissions", () => {
-  it("returns every reportNew submission by receipt, parsed without PII or traits", async () => {
+  it("returns every reportNew submission by receipt, parsed without PII", async () => {
     const { reports } = await readSubmissions(await bucket());
 
     expect(reports.map((r) => r.submissionId)).toEqual(["s1", "s2"]);
@@ -119,12 +118,28 @@ describe("readSubmissions", () => {
         department: "Palestine Police Department",
       },
     ]);
-    // Neither submitter PII nor the deprecated traits survive the parse.
+    // Submitter PII does not survive the parse.
     const asJson = JSON.stringify(report);
     expect(asJson).not.toContain("jane@example.com");
     expect(asJson).not.toContain("Jane Doe");
-    expect(asJson).not.toContain("traits");
     expect(asJson).not.toContain("sourceIp");
+  });
+
+  it("stops, naming the file, when an officers list entry has a traits field (owner, 2026-12-22: there are no traits)", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "subs-"));
+    tempDirs.push(dir);
+    const submissions = path.join(dir, "submissions");
+    const file = path.join(submissions, "2026-01-01", "reportNew", "t1.json");
+    await writeJson(
+      file,
+      reportEnvelope("t1", "2026-01-01T10:00:00Z", {
+        title: "Traits",
+        officers: [{ name: "J. Smith", traits: { professionalism: 2 } }],
+      }),
+    );
+    await expect(readSubmissions(submissions)).rejects.toThrow(
+      `org/policeconduct/submissions: ${file} is not a valid reportNew submission: `,
+    );
   });
 
   it("de-flattens form-encoded officers (officers[N][field]) into the nested array", async () => {
@@ -162,6 +177,182 @@ describe("readSubmissions", () => {
         name: "Andrew Hammett",
         badge: "1263",
         department: "Irving Police Department",
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      "officers is text",
+      { officers: "x", "officers[0][name]": "Andrew Hammett" },
+      "has both an officers list and officers[N] keys",
+    ],
+    [
+      "officers is null",
+      { officers: null, "officers[0][name]": "Andrew Hammett" },
+      "has both an officers list and officers[N] keys",
+    ],
+    [
+      "the indexes have a gap",
+      {
+        "officers[0][name]": "James Markham",
+        "officers[2][name]": "Andrew Hammett",
+      },
+      "has officers[N] keys with a gap: officers[1] is missing",
+    ],
+    [
+      "an officers key has a field the schema does not read",
+      {
+        "officers[0][name]": "James Markham",
+        "officers[0][first_name]": "James",
+      },
+      "has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
+    ],
+    [
+      "an officers key has the traits field",
+      { "officers[0][name]": "James Markham", "officers[0][traits]": "x" },
+      "has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
+    ],
+    [
+      "an officers key has a traits field in another shape",
+      {
+        "officers[0][name]": "James Markham",
+        "officers[0][traits][professionalism]": "2",
+      },
+      "has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
+    ],
+    [
+      "an officers key has no field",
+      { "officers[0]": "James Markham" },
+      "has an officers[0] key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
+    ],
+    [
+      "an officers key has an index that is not a number",
+      { "officers[a][name]": "James Markham" },
+      "has an officers key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
+    ],
+    [
+      "an officers key has an index with a leading zero",
+      {
+        "officers[0][name]": "James Markham",
+        "officers[00][name]": "Andrew Hammett",
+      },
+      "has an officers key that is not officers[N][name], officers[N][badge] or officers[N][department], so its officers cannot be read.",
+    ],
+    [
+      "the indexes do not start at 0",
+      { "officers[1][name]": "Andrew Hammett" },
+      "has officers[N] keys with a gap: officers[0] is missing",
+    ],
+  ])("stops, naming the submission, when %s", async (_when, data, message) => {
+    const dir = await mkdtemp(path.join(tmpdir(), "subs-"));
+    tempDirs.push(dir);
+    const submissions = path.join(dir, "submissions");
+    await writeJson(
+      path.join(submissions, "2026-01-01", "reportNew", "odd1.json"),
+      reportEnvelope("odd1", "2026-01-01T10:00:00Z", { title: "Odd", ...data }),
+    );
+    await expect(readSubmissions(submissions)).rejects.toThrow(
+      `org/policeconduct/submissions: submission odd1 ${message}`,
+    );
+  });
+
+  it("stops, naming the submission, when it has both an officers list and flat officers[N] keys", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "subs-"));
+    tempDirs.push(dir);
+    const submissions = path.join(dir, "submissions");
+    await writeJson(
+      path.join(submissions, "2026-01-01", "reportNew", "both1.json"),
+      reportEnvelope("both1", "2026-01-01T10:00:00Z", {
+        title: "Both",
+        officers: [{ name: "James Markham" }],
+        "officers[0][name]": "Andrew Hammett",
+      }),
+    );
+    await expect(readSubmissions(submissions)).rejects.toThrow(
+      "org/policeconduct/submissions: submission both1 has both an officers list and officers[N] keys, so its officers cannot be read.",
+    );
+  });
+
+  it("reads a verify record and status file shaped as the forms Lambda writes them, after a replacement link and the confirmation", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "subs-"));
+    tempDirs.push(dir);
+    const submissions = path.join(dir, "submissions");
+    // forms-api index.mjs: created with the submission, rewritten by
+    // recordVerificationSend, resendVerification and verifySubmissionLink.
+    await writeJson(path.join(submissions, "verify", "lv1.json"), {
+      createdAt: "2026-01-01T10:00:00.000Z",
+      email: "submitter@example.org",
+      expiresAt: "2026-01-02T10:00:00.000Z",
+      formName: "reportNew",
+      secretHash: "",
+      resendCount: 1,
+      submissionId: "ls1",
+      submissionKey: "submissions/2026-01-01/reportNew/ls1.json",
+      usedAt: "2026-01-01T12:00:00.000Z",
+      verificationId: "lv1",
+      verifiedAt: "2026-01-01T12:00:00.000Z",
+      providerMessageId: "msg-1",
+      sentAt: "2026-01-01T11:00:00.000Z",
+      lastResentAt: "2026-01-01T11:00:00.000Z",
+    });
+    await writeJson(path.join(submissions, "status", "ls1.json"), {
+      status: "in_review",
+      statusChangedAt: "2026-01-01T12:00:00.000Z",
+      verificationId: "lv1",
+    });
+    await writeJson(
+      path.join(submissions, "2026-01-01", "reportNew", "ls1.json"),
+      reportEnvelope("ls1", "2026-01-01T10:00:00Z", { title: "Lambda" }),
+    );
+    const read = await readSubmissions(submissions);
+    expect(read.verifyRecords).toEqual([
+      {
+        file: "verify/lv1.json",
+        verificationId: "lv1",
+        submissionId: "ls1",
+        formName: "reportNew",
+        verified: true,
+      },
+    ]);
+    expect(read.statusRecords).toEqual([
+      { file: "status/ls1.json", verificationId: "lv1", status: "in_review" },
+    ]);
+  });
+
+  it("reads a verify record the forms Lambda resent but nobody confirmed as not verified", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "subs-"));
+    tempDirs.push(dir);
+    const submissions = path.join(dir, "submissions");
+    // forms-api index.mjs: created with the submission, then rewritten by
+    // resendVerification and recordVerificationSend.
+    await writeJson(path.join(submissions, "verify", "rv1.json"), {
+      createdAt: "2026-01-01T10:00:00.000Z",
+      email: "submitter@example.org",
+      expiresAt: "2026-01-03T10:00:00.000Z",
+      formName: "reportNew",
+      secretHash: "ab12",
+      resendCount: 1,
+      submissionId: "rs1",
+      submissionKey: "submissions/2026-01-01/reportNew/rs1.json",
+      usedAt: null,
+      verificationId: "rv1",
+      verifiedAt: null,
+      providerMessageId: "msg-2",
+      sentAt: "2026-01-02T10:00:00.000Z",
+      lastResentAt: "2026-01-02T10:00:00.000Z",
+    });
+    await writeJson(
+      path.join(submissions, "2026-01-01", "reportNew", "rs1.json"),
+      reportEnvelope("rs1", "2026-01-01T10:00:00Z", { title: "Resent" }),
+    );
+    expect((await readSubmissions(submissions)).verifyRecords).toEqual([
+      {
+        file: "verify/rv1.json",
+        verificationId: "rv1",
+        submissionId: "rs1",
+        formName: "reportNew",
+        verified: false,
       },
     ]);
   });
@@ -246,5 +437,18 @@ describe("readSubmissions", () => {
       `org/policeconduct/submissions: ${file} is not a valid reportNew submission: `,
     );
     expect(error?.message).toContain("title");
+  });
+
+  it("gives only the message of a problem with no field, with no empty field name", async () => {
+    const submissions = await bucket();
+    const file = path.join(submissions, "2026-01-02", "reportNew", "list.json");
+    await writeJson(file, []);
+    const error = await readSubmissions(submissions).then(
+      () => undefined,
+      (thrown: Error) => thrown,
+    );
+    expect(error?.message).toBe(
+      `org/policeconduct/submissions: ${file} is not a valid reportNew submission: Invalid input: expected object, received array`,
+    );
   });
 });

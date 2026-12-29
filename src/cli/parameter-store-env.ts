@@ -44,6 +44,14 @@ function readParameterWithAwsCli(env: Environment): ReadParameter {
     );
 }
 
+const valuesRead = new Set<string>();
+
+// Each secret value this process has read from Parameter Store. The command
+// logs replace these with `[redacted]` (`logging.ts`).
+export function parameterStoreSecretValuesRead(): readonly string[] {
+  return [...valuesRead];
+}
+
 // Returns `env` with the API keys resolved from Parameter Store the first time
 // each is read. The stored value replaces any local value, and a command that
 // reads none of them never contacts AWS.
@@ -76,6 +84,7 @@ export function withParameterStoreSecrets(
         throw new Error(`${name} in Parameter Store is empty.`);
       }
       resolved.set(property, value);
+      valuesRead.add(value);
       return value;
     },
   });

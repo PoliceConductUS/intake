@@ -25,6 +25,46 @@ async function existingFiles(directory: string): Promise<string[]> {
   return files.flat();
 }
 
+/**
+ * What a file of the arrests source does that only the data context may do
+ * (ADR 0051): compare a name, call `resolvePersonnel`, read a `badge_number`,
+ * read or write a saved match, or read the source-name mapping.
+ */
+function arrestLinkViolations(contents: string): string[] {
+  const rules: [string, RegExp][] = [
+    [
+      "compares names",
+      /shared\/names|\b(?:nameWords|officerNamed|readLastFirstName|badgeNameKey|readBadges)\b/,
+    ],
+    ["calls resolvePersonnel", /\bresolvePersonnel\b/],
+    // The source sets a badge number in a record; it reads none.
+    [
+      "reads badge_number",
+      /\bbadge_number\b(?!\s*:)|\bbadgeNumber\s*(?:===|!==)/,
+    ],
+    [
+      "reads a saved match",
+      /\b(?:CallResult|readCallResult|appendOutcome|buildSourceCallCache|arrestOfficerMatchRequest|matchRequest)\b/,
+    ],
+    [
+      "reads the source-name mapping",
+      /source-name-to-canonical-id|\bcreateSourceNameToCanonicalIdLedger\b|\bledger\b/,
+    ],
+  ];
+  return rules.flatMap(([rule, pattern]) =>
+    pattern.test(contents) ? [rule] : [],
+  );
+}
+
+/** Each shared-names module a file imports, other than agency-personnel-on-date.js. */
+function sharedNamesViolations(contents: string): string[] {
+  return [
+    ...contents.matchAll(/["'][^"']*(shared\/names(?:\.js|\/([^"']+))?)["']/g),
+  ].flatMap(([, imported, module]) =>
+    module === "agency-personnel-on-date.js" ? [] : [module ?? imported!],
+  );
+}
+
 function relative(filePath: string): string {
   return path.relative(repoRoot, filePath);
 }
@@ -233,7 +273,6 @@ describe("architecture boundaries", () => {
     expect(contents).toContain("const importArtifactsPipelineStages");
     for (const stageName of [
       "readArtifactsStage",
-      "rejectExistingImportStage",
       "validateArtifactRecordsStage",
       "writeDatabaseMutationsStage",
     ]) {
@@ -456,6 +495,113 @@ describe("architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
+  test("writes call outcomes only through the service clients, the person-name reader and the personnel resolver", async () => {
+    const files = [
+      ...(await existingFiles(sourceRoot)),
+      ...(await existingFiles(path.join(repoRoot, "sources"))),
+    ].filter((file) => /\.[cm]?tsx?$/.test(file));
+    const allowed = new Set([
+      "src/cli/state/call-cache/index.ts",
+      "src/shared/names/person-name-reader.ts",
+      "src/cli/transform/personnel-resolver.ts",
+    ]);
+    const violations: string[] = [];
+    for (const file of files) {
+      const name = relative(file);
+      if (
+        (await readFile(file, "utf8")).includes("appendOutcome(") &&
+        !allowed.has(name) &&
+        !name.startsWith("src/shared/services/")
+      )
+        violations.push(name);
+    }
+    expect(violations).toEqual([]);
+  });
+
+  test("builds the source call cache only in the transform command", async () => {
+    const files = [
+      ...(await existingFiles(sourceRoot)),
+      ...(await existingFiles(path.join(repoRoot, "sources"))),
+    ].filter((file) => /\.[cm]?tsx?$/.test(file));
+    const allowed = new Set([
+      "src/cli/service-clients.ts",
+      "src/cli/transform/index.ts",
+    ]);
+    const violations: string[] = [];
+    for (const file of files) {
+      if (
+        (await readFile(file, "utf8")).includes("buildSourceCallCache(") &&
+        !allowed.has(relative(file))
+      )
+        violations.push(relative(file));
+    }
+    expect(violations).toEqual([]);
+  });
+
+  test("gives no source matching rules of its own: a source imports only agency-personnel-on-date from the shared names", async () => {
+    const files = (await existingFiles(path.join(repoRoot, "sources"))).filter(
+      (file) => /\.[cm]?tsx?$/.test(file),
+    );
+    const violations: string[] = [];
+    for (const file of files) {
+      const contents = await readFile(file, "utf8");
+      for (const module of sharedNamesViolations(contents))
+        violations.push(`${relative(file)}: ${module}`);
+    }
+    expect(violations).toEqual([]);
+  });
+
+  test("the shared-names guard flags every import of the shared names but agency-personnel-on-date", () => {
+    expect(
+      sharedNamesViolations(
+        [
+          'import { a } from "../../src/shared/names";',
+          'import { b } from "../../src/shared/names.js";',
+          'import { c } from "../../src/shared/names/officer-match.js";',
+          'import { d } from "../../src/shared/names/agency-personnel-on-date.js";',
+        ].join("\n"),
+      ),
+    ).toEqual(["shared/names", "shared/names.js", "officer-match.js"]);
+  });
+
+  test("the arrests source links officers through the data context only: it compares no names, does not call resolvePersonnel, and reads no badge_number, saved match or source-name mapping", async () => {
+    const files = (
+      await existingFiles(path.join(repoRoot, "sources/gov/irvingtx/arrests"))
+    ).filter((file) => /\.[cm]?tsx?$/.test(file));
+    expect(files.length).toBeGreaterThan(0);
+    const violations: string[] = [];
+    for (const file of files)
+      for (const rule of arrestLinkViolations(await readFile(file, "utf8")))
+        violations.push(`${relative(file)}: ${rule}`);
+    expect(violations).toEqual([]);
+  });
+
+  test("the arrests-source guard flags each thing only the data context may do", () => {
+    const flagged = (line: string) => arrestLinkViolations(line);
+    expect(
+      flagged(
+        'import { nameWords } from "../../../../src/shared/names/officer-match.js";',
+      ),
+    ).toEqual(["compares names"]);
+    expect(flagged("await data.resolvePersonnel(queries);")).toEqual([
+      "calls resolvePersonnel",
+    ]);
+    expect(flagged("select badge_number from agency_personnel")).toEqual([
+      "reads badge_number",
+    ]);
+    expect(flagged('if (row.badgeNumber === "1198") link();')).toEqual([
+      "reads badge_number",
+    ]);
+    expect(flagged("await cache.readCallResult(request);")).toEqual([
+      "reads a saved match",
+    ]);
+    expect(
+      flagged('await ledger.read("gov/texas/tcole", "Personnel", guid);'),
+    ).toEqual(["reads the source-name mapping"]);
+    // Setting the badge number in a record is the source's part.
+    expect(flagged("spec: { badge_number: badgeNumber },")).toEqual([]);
+  });
+
   test("keeps new migrations free of ID generation, conflict absorption, and trigger bypasses", async () => {
     const migrationsRoot = path.join(repoRoot, "supabase", "migrations");
     const appliedBeforeThisRule = new Set([
@@ -555,6 +701,37 @@ describe("architecture boundaries", () => {
       lines.forEach((line, index) => {
         if (/^\s*(?:\/\/|\/?\*)/.test(line)) return;
         if (/\bINTAKE_WORKSPACE(?:_TEST)?\b/.test(line)) {
+          violations.push(`${relative(file)}:${index + 1}`);
+        }
+      });
+    }
+
+    expect(files.length).toBeGreaterThan(0);
+    expect(violations).toEqual([]);
+  });
+
+  test("no file names INTAKE_WORKSPACE_TEST", async () => {
+    const allowed = [
+      "src/cli/command-directory.ts",
+      "test/cli/command-directory.test.ts",
+      "test/architecture.test.ts",
+    ];
+    const files = (
+      await Promise.all(
+        ["src", "scripts", "sources", "test"].map((folder) =>
+          existingFiles(path.join(repoRoot, folder)),
+        ),
+      )
+    )
+      .flat()
+      .filter((file) => /\.(?:[cm]?ts|mjs)$/.test(file))
+      .filter((file) => !allowed.includes(relative(file)));
+    const violations: string[] = [];
+
+    for (const file of files) {
+      const lines = (await readFile(file, "utf8")).split("\n");
+      lines.forEach((line, index) => {
+        if (/INTAKE_WORKSPACE_TEST/.test(line)) {
           violations.push(`${relative(file)}:${index + 1}`);
         }
       });

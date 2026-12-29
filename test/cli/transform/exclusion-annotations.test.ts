@@ -55,18 +55,18 @@ test("empty source exclusions are emitted to clear earlier evidence on rerun", (
   });
 });
 test("exclusions fail loudly without exactly one explicit provider authority", () => {
-  expect(() =>
-    attachExclusionEvidence(
-      { accounting: [], artifacts: [] },
-      excluded,
-      "test.provider",
-    ),
-  ).toThrow(/exactly one/);
   const duplicate = manifest();
   duplicate.artifacts.push(...manifest().artifacts);
   expect(() =>
     attachExclusionEvidence(duplicate, excluded, "test.provider"),
   ).toThrow(/exactly one/);
+});
+
+test("a source that no authority names keeps its manifest unchanged", () => {
+  const input = manifest();
+  expect(attachExclusionEvidence(input, excluded, "other.provider")).toBe(
+    input,
+  );
 });
 
 test("rerun clears only its provider, retaining other providers", () => {

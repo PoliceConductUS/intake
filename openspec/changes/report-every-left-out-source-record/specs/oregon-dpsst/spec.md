@@ -24,7 +24,7 @@ employment episodes. Rank changes SHALL NOT create another employment episode.
 
 ### Requirement: Unclear Oregon employment is reported, not guessed
 
-An episode without an explicit separation SHALL be emitted with no end date whatever
+An episode without an explicit separation and without a leave SHALL be emitted with no end date whatever
 the affiliation's `active`, with `reported_employment` `employed` when the affiliation
 is active and `not_employed` when it is inactive. Ambiguous and untitled periods and
 contradictory dates SHALL be reported rather than resolved using guessed dates.
@@ -51,7 +51,7 @@ Incomplete episodes remain in raw evidence.
 The source SHALL keep network and filesystem acquisition separate from deterministic
 transformation, emit source-local references through existing canonical artifact IO,
 and use shared identity, field validation and property resolution during import.
-It SHALL preserve all original responses. Every row it reads SHALL end in one outcome of `source-left-out-records`: emitted; left out with a finding on the Oregon licensing authority, or counted as reported under the finding of the agency or employment it depends on; counted as not selected under a named reason; or a stopped command. Where another requirement of this capability says that a row or an employment is reported, reported unresolved, or remains visibly unresolved or incomplete, it SHALL be left out with a finding on the Oregon licensing authority.
+It SHALL preserve all original responses.
 
 #### Scenario: Partial agency address
 
@@ -61,7 +61,7 @@ It SHALL preserve all original responses. Every row it reads SHALL end in one ou
 
 ### Requirement: Reconstruct service only for available agencies
 
-Employment history for an agency absent from emitted Agency records SHALL NOT enter AgencyPersonnel reconstruction. The transform SHALL report one finding on the Oregon licensing authority for each agency it cannot build (an agency code the agency lookup has no entry for, or an agency that fails the agency schema at its name, address, city, state or ZIP code), and SHALL count each employment row at such an agency as reported under that finding. An agency that fails the agency schema at another field SHALL stop the transform. Raw history SHALL remain unchanged. Reconstruction issues for eligible agency history SHALL remain visible as findings, and existing AgencyPersonnel output eligibility checks SHALL remain in place.
+Employment history for an agency absent from emitted Agency records SHALL NOT enter AgencyPersonnel reconstruction. The transform SHALL report one finding on the Oregon licensing authority for each agency it cannot build (an agency code the agency lookup has no entry for, or an agency that fails the agency schema at its name, address, city, state or ZIP code), and SHALL count each employment row at such an agency as reported under that finding. Raw history SHALL remain unchanged.
 
 #### Scenario: Out-of-state history without an identified agency
 
@@ -71,11 +71,7 @@ Employment history for an agency absent from emitted Agency records SHALL NOT en
 
 ### Requirement: AgencyPersonnel represents service at the agency
 
-AgencyPersonnel SHALL represent service at the named agency, not uninterrupted employment. Its end date SHALL be the separation date when a separation follows, including a separation that follows a leave, and the leave date when the officer went on leave and no separation follows before a return. The source SHALL translate LOA, Mil-LOA, and LveNonCert as leave actions and Return LOA and Retrn MLOA as start actions. Root intake SHALL set the end date of an open AgencyPersonnel to the leave date and hold it as on leave until a start, a separation or the end of the history. Root intake SHALL start a new AgencyPersonnel on the return date. An AgencyPersonnel that ends on a separation after a leave includes the time on leave.
-
-A separation that follows a leave at the same agency, with no return and no other start between them, SHALL end the AgencyPersonnel that is on leave on the separation date and not on the leave date: a separation after a leave is a real separation. It SHALL NOT be skipped and SHALL NOT require another hire. When the separation row gives a rank, that rank SHALL become the AgencyPersonnel's title, as it does for any separation. When one or more AgencyPersonnel at the agency are open, a separation SHALL apply among the open ones as "Concurrent employment periods" states. When no AgencyPersonnel at the agency is open and more than one is on leave, the separation SHALL apply only when its reported rank uniquely matches one of them; otherwise the separation row SHALL be left out with a finding on the Oregon licensing authority, and each AgencyPersonnel it could belong to SHALL stay emitted, ending on its leave date. A leave with no later separation SHALL leave the end date on the leave date. A change of rank or title while the officer is on leave, with no AgencyPersonnel at the agency open, SHALL attach to the AgencyPersonnel the leave paused, with no annotation.
-
-A separation after an earlier separation, and a leave while the officer is on leave or after the employment ended, with no start between them, SHALL NOT change any AgencyPersonnel. Each SHALL be counted as not selected under its own reason: `separation after separation` and `leave while not in active service`.
+AgencyPersonnel SHALL represent service at the named agency, not uninterrupted employment. Its end date SHALL be the separation date when a separation follows, including a separation that follows a leave, and the leave date when the officer went on leave and no separation follows before a return. An AgencyPersonnel that ends on a separation after a leave includes the time on leave. A leave with no later separation SHALL leave the end date on the leave date.
 
 #### Scenario: Transfer during leave and later return
 
@@ -84,31 +80,14 @@ A separation after an earlier separation, and a leave while the officer is on le
 - **WHEN** Santiam has Return LOA on 2017-08-22, LOA on 2019-10-29, Return LOA on 2020-05-18, and Retired on 2026-01-30
 - **THEN** Santiam has separate AgencyPersonnel records for 2017-08-22 through 2019-10-29 and 2020-05-18 through 2026-01-30
 
-#### Scenario: Separation during leave
-
-- **WHEN** an officer is Hired on 2020-01-01, has LOA on 2020-02-01 and Resigned on 2020-03-01 at one agency
-- **THEN** one AgencyPersonnel record runs from 2020-01-01 through 2020-03-01
-- **AND** the resignation row is counted as emitted
-
-#### Scenario: Return from leave before the separation
-
-- **WHEN** an officer is Hired on 2020-01-01, has LOA on 2020-02-01, Return LOA on 2020-03-01 and Resigned on 2020-04-01 at one agency
-- **THEN** there are two AgencyPersonnel records, 2020-01-01 through 2020-02-01 and 2020-03-01 through 2020-04-01
-
 #### Scenario: Leave with no later event
 
 - **WHEN** an officer is Hired on 2020-01-01 and has LOA on 2020-02-01 with no later event at the agency
 - **THEN** one AgencyPersonnel record runs from 2020-01-01 through 2020-02-01
 
-#### Scenario: A second separation
-
-- **WHEN** an officer is Hired on 2020-01-01, Resigned on 2020-02-01 and Resigned again on 2020-03-01 at one agency
-- **THEN** one AgencyPersonnel record runs from 2020-01-01 through 2020-02-01
-- **AND** the second resignation is counted as not selected under `separation after separation`
-
 ### Requirement: Scheduled hires are skipped until their start date
 
-The transform SHALL use an explicitly supplied UTC validation day. Hired events later than that day SHALL be skipped before employment reconstruction and counted as not selected under `scheduled hire`, with the personnel identity and date logged. A future Required certificate row associated with a skipped hire on the same date SHALL also be skipped and counted under `scheduled hire`. Raw evidence SHALL remain unchanged and no persistent exclusion SHALL be written. Other future dates SHALL remain subject to shared date validation.
+The transform SHALL use an explicitly supplied UTC validation day. Hired events later than that day SHALL be skipped before employment reconstruction and counted as not selected under `scheduled hire`, with the personnel identity and date logged. A future Required certificate row associated with a skipped hire on the same date SHALL also be skipped and counted under `scheduled hire`. No persistent exclusion SHALL be written.
 
 #### Scenario: Hire becomes eligible
 
@@ -116,8 +95,112 @@ The transform SHALL use an explicitly supplied UTC validation day. Hired events 
 - **THEN** the scheduled hire and its associated future Required certificate row are skipped and counted under `scheduled hire`
 - **WHEN** it is transformed on or after that date
 - **THEN** those rows are eligible for normal transformation without removing an exclusion
+- **AND** this is not built: the transform does not read the validation day yet (the open `net/bpl-orsnapshot/www/public-inquiry-cj` task in `tasks.md`)
 
 ## ADDED Requirements
+
+### Requirement: Every Oregon row ends in one outcome
+
+Every row the source reads SHALL end in one outcome of `source-left-out-records`: emitted; left out with a finding on the Oregon licensing authority, or counted as reported under the finding of the agency or employment it depends on; counted as not selected under a named reason; or a stopped command.
+
+#### Scenario: A row that is not emitted
+
+- **WHEN** a row the source reads is not emitted
+- **THEN** it is left out with a finding, counted as reported under the finding it depends on, counted as not selected under a named reason, or the command stops
+
+### Requirement: Reported Oregon rows are left out with a finding
+
+Where another requirement of this capability says that a row or an employment is reported, reported unresolved, or remains visibly unresolved or incomplete, it SHALL be left out with a finding on the Oregon licensing authority.
+
+#### Scenario: A reported employment
+
+- **WHEN** another requirement says an employment is reported unresolved
+- **THEN** the employment is left out with a finding on the Oregon licensing authority
+
+### Requirement: An Oregon agency that fails the schema at another field stops the transform
+
+An agency that fails the agency schema at a field other than its name, address, city, state or ZIP code SHALL stop the transform.
+
+#### Scenario: Agency schema failure at another field
+
+- **WHEN** an agency fails the agency schema at a field other than its name, address, city, state or ZIP code
+- **THEN** the transform stops
+
+### Requirement: Oregon leave and return actions
+
+The source SHALL translate LOA, Mil-LOA, and LveNonCert as leave actions and Return LOA and Retrn MLOA as start actions. Root intake SHALL set the end date of an open AgencyPersonnel to the leave date and hold it as on leave until a start, a separation or the end of the history. Root intake SHALL start a new AgencyPersonnel on the return date.
+
+#### Scenario: Return from leave before the separation
+
+- **WHEN** an officer is Hired on 2020-01-01, has LOA on 2020-02-01, Return LOA on 2020-03-01 and Resigned on 2020-04-01 at one agency
+- **THEN** there are two AgencyPersonnel records, 2020-01-01 through 2020-02-01 and 2020-03-01 through 2020-04-01
+
+### Requirement: A separation after a leave ends the AgencyPersonnel on leave
+
+A separation that follows a leave at the same agency, with no return and no other start between them, SHALL end the AgencyPersonnel that is on leave on the separation date and not on the leave date: a separation after a leave is a real separation. It SHALL NOT be skipped and SHALL NOT require another hire. When the separation row gives a rank, that rank SHALL become the AgencyPersonnel's title, as it does for any separation.
+
+#### Scenario: Separation during leave
+
+- **WHEN** an officer is Hired on 2020-01-01, has LOA on 2020-02-01 and Resigned on 2020-03-01 at one agency
+- **THEN** one AgencyPersonnel record runs from 2020-01-01 through 2020-03-01
+- **AND** the resignation row is counted as emitted
+
+### Requirement: A separation with several AgencyPersonnel on leave
+
+When no AgencyPersonnel at the agency is open and more than one is on leave, the separation SHALL apply only when its reported rank uniquely matches one of them; otherwise the separation row SHALL be left out with a finding on the Oregon licensing authority, and each AgencyPersonnel it could belong to SHALL stay emitted, ending on its leave date.
+
+#### Scenario: Two AgencyPersonnel on leave and a rank that matches neither
+
+- **WHEN** no AgencyPersonnel at the agency is open, two are on leave, and a separation's rank matches neither
+- **THEN** the separation row is left out with a finding on the Oregon licensing authority
+- **AND** both AgencyPersonnel stay emitted, each ending on its leave date
+
+### Requirement: A separation with AgencyPersonnel open
+
+When one or more AgencyPersonnel at the agency are open, a separation SHALL apply among the open ones as "Concurrent periods match by rank or are reported" states.
+
+#### Scenario: A separation with one AgencyPersonnel open
+
+- **WHEN** one AgencyPersonnel at the agency is open and a separation follows
+- **THEN** the separation applies among the open AgencyPersonnel as "Concurrent periods match by rank or are reported" states
+
+### Requirement: Reconstruction checks stay in place
+
+Reconstruction issues for available agency history SHALL remain visible as findings, and the checks that report ambiguous and untitled periods SHALL remain in place.
+
+#### Scenario: An ambiguous period at an available agency
+
+- **WHEN** an available agency's history has an ambiguous or untitled period
+- **THEN** it is reported as a finding
+
+### Requirement: A rank change while on leave
+
+A change of rank or title while the officer is on leave, with no AgencyPersonnel at the agency open, SHALL attach to the AgencyPersonnel the leave paused, with no annotation.
+
+#### Scenario: Promotion while on leave
+
+- **WHEN** an officer on leave, with no AgencyPersonnel at the agency open, is promoted
+- **THEN** the new rank attaches to the AgencyPersonnel the leave paused, with no annotation
+
+### Requirement: Oregon events that change no AgencyPersonnel
+
+A separation after an earlier separation, and a leave while the officer is on leave or after the employment ended, with no start between them, SHALL NOT change any AgencyPersonnel. Each SHALL be counted as not selected under its own reason: `separation after separation` and `leave while not in active service`.
+
+#### Scenario: A second separation
+
+- **WHEN** an officer is Hired on 2020-01-01, Resigned on 2020-02-01 and Resigned again on 2020-03-01 at one agency
+- **THEN** one AgencyPersonnel record runs from 2020-01-01 through 2020-02-01
+- **AND** the second resignation is counted as not selected under `separation after separation`
+
+### Requirement: Scheduled hires leave raw evidence unchanged
+
+Raw evidence SHALL remain unchanged when a scheduled hire is skipped. Other future dates SHALL remain subject to shared date validation.
+
+#### Scenario: Raw evidence of a scheduled hire
+
+- **WHEN** a scheduled hire is skipped
+- **THEN** its raw evidence is unchanged
+- **AND** this is not built: the transform does not skip a scheduled hire yet (the open `net/bpl-orsnapshot/www/public-inquiry-cj` task in `tasks.md`)
 
 ### Requirement: An unmapped Oregon employment action stops the transform
 

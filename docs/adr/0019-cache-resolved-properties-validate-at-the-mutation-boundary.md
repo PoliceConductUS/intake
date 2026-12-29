@@ -34,8 +34,9 @@ resolver-filled field is optional versus required.
 ## Decision
 
 **1. A generic `PropertyCache` lives in the resolver layer, not per entity.**
-The shared `ResolvingFacade` base (in `resolver-kit.ts`) routes a **derived** set
-of properties through a cache. One file holds a `(entity kind, subject id,
+`EntityFacade` (`facades/entity-facade.ts`, `resolveThroughCache`), using the
+`PropertyCache` interface in `resolver-kit.ts`, routes a **derived** set of
+properties through a cache. One file holds a `(entity kind, subject id,
 property)`; **inside it, N entries are keyed by the fingerprint of the resolver's
 normalized input** (see point 5). Precedence for a cached property:
 
@@ -46,8 +47,10 @@ is cache-backed automatically the moment it is added to `createRequired`, and
 `id` stays ledger-minted, never cached. **Foreign-key fields are deliberately
 excluded**: an FK is resolved every run by finding the target facade and awaiting
 its id (a same-source find, ADR 0016 #4/#9), never cached — a cached FK could go
-stale if the reference or the target's id changed. FK fields are therefore never
-in `createRequired`/`RESOLVED_PROPERTIES`. The precedence for a cached property:
+stale if the reference or the target's id changed. FK fields are therefore not
+in `createRequired`/`RESOLVED_PROPERTIES`, with one exception: `location_path_id`
+(Agency, Review, CivilCase) is a foreign key that is resolved from the source's
+location text, listed in `RESOLVED_PROPERTIES` and cached. The precedence for a cached property:
 
 > **source value > cache > live resolution**
 
@@ -127,13 +130,15 @@ allowed to be **temporarily incomplete**:
   bucket, declared by `createRequired` in the entity-spec generator.
 - In the generated `*Create` mutation spec (e.g. `AgencyCreateSpec`) the same
   field is **required**. `toMutation` parses against this spec, so completeness
-  is enforced at the **one guaranteed boundary: mutation generation**. There is
+  is enforced at the **one guaranteed boundary: mutation generation**. One
+  exception: `CivilCase.location_path_id` is resolved but stays optional in
+  `CivilCaseCreateSpec`. There is
   no earlier fail point, and read/write do not force completeness — a partial
   artifact is valid to read and hold.
 
-Concretely for Agency: `address`/`city`/`zip_code` are `nonEmptyString.optional()`
-in `AgencySpec` and `nonEmptyString` in `AgencyCreateSpec`; a `.cached()` required
-resolver fills each from source or cache and fails loud at `toMutation` when
+Concretely for Agency: `address`/`city`/`zip_code` are optional in `AgencySpec`
+(`agencyAddressText` and `agencyZipCode`) and required in `AgencyCreateSpec`; a required resolver,
+cached because the property is listed in `RESOLVED_PROPERTIES.Agency`, fills each from source or cache and fails loud at `toMutation` when
 neither supplies it. `state` is the exception — always source-provided, so it
 stays required at read (a missing `state` is a source defect that should fail
 immediately, not something to correct through the cache).
@@ -158,7 +163,8 @@ Keeping N entries makes the cache a memoization table: a previously-seen input
 (including one contributed by another source) stays a hit.
 
 Only a **genuinely derived** property declares a `cacheInput`: `latitude`,
-`longitude`, `location_path_id`. A cacheable property that declares **none** keeps
+`longitude`, `location_path_id`, and `LocationPath.path` and
+`LocationPathAlias.alias_path` (`path-resolver.ts:childPathResolver`). A cacheable property that declares **none** keeps
 a single value keyed by `(subject, property)` alone, and this is **deliberate and
 permanent** for two kinds of property — do not add a `cacheInput` to them:
 
@@ -166,7 +172,7 @@ permanent** for two kinds of property — do not add a `cacheInput` to them:
   — a corrected name keeps the old slug (the existing-row-slug reuse in ADR 0016
   #4 guarantees this). Fingerprinting a slug by its name would re-derive it on
   rename, the exact opposite of the requirement.
-- **Not derived at all (`address`/`city`/`state`/`zip_code`).** These are
+- **Not derived at all (`address`/`city`/`zip_code`).** These are
   source-provided (source > cache); the cache only ever supplies one the source
   lacks. There is no derivation, so there is no input to fingerprint.
 
@@ -191,7 +197,7 @@ following are prohibited; a reviewer must reject them:
   pre-loaded `databaseXById` maps at construction.
 - **No per-resolver cache opt-in.** Cacheability is derived from
   `RESOLVED_PROPERTIES` (generated). Do not hand-mark a resolver cacheable, and
-  do not cache `id` or foreign keys.
+  do not cache `id` or foreign keys (except `location_path_id`, above).
 - **No override escape hatches.** There is no per-entity, per-source, or
   per-property bypass that skips the facade/resolver/cache path or overrides a
   resolved value out-of-band. A source supplies inputs (or a CLI correction supplies a
@@ -204,8 +210,13 @@ signal the kit is missing a capability, to be added generically — never bypass
 
 - One cache mechanism for every resolved property; `agency-coordinate-cache` and
   the coordinate-only `agency-field-resolution` path are removed.
+- A saved officer match is not a resolved property. The officer matcher saves it
+  in `data transform` as a call result of the transform (ADR 0039, section 7a;
+  ADR 0048), because the link is written into the Artifacts, which are source data
+  for this cache.
 - Adding a new resolved field is uniform: add it to the entity's
-  `createRequired` (generator), attach a `.cached()` resolver on the facade, and
+  `createRequired` (generator), which lists it in `RESOLVED_PROPERTIES` so the
+  facade caches its resolver (`slug` handles its own cache), and
   — if it can be manually supplied — use `cache set`.
 - An agency with no source location is a valid partial artifact; it must be
   corrected through `cache set` (address or coordinates) before

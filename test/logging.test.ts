@@ -1,9 +1,14 @@
 import { EventEmitter } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createCommandLog, watchCommandLogs } from "../src/logging.js";
+import { withParameterStoreSecrets } from "../src/cli/parameter-store-env.js";
+import {
+  createCommandLog,
+  recordCommandError,
+  watchCommandLogs,
+} from "../src/logging.js";
 import { readLogRecords } from "./cli/command-log.js";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -46,6 +51,60 @@ describe("a command log", () => {
     expect(
       (await readLogRecords(log.logPath)).map((record) => record.msg),
     ).toEqual(["before"]);
+  });
+});
+
+describe("secret values in a command log", () => {
+  it("replaces each Parameter Store value the command has read with [redacted], in the file and on the terminal", async () => {
+    const stored: Record<string, string> = {
+      "/policeconduct/secrets/SERPAPI_KEY": "serp-key-4f1c",
+      "/policeconduct/secrets/SEARCH_CONSOLE_CREDENTIALS":
+        '{"private_key":"line one\nline two"}',
+      "/policeconduct/secrets/YOUTUBE_API_KEY": "youtube-key-never-read",
+    };
+    const env = withParameterStoreSecrets({}, (name) => stored[name]!);
+    const key = env.SERPAPI_KEY!;
+    const credentials = env.SEARCH_CONSOLE_CREDENTIALS!;
+    const commandDirectory = await mkdtemp(path.join(tmpdir(), "intake-log-"));
+    cleanups.push(() => rm(commandDirectory, { recursive: true }));
+    const printed: string[] = [];
+    const log = createCommandLog(
+      { commandDirectory, commandName: "abc" },
+      {},
+      { write: (text) => printed.push(text) },
+    );
+    cleanups.push(() => log.close());
+
+    log.logger.info(`search: GET https://serpapi.com/search?api_key=${key}`);
+    log.logger.info(`credentials ${credentials}`);
+    log.logger.info("not read: youtube-key-never-read");
+    recordCommandError(
+      log.logger,
+      new Error(`HTTP 401 for https://serpapi.com/search?api_key=${key}`),
+    );
+
+    expect(printed).toEqual([
+      "search: GET https://serpapi.com/search?api_key=[redacted]\n",
+      "credentials [redacted]\n",
+      "not read: youtube-key-never-read\n",
+    ]);
+    const text = await readFile(log.logPath, "utf8");
+    expect(text).not.toContain(key);
+    expect(text).not.toContain("line one");
+    const records = await readLogRecords(log.logPath);
+    expect(records.map((record) => record.msg)).toEqual([
+      "search: GET https://serpapi.com/search?api_key=[redacted]",
+      "credentials [redacted]",
+      "not read: youtube-key-never-read",
+      undefined,
+    ]);
+    expect(records.at(-1)).toMatchObject({
+      level: 50,
+      error: {
+        message: "HTTP 401 for https://serpapi.com/search?api_key=[redacted]",
+        stack: expect.stringContaining("api_key=[redacted]"),
+      },
+    });
   });
 });
 

@@ -703,3 +703,42 @@ test("retrying a failed portal request without a portal adapter leaves it failed
   );
   expect(await submissions()).toEqual([["failed", "form rejected"]]);
 });
+test("sync keeps a reply not addressed to the receiving address out of the request and names it in the report (owner, 2026-11-19)", async () => {
+  const { syncMessages } = await import("../../src/cli/requests/responses.js");
+  const store = await tempStore();
+  await store.importHistory("gov.test", source);
+  let analyzed = 0;
+  const report = await syncMessages(
+    store,
+    ["gov.test"],
+    {
+      list: async () => ["elsewhere"],
+      receive: async (id) => ({
+        message: {
+          id,
+          created_at: "2026-02-01T00:00:00Z",
+          to: ["someone-else@example.org"],
+          subject: source.historical[0].id,
+          text: "Records attached.",
+          html: null,
+          headers: {},
+          attachments: [],
+          raw: { download_url: "https://example.org/raw" },
+        },
+        json: "{}",
+        raw: Buffer.from("Records attached."),
+        files: [],
+      }),
+    },
+    "inbox@example.org",
+    async () => {
+      analyzed += 1;
+      throw new Error("not analyzed");
+    },
+  );
+  expect(report).toEqual([
+    { id: "elsewhere", status: "not-addressed-to-receiving-address" },
+  ]);
+  expect(analyzed).toBe(0);
+  expect((await store.list("gov.test"))[0].spec.responses).toEqual([]);
+});

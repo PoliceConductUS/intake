@@ -10,20 +10,11 @@ export const aiComplaintSummary = z
     summary: text,
     source: z
       .object({
-        url: url.optional(),
         sourcePage: url,
         documentId: z.number().int().positive().optional(),
         documentNumber: text.optional(),
         filingDate: date.optional(),
         retrievedAt: timestamp.optional(),
-        sha1: z
-          .string()
-          .regex(/^[a-f0-9]{40}$/)
-          .optional(),
-        sha256: z
-          .string()
-          .regex(/^[a-f0-9]{64}$/)
-          .optional(),
         sha1Verified: z.boolean().optional(),
         confidence: text.optional(),
       })
@@ -37,7 +28,6 @@ export const aiComplaintSummary = z
           .strict(),
       )
       .optional(),
-    publicationStatus: text.optional(),
     limitations: text.optional(),
     proceduralContext: z
       .array(

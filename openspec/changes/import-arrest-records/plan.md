@@ -7,7 +7,7 @@
 
 **Architecture:** The existing source `gov/irvingtx/arrests` emits new record kinds through the normal envelope and mutation path. SQL views compute every count. Officer identity grows an agency-scoped employee number.
 
-**Tech Stack:** Supabase PostgreSQL migrations, the intake TypeScript CLI, Vitest, SQL tests against a reset database.
+**Tech Stack:** Supabase PostgreSQL migrations, the intake TypeScript CLI, Vitest, SQL tests against a disposable database built from every migration.
 
 Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-plans` decomposition runs again at apply time.
 
@@ -49,5 +49,5 @@ Note: this plan was written by hand from `tasks.md`; the Superpowers `writing-pl
 ## Task 7: Validation (tasks 7.1-7.4)
 
 - [ ] **Step 1:** `npx openspec validate import-arrest-records`.
-- [ ] **Step 2:** Confirm no other worktree is mid-verification; `npm run supabase:reset`; `npm run cli -- data reset --no-acquire`.
+- [ ] **Step 2:** Confirm no other worktree is mid-verification; `npx supabase migration up`; `npm run cli -- data up`. The shared database is not reset.
 - [ ] **Step 3:** Run the integrity assertions; `npm run validate`; commit; `git town sync`.

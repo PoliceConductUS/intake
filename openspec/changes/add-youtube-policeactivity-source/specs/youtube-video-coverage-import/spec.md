@@ -14,10 +14,10 @@ its `videoId`, `title`, `description`, `publishedAt`, `channelId`, canonical
 - **WHEN** acquire searches the channel for a given agency and gets a video hit
 - **THEN** the video is stored with its videoId, title, description, publishedAt, channelId, url, and the agency source id it was found for
 
-#### Scenario: an unavailable or changed video is a visible source-state result
+#### Scenario: a video that is gone drops out of the year's search
 
-- **WHEN** a previously seen video is deleted, private, or its content changed
-- **THEN** acquire writes an explicit source-state record for it rather than dropping it silently
+- **WHEN** a search of a year no longer returns a previously seen video
+- **THEN** that year's cached videos are replaced by the search result and no record of the gone video is written
 
 #### Scenario: re-running an unchanged channel is idempotent
 
@@ -26,7 +26,7 @@ its `videoId`, `title`, `description`, `publishedAt`, `channelId`, canonical
 
 ### Requirement: Captions are never fetched or read
 
-Acquire MUST require `YOUTUBE_API_KEY`, all network access lives in acquire,
+Acquire MUST require `YOUTUBE_API_KEY`, all access to YouTube lives in acquire,
 and acquire MUST request only the keyed Data API on `www.googleapis.com`. It MUST
 NOT fetch caption/transcript text: the timedtext track is served from a
 `www.youtube.com` path that host's robots.txt disallows (`Disallow: /api/`), and
@@ -46,7 +46,7 @@ caption text.
 
 ### Requirement: Run resolves officers at the acquired agency and never guesses
 
-The `run.ts` phase MUST be deterministic and MUST link a video only to
+The `run.ts` phase MUST link a video only to
 **existing** personnel at the agency the acquire stamped — it MUST NOT mint an
 agency or personnel record, MUST NOT resolve an agency from free text, and MUST
 NOT infer an officer from appearance, geography, title fragments, or comments.
@@ -68,7 +68,11 @@ to an existing civil case is a planned extension, gated on a match-only `resolve
 - **WHEN** a video resolves to no existing officer or case
 - **THEN** no CoverageLink is emitted for it (a visible unmatched result, not silent success)
 
+### Requirement: Run is deterministic
+
+The `run.ts` phase MUST be deterministic, except for names that AI has not read yet.
+
 #### Scenario: run is deterministic
 
-- **WHEN** `run()` executes twice on the same acquired evidence
+- **WHEN** `run()` executes twice on the same acquired evidence and every text that needs AI has a saved answer
 - **THEN** the two returned manifests and emitted records are deep-equal

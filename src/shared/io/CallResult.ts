@@ -51,12 +51,12 @@ const requestSchema = z
 const outcomeSchema = z
   .object({
     status: z.enum(["succeeded", "failed"]),
-    startedAt: timestamp,
+    startedAt: timestamp.optional(),
     completedAt: timestamp,
     response: z.unknown().optional(),
     file: sha256.optional(),
     error: z
-      .object({ kind: z.enum(["item", "service"]), message: text })
+      .object({ kind: z.enum(["item", "shape", "service"]), message: text })
       .strict()
       .optional(),
     httpStatus: z.number().int().optional(),
@@ -65,13 +65,27 @@ const outcomeSchema = z
     requestedModel: text.optional(),
     model: text.optional(),
     usage: z.record(z.string(), z.unknown()).optional(),
+    toolVersions: z
+      .object({ poppler: text, tesseract: text })
+      .strict()
+      .optional(),
     retryAfter: timestamp.optional(),
     producedBy: text.optional(),
     commandId: text,
-    intakeVersion: text,
+    intakeVersion: text.optional(),
   })
   .strict()
   .superRefine((outcome, context) => {
+    // Only an outcome the one-time move writes (`producedBy`) may leave out
+    // its start time and the intake version: the earlier files record neither.
+    if (outcome.producedBy === undefined)
+      for (const key of ["startedAt", "intakeVersion"] as const)
+        if (outcome[key] === undefined)
+          context.addIssue({
+            code: "custom",
+            path: [key],
+            message: `An outcome without producedBy has ${key}.`,
+          });
     const answers =
       Number(outcome.response !== undefined) +
       Number(outcome.file !== undefined);

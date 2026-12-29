@@ -81,13 +81,13 @@ describe("manual StateFilingPeriod imports against real Postgres", () => {
   beforeEach(async () => {
     await db.truncateAll();
     await db.query(
-      `insert into public.location_path (location_path_id, path, level, display_name)
-       values ($1, '/tx/', 'state', 'Texas')`,
+      `insert into public.location_path (location_path_id, path, level, display_name,segment,state_code)
+       values ($1, '/tx/', 'state', 'Texas','tx','TX')`,
       [TX_ID],
     );
     await db.query(
-      `insert into public.location_path (location_path_id, path, level, display_name, parent_location_path_id)
-       values ($1, '/tx/travis-county/', 'administrative_area', 'Travis County', $2)`,
+      `insert into public.location_path (location_path_id, path, level, display_name, parent_location_path_id,segment,state_code)
+       values ($1, '/tx/travis-county/', 'administrative_area', 'Travis County', $2,'travis-county',null)`,
       [COUNTY_ID, TX_ID],
     );
   });

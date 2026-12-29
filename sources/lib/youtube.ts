@@ -3,6 +3,48 @@
 // wires the real, keyed, retrying fetch and tests inject fakes — the client itself
 // is deterministic.
 
+import { z } from "zod";
+import { zodProblems } from "../../src/shared/zod-problems.js";
+
+// The shape of every field read from a Data API answer. A field that is
+// missing or null holds no data; one of another type is a changed shape
+// (owner, 2026-12-22: response shapes are validated with zod; a changed shape
+// never fails silently). A channel answer that does not fit stops the acquire.
+// A search answer that does not fit fails only that agency's search, and the
+// acquire fails at its end (owner, 2026-12-22).
+const channelsAnswer = z
+  .object({
+    items: z
+      .array(z.object({ id: z.string().nullish() }).passthrough())
+      .nullish(),
+  })
+  .passthrough();
+const searchAnswer = z
+  .object({
+    items: z.array(
+      z
+        .object({
+          id: z
+            .object({ videoId: z.string().nullish() })
+            .passthrough()
+            .nullish(),
+          // A hit with no title, or a blank one, does not fit (the design's reading of the 2026-12-22 zod rule); the other
+          // snippet fields may be missing and then hold no data.
+          snippet: z
+            .object({
+              title: z.string().regex(/\S/, "blank"),
+              description: z.string().nullish(),
+              publishedAt: z.string().nullish(),
+              channelId: z.string().nullish(),
+            })
+            .passthrough(),
+        })
+        .passthrough(),
+    ),
+    nextPageToken: z.string().nullish(),
+  })
+  .passthrough();
+
 export type YoutubeSearchHit = {
   videoId: string;
   title: string;
@@ -17,13 +59,22 @@ export type DateWindow = { publishedAfter?: string; publishedBefore?: string };
 export type YoutubeApi = {
   /** The immutable channel id for a handle like `@PoliceActivity`, or null. */
   resolveChannelId(handle: string): Promise<string | null>;
-  /** Every hit of a search within a channel, optionally date-bounded; throws at the API limit of 500 videos. */
+  /** Every hit of a search within a channel, optionally date-bounded; at the API limit of 500 videos it stops paging and returns the hits it read. */
   searchChannelVideos(
     channelId: string,
     query: string,
     window?: DateWindow,
-  ): Promise<YoutubeSearchHit[]>;
+  ): Promise<YoutubeSearch>;
 };
+
+/**
+ * A search's hits. `limit` means the search reached the API's limit of 500
+ * videos and stopped paging; it is still a successful search (owner,
+ * 2026-12-22).
+ */
+export type YoutubeSearch =
+  | { kind: "complete"; hits: YoutubeSearchHit[] }
+  | { kind: "limit"; hits: YoutubeSearchHit[] };
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : value == null ? "" : String(value);
@@ -35,14 +86,24 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
-/** Thrown when the YouTube quota is exhausted, to halt a run (not skip). */
+/**
+ * Thrown when a search answer does not fit its shape. It fails only that
+ * search; the acquire fails at its end (owner, 2026-12-22).
+ */
+export class YoutubeShapeError extends Error {}
+
+/**
+ * Thrown when the YouTube quota is exhausted: no later search is made, and the
+ * acquire fails at its end (ruling K).
+ */
 export class YoutubeQuotaError extends Error {}
 
 // A YouTube quota/rate signal, in either shape Google uses: the older 403 with a
 // `reason` (quotaExceeded/dailyLimitExceeded — daily budget spent) and the newer
 // 429 RESOURCE_EXHAUSTED with `reason: rateLimitExceeded` (Search Queries limit).
-// Both halt the run rather than skip-and-retry the next agency, which would just
-// hammer the same exhausted quota.
+// Both stop every later search, and the acquire fails at its end (ruling K),
+// rather than skip-and-retry the next agency, which would just hammer the same
+// exhausted quota.
 const QUOTA_REASONS = new Set([
   "quotaExceeded",
   "dailyLimitExceeded",
@@ -125,8 +186,12 @@ export function createYoutubeApi(deps: {
       const body = await fetchJson(
         `${api}/channels?part=id&forHandle=${encodeURIComponent(clean)}`,
       );
-      const items = Array.isArray(body.items) ? body.items : [];
-      const id = str(record(items[0]).id);
+      const fits = channelsAnswer.safeParse(body);
+      if (!fits.success)
+        throw new Error(
+          `YouTube channel lookup for ${JSON.stringify(handle)} does not have the expected shape (${zodProblems(fits.error)}).`,
+        );
+      const id = (fits.data.items?.[0]?.id ?? "").trim();
       return id === "" ? null : id;
     },
 
@@ -147,43 +212,53 @@ export function createYoutubeApi(deps: {
       const seen = new Set<string>();
       let received = 0;
       let pageToken = "";
+      const tokens = new Set<string>();
       do {
         if (pageToken !== "") params.set("pageToken", pageToken);
-        const body = await fetchJson(`${api}/search?${params.toString()}`);
-        if (!Array.isArray(body.items)) {
-          throw new Error(
-            `YouTube search for ${JSON.stringify(query)} in channel ${channelId} returned no items list.`,
+        const fits = searchAnswer.safeParse(
+          await fetchJson(`${api}/search?${params.toString()}`),
+        );
+        if (!fits.success) {
+          throw new YoutubeShapeError(
+            `YouTube search for ${JSON.stringify(query)} in channel ${channelId} does not have the expected shape (${zodProblems(fits.error)}).`,
           );
         }
+        const body = fits.data;
         for (const item of body.items) {
           received += 1;
-          const entry = record(item);
-          const videoId = str(record(entry.id).videoId);
+          const videoId = (item.id?.videoId ?? "").trim();
+          // A hit with no video ID is an answer that does not fit its shape
+          // (owner, 2026-12-22).
           if (videoId === "") {
-            throw new Error(
+            throw new YoutubeShapeError(
               `YouTube search for ${JSON.stringify(query)} in channel ${channelId} returned a hit with no video ID.`,
             );
           }
           if (seen.has(videoId)) continue;
           seen.add(videoId);
-          const snippet = record(entry.snippet);
+          const snippet = item.snippet;
           hits.push({
             videoId,
-            title: str(snippet.title),
-            description: str(snippet.description),
-            publishedAt: str(snippet.publishedAt),
-            channelId: str(snippet.channelId) || channelId,
+            title: snippet.title,
+            description: snippet.description ?? "",
+            publishedAt: snippet.publishedAt ?? "",
+            channelId: snippet.channelId ?? channelId,
             url: videoUrl(videoId),
           });
         }
-        if (received >= CHANNEL_SEARCH_VIDEO_LIMIT) {
-          throw new Error(
-            `YouTube search for ${JSON.stringify(query)} in channel ${channelId} reached the API limit of ${CHANNEL_SEARCH_VIDEO_LIMIT} videos; the videos past the limit cannot be read. Search a shorter date window.`,
+        pageToken = body.nextPageToken ?? "";
+        // A repeated token would page forever and use up the quota for
+        // every later search, so it fails this search.
+        if (pageToken !== "" && tokens.has(pageToken))
+          throw new YoutubeShapeError(
+            `YouTube search for ${JSON.stringify(query)} in channel ${channelId} gave the next-page token ${JSON.stringify(pageToken)} twice.`,
           );
-        }
-        pageToken = str(body.nextPageToken);
+        tokens.add(pageToken);
+        // Only a search with more pages past the limit is cut off.
+        if (received >= CHANNEL_SEARCH_VIDEO_LIMIT && pageToken !== "")
+          return { kind: "limit", hits };
       } while (pageToken !== "");
-      return hits;
+      return { kind: "complete", hits };
     },
   };
 }

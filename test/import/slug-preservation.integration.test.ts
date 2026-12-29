@@ -49,7 +49,7 @@ describe("canonical slug preservation against the current migrated PostgreSQL sc
     workspaces.push(rootDir);
     await db.truncateAll();
     await db.query(
-      "insert into public.location_path (location_path_id, path, level, display_name) values ($1, '/mn/saint-paul/', 'place', 'Saint Paul')",
+      "insert into public.location_path (location_path_id, path, level, display_name,segment,state_code) values ($1, '/mn/saint-paul/', 'place', 'Saint Paul','saint-paul',null)",
       [locationId],
     );
     await db.query(

@@ -1,3 +1,4 @@
+import { INTAKE_API_VERSION } from "../../../../shared/io/import-types.js";
 import { DATE_PROPERTIES } from "../../../../shared/io/entity-specs.js";
 import { representableDate } from "../../../../shared/inspect-data-annotations.js";
 import {
@@ -57,6 +58,7 @@ type EnvelopeMetadata = { namespace: string; name: string };
 export type MutationConstructors<Env> = {
   create: { new: (input: { metadata: EnvelopeMetadata; spec: never }) => Env };
   update?: {
+    kind: string;
     new: (input: {
       metadata: EnvelopeMetadata;
       spec: {
@@ -583,6 +585,20 @@ export class EntityFacade<
       },
     );
 
+    // An update of only checks sets nothing and is dropped from the plan
+    // (isCheckOnlyUpdateItem), so it is built without the update schema check
+    // (owner, 2026-12-22).
+    if (
+      operations.length > 0 &&
+      operations.every((operation) => operation.action === "check")
+    ) {
+      return {
+        apiVersion: INTAKE_API_VERSION,
+        kind: this.mutations.update.kind,
+        metadata,
+        spec: { operations },
+      } as Env;
+    }
     return this.mutations.update.new({
       metadata,
       spec: { operations },

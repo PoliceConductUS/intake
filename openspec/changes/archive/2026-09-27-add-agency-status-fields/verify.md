@@ -21,7 +21,7 @@ TCOLE transformation preserved graph selection counts. Entry `000013` contains 2
 
 After application, there are 2,898 ACTIVE agencies (2,897 dated), one INACTIVE agency (dated), and 404 agencies with null status/date. Department 141134 is INACTIVE as of 2004-01-07. All original agency fields except update timestamps are unchanged. Global integrity checks found zero lost records, zero changed URLs, and zero orphans across 43 foreign keys. All 13 applied data entries verify.
 
-Evidence: `/Users/dalelotts/dev/PoliceConductUS/intake-workspace/dev-copy/audits/agency-status-20260927/` contains the baseline, canonical delta inspection, after audit, MN inspection, integrity results, and command logs.
+Evidence: `intake-workspace/dev-copy/audits/agency-status-20260927/` contains the baseline, canonical delta inspection, after audit, MN inspection, integrity results, and command logs.
 
 ## Scope and completion
 

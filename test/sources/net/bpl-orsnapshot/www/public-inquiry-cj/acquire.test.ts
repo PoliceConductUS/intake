@@ -344,3 +344,39 @@ it("preserves postback data and renewed cookies across session renewal", async (
     ),
   ).rejects.toThrow(/viewstate/i);
 });
+it("asks again for a page the site answered with its error page, and stops when that outlasts the retries", async () => {
+  const url =
+    "https://www.bpl-orsnapshot.net/PublicInquiry_CJ/EmployeeDetails.aspx?RecID=1";
+  const body = new URLSearchParams({ __VIEWSTATE: "original" });
+  const site = (errors: number) => {
+    const bodies: unknown[] = [];
+    const retries: string[] = [];
+    const client = createClient({
+      delayMs: 0,
+      retryDelayMs: 0,
+      onRetry: (message) => retries.push(message),
+      fetch: async (_url, init) => {
+        bodies.push(init?.body);
+        return bodies.length <= errors
+          ? new Response(null, {
+              status: 302,
+              headers: { location: "/PublicInquiry_CJ/Error.aspx" },
+            })
+          : new Response("detail");
+      },
+    });
+    return { client, bodies, retries };
+  };
+
+  const recovers = site(5);
+  await expect(recovers.client(url, body)).resolves.toBe("detail");
+  expect(recovers.bodies).toEqual(Array(6).fill(body));
+  expect(recovers.retries).toHaveLength(5);
+  expect(recovers.retries[0]).toContain(url);
+
+  const broken = site(6);
+  await expect(broken.client(url, body)).rejects.toThrow(
+    /HTTP 302 .*Error\.aspx/,
+  );
+  expect(broken.bodies).toHaveLength(6);
+});
