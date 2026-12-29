@@ -16,7 +16,7 @@ Agency records SHALL support nullable text status and nullable date status_date.
 
 ### Requirement: TCOLE preserves reported agency status
 
-TCOLE SHALL map STATUS to agency status and DATE_OFFICIAL to status_date. Absent dates SHALL be null. Under the user's explicit assumption, DATE_OFFICIAL SHALL be interpreted as the date the current status became official. The stored status SHALL be the standardized word for the reported STATUS. This mapping SHALL NOT modify agency inclusion rules or derive status from assignments.
+TCOLE SHALL map STATUS to agency status and DATE_OFFICIAL to status_date. Absent dates SHALL be null. A DATE_OFFICIAL that is not a real calendar date after 1900-01-01 SHALL be null, including the number 0 or 1 in a date cell, a day that does not exist, and text. DATE_OFFICIAL SHALL be read as the date the current status became official. The stored status SHALL be the standardized word for the reported STATUS. It SHALL NOT change agency inclusion rules or derive status from assignments.
 
 #### Scenario: Inactive department with an open assignment
 
@@ -27,6 +27,16 @@ TCOLE SHALL map STATUS to agency status and DATE_OFFICIAL to status_date. Absent
 
 - **WHEN** intake applies a source update that changes status and status_date
 - **THEN** those values are persisted through the existing mutation pipeline without changing the agency ID, slug, or unrelated fields
+
+#### Scenario: Missing date written as the number 1
+
+- **WHEN** a department's DATE_OFFICIAL cell holds the number 1 in a date format, which reads as 1899-12-31
+- **THEN** its agency carries a null status_date
+
+#### Scenario: Text in the date column
+
+- **WHEN** a department's DATE_OFFICIAL holds text that is not a date
+- **THEN** its agency carries a null status_date and the transform continues
 
 ## ADDED Requirements
 

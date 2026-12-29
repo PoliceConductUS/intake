@@ -39,7 +39,7 @@
 
 ## 6. Richer CSV
 
-- [ ] 6.1 Record the headers (names only), the row unit and whether rows carry `Booking_No` for `Police_Arrests_20250718.csv`, without committing any value.
+- [x] 6.1 Record the headers (names only), the row unit and whether rows carry `Booking_No` for `Police_Arrests_20250718.csv`, without committing any value. Done 2026-12-29: `design.md` Open Questions item 5 holds the 65 column names, the row unit (one row per `ArrestNumber`) and the finding that no column is named `Booking_No`.
 - [ ] 6.2 If rows carry `Booking_No`, import every CSV field (race, sex, age, home ZIP, beat and any other column) into `arrest` and resolve officers by employee number once task 5.2 is done; otherwise stop and report the options.
 
 ## 7. Validation

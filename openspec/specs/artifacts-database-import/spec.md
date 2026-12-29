@@ -119,79 +119,6 @@ The artifacts import pipeline MUST validate the Artifacts envelope before readin
 - **AND** the YAML envelope content remains authoritative for `apiVersion`, `kind`, `metadata.name`, `metadata.namespace`, and `spec`
 - **AND** source modules MUST NOT override writer-owned YAML filenames
 
-### Requirement: Import Type Registry
-
-The artifacts import pipeline MUST use an intake-owned import-type registry as the canonical contract for supported artifact kinds, record schemas, target tables, and import dependencies.
-
-#### Scenario: Import type schemas are canonical
-
-- **WHEN** intake validates a typed artifact
-- **THEN** it validates each inline record `spec` or referenced record-envelope `spec` with the canonical Zod schema for that artifact kind
-- **AND** source modules may use the same canonical schemas to validate generated artifacts before publishing Artifacts
-- **AND** source modules map their raw source entities into these import types instead of encoding database-write behavior
-
-#### Scenario: Import order comes from dependencies
-
-- **WHEN** an Artifacts envelope contains multiple typed artifacts
-- **THEN** intake sorts loaded artifacts by the dependency graph in the import-type registry before transformation
-- **AND** artifact order in `spec.artifacts` does not affect import behavior
-- **AND** current location-path artifacts are ordered before location-path geometry and aliases
-- **AND** agency and personnel artifacts are ordered before agency-personnel relationship artifacts
-- **AND** dependency cycles fail before SourceNameToCanonicalId records or database writes
-
-#### Scenario: Import schemas can be published
-
-- **WHEN** `npm run publish:import-schemas` is run with `INTAKE_WORKSPACE` set
-- **THEN** intake writes JSON Schema files for every supported import type under `$INTAKE_WORKSPACE/intake/schemas/policeconduct.org/intake/v1alpha1/`
-- **AND** intake writes an index containing the supported import order, entity names, target tables, and import schema file paths
-- **AND** publishing schemas is explicit and does not require source modules to connect to the database
-
-#### Scenario: Canonical artifact reader and writer are reusable
-
-- **WHEN** source modules produce typed import artifacts
-- **THEN** they can use intake's canonical artifact writer to validate and serialize the artifact before publishing it
-- **AND** the canonical writer injects `apiVersion: policeconduct.org/intake/v1alpha1`
-- **AND** the canonical writer rejects records that are not valid for the artifact kind
-- **AND** the canonical writer returns the artifact SHA-256 digest that can be recorded in the Artifacts envelope
-- **AND** intake's Artifacts reader uses the same canonical artifact reader to validate artifact files
-
-#### Scenario: Generated shared IO is limited to database import artifacts
-
-- **WHEN** intake generates shared IO types
-- **THEN** generated envelopes are limited to supported database import artifacts and their singular record envelopes
-- **AND** generated shared IO does not include `Command.ts`
-
-#### Scenario: Command envelope IO is shared and canonical
-
-- **WHEN** intake or a source module reads or writes a command YAML envelope
-- **THEN** the envelope uses `apiVersion: policeconduct.org/intake/v1alpha1`
-- **AND** the envelope uses `kind: Command`
-- **AND** the envelope has required `metadata.name`
-- **AND** the envelope has required `metadata.namespace`
-- **AND** the envelope MUST NOT use `metadata.runId`
-- **AND** the envelope has required `spec.statePath`
-- **AND** the envelope has required `spec.path`
-- **AND** the envelope has required `spec.sharedIoRoot`
-- **AND** the envelope has required `spec.args` as an ordered string array
-- **AND** the file name is `<encoded-metadata.name>.Command.yaml`
-- **AND** every `Command` envelope read or write goes through shared `Command` IO
-
-#### Scenario: Every envelope read and write uses canonical IO
-
-- **WHEN** intake or a source module reads or writes a YAML file with `apiVersion` and `kind`
-- **THEN** that envelope kind has canonical IO
-- **AND** the read or write goes through that canonical IO
-- **AND** a command directory is not itself an envelope
-- **AND** a YAML envelope without canonical IO is invalid and must not be read or written
-
-#### Scenario: Canonical envelope IO rejects malformed identity and specs
-
-- **WHEN** canonical envelope IO reads, writes, or constructs any intake YAML envelope
-- **THEN** it rejects any envelope whose `apiVersion` is not `policeconduct.org/intake/v1alpha1`
-- **AND** it rejects any envelope whose `kind` is not the exact kind handled by that IO
-- **AND** it rejects any `spec` that is missing required fields, uses unsupported field names, or has values outside the declared schema for that kind
-- **AND** unknown envelope, metadata, and spec keys are rejected unless the key is inside an explicitly declared free-form payload field
-
 ### Requirement: Per-Source Mapping Resolution
 
 The artifacts import pipeline MUST read source-key mappings from entity-scoped ledger files under `$INTAKE_WORKSPACE/state/intake/namespaces/<namespace>/`, where `<namespace>` is `metadata.namespace`.
@@ -237,48 +164,6 @@ The artifacts import pipeline MUST read source-key mappings from entity-scoped l
 - **WHEN** intake reads a mapping file
 - **THEN** it validates the mapping file shape before canonical mapping resolution
 - **AND** rejects malformed mapping records before transforming entities or writing database rows
-
-### Requirement: Shared Update State
-
-The artifacts import pipeline MUST store intake-owned shared update operations outside source-specific mapping files under `$INTAKE_WORKSPACE/intake/state/shared-mutations/`.
-
-#### Scenario: Shared agency update file path
-
-- **WHEN** intake needs shared agency updates for canonical agency ID `<canonical-id>`
-- **THEN** intake reads `$INTAKE_WORKSPACE/intake/state/shared-mutations/AgencyUpdate/<encoded-canonical-id>.AgencyUpdate.yaml`
-
-#### Scenario: Shared personnel update file path
-
-- **WHEN** intake needs shared personnel updates for canonical personnel ID `<canonical-id>`
-- **THEN** intake reads `$INTAKE_WORKSPACE/intake/state/shared-mutations/PersonnelUpdate/<encoded-canonical-id>.PersonnelUpdate.yaml`
-
-#### Scenario: Shared updates are read before dynamic resolution
-
-- **WHEN** shared update operations exist for a canonical ID
-- **THEN** intake uses those updates before attempting dynamic resolution
-- **AND** location path lookup checks prepared rows first and the loaded database location path snapshot second
-
-#### Scenario: Database location paths are loaded once
-
-- **WHEN** intake prepares an Import against a connected database
-- **THEN** intake loads existing `public.location_path` records into a path and ID lookup snapshot once before resolving location dependencies
-- **AND** a miss in the loaded database location path snapshot does not trigger per-path database queries during location dependency resolution
-
-#### Scenario: Missing dynamic properties are persisted as shared updates
-
-- **WHEN** intake dynamically resolves a missing database entity property
-- **THEN** intake writes a shared update operation for that canonical ID
-- **AND** intake does not write that property to the SourceNameToCanonicalId file
-
-#### Scenario: Source names are mapped to canonical IDs
-
-- **WHEN** intake assigns a canonical ID for a source-owned durable record
-- **THEN** intake writes a `SourceNameToCanonicalId` envelope before database create/read/update
-
-#### Scenario: Database row composition
-
-- **WHEN** intake prepares a database record create or update
-- **THEN** the database row is composed from the source entity, the source-to-canonical mapping, and applicable shared update operations
 
 ### Requirement: Durable Canonical ID Assignment
 
@@ -448,50 +333,6 @@ SourceNameToCanonicalId files MUST be Kubernetes-style YAML resources with `apiV
 - **WHEN** a SourceNameToCanonicalId YAML file is missing `apiVersion`, `kind`, `metadata.name`, `metadata.namespace`, or `spec`
 - **THEN** intake rejects the SourceNameToCanonicalId file as malformed before assigning canonical IDs, transforming records, or writing database rows
 - **AND** intake does not read legacy bare mapping records
-
-### Requirement: Shared Update State Shape
-
-Shared update state MUST store typed Kubernetes-style YAML resources. Each shared update file MUST use `apiVersion: policeconduct.org/intake/v1alpha1`, a supported update `kind`, required `metadata.name`, required `metadata.namespace`, and a `spec` object validated by that update kind.
-
-#### Scenario: Shared location path update resource is complete
-
-- **WHEN** intake writes a shared location path update file
-- **THEN** the YAML has `kind: LocationPathUpdate`
-- **AND** `metadata.name` equals the canonical location path ID
-- **AND** `metadata.namespace` equals `intake`
-- **AND** `spec.operations` contains ordered update operations validated against `public.location_path` fields
-
-#### Scenario: Shared agency update resource is complete
-
-- **WHEN** intake writes a shared agency update file
-- **THEN** the YAML has `kind: AgencyUpdate`
-- **AND** `metadata.name` equals the canonical agency ID
-- **AND** `metadata.namespace` equals `intake`
-- **AND** `spec.operations` contains ordered update operations validated against `public.agency` fields
-
-#### Scenario: Shared personnel update resource is complete
-
-- **WHEN** intake writes a shared personnel update file
-- **THEN** the YAML has `kind: PersonnelUpdate`
-- **AND** `metadata.name` equals the canonical personnel ID
-- **AND** `metadata.namespace` equals `intake`
-- **AND** `spec.operations` contains ordered update operations validated against `public.officers` fields
-
-#### Scenario: Shared update resource shape is required
-
-- **WHEN** a shared update YAML file is missing `apiVersion`, `kind`, `metadata.name`, `metadata.namespace`, or `spec`
-- **THEN** intake rejects the shared update file as malformed before using it for import preparation
-
-#### Scenario: Agency coordinates represent agency address
-
-- **WHEN** an agency row is written from an agency mapping record
-- **THEN** `latitude` and `longitude` represent the agency address point, not the location path, place centroid, county centroid, state centroid, map viewport, or any other location hierarchy geometry
-
-#### Scenario: Agency coordinates are not dynamically copied from location paths
-
-- **WHEN** an agency row needs `latitude` or `longitude`
-- **THEN** intake MUST NOT resolve those values from `public.location_path`
-- **AND** intake fails the affected row write if an agency-address coordinate source is unavailable
 
 ### Requirement: Supported Entity Transformation
 
@@ -720,7 +561,7 @@ The artifacts import pipeline MUST write an intake-owned `ImportArtifacts` artif
 
 - **WHEN** a artifacts import writes database rows successfully
 - **THEN** intake creates a new unique cuid2 ImportArtifacts ID
-- **AND** intake writes `$INTAKE_WORKSPACE/command/<timestamp>-<import-artifacts-name>/<import-artifacts-name>.ImportArtifacts.yaml`
+- **AND** intake writes `$INTAKE_WORKSPACE/intake/commands/<timestamp>-<import-artifacts-name>/<import-artifacts-name>.ImportArtifacts.yaml`
 - **AND** the containing command folder begins with the intake-created timestamp followed by the ImportArtifacts ID
 - **AND** the YAML filename is writer-owned and follows `<encoded-metadata.name>.ImportArtifacts.yaml`
 - **AND** the artifact includes ImportArtifacts ID, source Artifacts ID, intake creation timestamp, source namespace, source artifacts path, source artifacts digest, row counts, and status under top-level `metadata`
@@ -753,7 +594,7 @@ The artifacts import pipeline MUST write an intake-owned `ImportArtifacts` artif
 - **THEN** their command folder names begin with sortable UTC timestamps
 - **AND** include the ImportArtifacts ID after the timestamp
 - **AND** each command folder contains an `ImportArtifacts` YAML file named `<encoded-import-artifacts-name>.ImportArtifacts.yaml`
-- **AND** applying all command folders in `$INTAKE_WORKSPACE/command/` in lexical folder-name order reproduces the import order across namespaces
+- **AND** applying all command folders in `$INTAKE_WORKSPACE/intake/commands/` in lexical folder-name order reproduces the import order across namespaces
 
 #### Scenario: ImportArtifacts source artifacts digest is metadata
 
@@ -769,15 +610,16 @@ The artifacts import pipeline MUST write an intake-owned `ImportArtifacts` artif
 
 #### Scenario: Test import-artifacts replay workspace is isolated
 
-- **WHEN** tests write import-artifacts replay artifacts
-- **THEN** `INTAKE_WORKSPACE_TEST` can override the workspace root used for those artifacts
+- **WHEN** a test sets `INTAKE_WORKSPACE` to its own temporary folder and runs the artifacts import, which writes its `ImportArtifacts` artifact (in the code, a `DatabaseMutations` file in a command folder)
+- **THEN** the artifact is written under that folder
+- **AND** when `INTAKE_WORKSPACE_TEST` is also set, the import fails before it writes anything, with `INTAKE_WORKSPACE_TEST is no longer read; unset it and set INTAKE_WORKSPACE.`
 
 #### Scenario: Preparation failure writes debug artifact
 
 - **WHEN** import command preparation fails before a successful `Import` can be written
 - **THEN** intake continues preparation where possible and reports all row preparation errors found in that pass
 - **AND** intake creates a new unique cuid2 debug command ID
-- **AND** intake writes `$INTAKE_WORKSPACE/command/<timestamp>-<debug-command-id>/<debug-command-id>.ImportArtifactsDebug.yaml`
+- **AND** intake writes `$INTAKE_WORKSPACE/intake/commands/<timestamp>-<debug-command-id>/<debug-command-id>.ImportArtifactsDebug.yaml`
 - **AND** the debug artifact uses `kind: ImportArtifactsDebug` so replay/import code MUST NOT treat it as an executable `ImportArtifacts`
 - **AND** the debug artifact includes ImportArtifacts ID, source Artifacts ID, intake creation timestamp, source namespace, source artifacts path, source artifacts digest, row counts, status, and preparation errors under top-level `metadata`
 - **AND** the debug artifact includes an ordered `spec.mutations` array
@@ -1153,3 +995,133 @@ A source-property correction to `latitude`, `longitude`, `parent_federal_agency_
 
 - **WHEN** a correction replaces an agency name the source published
 - **THEN** a `correction` annotation records the published value, the replacement and the message
+
+### Requirement: Import type registry is the canonical contract
+
+The artifacts import pipeline MUST use an intake-owned import-type registry as the canonical contract for supported artifact kinds, record schemas, target tables, and import dependencies.
+
+#### Scenario: Import type schemas are canonical
+
+- **WHEN** intake validates a typed artifact
+- **THEN** it validates each inline record `spec` or referenced record-envelope `spec` with the canonical Zod schema for that artifact kind
+- **AND** source modules may use the same canonical schemas to validate generated artifacts before publishing Artifacts
+- **AND** source modules map their raw source entities into these import types instead of encoding database-write behavior
+
+#### Scenario: Import order comes from dependencies
+
+- **WHEN** an Artifacts envelope contains multiple typed artifacts
+- **THEN** intake sorts loaded artifacts by the dependency graph in the import-type registry before transformation
+- **AND** artifact order in `spec.artifacts` does not affect import behavior
+- **AND** current location-path artifacts are ordered before location-path geometry and aliases
+- **AND** agency and personnel artifacts are ordered before agency-personnel relationship artifacts
+- **AND** dependency cycles fail before SourceNameToCanonicalId records or database writes
+
+#### Scenario: Canonical artifact reader and writer are reusable
+
+- **WHEN** source modules produce typed import artifacts
+- **THEN** they can use intake's canonical artifact writer to validate and serialize the artifact before publishing it
+- **AND** the canonical writer injects `apiVersion: policeconduct.org/intake/v1alpha1`
+- **AND** the canonical writer rejects records that are not valid for the artifact kind
+- **AND** the canonical writer returns the artifact SHA-256 digest that can be recorded in the Artifacts envelope
+- **AND** intake's Artifacts reader uses the same canonical artifact reader to validate artifact files
+
+#### Scenario: Generated shared IO is limited to database import artifacts
+
+- **WHEN** intake generates shared IO types
+- **THEN** generated envelopes are limited to supported database import artifacts and their singular record envelopes
+- **AND** generated shared IO does not include `Command.ts`
+
+#### Scenario: Command envelope IO is shared and canonical
+
+- **WHEN** intake or a source module reads or writes a command YAML envelope
+- **THEN** the envelope uses `apiVersion: policeconduct.org/intake/v1alpha1`
+- **AND** the envelope uses `kind: Command`
+- **AND** the envelope has required `metadata.name`
+- **AND** the envelope has required `metadata.namespace`
+- **AND** the envelope MUST NOT use `metadata.runId`
+- **AND** the envelope has required `spec.statePath`
+- **AND** the envelope has required `spec.path`
+- **AND** the envelope has required `spec.sharedIoRoot`
+- **AND** the envelope has required `spec.args` as an ordered string array
+- **AND** the file name is `<encoded-metadata.name>.Command.yaml`
+- **AND** every `Command` envelope read or write goes through shared `Command` IO
+
+#### Scenario: Every envelope read and write uses canonical IO
+
+- **WHEN** intake or a source module reads or writes a YAML file with `apiVersion` and `kind`
+- **THEN** that envelope kind has canonical IO
+- **AND** the read or write goes through that canonical IO
+- **AND** a command directory is not itself an envelope
+- **AND** a YAML envelope without canonical IO is invalid and must not be read or written
+
+#### Scenario: Canonical envelope IO rejects malformed identity and specs
+
+- **WHEN** canonical envelope IO reads, writes, or constructs any intake YAML envelope
+- **THEN** it rejects any envelope whose `apiVersion` is not `policeconduct.org/intake/v1alpha1`
+- **AND** it rejects any envelope whose `kind` is not the exact kind handled by that IO
+- **AND** it rejects any `spec` that is missing required fields, uses unsupported field names, or has values outside the declared schema for that kind
+- **AND** unknown envelope, metadata, and spec keys are rejected unless the key is inside an explicitly declared free-form payload field
+
+### Requirement: Resolved Property State
+
+The artifacts import pipeline MUST read and write each value it resolves, derives or accepts for a database field, rather than taking it from the source record, as a `ResolvedProperty` under `$INTAKE_WORKSPACE/state/intake/ResolvedProperty/`, named by the subject's `apiVersion`, kind and canonical ID and the target property.
+
+#### Scenario: Resolved property file path
+
+- **WHEN** intake resolves `latitude` for the agency with canonical ID `<canonical-id>`
+- **THEN** it reads and writes `$INTAKE_WORKSPACE/state/intake/ResolvedProperty/<encoded policeconduct.org/intake/v1alpha1:Agency:<canonical-id>:latitude>.ResolvedProperty.yaml`
+
+#### Scenario: Resolved properties are read before dynamic resolution
+
+- **WHEN** a `ResolvedProperty` holds an entry for the subject, property and input fingerprint
+- **THEN** intake uses that value before attempting dynamic resolution
+- **AND** location path lookup checks prepared rows first and the loaded database location path snapshot second
+
+#### Scenario: Database location paths are loaded once
+
+- **WHEN** intake prepares an Import against a connected database
+- **THEN** intake loads existing `public.location_path` records into a path and ID lookup snapshot once before resolving location dependencies
+- **AND** a miss in the loaded database location path snapshot does not trigger per-path database queries during location dependency resolution
+
+#### Scenario: Missing dynamic properties are persisted as resolved properties
+
+- **WHEN** intake dynamically resolves a missing database entity property
+- **THEN** intake writes a `ResolvedProperty` entry for that subject and property
+- **AND** intake does not write that property to the SourceNameToCanonicalId file
+
+#### Scenario: Source names are mapped to canonical IDs
+
+- **WHEN** intake assigns a canonical ID for a source-owned durable record
+- **THEN** intake writes a `SourceNameToCanonicalId` envelope before database create/read/update
+
+#### Scenario: Database row composition
+
+- **WHEN** intake prepares a database record create or update
+- **THEN** the database row is composed from the source entity, the source-to-canonical mapping, and applicable resolved properties
+
+### Requirement: Resolved Property Shape
+
+Each `ResolvedProperty` file MUST be a typed YAML resource with `apiVersion: policeconduct.org/intake/v1alpha1`, `kind: ResolvedProperty`, `metadata.namespace: intake`, `metadata.name` equal to the subject's `apiVersion`, kind and canonical ID and the target property joined by `:`, and a `spec` holding the subject, the target property and its entries, each an input fingerprint, a value and the sources it came from.
+
+#### Scenario: Resolved property resource is complete
+
+- **WHEN** intake writes a resolved property file for an agency's `latitude`
+- **THEN** the YAML has `kind: ResolvedProperty` and `metadata.namespace: intake`
+- **AND** `spec.subject` names the agency's `apiVersion`, kind and canonical ID, and `spec.targetProperty` is `latitude`
+- **AND** each entry of `spec.entries` has an `inputFingerprint`, a `value` and its `sources`
+
+#### Scenario: Resolved property resource shape is required
+
+- **WHEN** a `ResolvedProperty` file is missing `apiVersion`, `kind`, `metadata.name`, `metadata.namespace` or `spec`
+- **THEN** intake rejects it as malformed before using it for import preparation
+
+#### Scenario: Agency coordinates represent agency address
+
+- **WHEN** an agency row is written from an agency mapping record
+- **THEN** `latitude` and `longitude` represent the agency address point, not the location path, place centroid, county centroid, state centroid, map viewport, or any other location hierarchy geometry
+
+#### Scenario: Agency coordinates are not dynamically copied from location paths
+
+- **WHEN** an agency row needs `latitude` or `longitude`
+- **THEN** intake MUST NOT resolve those values from `public.location_path`
+- **AND** intake fails the affected row write if an agency-address coordinate source is unavailable
