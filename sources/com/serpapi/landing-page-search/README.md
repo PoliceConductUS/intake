@@ -24,7 +24,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 
 - `intake.source.ts:source` - the `IntakeSource`; its only phase is `daily`, which calls `runDaily` with `dailyDeps` of the `env` it is given.
 - `daily.ts:runDaily` - `(at: Date | undefined, deps) => Promise<void>`; one daily run.
-- `daily.ts:dailyDeps` - `(env) => deps`; storage, release snapshot, Search Console, inference, search, article reader, publication, site origin, bucket and API key, built from `env`. `sources daily` passes an `env` whose `SERPAPI_KEY`, `SEARCH_CONSOLE_CREDENTIALS` and `NEWS_INFERENCE_API_KEY` are read from Parameter Store (`/policeconduct/secrets/<NAME>`); `SEARCH_CONSOLE_CREDENTIALS` is parsed as JSON.
+- `daily.ts:dailyDeps` - `(env) => deps`; storage, release snapshot, Search Console, inference, search, article reader, publication, site origin and API key, built from `env`. `sources daily` passes an `env` whose `SERPAPI_KEY`, `SEARCH_CONSOLE_CREDENTIALS` and `NEWS_INFERENCE_API_KEY` are read from Parameter Store (`/policeconduct/secrets/<NAME>`); `SEARCH_CONSOLE_CREDENTIALS` is parsed as JSON.
 - `discovery.ts:collectTraffic` - `(read, paths, origin) => Promise<Traffic[]>`; Search Console rows for known profile paths on the site origin, ordered by impressions.
 - `discovery.ts:homepageRanking` - `(pairs, matches, newestByProfile) => { articleKey, clicks, position }[]`; at most 25 placements.
 - `discovery.ts:searchFirst` - `(urls, inspect, limit = 10) => Promise<{ checked, match }>`; inspects distinct URLs in order until a match, `exhausted`, or the limit.
@@ -62,7 +62,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 ## Invariants
 
 - `daily.ts:runDaily` - at most 5 term searches per Chicago day; a term is searched again only 168 hours after its last search; at most 10 URLs not already cached are read per search.
-- `daily.ts:runDaily` - throws when the snapshot's `artifacts.bucket` differs from `NEWS_PRIVATE_BUCKET`. It also throws:
+- `daily.ts:runDaily` - throws:
   - "Missing agency name for assignment <id>" when an agency of the profile's person has no name;
   - "Missing agency assignments for <path>" when the profile's person has no assignment;
   - "Missing saved evidence for <other URL>, named by a paragraph of <URL>" when a paragraph record names a URL that has no `urls/` record;
@@ -81,7 +81,7 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 - `aliases.ts:recordKey` - throws when the reference has neither a namespace and source id nor a canonical id.
 - `storage.ts:pageKey` - throws on an invalid release id or a page path that is not a canonical `/…/` path.
 - `storage.ts:createNewsStorage` - every write is conditional (`--if-none-match *` or `--if-match <etag>`); a path with no page, or with a redirect, throws; `makeVisible` throws when the release function fails or its result has no `invalidationId`.
-- `storage.ts:createNewsStorage` - `NEWS_PRIVATE_BUCKET`, `NEWS_SITE_BUCKET`, `NEWS_RELEASE_FUNCTION` and `NEWS_DISTRIBUTION_ID` are read through `providers.ts:required`, so an unset or blank value throws `<NAME> is required`.
+- `storage.ts:createNewsStorage` - `NEWS_PRIVATE_BUCKET`, `NEWS_PRIVATE_PREFIX`, `NEWS_SITE_BUCKET`, `NEWS_RELEASE_FUNCTION` and `NEWS_DISTRIBUTION_ID` are read through `providers.ts:required`, so an unset or blank value throws `<NAME> is required`.
 - `publication.ts:mergeArticle` (not exported) - conflicting canonical ids for one coverage relationship throw; `publication.ts:addReleaseArticle` throws on conflicting canonical ids for one article.
 - `publication.ts:mergePage` (not exported) - an update with articles or a ranking requires the page's `news` part; a ranking replaces the saved one only when its `windowEnd` is not earlier.
 - `publication.ts:storyAt` (not exported) - on a path other than `/`, an article needs a roster assignment whose person or agency page is that path. It also throws on an unknown assignment, an assignment whose person or agency is not in the roster, a relationship whose supporting source is not among the article's occurrences, and a missing preferred source.
@@ -98,14 +98,14 @@ Store the JSON at `com/serpapi/landing-page-search/domain-ranks.json` in the pri
 
 ## Side Effects
 
-- `daily.ts:dailyDeps` - reads `SEARCH_CONSOLE_PROPERTY`, `SEARCH_CONSOLE_CREDENTIALS`, `NEWS_SITE_ORIGIN`, `NEWS_PRIVATE_BUCKET` and `SERPAPI_KEY` from `env` and passes `env` to `createNewsInference`. With the `env` from `sources daily`, the first read of each of those three keys runs `aws ssm get-parameter`; `NEWS_INFERENCE_API_KEY` is read at the first inference call. `createNewsStorage` still reads `NEWS_PRIVATE_BUCKET` and `NEWS_SITE_BUCKET` from `process.env`.
+- `daily.ts:dailyDeps` - reads `SEARCH_CONSOLE_PROPERTY`, `SEARCH_CONSOLE_CREDENTIALS`, `NEWS_SITE_ORIGIN` and `SERPAPI_KEY` from `env` and passes `env` to `createNewsInference`. With the `env` from `sources daily`, the first read of each of those three keys runs `aws ssm get-parameter`; `NEWS_INFERENCE_API_KEY` is read at the first inference call. `createNewsStorage` still reads `NEWS_PRIVATE_BUCKET`, `NEWS_PRIVATE_PREFIX` and `NEWS_SITE_BUCKET` from `process.env`.
 - `daily.ts:activeSnapshot` (not exported) - runs `aws lambda invoke` on the function named by `NEWS_RELEASE_FUNCTION`, using a temporary directory.
-- `daily.ts:runDaily` - reads and writes JSON objects in the private bucket under this source's namespace (`state.json`, `urls/`, `searches/`, `review/`, `outcomes/`, `batches/`, and one paragraph record per paragraph at `<paragraph hash>/index.json`), reads `domain-ranks.json`, the release roster through `releaseRoster`, the release alias file (`builds/<release>/data/alias.json`), and the release page data; for a pending batch of another release it also reads that release's roster; calls the inference endpoint; reads Search Console positions through `consoleApi.position`; publishes through `publishDestinations`.
+- `daily.ts:runDaily` - reads and writes JSON objects in the private bucket, below `NEWS_PRIVATE_PREFIX`, under this source's namespace (`state.json`, `urls/`, `searches/`, `review/`, `outcomes/`, `batches/`, and one paragraph record per paragraph at `<paragraph hash>/index.json`), reads `domain-ranks.json`, the release roster through `releaseRoster`, the release alias file (`builds/<release>/data/alias.json`), and the release page data; for a pending batch of another release it also reads that release's roster; calls the inference endpoint; reads Search Console positions through `consoleApi.position`; publishes through `publishDestinations`.
 - `providers.ts:searchConsole` - POST to `https://oauth2.googleapis.com/token` and to the Search Console `searchAnalytics/query` endpoint.
 - `providers.ts:newsResults` - GET `https://serpapi.com/account.json` and `https://serpapi.com/search.json` with the API key as a query parameter.
 - `article-http.ts:readArticle` - HTTP(S) GET of the publisher URL and its redirects, with a DNS lookup.
 - `storage.ts:aws` (not exported) - runs the `aws` CLI as a subprocess: `s3api get-object` and `put-object` on the private and site buckets, `lambda invoke`, and `cloudfront wait invalidation-completed`; `storage.ts:createNewsStorage` also runs `aws s3 sync` from the site bucket through `run`; `storage.ts:withFile` (not exported) uses a temporary directory.
-- `storage.ts:createNewsStorage` - reads `NEWS_PRIVATE_BUCKET`, `NEWS_SITE_BUCKET`, `NEWS_RELEASE_FUNCTION` and `NEWS_DISTRIBUTION_ID` from the environment.
+- `storage.ts:createNewsStorage` - reads `NEWS_PRIVATE_BUCKET`, `NEWS_PRIVATE_PREFIX`, `NEWS_SITE_BUCKET`, `NEWS_RELEASE_FUNCTION` and `NEWS_DISTRIBUTION_ID` from the environment.
 - `publication.ts:publishPage` - through `NewsStorage`: writes the page data JSON and the page HTML, then calls `makeVisible`.
 - `publication.ts:publishDestinations` - through `NewsStorage`: creates and updates the checkpoint at the batch key, saves the release aliases, and reads the roster of the checkpoint's release when it differs from `initial.releaseId`.
 - `release-pages.ts:releaseRoster` - through `NewsStorage`: reads every officer page and the homepage, then writes `builds/<release>/data/roster.json`; reads only that file once it exists. A saved roster of a changed shape, such as one written with database IDs before 2026-12-22, throws `com/serpapi/landing-page-search: builds/<release>/data/roster.json does not have the expected shape (<problems>). Delete it to read the release's pages again.`
