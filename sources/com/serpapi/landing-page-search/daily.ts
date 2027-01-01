@@ -189,10 +189,7 @@ async function activeSnapshot() {
       ),
     );
     if (meta.FunctionError) throw new Error("Release snapshot request failed");
-    return JSON.parse(await readFile(file, "utf8")) as {
-      releaseId: string;
-      artifacts: { bucket: string; prefix: string };
-    };
+    return JSON.parse(await readFile(file, "utf8")) as { releaseId: string };
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
@@ -210,7 +207,6 @@ export function dailyDeps(env: Record<string, string | undefined>) {
     readArticle,
     publish: publishDestinations,
     origin: new URL(required("NEWS_SITE_ORIGIN", env)).origin,
-    bucket: required("NEWS_PRIVATE_BUCKET", env),
     apiKey: required("SERPAPI_KEY", env),
   };
 }
@@ -223,8 +219,6 @@ export async function runDaily(
   const now = clock();
   const searchDate = chicagoDate(now);
   const snapshot = await deps.snapshot();
-  if (snapshot.artifacts.bucket !== deps.bucket)
-    throw new Error("Unexpected release data bucket");
   const roster = await releaseRoster(store, snapshot.releaseId);
   const people = new Map(roster.personnel.map((p) => [p.path, p])),
     agencies = new Map(roster.agencies.map((a) => [a.id, a]));

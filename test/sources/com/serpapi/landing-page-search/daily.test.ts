@@ -93,7 +93,6 @@ it("saves one continuing article and combines query clicks across repeated daily
     store,
     snapshot: async () => ({
       releaseId: release,
-      artifacts: { bucket: "private", prefix: "unused" },
     }),
     consoleApi: {
       latestWindow: async () => ({
@@ -130,7 +129,6 @@ it("saves one continuing article and combines query clicks across repeated daily
       );
     },
     origin,
-    bucket: "private",
     apiKey: "test",
   };
   await runDaily(current, deps);
@@ -411,11 +409,9 @@ it.each([undefined, "previous-article-id"])(
     await runDaily(now, {
       store,
       origin,
-      bucket: "private",
       apiKey: "test",
       snapshot: async () => ({
         releaseId: active,
-        artifacts: { bucket: "private", prefix: "unused" },
       }),
       consoleApi: {
         latestWindow: async () => window,
@@ -560,11 +556,9 @@ it("uses five distinct Chicago-day slots and resumes SerpApi pagination without 
   const deps: NonNullable<Parameters<typeof runDaily>[1]> = {
     store,
     origin,
-    bucket: "private",
     apiKey: "fixture",
     snapshot: async () => ({
       releaseId: activeRelease,
-      artifacts: { bucket: "private", prefix: "unused" },
     }),
     consoleApi: {
       latestWindow: async () => ({

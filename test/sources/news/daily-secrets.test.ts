@@ -17,6 +17,7 @@ const stored: Record<string, string> = {
 function stubLocalEnvironment() {
   for (const [name, value] of Object.entries({
     NEWS_PRIVATE_BUCKET: "private",
+    NEWS_PRIVATE_PREFIX: "production/daily-search/",
     NEWS_SITE_BUCKET: "site",
     NEWS_SITE_ORIGIN: "https://example.org/news",
     NEWS_INFERENCE_URL: "https://inference.example/v1",

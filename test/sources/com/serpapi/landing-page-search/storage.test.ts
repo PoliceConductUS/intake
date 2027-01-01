@@ -15,9 +15,17 @@ describe("storage environment", () => {
     ["blank", "   "],
   ])("requires a bucket name that is not %s", (_label, value) => {
     vi.stubEnv("NEWS_PRIVATE_BUCKET", value);
+    vi.stubEnv("NEWS_PRIVATE_PREFIX", "production/daily-search/");
     vi.stubEnv("NEWS_SITE_BUCKET", "site");
     expect(() => createNewsStorage()).toThrow(
       "NEWS_PRIVATE_BUCKET is required",
+    );
+  });
+  it("requires the prefix of its private files", () => {
+    vi.stubEnv("NEWS_PRIVATE_BUCKET", "private");
+    vi.stubEnv("NEWS_SITE_BUCKET", "site");
+    expect(() => createNewsStorage()).toThrow(
+      "NEWS_PRIVATE_PREFIX is required",
     );
   });
 });
@@ -82,6 +90,7 @@ if (args[0] === "s3" && args[1] === "sync") {
     vi.stubEnv("PATH", dir + delimiter + process.env.PATH);
     vi.stubEnv("FAKE_S3", join(dir, "state.json"));
     vi.stubEnv("NEWS_PRIVATE_BUCKET", "private");
+    vi.stubEnv("NEWS_PRIVATE_PREFIX", "production/daily-search/");
     vi.stubEnv("NEWS_SITE_BUCKET", "site");
     return createNewsStorage();
   }
@@ -105,6 +114,18 @@ if (args[0] === "s3" && args[1] === "sync") {
       body: "second",
       CacheControl: "no-cache",
     });
+  });
+  it("keeps its private files below the prefix", async () => {
+    const key = "production/daily-search/builds/r1/data/roster.json";
+    const storage = bucket({ key, ETag: "e1", body: '{"a":1}' });
+    const stored = await storage.readJson<{ a: number }>(
+      "builds/r1/data/roster.json",
+    );
+    expect(stored).toEqual({ etag: "e1", value: { a: 1 } });
+    expect(
+      await storage.writeJson("builds/r1/data/roster.json", { a: 2 }, "e1"),
+    ).toBe(true);
+    expect(state()).toMatchObject({ key, body: '{"a":2}' });
   });
   it("visits each page under a path and skips redirects", async () => {
     const storage = bucket(null);

@@ -29,6 +29,7 @@ jobs:
         env:
           NEWS_RELEASE_FUNCTION: ${{ vars.NEWS_RELEASE_FUNCTION }}
           NEWS_PRIVATE_BUCKET: ${{ vars.NEWS_PRIVATE_BUCKET }}
+          NEWS_PRIVATE_PREFIX: ${{ vars.NEWS_PRIVATE_PREFIX }}
           NEWS_SITE_BUCKET: ${{ vars.NEWS_SITE_BUCKET }}
           NEWS_DISTRIBUTION_ID: ${{ vars.NEWS_DISTRIBUTION_ID }}
           NEWS_SITE_ORIGIN: ${{ vars.NEWS_SITE_ORIGIN }}

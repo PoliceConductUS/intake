@@ -73,7 +73,9 @@ function awsError(error: unknown, codes: string[]) {
   return codes.some((code) => stderr.includes("(" + code + ")"));
 }
 export function createNewsStorage(): NewsStorage {
+  // The job's private files sit below one prefix of the private bucket.
   const privateBucket = required("NEWS_PRIVATE_BUCKET", process.env),
+    privatePrefix = required("NEWS_PRIVATE_PREFIX", process.env),
     siteBucket = required("NEWS_SITE_BUCKET", process.env);
   async function get(bucket: string, key: string) {
     return withFile(async (file) => {
@@ -140,7 +142,7 @@ export function createNewsStorage(): NewsStorage {
   }
   return {
     async readJson<T>(key: string) {
-      const object = await get(privateBucket, key);
+      const object = await get(privateBucket, privatePrefix + key);
       return object
         ? { etag: object.etag, value: JSON.parse(object.value) as T }
         : null;
@@ -148,7 +150,7 @@ export function createNewsStorage(): NewsStorage {
     async writeJson(key, value, etag) {
       return put(
         privateBucket,
-        key,
+        privatePrefix + key,
         JSON.stringify(value),
         "application/json",
         etag,

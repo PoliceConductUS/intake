@@ -57,7 +57,6 @@ function fixture(
     store,
     snapshot: async () => ({
       releaseId: release,
-      artifacts: { bucket: "private", prefix: "unused" },
     }),
     consoleApi: {
       latestWindow: async () => ({
@@ -86,7 +85,6 @@ function fixture(
         batch.destinations.map((d) => [d.path, now.toISOString()]),
       ),
     origin,
-    bucket: "private",
     apiKey: "test",
   };
   return { objects, put, deps, now };
