@@ -1,30 +1,35 @@
 ## Why
 
-The daily news job is an intake source that uses nothing a source is for, and the news it finds never reaches the database, so a new website release drops it. The owner wants the job mostly independent of intake, and the news in the database (owner, 2027-01-01).
+The daily news job is an intake source that uses nothing a source is for, and the news it finds never reaches the database, so a new website release drops it. The owner wants the job mostly independent of intake, the news in the database, and the news still on the live pages the same morning (owner, 2027-01-01).
 
 ## What Changes
 
 - Move the job out of `sources/` to `jobs/daily-news/` with its own entry point, `npm run daily-news`. It keeps rewriting the live pages the same morning.
 - **BREAKING** Remove the `daily` operation from the source contract and delete the `intake sources daily` command.
-- The job writes one complete findings file per finished run under `findings/` in its prefix of the intake workspace bucket.
-- `com/serpapi/landing-page-search` becomes an ordinary source. Its acquire downloads the newest findings file; its transform produces `CoverageLinks`, `CoverageLinkAgencyPersonnel`, `CoverageHomepageWindows` and `CoverageHomepagePlacements`.
-- Add one lookup to the transform's data interface: the agency_personnel row named by officer page path, agency key, start date and title.
-- Add one rule to the shared coverage import: a job article whose normalized URL another source already imported attaches to the existing `CoverageLink`.
+- The job writes one complete results file, `results/latest.json`, in its prefix of the intake workspace bucket after each run's final page publish.
+- `com/serpapi/landing-page-search` becomes an ordinary source. Its acquire downloads the results file; its transform produces `CoverageLinks`, `CoverageLinkAgencyPersonnel`, `CoverageHomepageWindows` and `CoverageHomepagePlacements`.
+- Add one function to the transform's data interface: the agency_personnel row named by officer page path, agency key, start date and title, saved under the officer link's source ID so the link never moves.
+- ADR 0046's ban on page publishing is replaced for the job by the owner's ruling of 2027-01-01.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `daily-news-findings`: where the job lives, the findings file it writes, and how intake imports that file.
+- `daily-news-import`: where the job lives, the results file it writes, and how intake imports that file.
 
 ### Modified Capabilities
 
-None. `release-page-updates` (no database IDs in the job's data) stands and also governs the findings file.
+- `acquire-secrets`: the job's command is `npm run daily-news`, not `sources daily`.
+- `release-page-updates`: the rule against database IDs names the job in `jobs/daily-news/` and covers the results file.
 
 ## Impact
 
-- Intake sources: `sources/com/serpapi/landing-page-search/` (job files leave; acquire and transform arrive). Shared: `src/cli/intake-source.ts`, `src/cli/source-discovery.ts`, the transform data interface, the coverage resolver (`src/cli/import/artifacts/facades/coverage-resolvers.ts`), new `src/shared/news-findings.ts`. Workflow: `.github/workflows/discover-news.yml`.
-- Migrations: none. The four coverage tables and the columns `summary`, `occurrences`, `occurrence_url`, `correction_reason` and the source identity columns exist (`20261114000000_release_news.sql`).
-- Data reset: none. Generated types: none. Production migration plan: none.
-- Downstream contract: the website needs no change; it already renders from the coverage tables. The website release order gains one step before a build: import the findings.
+- The job: new `jobs/daily-news/` (the moved files, `main.ts`, `README.md`), tests in `test/jobs/daily-news/`, `package.json` (the `daily-news` script), `tsconfig.json` (`include`).
+- Intake sources: `sources/com/serpapi/landing-page-search/intake.source.ts` (acquire and transform replace `daily`).
+- Shared: new `src/shared/news-results.ts`; `src/cli/intake-source.ts`, `src/cli/source-discovery.ts`, `src/cli/sources/index.ts` (the `daily` operation and subcommand removed); the transform data interface (`src/cli/transform/source-transform.ts`) and its implementation (one new function). The coverage resolver does not change.
+- Tests and documents that name `sources daily`: `test/cli/sources/daily-secrets.test.ts`, `.env.example`, `src/cli/README.md`, `src/cli/sources/README.md`, the comment in `src/cli/parameter-store-env.ts`, `docs/adr/0046-one-write-path-to-the-website-on-plain-postgres.md` (a dated note), `openspec/changes/discover-officer-news/` (paths and the re-pin scenario).
+- Workflow: `.github/workflows/discover-news.yml`.
+- Migrations: none. The four coverage tables and the columns `summary`, `occurrences`, `occurrence_url` and the source identity columns exist (`20261114000000_release_news.sql`).
+- Data reset: none needed. Generated types: none. Production migration plan: none.
+- Downstream contract: no website code change; the website already renders from the coverage tables. The website release order gains one step before a build: import the results. The website's `publish-release-news` documents get a pointer to this change.
 - Infrastructure: none.
