@@ -8,7 +8,7 @@ The daily news job is an intake source that uses nothing a source is for, and it
 - **BREAKING** Take the `daily` operation out of the source contract and delete the `intake sources daily` command.
 - The job saves its state at `state/com/serpapi/landing-page-search/` of the `production` workspace in the workspace bucket, with every key relative to that folder.
 - In the website repository: the job's bucket prefix changes in Terraform, and `workspace:push` leaves out the job's state folder.
-- ADR 0046's ban on page publishing is replaced for the job by the owner's ruling of 2027-01-01.
+- ADR 0046's ban on page publishing, and its plan to make the search an acquire and transform, are replaced for the job by the owner's ruling of 2027-01-01.
 - Importing the job's state into the database is not part of this change. It is a later design.
 
 ## Capabilities
@@ -21,13 +21,15 @@ The daily news job is an intake source that uses nothing a source is for, and it
 
 - `acquire-secrets`: the job's command is `npm run daily-news`, not `sources daily`.
 - `release-page-updates`: the rule against database IDs names the job in `jobs/daily-news/`.
+- `workspace-state-layout`: the state folder `state/com/serpapi/landing-page-search/` belongs to the daily news job, which is not a source.
 
 ## Impact
 
-- The job: new `jobs/daily-news/` (the moved files and `main.ts`), tests in `test/jobs/daily-news/`, `package.json` (the `daily-news` script), `tsconfig.json` (`include`). The key layout changes in `daily.ts`, `aliases.ts`, `release-pages.ts` and `storage.ts`.
-- Intake sources: `sources/com/serpapi/landing-page-search/` is deleted.
-- Shared: `src/cli/intake-source.ts`, `src/cli/source-discovery.ts`, `src/cli/sources/index.ts` (the `daily` operation and subcommand taken out). No import code changes.
-- Tests and documents that name `sources daily` or the old folder: `test/cli/sources/daily-secrets.test.ts`, `test/sources/news/`, `.env.example`, `src/cli/README.md`, `src/cli/sources/README.md`, the comment in `src/cli/parameter-store-env.ts`, ADRs 0041, 0043, 0045 and 0046 (a dated note each), `openspec/changes/discover-officer-news/`.
+- The job: new `jobs/daily-news/` (the moved files and `main.ts`), tests in `test/jobs/daily-news/`, `package.json` (the `daily-news` script), `tsconfig.json` (`include`). Saved keys change in `daily.ts` only; `aliases.ts` gets the namespace constant; `publication.ts` and the moved `README.md` name the new README path and keys.
+- Intake sources: `sources/com/serpapi/` is deleted.
+- Shared: `src/cli/intake-source.ts`, `src/cli/source-discovery.ts`, `src/cli/sources/index.ts` (the `daily` operation and subcommand taken out). No file under `src/cli/import/` changes.
+- Tests: `test/cli/sources/daily-secrets.test.ts` and the `daily` case of `test/cli/describe-sources.test.ts` are deleted; `test/sources/news/daily-integrity.test.ts` and `daily-secrets.test.ts` move to `test/jobs/daily-news/`; new `test/jobs/daily-news/main.test.ts`.
+- Documents that name `sources daily` or the old folder: `.env.example`, `AGENTS.md`, the READMEs in `src/cli/`, `src/cli/sources/`, `sources/`, `sources/com/`, `sources/lib/` and `src/cli/import/artifacts/facades/`, the comment in `src/cli/parameter-store-env.ts`, ADRs 0041, 0043, 0044, 0045 and 0046 (a dated note each), and the open changes `discover-officer-news`, `publish-release-news`, `report-every-left-out-source-record` and `shared-officer-matching`.
 - Workflow: `.github/workflows/discover-news.yml`.
 - Migrations: none. Data reset: none. Generated types: none. Production migration plan: none.
-- Downstream contract (website repository): `local.daily_search_prefix` in `infrastructure/bootstrap-policeconduct/release.tf`, one Terraform apply, and `scripts/intake-workspace-sync.mjs` with its test. No website page or build code changes.
+- Downstream contract (website repository), as its own OpenSpec change: `local.daily_search_prefix` in `infrastructure/bootstrap-policeconduct/release.tf` and one Terraform apply; `scripts/intake-workspace-sync.mjs` with its test, a `workspace-sync` spec delta and `docs/intake-workspace-sync.md` (needs the owner's decision: that spec says no folder is excluded). No website page or build code changes.
