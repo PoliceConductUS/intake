@@ -12,17 +12,20 @@ The job finds news about officers and writes it into the live pages of the websi
 
 The job's state also sits outside the workspace layout, at `production/daily-search/` in the workspace bucket. The owner's ruling (2027-01-01): the job's data files are written to the intake workspace, in the job's own namespace state, where the CLI will later be able to use them.
 
+The job also keeps one file, `state.json`, that holds facts found nowhere else: which search term led to which article on which page, when news first showed on a page, and the search positions before and after. The owner's ruling (2027-01-01): the job may keep `state.json`, but it must not be required. Every lasting fact goes in its own file that is written once, and `state.json` holds only the run in progress.
+
 ## Goals
 
 - The job runs without the intake CLI commands and the source contract.
 - The job's state is in the workspace at `state/com/serpapi/landing-page-search/` (ADR 0045), so it is kept with the rest of the workspace and nothing the job finds is lost.
 - News still shows on the live pages the same morning the job finds it (owner, 2027-01-01).
+- A missing `state.json`, or an older copy of it, loses no lasting fact (owner, 2027-01-01).
 
 ## Non-goals
 
 - **No import into the database.** How the CLI turns the job's state into coverage links is a later design (owner, 2027-01-01). This change only puts the state where that design can read it.
 - No change to how the job finds, checks, ranks or publishes news. The rules in `discover-officer-news` stand.
-- No change to the shape of any saved file.
+- No change to the shape of a saved file other than `state.json` and the search outcome files, and no change to what is searched, matched, ranked or shown.
 - No website page or build code change, and no new repository. The job stays in the intake repository (owner, 2027-01-01).
 - The open setup items in intake issue #112 (repository variables under Terraform, the Search Console service account, the Bedrock permission, the first manual run) are done after this change.
 
@@ -30,8 +33,8 @@ The job's state also sits outside the workspace layout, at `production/daily-sea
 
 - The job reads or writes the database.
 - The job's state holds an officer or `agency_personnel` database ID (ruling of 2026-12-22, `release-page-updates`).
-- A `workspace:push` from the owner's computer replaces the job's newer state with an older copy.
-- The CLI or `workspace:push` writes into the job's state in the bucket.
+- A missing or older `state.json` loses a match, a first-shown date or a position comparison, or makes the job search a term again within its wait.
+- A CLI command writes into the job's state.
 
 ## Constraints
 
@@ -79,14 +82,17 @@ The job keeps importing the shared files where they are: `sources/lib/news.ts`, 
 
 Tests:
 
-| Test today                                                                             | After                                                                                                                          |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `test/sources/com/serpapi/landing-page-search/*` (seven files)                         | move to `test/jobs/daily-news/`                                                                                                |
-| `test/sources/news/daily-integrity.test.ts`, `test/sources/news/daily-secrets.test.ts` | move to `test/jobs/daily-news/`; the key prefix they pin changes                                                               |
-| `test/sources/news/baseline.test.ts`                                                   | stays; it imports nothing from the job                                                                                         |
-| `test/cli/sources/daily-secrets.test.ts`                                               | deleted with the `daily` subcommand it tests                                                                                   |
-| `test/cli/describe-sources.test.ts`, the case "includes a marked daily worker…"        | deleted with the `daily` phase                                                                                                 |
-| new `test/jobs/daily-news/main.test.ts`                                                | `main()` passes the Parameter Store values to `dailyDeps`; this covers the `acquire-secrets` scenario for `npm run daily-news` |
+| Test today                                                                                                                                                 | After                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `test/sources/com/serpapi/landing-page-search/*` (seven files)                                                                                             | move to `test/jobs/daily-news/`. The keys `daily.test.ts` pins and the README path `publication.test.ts` asserts change. The `production/daily-search/` prefix stubbed in `storage.test.ts` stays; any prefix passes                       |
+| `test/sources/news/daily-integrity.test.ts`                                                                                                                | moves to `test/jobs/daily-news/`; the key prefix it pins changes                                                                                                                                                                           |
+| `test/sources/news/daily-secrets.test.ts`                                                                                                                  | moves to `test/jobs/daily-news/`; it pins no key                                                                                                                                                                                           |
+| `test/sources/news/baseline.test.ts`                                                                                                                       | stays; it imports nothing from the job                                                                                                                                                                                                     |
+| `test/cli/sources/daily-secrets.test.ts`                                                                                                                   | deleted with the `daily` subcommand it tests                                                                                                                                                                                               |
+| `test/cli/describe-sources.test.ts`: "includes a marked daily worker and ignores unmarked modules" and "runs the exported daily operation through the CLI" | both deleted with the `daily` phase; "ignores unmarked directories…" in the same file still covers unmarked modules                                                                                                                        |
+| new `test/jobs/daily-news/main.test.ts`                                                                                                                    | `main()` passes the Parameter Store values to `dailyDeps`, with `parameter-store-env.js` and `daily.js` mocked as `test/cli/sources/daily-secrets.test.ts` does today; this covers the `acquire-secrets` scenario for `npm run daily-news` |
+| new `test/jobs/daily-news/state-not-required.test.ts`                                                                                                      | the two checks under "`state.json` is not required" below                                                                                                                                                                                  |
+| new case in `test/cli/describe-sources.test.ts`                                                                                                            | `com/serpapi/landing-page-search` is not among the sources                                                                                                                                                                                 |
 
 `tsconfig.json` `include` gains `jobs/**/*.ts`. `test/architecture.test.ts` scans `src/` and `sources/` only; `jobs/` stays outside it, because its rules are about sources and the CLI.
 
@@ -119,25 +125,41 @@ The code change is one line: in `daily.ts`, `const prefix = newsNamespace + "/"`
 
 **Nothing is moved.** The job has not run in production, so no state exists to carry over. `production/daily-search/` holds two files from a website build of 2026-12 (`builds/2c594baf…/data/alias.json` and `dynamic.json`). The job does not look there after this change and starts a release with no alias file, as it does today on a first run. The two files stay where they are; the bucket deletes nothing.
 
-**Files a person places.** `domain-ranks.json` and a hand correction (`correctedSelector` in a `urls/<hash>.json`) are put directly in the bucket at the new keys, with the owner's own AWS access, as today.
+**Files a person places.** `domain-ranks.json` and a hand correction (`correctedSelector` in a `urls/<hash>.json`) are put directly in the bucket at the new keys, with the owner's own AWS access, as today. The accepted requirement "A manual acquire uses the folder structure of an automated one" is about a source's input; the `workspace-state-layout` delta says these two files of the job are placed directly.
 
-### Keeping the owner's copy from replacing the job's state
+### `state.json` is not required
 
-`workspace:pull` brings the job's state to the owner's computer at `$INTAKE_WORKSPACE/state/com/serpapi/landing-page-search/`. `workspace:push` runs `aws s3 sync`, which uploads a local file whose size differs from the bucket's or that is newer. After the job's next run, the owner's copy of `state.json` is older and a different size, so a push would put the old file over the new one and the job would continue from old state.
+Today `state.json` is the only place five things are kept. Each gets a home of its own, and `state.json` keeps only the run in progress.
 
-So `workspace:push` does not upload the job's state: the upload branch of `runWorkspace` in the website repository's `scripts/intake-workspace-sync.mjs` passes `--exclude "state/com/serpapi/landing-page-search/*"` beside its `.DS_Store` excludes. The download branch does not. The rule applies to every workspace folder, and `scripts/intake-workspace-sync.test.mjs` ("syncs all folder names on upload and download") covers it.
+| Fact                                                 | Today, only in `state.json` | After                                                                                                                                                             |
+| ---------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A search term led to an article on an officer's page | `matches`                   | one file per match, written once: `matches/<hash of term, page path and article key>.json`, holding the term, the page path and the article as published          |
+| When an article first showed on a page               | `visible`                   | one file per page and article, written once: `visible/<hash of page path and article key>.json`, holding the instant, or `null` for news a release already showed |
+| Search position before and after                     | `comparisons`               | one file per match, written once: `comparisons/<hash of term, page path and article key>.json`                                                                    |
+| When a term was last searched                        | `termSearches`              | the search outcome file (`outcomes/<run>/<n>.json`, already written once) gains `searchedAt`                                                                      |
+| Every article found so far                           | `articles`                  | read from the release's pages (as the job already does on a new release) and from the match files                                                                 |
 
-This is a script rule, not a permission: a push run from an older copy of the website repository has no such rule.
+**Each file is written when the fact happens**, with the create-only write the job already uses for outcomes (`writeJson(key, value, null)`): the match file before the article is published, the first-shown file when `publish` returns the page's instant, the comparison file when both positions are measured. A second write of the same fact with the same content is not an error; with different content it stops the run, as a conflicting outcome does today.
 
-**This needs the owner's decision.** The website repository's accepted `workspace-sync` spec says sync runs "without special folder-name exclusions", and `docs/intake-workspace-sync.md` says "No folder names are specially excluded". The website change carries a `workspace-sync` spec delta and the document edit for this one folder.
+**Every run starts from those files.** Before it searches, the job lists `matches/`, `visible/`, `comparisons/` and `outcomes/` and builds its matches, first-shown dates, comparisons, term wait times and articles from them and from the release's pages. It does not read them from `state.json`.
+
+**`state.json` holds only the run in progress**: the release ID, the search `queue` and the `pending` batch. Its shape loses `articles`, `matches`, `termSearches`, `visible` and `comparisons`.
+
+- With no `state.json`, the job starts a new queue. Search result pages already saved for that day are read from `searches/`, not requested again.
+- With an older `state.json`, the job tells that it is older from the outcome files: the outcome of the queue's current search is already saved. It drops that queue and starts a new one. An older `pending` batch is sent to `publish` again, which applies nothing, because each page records the batches already applied to it (`appliedPublications`) and the batch's checkpoint is complete; the outcome already saved for it is left as it is.
+- So a `workspace:push` that uploads the owner's older copy over the job's costs, at most, part of one run repeated. No push rule is added, and the website's `workspace-sync` spec does not change.
+
+**One new storage operation.** `NewsStorage` (`storage.ts`) gains `listKeys(prefix)`, which returns every key below a prefix of the job's state (S3 `ListObjectsV2`). The job's role already has `s3:ListBucket` on its prefix.
+
+**How this is checked.** One test runs the job for several days against the same fake storage two ways: keeping `state.json` between runs, and removing it before every run. The pages published, the home page ranking, the comparisons and the searches requested must be the same both ways. A second test does the same with `state.json` put back to the first day's copy before every run.
 
 ### Infrastructure
 
-In the website repository, `local.daily_search_prefix` in `infrastructure/bootstrap-policeconduct/release.tf` changes from `production/daily-search/` to `production/state/com/serpapi/landing-page-search/`. The job's role policy and the `intake_news_configuration` output take that value. `docs/intake-workspace-sync.md` and `infrastructure/bootstrap-policeconduct/EGM.md` state the old prefix and are updated. The apply is run from the website repository's `main` after its pull request merges.
+In the website repository, `local.daily_search_prefix` in `infrastructure/bootstrap-policeconduct/release.tf` changes from `production/daily-search/` to `production/state/com/serpapi/landing-page-search/`. The job's role policy and the `intake_news_configuration` output take that value. `docs/intake-workspace-sync.md` and `infrastructure/bootstrap-policeconduct/EGM.md` state the old prefix and are updated. No website script or spec changes. The apply is run from the website repository's `main` after its pull request merges.
 
 ### Order of the two repositories
 
-1. Website repository: one OpenSpec change with the Terraform value, the push rule and the `workspace-sync` spec delta; merged and applied.
+1. Website repository: the Terraform value and the two documents that state the old prefix; merged and applied.
 2. Intake repository: this change, merged.
 3. The repository variable `NEWS_PRIVATE_PREFIX` is set from `intake_news_configuration` (issue #112).
 
@@ -156,7 +178,8 @@ The job's schedule stays off throughout, until issue #112's last step sets `NEWS
 
 - **A new website release still drops the job's news from officer and agency pages.** The job starts each release from what that release's pages show. This stays true until the import is designed and built. The news is not lost: it is in the job's state.
 - The home page is rewritten by the job on every run from its saved articles, so it shows recent stories again after the job's first run on a new release.
-- A wrong match can be corrected only by editing the job's state in the bucket by hand, as today.
+- A wrong match can be corrected only by hand in the bucket, as today. A match file is written once, so the correction for an already written match is not designed here; it belongs with the import design's correction path.
+- Every run lists and reads the match, first-shown, comparison and outcome files. Their number grows with every day the job runs.
 - `workspace:pull` also copies the two old files under `production/daily-search/` into the owner's workspace.
 
 ## Left to the builder
@@ -172,12 +195,13 @@ Nothing that changes what is built.
 1. News shows the same morning. Its path into the database through intake is wanted and is a later design. ADR 0046 is replaced on page publishing.
 2. The job stays in the intake repository, outside the CLI.
 3. The job's data files are written to the intake workspace, in the job's own namespace state.
-4. For the later import design, recorded here and not built: nothing is deleted from the database, and a coverage link's source ID is its normalized URL, so one link is one record.
+4. The job may keep `state.json`, but it must not be required: lasting facts go in files written once, and `state.json` holds only the run in progress.
+5. For the later import design, recorded here and not built: nothing is deleted from the database, and a coverage link's source ID is its normalized URL, so one link is one record.
 
 ## Calls made in writing this up (not owner decisions)
 
 1. The job's folder is `jobs/daily-news/` and its command is `npm run daily-news`.
 2. The source folder `sources/com/serpapi/landing-page-search/` is deleted; only the namespace name remains.
 3. Every saved key becomes relative to the state folder.
-4. `workspace:push` leaves out the job's state folder, so the owner's older copy cannot replace the job's. This one needs the owner's decision (see above).
+4. The names and contents of the new files (`matches/`, `visible/`, `comparisons/`, `searchedAt` in an outcome) and the storage operation `listKeys`.
 5. The two old files under `production/daily-search/` stay where they are.

@@ -52,16 +52,21 @@ The job SHALL save every file it keeps between runs below the prefix in `NEWS_PR
 - **WHEN** the job's role writes a key in the workspace bucket outside `production/state/com/serpapi/landing-page-search/`
 - **THEN** the write is denied
 
-### Requirement: A workspace push does not upload the job's state
+### Requirement: The job does not depend on state.json
 
-The website repository's `workspace:push` SHALL NOT upload any file below `state/com/serpapi/landing-page-search/`, and its `workspace:pull` SHALL download those files. Both are built and tested in the website repository.
+The job SHALL save each match, each first-shown date and each position comparison in its own file, written once, and SHALL save in each search outcome file when its term was searched. Every run SHALL build its matches, first-shown dates, comparisons, term wait times and articles from those files and the release's pages. `state.json` SHALL hold only the release ID, the search queue and the pending batch.
 
-#### Scenario: A push with an older local copy
+#### Scenario: No state.json
 
-- **WHEN** the owner's workspace holds a `state/com/serpapi/landing-page-search/state.json` older than the bucket's and `workspace:push` runs
-- **THEN** the bucket's file is unchanged
+- **WHEN** the job runs several days with `state.json` removed before every run
+- **THEN** the pages it publishes, the home page ranking, the comparisons and the searches it requests are the same as when `state.json` is kept
 
-#### Scenario: A pull
+#### Scenario: An older state.json
 
-- **WHEN** `workspace:pull` runs after the job has saved its state
-- **THEN** the owner's workspace holds the job's files at `state/com/serpapi/landing-page-search/`
+- **WHEN** `state.json` is put back to an earlier day's copy before a run
+- **THEN** no match, first-shown date or comparison is lost, no page is changed by the older pending batch, and no term is searched again within its wait
+
+#### Scenario: A fact already saved
+
+- **WHEN** the job saves a match file whose key exists with different content
+- **THEN** the run stops with an error naming the key
