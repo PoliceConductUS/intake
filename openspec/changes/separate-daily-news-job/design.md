@@ -28,9 +28,8 @@ The job finds news about officers and writes it into the live pages of the websi
 - No change to how the job finds, checks, ranks or publishes news. The rules in `discover-officer-news` stand.
 - No website code change. The website already renders officer, agency and homepage news from the coverage tables.
 - No new repository. The job stays in the intake repository (owner, 2027-01-01).
-- No change to shared import code. The coverage resolver stays as it is.
 - The open setup items in intake issue #112 (repository variables under Terraform, the Search Console service account, the Bedrock permission, the first manual run) follow this change.
-- No way to delete an imported record. Intake deletes nothing (`config-driven-source-import`, "Disappearance does not delete").
+- No way to delete or correct an imported record. Nothing is deleted from the database (owner, 2027-01-01).
 
 ## What must not happen
 
@@ -38,13 +37,17 @@ The job finds news about officers and writes it into the live pages of the websi
 - The results file holds a database ID (ruling of 2026-12-22, `release-page-updates`).
 - The news source links an article to an officer by matching the officer's name. The job already knows the exact agency_personnel row from the page.
 - An officer link, once imported, moves to another agency_personnel row.
+- One article URL is held by two `CoverageLink` records (owner, 2027-01-01).
+- The job's results exist only in the job's own files. Each import is an acquire, kept in the workspace like every other acquire (owner, 2027-01-01).
 
 ## Constraints
 
 - The database is on the owner's computer. The job runs in GitHub Actions. The job cannot reach the database.
 - Data enters the database only through canonical envelopes and recorded mutations (`openspec/config.yaml`).
-- Intake emits only create, read and update (`src/shared/io/import-operations.ts`). A record that a later run no longer produces stays in the database until the next `data reset`.
+- Intake emits only create, read and update (`src/shared/io/import-operations.ts`). Nothing is deleted from the database.
+- All 572 `coverage_links` rows today come from sources that set no source namespace, and 428 of them have the normalized URL as their ID.
 - `coverage_links.normalized_url` is unique. Loaded data fails loudly on duplicates (`openspec/config.yaml`, conflict policy).
+- The owner's workspace folder is copied to and from the intake workspace bucket by the website repository's `npm run workspace:push` and `workspace:pull`. The job's prefix (`production/daily-search/`) is inside that bucket.
 - Source IDs already published in pages use the namespace `com/serpapi/landing-page-search`. They must keep working.
 
 ## Approaches
@@ -104,7 +107,7 @@ The file is complete: it holds every officer link the job has made since its sav
   "writtenAt": "2027-01-04T13:02:11Z",
   "articles": [
     {
-      "sourceId": "…the article's saved source ID…",
+      "sourceId": "https://publisher.example/story",
       "preferredUrl": "https://www.publisher.example/story",
       "normalizedUrl": "https://publisher.example/story",
       "occurrences": {
@@ -150,7 +153,7 @@ The file is complete: it holds every officer link the job has made since its sav
 
 **An article another source owns.** When the job links an officer to an article whose identity belongs to another source, that link is not in the file. It shows on the live page until the next release and not after. The job logs each such link on every run so the owner sees it.
 
-**An article's identity.** `sourceId` is the article's saved source ID. The job sets it from the first copy it finds and never changes it, so it stays the same when the preferred copy changes.
+**An article's identity.** `sourceId` is the article's saved source ID: the normalized URL of the first copy the job found. The job never changes it, so it stays the same when the preferred copy changes. The shared shape rejects a `sourceId` that is not a normalized URL (`normalizeCoverageUrl` returns it unchanged).
 
 **Copies.** `occurrences` is keyed by each copy's `url` exactly as the job saved it, which is the key the website reads (`src/lib/data/coverage.ts`, `src/lib/data/release-news.ts` in the website). `preferredUrl` and each officer's `occurrenceUrl` are keys of `occurrences`. Each entry holds `namespace`, `sourceId`, `url`, `title`, `sourceName`, `publishedAt` and `summary`, with null where the job saved null. It holds no extracted body, paragraphs or paragraph hashes.
 
@@ -164,11 +167,11 @@ The file is complete: it holds every officer link the job has made since its sav
 
 `sources/com/serpapi/landing-page-search/intake.source.ts` `produces` `CoverageLinks`, `CoverageLinkAgencyPersonnel`, `CoverageHomepageWindows` and `CoverageHomepagePlacements`.
 
-**Acquire** downloads `results/latest.json` to its acquire output folder and checks it against the shared shape. It reads the bucket and prefix from `NEWS_PRIVATE_BUCKET` and `NEWS_PRIVATE_PREFIX` in the owner's `.env` (`.env.example` lists both). A missing file is an error that says the job has not finished a run.
+**Acquire** downloads `results/latest.json` to its acquire output folder and checks it against the shared shape. It reads the bucket and prefix from `NEWS_PRIVATE_BUCKET` and `NEWS_PRIVATE_PREFIX` in the owner's `.env` (`.env.example` lists both). A missing file is an error that says the job has not finished a run. The downloaded file is then an acquire like any other: it stays in the workspace's command folder, `workspace:push` copies it to the workspace bucket, and `data reset` replays it. The job's results are therefore never held only by the job.
 
 **Transform** reads that file and writes, all with `source_namespace` `com/serpapi/landing-page-search`:
 
-- One `CoverageLink` per article, named by the article's `sourceId`, which is also its `source_id`. `url`, `title`, `source_name`, `published_at` and `summary` are those of the preferred copy's entry; `normalized_url` is the file's `normalizedUrl`; `occurrences` is the file's `occurrences`. `coverageLinkIdResolver` already gives a record with a source namespace one ID per source ID, so a changed preferred copy updates the same record.
+- One `CoverageLink` per article, named by the article's `sourceId`, which is also its `source_id`. `url`, `title`, `source_name`, `published_at` and `summary` are those of the preferred copy's entry; `normalized_url` is the file's `normalizedUrl`; `occurrences` is the file's `occurrences`. A changed preferred copy updates the same record, because the record is named by the first copy's URL.
 - One `CoverageLinkAgencyPersonnel` per officer link, named by the link's `sourceId`, which is also its `source_id`: `coverage_link_id` names the article's record, `agency_personnel_id` is the row the lookup below returns, `occurrence_url` is `occurrenceUrl`, `confidence` is `documented` (the value the job saves) and `notes` is null.
 - One `CoverageHomepageWindow` named by `windowEnd`, and one `CoverageHomepagePlacement` per kept placement named by `windowEnd` and position. A later run for the same `windowEnd` therefore updates the same records.
 
@@ -181,9 +184,16 @@ The file is complete: it holds every officer link the job has made since its sav
 
 **Left out and reported.** When the page key names no row, or more than one, that officer link is left out. An article left with no officer link is left out, and so is a placement whose article is left out; the placements after it move up one position. The window's `placement_count` is the number of placements kept. Each left-out record is counted in the transform's `notSelected` accounting and logged with the article URL and, for an officer link, the page key, the way the YouTube source reports a video with no officer linked.
 
-**Two records with one URL.** When another source's `CoverageLink` holds the normalized URL of one of the job's articles, in either import order, `up` fails on the unique index. That is the conflict policy. The owner excludes one of the two records (`source-exclusions`) and runs again. Nothing in this change resolves it automatically.
+**One record per URL (owner, 2027-01-01).** A `CoverageLink`'s source ID is a normalized URL, and that URL is the record's ID, so one URL is one record whichever source produced it. Coverage from sources without a source namespace already works this way: its ID is the normalized URL. `coverageLinkIdResolver` (`src/cli/import/artifacts/facades/coverage-resolvers.ts`) today gives a record that has a source namespace a newly made ID instead. That branch changes: a `CoverageLink` with a source namespace resolves to its source ID, and the resolver stops with an error when that source ID is not a normalized URL. No source uses that branch today, so no existing record changes. The rule names no namespace.
 
-**Reset.** The news source takes part in `data reset` like every source: reset uses its latest acquire output folder and skips the source when it has none.
+The effect: when another source holds the URL of the first copy of one of the job's articles, in either import order, both produce the same record. The record takes the values of whichever source was imported last, and the job's officer links attach to it.
+
+Two cases still fail `up` on the unique index of `normalized_url`, loudly, as the conflict policy requires. The owner excludes one record (`source-exclusions`) and runs again.
+
+- The preferred copy of one of the job's articles changes to a URL that another record already holds.
+- The job's article has the URL of one of the 144 older rows whose ID is not their normalized URL.
+
+**Reset.** The news source takes part in `data reset` like every source: reset replays its latest acquire, which holds every officer link the job has made, and skips the source when it has no acquire. An imported link therefore stays in the database across resets.
 
 ### Order for a website release
 
@@ -198,11 +208,11 @@ No change. When the release changes, the job already pins the new one and merges
 
 ### A wrong match
 
-- **Not yet imported.** A workspace exclusion on the officer link's source record (`source-exclusions`) keeps it out of every later import. The link's `sourceId` is the same in every results file, so the exclusion keeps applying.
-- **Already imported.** Intake deletes nothing. The link leaves the database at the next `data reset`, with the exclusion in place, as for every source.
-- **On the live page.** The job cannot see an exclusion. The link stays on the live page, and the job can write it again on a later run, until a release built from a database without the link. On that release the job reads its starting news from the pages, which no longer show the link, but its saved articles still hold it and a later update of that page writes it back. Stopping that needs a way for the job to learn of an exclusion, which this change does not build.
+Nothing is deleted from the database, and this change builds no way to correct an imported officer link.
 
-The column `correction_reason` stays unused by this change.
+- **Not yet imported.** A workspace exclusion on the officer link's source record (`source-exclusions`) keeps it out of every import. The link's `sourceId` is the same in every results file, so the exclusion keeps applying.
+- **Already imported.** The link stays in the database. How an imported wrong link is corrected is an open item for the owner, outside this change. The column `correction_reason` exists for it and nothing sets or reads it.
+- **On the live page.** The job cannot see an exclusion. The link stays on the live page, and the job can write it again on a later run.
 
 ### Infrastructure
 
@@ -220,8 +230,9 @@ Nothing changes. The job's role already writes under its own prefix of the intak
 
 - Between releases the live pages show news the database does not hold. This is the accepted cost of same-morning news.
 - An officer link the job adds to an article another source owns does not reach the database.
-- A wrong match stays on the live page, and can return to it, as described above.
-- An imported record leaves the database only at a `data reset`.
+- An imported wrong match stays in the database and on the pages. Correcting one is an open item outside this change.
+- When two sources produce one `CoverageLink`, its values are those of the source imported last.
+- Two cases of one URL in two records still fail `up` and need an exclusion, as described above.
 - On a release built without the import, the home page shows recent stories that the officer and agency pages do not.
 - The row lookup depends on the one date format the officer page prints. A change to that format in the website stops new links from being found until the lookup follows it; saved matches are not affected.
 
@@ -232,13 +243,19 @@ Nothing changes. The job's role already writes under its own prefix of the intak
 - Whether `main.ts` reuses `dailyDeps` as it is.
 - The zod details of `src/shared/news-results.ts`, within the example and rules above.
 
+## Owner rulings this design follows (2027-01-01)
+
+1. News shows the same morning and also reaches the database through intake. ADR 0046 is replaced on that point.
+2. The job stays in the intake repository, outside the CLI.
+3. The job's results are acquired and kept in the workspace like every acquire. Nothing is deleted from the database.
+4. A coverage link's source ID is its normalized URL, so one link is one record.
+
 ## Calls made in writing this up (not owner decisions)
 
 1. The officer's row is found by the page key through a new function that saves its match, not by the shared name matching.
-2. The results file is complete on every run and has one fixed key.
+2. The results file is complete on every run and has one fixed key. The news source's acquire downloads it; the job does not write command folders itself.
 3. The file holds only articles the job gave their identity, with the officer links the job made. A link the job adds to another source's article is not imported.
-4. Two records with one URL fail `up`; the owner excludes one. No shared import code changes.
+4. Ruling 4 is met by changing the one branch of the coverage resolver that makes a new ID for a record with a source namespace.
 5. The job's folder is `jobs/daily-news/` and its command is `npm run daily-news`. The news source keeps the folder and namespace `com/serpapi/landing-page-search`.
 6. A link whose page key names no single row is left out and reported; the rest of the article is imported.
-7. A wrong match is kept out by a workspace exclusion and leaves the database at the next `data reset`.
-8. The homepage order is imported, so a new release's home page shows stories before the job's next run.
+7. The homepage order is imported, so a new release's home page shows stories before the job's next run.

@@ -50,7 +50,7 @@ When a run's final page publish has returned, the job SHALL write `results/lates
 
 ### Requirement: The results file names copies and officers as the job saved them
 
-Each article in the file SHALL carry its saved source ID, its preferred URL, its normalized URL and its copies keyed by each copy's URL as saved. Each copy SHALL carry its source pair, URL, title, source name, publication date and summary. Each officer link SHALL carry its saved source ID, the officer page path, agency key, start date and title, and the URL of the copy that supports it, which SHALL be a key of the article's copies. The file SHALL hold no extracted article body, no paragraph hash and no database ID.
+Each article in the file SHALL carry its saved source ID, its preferred URL, its normalized URL and its copies keyed by each copy's URL as saved. Each copy SHALL carry its source pair, URL, title, source name, publication date and summary. Each officer link SHALL carry its saved source ID, the officer page path, agency key, start date and title, and the URL of the copy that supports it, which SHALL be a key of the article's copies.
 
 #### Scenario: Two copies
 
@@ -66,6 +66,15 @@ Each article in the file SHALL carry its saved source ID, its preferred URL, its
 
 - **WHEN** the run's homepage ranking includes an article whose identity belongs to another source
 - **THEN** the file's homepage does not hold that placement, and every placement it holds names an article in the file
+
+### Requirement: The results file holds no article text and no database ID
+
+The results file SHALL hold no extracted article body, no paragraph hash and no database ID.
+
+#### Scenario: A copy with a saved body
+
+- **WHEN** the job's saved copy of an article holds its extracted body and paragraph hashes
+- **THEN** the copy's entry in the file holds neither
 
 ### Requirement: The news source acquires the results file
 
@@ -83,7 +92,7 @@ Each article in the file SHALL carry its saved source ID, its preferred URL, its
 
 ### Requirement: The transform produces the coverage records
 
-The transform SHALL produce `CoverageLinks`, `CoverageLinkAgencyPersonnel`, `CoverageHomepageWindows` and `CoverageHomepagePlacements` from the acquired file, each with the source namespace `com/serpapi/landing-page-search`. A `CoverageLink` SHALL be named by the article's source ID and an officer link by its own source ID. A window SHALL be named by its end date and a placement by the window's end date and its position.
+The transform SHALL produce `CoverageLinks`, `CoverageLinkAgencyPersonnel`, `CoverageHomepageWindows` and `CoverageHomepagePlacements` from the acquired file, each with the source namespace `com/serpapi/landing-page-search`. A `CoverageLink` SHALL be named by the article's source ID, which SHALL be a normalized URL, and an officer link by its own source ID. A window SHALL be named by its end date and a placement by the window's end date and its position.
 
 #### Scenario: One article, two officers, two copies
 
@@ -104,6 +113,39 @@ The transform SHALL produce `CoverageLinks`, `CoverageLinkAgencyPersonnel`, `Cov
 
 - **WHEN** a later file holds two placements for a window already imported with three
 - **THEN** the window's `placement_count` becomes 2 and the records at positions 1 and 2 are updated
+
+### Requirement: One coverage link per normalized URL
+
+A `CoverageLink` that has a source namespace SHALL get its source ID as its ID, and the import SHALL stop with an error when that source ID is not a normalized URL. A `CoverageLink` of the news source and a `CoverageLink` of another source with the same normalized URL SHALL therefore be one record.
+
+#### Scenario: Another source imported the URL first
+
+- **WHEN** another source's `CoverageLink` has the ID `https://publisher.example/story` and the results file holds an article with that source ID and one officer
+- **THEN** no second record is made, and the officer link is attached to that record
+
+#### Scenario: The news source imported the URL first
+
+- **WHEN** the news source's `CoverageLink` for `https://publisher.example/story` is in the database and another source later produces that URL
+- **THEN** the other source's import updates the same record and `up` succeeds
+
+#### Scenario: A source ID that is not a normalized URL
+
+- **WHEN** a `CoverageLink` with a source namespace has the source ID `https://www.publisher.example/story/?utm_source=x`
+- **THEN** the import stops and names the record
+
+#### Scenario: The preferred copy moves to a URL another record holds
+
+- **WHEN** a later file gives an article a preferred URL whose normalized URL another record holds
+- **THEN** `up` fails on the unique index of `normalized_url` and changes nothing
+
+### Requirement: An acquired results file is kept and replayed
+
+The acquired results file SHALL stay in the workspace as the news source's acquire output, and `data reset` SHALL replay the latest one.
+
+#### Scenario: A reset after an import
+
+- **WHEN** `data reset` runs after an officer link was imported and the job's bucket prefix cannot be read
+- **THEN** the reset produces that officer link from the acquired file
 
 ### Requirement: An officer link is made by the page key and then never moves
 
@@ -160,7 +202,7 @@ When no match is saved and the four values name no row or more than one, the tra
 
 ### Requirement: An exclusion keeps a wrong officer link out of later imports
 
-An officer link SHALL keep the same source ID in every results file, so that a workspace exclusion on that record keeps the link out of every later import.
+An officer link SHALL keep the same source ID in every results file, so that a workspace exclusion on that record keeps the link out of every later import. The import SHALL NOT delete an officer link that is already in the database.
 
 #### Scenario: An excluded link is in the next file
 
@@ -170,4 +212,4 @@ An officer link SHALL keep the same source ID in every results file, so that a w
 #### Scenario: An excluded link was already imported
 
 - **WHEN** an officer link is excluded after it was imported
-- **THEN** no later import produces it, and it stays in the database until the next `data reset`
+- **THEN** no later import produces it, and it stays in the database
