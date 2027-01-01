@@ -2,7 +2,7 @@
 
 ### Requirement: Landing page search keeps no database IDs
 
-The daily news job (`jobs/daily-news/`) SHALL key an officer by the path of their page and an agency_personnel row by the officer page path, agency key (the agency path, or `name:<agency name>` for an agency with no page), and the start date and title the page shows for the row (owner, 2026-12-22). `roster.json`, `state.json` and `results/latest.json` SHALL hold no officer or agency_personnel database ID, and the news it publishes SHALL carry no `data-agency-assignment-id` (owner, 2026-12-22).
+The daily news job (`jobs/daily-news/`) SHALL key an officer by the path of their page and an agency_personnel row by the officer page path, agency key (the agency path, or `name:<agency name>` for an agency with no page), and the start date and title the page shows for the row (owner, 2026-12-22). `roster.json` and `state.json` SHALL hold no officer or agency_personnel database ID, and the news it publishes SHALL carry no `data-agency-assignment-id` (owner, 2026-12-22).
 
 #### Scenario: Roster read from a release
 
@@ -33,8 +33,3 @@ The daily news job (`jobs/daily-news/`) SHALL key an officer by the path of thei
 
 - **WHEN** the job reads a page whose news it published, where an officer has a page link and no `data-agency-assignment-id`
 - **THEN** the officer's page path, `data-agency-key`, `data-start-date` and `data-title` make the key of their agency_personnel row, including at an agency with no page; an officer missing any of them, or whose values name no row, stops the read
-
-#### Scenario: The results file
-
-- **WHEN** the job writes `results/latest.json`
-- **THEN** each officer link in it is keyed by officer page path, agency key, start date and title, and the file holds no `/Personnel/` identifier and no `data-agency-assignment-id` value
