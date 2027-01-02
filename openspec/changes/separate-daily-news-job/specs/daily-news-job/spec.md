@@ -54,19 +54,28 @@ The job SHALL save every file it keeps between runs below the prefix in `NEWS_PR
 
 ### Requirement: The job does not depend on state.json
 
-The job SHALL save each match, each first-shown date and each position comparison in its own file, written once, and SHALL save in each search outcome file when its term was searched. Every run SHALL build its matches, first-shown dates, comparisons, term wait times and articles from those files and the release's pages. `state.json` SHALL hold only the release ID, the search queue and the pending batch.
+The job SHALL run, and SHALL lose no match, article, first-shown date, position comparison or term wait time, when `state.json` is missing or is an older copy. `state.json` SHALL hold only the release ID, the search queue and the pending batch.
 
 #### Scenario: No state.json
 
-- **WHEN** the job runs several days with `state.json` removed before every run
-- **THEN** the pages it publishes, the home page ranking, the comparisons and the searches it requests are the same as when `state.json` is kept
+- **WHEN** the job runs a set of days with `state.json` removed before every run
+- **THEN** the pages it publishes, the home page ranking, the saved matches, first-shown dates and comparisons, and the searches it requests are the same as when `state.json` is kept
 
 #### Scenario: An older state.json
 
-- **WHEN** `state.json` is put back to an earlier day's copy before a run
-- **THEN** no match, first-shown date or comparison is lost, no page is changed by the older pending batch, and no term is searched again within its wait
+- **WHEN** `state.json` is put back before a run to a copy taken while a batch was pending
+- **THEN** the run does not throw, no page changes because of the older batch, and no match, first-shown date or comparison is lost
+
+#### Scenario: A search that did not finish
+
+- **WHEN** a search saved its first result page, its run stopped, and `state.json` is then removed
+- **THEN** the term is not searched again before its wait ends
+
+### Requirement: Lasting facts are saved in files written once
+
+The job SHALL save each match, each article it puts in a batch, each first-shown date, each position comparison and the time each search's first result page was received in its own file, written once. Every run SHALL build those facts from these files and the release's pages. An existing file SHALL be kept.
 
 #### Scenario: A fact already saved
 
-- **WHEN** the job saves a match file whose key exists with different content
-- **THEN** the run stops with an error naming the key
+- **WHEN** a second batch returns another first-shown instant for an officer page and article that already have a first-shown file
+- **THEN** the existing file is kept and the run continues
