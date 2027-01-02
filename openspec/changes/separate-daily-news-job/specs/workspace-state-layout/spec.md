@@ -17,7 +17,7 @@
 #### Scenario: A file a person places for the job
 
 - **WHEN** a person puts `domain-ranks.json` in the job's state folder, or sets `correctedSelector` in one of its `urls/<hash>.json` files, directly in the workspace bucket
-- **THEN** the job reads it on its next run, and no acquire is needed
+- **THEN** the job reads it when it next needs it, and no acquire is needed
 
 ### Requirement: A manual acquire uses the folder structure of an automated one
 

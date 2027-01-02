@@ -54,11 +54,11 @@ The job SHALL save every file it keeps between runs below the prefix in `NEWS_PR
 
 ### Requirement: The job does not depend on state.json
 
-The job SHALL run, and SHALL lose no match, article, first-shown date, position comparison or term wait time, when `state.json` is missing or is an older copy. `state.json` SHALL hold only the release ID, the search queue and the pending batch.
+The job SHALL run, and SHALL lose no match, article, first-shown date, position comparison or term wait time, when `state.json` is missing or is an older copy, except for a search or a batch that was in progress when it was lost. `state.json` SHALL hold only the release ID, the search queue and the pending batch.
 
 #### Scenario: No state.json
 
-- **WHEN** the job runs a set of days with `state.json` removed before every run
+- **WHEN** the job runs a set of days, none of which stops with a search or a batch in progress, with `state.json` removed before every run
 - **THEN** the pages it publishes, the home page ranking, the saved matches, first-shown dates and comparisons, and the searches it requests are the same as when `state.json` is kept
 
 #### Scenario: An older state.json
@@ -73,7 +73,7 @@ The job SHALL run, and SHALL lose no match, article, first-shown date, position 
 
 ### Requirement: Lasting facts are saved in files written once
 
-The job SHALL save each match, each article it puts in a batch, each first-shown date, each position comparison and the time each search's first result page was received in its own file, written once. Every run SHALL build those facts from these files and the release's pages. An existing file SHALL be kept.
+The job SHALL save the time it first ran on each release, each match, each matched article, each first-shown date, each position comparison and the time each search's first result page was received in its own file, written once. Every run SHALL build those facts from these files and the release's pages. An existing file SHALL be kept.
 
 #### Scenario: A fact already saved
 
