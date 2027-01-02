@@ -120,7 +120,7 @@ The job keeps the namespace `com/serpapi/landing-page-search`. It is the source 
 
 The key move is one line: in `daily.ts`, `const prefix = newsNamespace + "/"` becomes an empty prefix. `aliases.ts`, `release-pages.ts` and `storage.ts` build only `builds/…` keys and do not change for this. The move changes no file's shape; a saved file that holds another file's key as a value holds the new key.
 
-`publication.ts` names the README in its recovery error text (`RECOVERY`), and `publication.test.ts` asserts it; both take the new path `jobs/daily-news/README.md`. The moved README is rewritten where it names the old folder, the old keys or `sources daily`.
+`publication.ts` names the README in its recovery error text (`RECOVERY`), and `publication.test.ts` asserts it; both take the new path `jobs/daily-news/README.md`. The moved README is rewritten where it names the old folder, the old keys, `sources daily`, or what `state.json` holds and what deleting it does.
 
 `storage.ts` keeps working as it does: the bucket from `NEWS_PRIVATE_BUCKET`, the prefix from `NEWS_PRIVATE_PREFIX`, conditional writes. The job never builds a workspace path on a disk.
 
@@ -145,9 +145,9 @@ Today `state.json` is the only place five things are kept. Each gets a home of i
 
 `<h>` is the job's existing `hash()` (sha256, hex) of `JSON.stringify` of the listed values in the listed order. The article key is `keyOf(article)`, not resolved through aliases; the job resolves it when it reads, as `visibleAt` does today. Each file is read through a strict shape, and a file of another shape stops the run with an error naming its key. The search outcome files do not change.
 
-**When each file is written.** All with the create-only write the job already uses for outcomes (`writeJson(key, value, null)`). `savedAt`, `matchedAt` and `startedAt` are `clock().toISOString()` at the write.
+**When each file is written.** All with the create-only write the job already uses for outcomes (`writeJson(key, value, null)`). `savedAt` and `matchedAt` are `clock().toISOString()` at the write; `startedAt` is set in step 1.
 
-1. The job first runs on a release: the `null` first-shown files for the news that release already showed, where those entries are set today, then the `releases/` file, whose `startedAt` is the instant taken before the first of them. A run that stops in between writes the rest on the next run. A release whose `releases/` file exists is not a new release for these two steps, with or without `state.json`. Setting `state.json`'s `releaseId`, deleting the queue and saving still run whenever its `releaseId` differs from the release, as today.
+1. The job first runs on a release: the `null` first-shown files for the news that release already showed, where those entries are set today, then the `releases/` file, whose `startedAt` is `clock().toISOString()` taken before step 1 writes anything. A run that stops in between writes the rest on the next run. A release whose `releases/` file exists is not a new release for these two steps, with or without `state.json`. Setting `state.json`'s `releaseId`, deleting the queue and saving still run whenever its `releaseId` differs from the release, as today.
 2. The first result page of a search is saved: the `term-searches/` file, where `termSearches` is set today.
 3. An article is matched: the `articles/` file, then the `matches/` file, then `state.json` with the `pending` batch, then `publish`.
 4. `publish` returns a page's instant: the `visible/` file for each officer page of the batch, where `state.visible` is set today.
@@ -158,7 +158,7 @@ Today `state.json` is the only place five things are kept. Each gets a home of i
 
 **Every run starts from those files.** Before it searches, the job lists `releases/`, `matches/`, `articles/`, `visible/`, `comparisons/` and `term-searches/` and builds:
 
-- `articles`: the same list today's code reaches by adding over time. The `articles/` files saved before the current release's `startedAt` are added in `savedAt` order, then key order; then the current release's news from `releaseRoster`, as the release block does today; then the `articles/` files saved at or after it, in the same order. Each is added with `addReleaseArticle`. This replaces the article loop of the release block.
+- `articles`: the same list today's code reaches by adding over time. The `articles/` files saved before the current release's `startedAt` are added in `savedAt` order, then key order; then the current release's news from `releaseRoster`, as the release block does today; then the `articles/` files saved at or after it, in the same order. On a release's first run, before its `releases/` file exists, every existing `articles/` file is before it. Each is added with `addReleaseArticle`. This replaces the article loop of the release block.
 - `matches`, first-shown dates and comparisons: from their files.
 - Term wait times: the latest `receivedAt` of each term.
 
